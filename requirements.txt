@@ -9,7 +9,7 @@ python-ldap~=3.4
 psycopg[binary]~=3.3
 numpy~=2.5
 scipy~=1.18
-perftrackerlib~=0.1.8
+perftrackerlib~=0.2.1
 setuptools  # perftrackerlib imports distutils, which is not in the Python 3.12+ standard library
 lorem~=0.1.1
 gunicorn~=27.0

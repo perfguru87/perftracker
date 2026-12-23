@@ -1,1 +1,1 @@
-__pt_version__ = '0.4.6'
+__pt_version__ = '0.4.7'
