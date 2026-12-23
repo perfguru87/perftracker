@@ -15,9 +15,9 @@ Jobs list:
 + fix paging
 + job details: env info
 + job details: json download
-- job details: xls download
++ job details: xls download
 + job details: job delete
-- job details: which comparisons refer to the job?
++ job details: which comparisons refer to the job?
 - job details: clear cache(s) (?)
 - job details: re-import (?)
 - job details: suite details

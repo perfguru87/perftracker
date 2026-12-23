@@ -9,17 +9,23 @@ for your R&D performance continuous integration (CI):
 Use the [perftracker-client](https://github.com/perfguru87/perftracker-client) to upload your jobs
 
 ## Features
-Version 0.4.7 (current):
+Version 0.5.0-alpha.1 (current):
 - performance tests jobs uploader
-- jobs list view
+- jobs list view with the status and the progress of running jobs
 - job details view
 - job tests view
 - job tests details
 - jobs comparison with tables and charts
 - automated regressions
 - hardware locking
+- home page with what needs attention
+- new skin of the UI, next to the classic one
+- problems: what people decided about the results of tests
+- download of jobs, comparisons and regressions as Excel files
+- REST API to read the results and to edit, delete and restore jobs and comparisons
+- links to Grafana
 - ...
-See [more deatils](http://www.perftracker.org/server/#Features_set)
+See [more details](http://www.perftracker.org/server/#Features_set)
 
 ## Todo
 - authentication/authorisation
@@ -28,7 +34,7 @@ See [more deatils](http://www.perftracker.org/server/#Features_set)
 - regressions AI
 - integration with JIRA
 - ...
-See [more deatils](http://www.perftracker.org/server/#ToDo)
+See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
 Versions before 1.0 are considered as early alpha and will not guarantee upgrade from each other
@@ -140,12 +146,48 @@ or call `suite.planTests()` of perftrackerlib. When the job ends, its charts sho
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
 
+### New skin, problems and Excel files
+
+The switcher on the top right selects the skin of the UI: `Classic` (the default) or `New`. A cookie keeps the choice.
+
+The new skin has its own pages of jobs, comparisons and hosts, and the page `Problems`:
+- charts with zoom and full screen, jobs side by side or against a baseline, the history of a test
+- server logs: an artifact of a job with the type `text/plain` or the name `*.log`, up to 1 MB, is a log. The errors in it
+  are counted for the job and its tests by the time of their lines, a time without a zone is in UTC
+- jobs and comparisons can be deleted from the lists and from their pages, and restored on their pages
+
+A problem is what people decided about the results of some tests: a bug, an expected change or a request to run the tests
+again. It has a description, links to issue trackers and a list of tests of jobs.
+
+Jobs, comparisons and regressions can be downloaded as Excel files from their menus, or by adding `?as_xlsx=1` to the
+address of their page.
+
+### REST API
+
+The new skin takes the data from these addresses, `<project id>` 0 means all projects where it makes sense:
+
+| Method and address after `/api/v1.0/<project id>/` | What |
+|---|---|
+| `GET results/?jobs=1,2,3` | All results of the jobs side by side |
+| `GET history/?tests=1,2&jobs=3` | Scores of the same tests in the latest jobs of the suite, and in the given jobs |
+| `GET job/?q=words` | Jobs that have all the words, also `ids=`, `suite=`, `host=`, `with_logs=1` |
+| `PATCH job/<job id>` | Change `title`, `product_name`, `product_ver`, `suite_ver`, `links` or `deleted`, the results are not touched |
+| `GET comparison/?job=<job id>` | Comparisons that have the job |
+| `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
+| `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page` |
+| `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests` |
+| `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones |
+
+`PATCH` and `POST` of this table take a JSON object with the `Content-Type: application/json`, and `deleted: false` restores
+a deleted job or comparison.
+
 ### Production notes
 
 - The stack serves plain HTTP. Terminate TLS in front of it and set `CSRF_TRUSTED_ORIGINS=https://your.host` in
   `.env`, otherwise the admin panel login is rejected
 - Set `ALLOWED_HOSTS` to the real host name(s)
-- Jobs upload and viewing do not require authentication, so do not expose the server to the internet
+- The REST API does not require authentication: anybody who can reach the server can upload, view, change and delete jobs,
+  comparisons and problems. So do not expose the server to the internet
 
 ### Upgrading from the previous docker-compose.yml
 
