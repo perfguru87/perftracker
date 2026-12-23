@@ -1,0 +1,46 @@
+COMPOSE      ?= docker compose
+TEST_COMPOSE  = $(COMPOSE) -f docker-compose.test.yml
+
+# Published port of a container, e.g. $(call port,nginx,80)
+port = $$($(COMPOSE) port $(1) $(2) | head -n 1 | sed 's/.*://')
+
+.DEFAULT_GOAL := help
+.PHONY: help build run stop status logs urls test
+
+help: ## Show this help
+	@echo "Usage: make <target>"
+	@echo
+	@awk -F ':.*## ' '/^[a-z]+:.*## / { printf "  %-8s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+build: .env ## Build the perftracker docker image
+	$(COMPOSE) build
+
+run: .env ## Build and start the whole stack in background, print its URLs
+	$(COMPOSE) up -d --build
+	@$(MAKE) --no-print-directory urls
+
+stop: ## Stop the stack, the data is kept
+	$(COMPOSE) down
+
+status: ## Show state of the containers
+	$(COMPOSE) ps -a
+
+logs: ## Follow logs of the perftracker server
+	$(COMPOSE) logs -f web
+
+urls: ## Print URLs of the running stack
+	@echo
+	@echo "  PerfTracker UI    http://localhost:$(call port,nginx,80)/"
+	@echo "  Admin panel       http://localhost:$(call port,nginx,80)/admin/  (admin, PERFTRACKER_ADMIN_PASSWORD in .env)"
+	@echo "  Grafana           http://localhost:$(call port,nginx,3000)/  (admin, GRAFANA_ADMIN_PASSWORD in .env)"
+	@echo "                    http://localhost:$(call port,nginx,80)/grafana/  (the same)"
+	@echo "  VictoriaMetrics   http://localhost:$(call port,victoriametrics,8428)/vmui/"
+	@echo
+
+test: ## Run the tests in docker, does not affect the running stack
+	$(TEST_COMPOSE) build test
+	@$(TEST_COMPOSE) run --rm test; rc=$$?; $(TEST_COMPOSE) down -v; exit $$rc
+
+# Settings and random passwords, created once
+.env:
+	./compose/gen-env.sh

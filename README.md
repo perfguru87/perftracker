@@ -53,26 +53,41 @@ Primary criteria for version 1.0 are:
 ```
 git clone https://github.com/perfguru87/perftracker.git
 cd perftracker
-./compose/gen-env.sh
-docker compose up -d --build
+make run
 ```
 
-`gen-env.sh` creates the `.env` file with random passwords. Then open:
+It builds and starts everything, and prints the URLs:
 
 | URL | What | Login |
 |---|---|---|
-| http://localhost/ | perftracker | |
-| http://localhost/admin/ | perftracker admin panel | `admin`, `PERFTRACKER_ADMIN_PASSWORD` from `.env` |
-| http://localhost/grafana/ | Grafana | `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
-| http://localhost:8428/vmui/ | VictoriaMetrics UI, available from the docker host only | |
+| http://localhost:8033/ | PerfTracker UI | |
+| http://localhost:8033/admin/ | PerfTracker admin panel | `admin`, `PERFTRACKER_ADMIN_PASSWORD` from `.env` |
+| http://localhost:8032/ or http://localhost:8033/grafana/ | Grafana | `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
+| http://localhost:8031/vmui/ | VictoriaMetrics UI, available from the docker host only | |
 
-If port 80 is busy, set `HTTP_PORT` in `.env`. The other settings are described there as well.
+The first run creates the `.env` file with random passwords. To change the ports set `HTTP_PORT`, `GRAFANA_PORT` and
+`VICTORIAMETRICS_PORT` there, the other settings are described in the same file.
+
+Without `make` do the same with `./compose/gen-env.sh` (once) and `docker compose up -d --build`.
+
+### Make targets
+
+```
+make            # show the available targets
+make build      # build the perftracker docker image
+make run        # build and start the whole stack in background, print its URLs
+make stop       # stop the stack, the data is kept
+make status     # show state of the containers
+make logs       # follow logs of the perftracker server
+make urls       # print URLs of the running stack
+make test       # run the tests in docker, does not affect the running stack
+```
 
 ### What is inside
 
 | Service | Image | Purpose |
 |---|---|---|
-| `nginx` | nginx 1.30 | The single entry point: serves static files, proxies to perftracker and Grafana |
+| `nginx` | nginx 1.30 | Web server: serves static files, proxies to `web` and `grafana` |
 | `web` | built from `Dockerfile` | perftracker server (Python 3.14, gunicorn) |
 | `init` | same as `web` | Applies DB migrations, collects static files, creates the `admin` user and exits |
 | `db` | PostgreSQL 16 | perftracker database, `localhost:5433` on the docker host |
@@ -84,10 +99,7 @@ The data is kept in the docker volumes `pgdata`, `artifacts`, `vmdata` and `graf
 ### Common tasks
 
 ```
-docker compose ps                    # status
-docker compose logs -f web           # server logs
-docker compose up -d --build         # upgrade after 'git pull', DB migrations are applied automatically
-docker compose down                  # stop, the data is kept
+git pull && make run     # upgrade, DB migrations are applied automatically
 docker compose exec -T db pg_dump -U perftracker_user perftracker_db > backup.sql
 ```
 
@@ -106,6 +118,7 @@ and run `docker compose restart victoriametrics`.
 
 ### Upgrading from the previous docker-compose.yml
 
+- The UI has moved from port 80 to 8033. Set `HTTP_PORT=80` in `.env` to keep the old address
 - The database volume is reused, and it keeps its old password: set `POSTGRES_PASSWORD=perftracker_password` in `.env`.
   The admin panel password does not change either
 - The PostgreSQL version was not pinned before. If `db` complains about incompatible database files, the volume was

@@ -73,7 +73,7 @@ services:
       - --retentionPeriod=${VICTORIAMETRICS_RETENTION:-90d}
       - --promscrape.config=/etc/victoriametrics/scrape.yml
     ports:
-      - "${VICTORIAMETRICS_BIND:-127.0.0.1}:${VICTORIAMETRICS_PORT:-8428}:8428"
+      - "${VICTORIAMETRICS_BIND:-127.0.0.1}:${VICTORIAMETRICS_PORT:-8031}:8428"
     volumes:
       - ./compose/victoriametrics:/etc/victoriametrics:ro
       - vmdata:/storage
@@ -83,7 +83,8 @@ services:
     container_name: perftracker_grafana
     restart: unless-stopped
     environment:
-      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
+      # nginx publishes it on its own port and as /grafana/ on the perftracker UI port
+      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-8032}/grafana/
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run compose/gen-env.sh to create .env}
       GF_ANALYTICS_REPORTING_ENABLED: "false"
@@ -101,15 +102,14 @@ services:
     container_name: perftracker_nginx
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-80}:80"
+      - "${HTTP_PORT:-8033}:80"
+      - "${GRAFANA_PORT:-8032}:3000"
     volumes:
       - ./compose/nginx:/etc/nginx/conf.d:ro
       - static:/usr/src/app/static:ro
     depends_on:
       web:
         condition: service_healthy
-      grafana:
-        condition: service_started
 
 volumes:
   pgdata:
