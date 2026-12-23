@@ -42,8 +42,21 @@ table.dataTable thead .sorting, table.dataTable thead .sorting_asc, table.dataTa
 table.dataTable thead th.sorting_asc, table.dataTable thead th.sorting_desc {
   background-color: #eee;
 }
-table.dataTable thead th, table.dataTable thead td {
+table.dataTable thead th, table.dataTable thead td,
+table.dataTable tfoot th, table.dataTable tfoot td {
   padding: 4px 2px 4px 6px;
+}
+
+/* Nothing is loaded yet: hide the footer, show "Processing..." below the header */
+table.dataTable:not(:has(> tbody > tr)) > tfoot {
+  display: none;
+}
+div.dataTables_wrapper:has(table.dataTable):not(:has(table.dataTable > tbody > tr)) div.dataTables_processing {
+  position: static;
+  margin: 0 auto;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 
 /* Sort icons */
