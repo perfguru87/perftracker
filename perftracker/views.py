@@ -134,12 +134,24 @@ def pt_comparison_tables_info_json(request, api_ver, project_id, cmp_id, group_i
     except ComparisonModel.DoesNotExist:
         raise Http404
 
-    section_ids = [] if group_id is None and section_id is None else [int(section_id)]
-
-    ret = {}
+    section_ids = [] if section_id is None else [int(section_id)]
     obj.tables_type = PTCmpTableType.SHOW   # override optional table hiding
-    cmp_view = PTComparisonServSideView(obj, section_ids)
+    return _pt_tables_info_json(PTComparisonServSideView(obj, section_ids), section_ids)
 
+
+def pt_job_tables_info_json(request, api_ver, project_id, job_id, group_id=None, section_id=None):
+    try:
+        job = JobModel.objects.get(pk=job_id)
+    except JobModel.DoesNotExist:
+        raise Http404
+
+    section_ids = [] if section_id is None else [int(section_id)]
+    cmp_view = PTComparisonServSideView.pt_from_job(job, section_ids, tables_type=PTCmpTableType.SHOW)
+    return _pt_tables_info_json(cmp_view, section_ids)
+
+
+def _pt_tables_info_json(cmp_view, section_ids):
+    ret = {}
     for group in cmp_view.groups.values():
         for section in group.sections.values():
             if not section_ids or section.id in section_ids:
@@ -239,6 +251,7 @@ def pt_comparison_id_html(request, project_id, cmp_id):
     cmp_view = PTComparisonServSideView(obj)
     return pt_base_html(request, project_id, 'comparison_id.html',
                       params={'jobs': cmp_view.job_objs,
+                              'api_obj': 'comparison',
                               'cmp_view': cmp_view,
                               'PTCmpChartType': PTCmpChartType,
                               'PTCmpTableType': PTCmpTableType,
@@ -359,7 +372,15 @@ def pt_job_id_html(request, project_id, job_id):
         resp['Content-Disposition'] = 'attachment; filename=%s.json' % job.pt_gen_filename()
         return resp
 
-    return pt_base_html(request, project_id, 'job_id.html', obj=job)
+    cmp_view = PTComparisonServSideView.pt_from_job(job)
+    return pt_base_html(request, project_id, 'job_id.html',
+                        params={'jobs': cmp_view.job_objs,
+                                'api_obj': 'job',
+                                'cmp_view': cmp_view,
+                                'PTCmpChartType': PTCmpChartType,
+                                'PTCmpTableType': PTCmpTableType,
+                                },
+                        obj=job)
 
 
 # @login_required

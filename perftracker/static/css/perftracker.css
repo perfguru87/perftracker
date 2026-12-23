@@ -243,6 +243,11 @@ div.pt_tests_group_selector select {
   border-bottom: 1px solid #ccc;
 }
 
+/* Tabs */
+.pt_tabs {
+  margin-bottom: 15px;
+}
+
 /* Comparison page */
 .pt_div_cmp {
   margin-bottom: 0px;

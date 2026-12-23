@@ -867,7 +867,8 @@ function pt_cmp_configure_table(container, table_id, job_titles, pageable, data,
                 type: 'GET',
                 timeout: 2000,
                 success: function(data, status) {
-                    row.child(pt_cmp_test_details_draw(data, null)).show();
+                    // a comparison returns a list of tests, a job returns one test
+                    row.child(pt_cmp_test_details_draw([].concat(data), null)).show();
                     tr.next('tr').children().toggleClass('pt_row_details');
                     tr.addClass('shown');
                     tr.next('tr').children().find('.pt_slider').slideDown();

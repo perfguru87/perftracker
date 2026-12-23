@@ -4,6 +4,7 @@ import uuid
 from django.contrib.auth.models import User
 from django.test import TestCase
 
+from perftracker.models.comparison import PTCmpChartType
 from perftracker.models.hw_farm_node import HwFarmNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.job import JobModel
@@ -45,6 +46,34 @@ class JobTest(PTTestCase):
         self.assertEqual(job.tests_total, 1)
         self.assertEqual(self.client.get('%s/job/%d' % (self.url, job.id)).status_code, 200)
         self.assertEqual(self.client.get('%s/job/%d' % (self.api, job.id)).json()['title'], 'My job')
+
+    def test_page(self):
+        def test(category, **kwargs):
+            return {'tag': 'back\\slash\\', 'group': 'disk', 'scores': [1], 'category': category, **kwargs}
+
+        self.upload(tests=[test('%d events' % n) for n in range(6)])
+        job = JobModel.objects.get()
+        page = self.client.get('%s/job/%d' % (self.url, job.id))
+        for tab in ('results', 'data', 'details'):
+            self.assertContains(page, "id='tab_%s'" % tab)
+        self.assertContains(page, 'title: "back\\\\slash\\\\"')  # escaped, or the script is broken
+        self.assertContains(page, '/job/%d";' % job.id)  # the root of API
+
+        group, = page.context['cmp_view'].groups.values()
+        section, = group.sections.values()
+        self.assertEqual(section.chart_type, PTCmpChartType.XYLINE)
+
+        # The table is hidden, the page loads it on demand
+        for path in ('tables', 'group/0/section/%d' % section.id):
+            tables = self.client.get('%s/job/%d/%s' % (self.api, job.id, path)).json()
+            self.assertEqual(list(tables), [str(section.id)])
+            self.assertEqual(len(tables[str(section.id)]['table_data']), 6)
+        self.assertEqual(self.client.get('%s/job/0/tables' % self.api).status_code, 404)
+
+    def test_page_without_tests(self):
+        self.upload(tests=[])
+        page = self.client.get('%s/job/%d' % (self.url, JobModel.objects.get().id))
+        self.assertContains(page, 'The job has no test results')
 
     def test_append(self):
         job_uuid = str(uuid.uuid1())

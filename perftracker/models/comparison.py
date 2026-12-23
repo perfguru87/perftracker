@@ -538,9 +538,9 @@ class PTComparisonServSideGroupView:
         return len(self.sections)
 
 class PTComparisonServSideView:
-    def __init__(self, cmp_obj, section_ids=None):
+    def __init__(self, cmp_obj, section_ids=None, jobs=None):
         self.cmp_obj = cmp_obj
-        self.job_objs = self.cmp_obj.pt_get_jobs()
+        self.job_objs = self.cmp_obj.pt_get_jobs() if jobs is None else jobs
         self.groups = OrderedDict()
 
         self.init(section_ids)
@@ -575,3 +575,8 @@ class PTComparisonServSideView:
 
         for g in self.groups.values():
             g.pt_init_chart_and_table()
+
+    @classmethod
+    def pt_from_job(cls, job, section_ids=None, **kwargs):
+        """The view of a single job, there is no comparison in the database"""
+        return cls(ComparisonModel(title=job.title, project=job.project, **kwargs), section_ids, jobs=[job])
