@@ -115,6 +115,48 @@ class JobModel(models.Model):
             s += " [" + self.product_name + " " + self.product_ver + "]"
         return s
 
+    def pt_patch(self, json_data):
+        """Changes only the given fields: title, product_name, product_ver, suite_ver, links, deleted. The results are not touched"""
+        fields = []
+        for name in ('title', 'product_name', 'product_ver', 'suite_ver'):
+            if name not in json_data:
+                continue
+            value, max_length = json_data[name], self._meta.get_field(name).max_length
+            if not isinstance(value, str) or '\0' in value or len(value.strip()) > max_length:
+                raise SuspiciousOperation("'%s' must be a string, up to %d characters" % (name, max_length))
+            setattr(self, name, value.strip())
+            fields.append(name)
+        if not self.title:
+            raise SuspiciousOperation("'title' must not be empty")
+
+        if 'links' in json_data:
+            links = json_data['links']
+            if not isinstance(links, dict) or not all(isinstance(url, str) for url in links.values()):
+                raise SuspiciousOperation("'links' must be an object: {'link name': 'link url'}")
+            try:
+                known = json.loads(self.links or '{}')
+            except ValueError:
+                known = {}
+            for name, url in links.items():
+                # A suite can upload anything, it must not prevent the user from editing the rest
+                if not name.strip() or not (re.match(r'https?://\S+$', url, re.IGNORECASE) or
+                                            (isinstance(known, dict) and known.get(name) == url)):
+                    raise SuspiciousOperation("A link must have a name and an address that begins with http:// or https://")
+            value, max_length = json.dumps(links), self._meta.get_field('links').max_length
+            if len(value) > max_length or '\\u0000' in value:
+                raise SuspiciousOperation("'links' are too long, the limit is %d characters in total" % max_length)
+            self.links = value
+            fields.append('links')
+
+        if 'deleted' in json_data:
+            if not isinstance(json_data['deleted'], bool):
+                raise SuspiciousOperation("'deleted' must be true or false")
+            self.deleted = json_data['deleted']
+            fields.append('deleted')
+        if not fields:
+            raise SuspiciousOperation("nothing to change")
+        self.save(update_fields=fields)
+
     def pt_update(self, json_data):
         from perftracker.models.test import TestModel
 
@@ -200,7 +242,8 @@ class JobModel(models.Model):
         for name, count in self._pt_count_tests([]).items():
             setattr(self, name, count)
 
-        self.deleted = False
+        if not append or j.get_bool('is_edited'):  # new results of a running job do not restore it
+            self.deleted = False
 
         if not append or j.get_bool('is_edited') or not self.duration or not self.begin:
             self.duration = end - begin

@@ -18,6 +18,7 @@ from perftracker.models.comparison import ComparisonModel, PTCmpChartType
 from perftracker.models.hw_farm_node import HwFarmNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.job import JobModel, pt_lock_job_uuid
+from perftracker.models.test import TestModel
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel
 
@@ -781,12 +782,92 @@ class NewSkinApiTest(PTTestCase):
             with self.subTest(query=query):
                 self.assertEqual([p['title'] for p in self.problems(query)['problems']], ['Problem %d' % n for n in titles])
 
+    def test_comparison_patch(self):
+        jobs = [self.run_job(score).id for score in (10, 20, 30)]
+        self.send('post', '/comparison/', {'title': 'My comparison', 'jobs': jobs[:2], 'baseline': jobs[0]})
+        found = self.client.get('%s/comparison/?job=%d' % (self.api, jobs[0])).json()
+        found = found if isinstance(found, list) else found['data']
+        self.assertEqual(len(found), 1)
+        path = '/comparison/%d' % found[0]['id']
+        self.assertEqual(self.client.get(self.api + path).json()['baseline'], jobs[0])
+        self.assertEqual(self.send('patch', path, {'baseline': jobs[2]}).status_code, 400)
+        self.assertEqual(self.send('patch', path, {'jobs': jobs[1:]}).status_code, 200)
+        comparison = self.client.get(self.api + path).json()
+        self.assertEqual((comparison['title'], comparison['baseline']), ('My comparison', None))
+        self.assertEqual([job['id'] for job in comparison['jobs']], jobs[1:])
+
     def test_job_search(self):
         self.run_job(10, title='Audit quick')
         self.run_job(10, title='Audit full')
         found = self.client.get(self.api + '/job/?q=audit+full').json()
         found = found if isinstance(found, list) else found['data']
         self.assertEqual(len(found), 1)
+
+    def test_job_patch(self):
+        job = self.run_job(10)
+        path = '/job/%d' % job.id
+        data = {'title': 'New title', 'product_name': 'App', 'product_ver': '2.0', 'suite_ver': '7',
+                'links': {'CI': 'https://ci.example.com/1'}}
+        self.assertEqual(self.send('patch', path, data).status_code, 200)
+        saved = JobModel.objects.get(id=job.id)
+        self.assertEqual((saved.title, saved.product_name, saved.product_ver, saved.suite_ver), ('New title', 'App', '2.0', '7'))
+        self.assertEqual(json.loads(saved.links), data['links'])
+        # The rest is the same
+        self.assertEqual((saved.uuid, saved.upload, saved.end, saved.tests_total), (job.uuid, job.upload, job.end, 4))
+        for bad in ({}, {'title': ' '}, {'title': 1}, {'title': 'x' * 513}, {'deleted': 'False'}, {'links': []}, {'links': {'a': 1}},
+                    {'links': {'a': 'javascript:alert(1)'}}, {'links': {'a': 'https://a.b/' + 'x' * 1024}}, {'product_ver': 'x' * 129}):
+            with self.subTest(data=bad):
+                self.assertEqual(self.send('patch', path, bad).status_code, 400)
+        self.assertEqual(self.send('patch', path, {'title': 'x'}, 'text/plain').status_code, 400)
+        self.assertEqual(self.send('patch', '/job/0', {'title': 'x'}).status_code, 404)
+
+    def test_restore(self):
+        jobs = [self.run_job(score).id for score in (10, 20)]
+        self.send('post', '/comparison/', {'title': 'My comparison', 'jobs': jobs})
+        cmp_id = ComparisonModel.objects.get().id
+        for path, model, pk in (('/job/%d', JobModel, jobs[0]), ('/comparison/%d', ComparisonModel, cmp_id)):
+            with self.subTest(path=path):
+                self.client.delete(self.api + path % pk)
+                self.send('patch', path % pk, {'title': 'Renamed'})
+                self.assertTrue(model.objects.get(id=pk).deleted)
+                self.send('patch', path % pk, {'deleted': False})
+                self.assertFalse(model.objects.get(id=pk).deleted)
+
+    def test_deleted_is_only_marked(self):
+        jobs = [self.run_job(score).id for score in (10, 20)]
+        self.send('post', '/comparison/', {'title': 'My comparison', 'jobs': jobs})
+        cmp_id = ComparisonModel.objects.get().id
+
+        def listed(path):
+            return sorted(row['id'] for row in self.client.get(self.api + path).json()['data'])
+
+        self.assertEqual(self.send('patch', '/job/%d' % jobs[0], {'deleted': True}).status_code, 200)
+        self.assertEqual(listed('/job/'), jobs[1:])
+        self.assertEqual(TestModel.objects.filter(job=jobs[0]).count(), 4)
+        # The comparison still has the job
+        results = self.client.get('%s/results/?jobs=%d,%d&comparison=%d' % (self.api, *jobs, cmp_id)).json()
+        self.assertEqual([job['id'] for job in results['jobs']], jobs)
+
+        self.assertEqual(self.send('patch', '/comparison/%d' % cmp_id, {'deleted': True}).status_code, 200)
+        self.assertEqual(listed('/comparison/'), [])
+        self.assertTrue(ComparisonModel.objects.get(id=cmp_id).deleted)
+
+        # New results of a running job do not restore it, a new upload of the whole job does
+        job = JobModel.objects.get(id=jobs[0])
+        test = {'tag': 'read', 'group': 'disk', 'scores': [1]}
+        self.upload(uuid=str(job.uuid), append=True, tests=[test])
+        job.refresh_from_db()
+        self.assertEqual((job.deleted, job.tests_total), (True, 5))
+        self.upload(uuid=str(job.uuid), tests=[test])
+        job.refresh_from_db()
+        self.assertFalse(job.deleted)
+
+    def test_comparison_order(self):
+        jobs = [self.run_job(score).id for score in (10, 20, 30)]
+        self.send('post', '/comparison/', {'title': 'My comparison', 'jobs': jobs})
+        path = '/comparison/%d' % ComparisonModel.objects.get().id
+        self.assertEqual(self.send('patch', path, {'jobs': jobs[::-1]}).status_code, 200)
+        self.assertEqual([job['id'] for job in self.client.get(self.api + path).json()['jobs']], jobs[::-1])
 
     def test_job_selector(self):
         jobs = [self.run_job(10, title='Job %d' % n) for n in range(3)]

@@ -583,6 +583,16 @@ def pt_job_status_json(request, api_ver, project_id):
     return pt_rest_ok(newest=newest or 0, jobs=pt_add_log_errors(jobs, JobStatusSerializer(jobs, many=True).data))
 
 
+def _pt_job_patch(request, job_id):
+    """Changes some fields of a job, see JobModel.pt_patch()"""
+    job = JobModel.objects.filter(pk=job_id).first()
+    if job is None:
+        return pt_rest_not_found("job %s doesn't exist" % job_id)
+    try:
+        job.pt_patch(_pt_json_object(request))
+    except (ValueError, SuspiciousOperation) as e:
+        return pt_rest_bad_req(str(e))
+    return pt_rest_ok(id=job.id)
 
 
 @csrf_exempt
@@ -593,6 +603,9 @@ def pt_job_id_json(request, api_ver, project_id, job_id):
             data = json.loads(request.body.decode("utf-8"))
         except json.JSONDecodeError:
             return HttpResponseBadRequest("Wrong json")
+
+        if isinstance(data, dict) and 'job_id' not in data and 'link' not in data:
+            return _pt_job_patch(request, job_id)
 
         try:
             job_id = data['job_id']
@@ -837,6 +850,10 @@ def pt_comparison_all_json(request, api_ver, project_id):
                 qs = qs.filter(Q(project_id=project_id))
 
             qs = qs.filter(Q(deleted=False)).prefetch_related("_jobs", "project")
+
+            job_id = self.request.GET.get('job', '')
+            if job_id.isdecimal():
+                qs = qs.filter(_jobs=int(job_id))
             return qs
 
         def paging(self, qs):
@@ -867,7 +884,7 @@ def pt_comparison_all_json(request, api_ver, project_id):
 
 @csrf_exempt
 def pt_comparison_id_json(request, api_ver, project_id, cmp_id):
-    if request.method in ['PUT', 'GET', 'DELETE']:
+    if request.method in ['PUT', 'PATCH', 'GET', 'DELETE']:
         try:
             comparison = ComparisonModel.objects.get(pk=cmp_id)
         except ComparisonModel.DoesNotExist:
@@ -897,6 +914,13 @@ def pt_comparison_id_json(request, api_ver, project_id, cmp_id):
         comparison.pt_update(body)
         messages.success(request, "comparison #%s was successfully updated" % str(cmp_id))
         return HttpResponse("OK")
+
+    elif request.method == 'PATCH':
+        try:
+            comparison.pt_patch(_pt_json_object(request))
+        except (ValueError, SuspiciousOperation) as e:
+            return pt_rest_bad_req(str(e))
+        return pt_rest_ok(id=comparison.id)
 
     elif request.method == 'GET':
         try:

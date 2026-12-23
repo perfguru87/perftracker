@@ -3,7 +3,7 @@ from scipy import stats
 from collections import OrderedDict
 
 from django.core.exceptions import SuspiciousOperation
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from rest_framework import serializers
 from scipy import stats
@@ -146,6 +146,26 @@ class ComparisonModel(models.Model):
         for job in jobs:
             self._jobs.add(job)
         self.save()
+
+    def pt_patch(self, json_data):
+        """Changes only the title, the jobs, the baseline or 'deleted', pt_update() resets everything that is not given"""
+        data = {'title': self.title, 'jobs': [j.id for j in self.pt_get_jobs()],
+                'charts_type': dict(CMP_CHARTS)[self.charts_type], 'tables_type': dict(CMP_TABLES)[self.tables_type],
+                'tests_type': dict(CMP_TESTS)[self.tests_type], 'values_type': dict(CMP_VALUES)[self.values_type]}
+        data.update({key: json_data[key] for key in ('title', 'jobs', 'baseline') if key in json_data})
+        self.pt_validate_json(data)
+        if not isinstance(data['title'], str) or '\0' in data['title'] or not 0 < len(data['title'].strip()) <= 512:
+            raise SuspiciousOperation("Comparison title must have 1 to 512 characters")
+        if not data['jobs'] or not all(type(j) is int for j in data['jobs']):
+            raise SuspiciousOperation("Comparison jobs must be a list of numbers: 'jobs': [1, 3, ...] ")
+        deleted = json_data.get('deleted', self.deleted)
+        if not isinstance(deleted, bool):
+            raise SuspiciousOperation("'deleted' must be true or false")
+        with transaction.atomic():
+            self.pt_update(data)
+            if deleted:  # pt_update() restores the comparison
+                self.deleted = True
+                self.save()
 
     def pt_get_jobs(self):
         # the method is required to order the jobs according to the order specified by user
