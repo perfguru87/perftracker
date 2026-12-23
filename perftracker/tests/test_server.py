@@ -1,8 +1,11 @@
 import bz2
+import io
 import json
+import re
 import tempfile
 import threading
 import uuid
+import zipfile
 from datetime import timedelta
 from unittest import skipUnless
 from urllib.parse import parse_qsl, urlsplit
@@ -895,6 +898,49 @@ class NewSkinApiTest(PTTestCase):
         self.assertEqual([host['name'] for host in timeline['hosts']], ['s1'])
         self.assertEqual([(lock['title'], lock['overdue'], lock['hosts'], lock['other_hosts']) for lock in timeline['locks']],
                          [('Late', True, [nodes[0].id], []), ('Mine', False, [nodes[0].id], [nodes[1].id])])
+
+    def sheet(self, path, name):
+        """The rows of a sheet, as {column letter: value}"""
+        page = self.client.get(self.url + path)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('.xlsx', page['Content-Disposition'])
+        book = zipfile.ZipFile(io.BytesIO(page.content))
+        texts = [''.join(re.findall(r'<t[^>]*>([^<]*)</t>', text)) for text in
+                 re.findall(r'<si>(.*?)</si>', book.read('xl/sharedStrings.xml').decode(), re.DOTALL)]
+        number = re.findall(r'<sheet name="([^"]*)"', book.read('xl/workbook.xml').decode()).index(name) + 1
+        rows = []
+        for row in re.findall(r'<row [^>]*>(.*?)</row>', book.read('xl/worksheets/sheet%d.xml' % number).decode(), re.DOTALL):
+            cells = re.findall(r'<c r="([A-Z]+)\d+"([^>]*)>(?:<f>[^<]*</f>)?<v>([^<]*)</v></c>', row)
+            rows.append({col: texts[int(value)] if 't="s"' in attrs else value for col, attrs, value in cells})
+        return rows
+
+    def test_job_excel(self):
+        base, job = self.run_job(10), self.run_job(20, title='=1+1', errors=2)
+        rows = self.sheet('/job/%d?as_xlsx=1' % job.id, 'Tests')
+        self.assertEqual(len(rows), 5)
+        self.assertEqual((rows[1]['B'], rows[1]['C'], rows[1]['D'], float(rows[1]['E']), rows[1]['L']),
+                         ('disk', 'write, 1 workers', '0 events', 20, '2'))
+        self.assertIn({'A': 'Title', 'B': '=1+1'}, self.sheet('/job/%d?as_xlsx=1' % job.id, 'Job'))
+        rows = self.sheet('/job/%d?as_xlsx=1&baseline=%d' % (job.id, base.id), 'Results')
+        self.assertEqual([float(rows[1][col]) for col in 'GHI'], [10, 20, 1])
+
+    def test_comparison_excel(self):
+        jobs = [self.run_job(score) for score in (10, 20, 5)]
+        self.send('post', '/comparison/', {'title': 'My comparison', 'jobs': [job.id for job in jobs[:2]]})
+        path = '/comparison/%d?as_xlsx=1' % ComparisonModel.objects.get().id
+        rows = self.sheet(path, 'Results')
+        self.assertEqual((float(rows[1]['G']), float(rows[1]['H']), rows[1]['I']), (10, 20, 'B'))
+        # What the user sees, not saved yet
+        rows = self.sheet('%s&jobs=%d,%d&baseline=%d' % (path, jobs[0].id, jobs[2].id, jobs[0].id), 'Results')
+        self.assertEqual([float(rows[1][col]) for col in 'GHI'], [10, 5, -.5])
+        self.assertEqual(len(self.sheet(path, 'Jobs')), 3)
+        self.assertEqual(self.client.get('%s%s&jobs=x' % (self.url, path)).status_code, 400)
+
+    def test_regression_excel(self):
+        self.run_job(10)
+        self.upload(regression_tag='main')
+        regression = RegressionModel.objects.latest('id')
+        self.assertEqual(len(self.sheet('/regression/%d?as_xlsx=1' % regression.id, 'Results')), 2)
 
     def test_project_after_default(self):
         """The default project has an explicit id, the next project must not get the same one"""

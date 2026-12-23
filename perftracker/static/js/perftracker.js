@@ -268,7 +268,7 @@ function pt_draw_job_menu(id, deleted)
     }
     ret += "<a href='#' onclick=\"return pt_ajax_job_delete({0})\">Delete</a><span>|</span>".ptFormat(id);
     ret += "<a href='/0/job/{0}?as_json=1'>Download JSON</a><span>|</span>".ptFormat(id);
-    ret += "<a onclick=\"alert('Sorry, not implemented');return false;\" >Download XLS</a>";
+    ret += "<a href='/0/job/{0}?as_xlsx=1'>Download Excel</a>".ptFormat(id);
     return ret;
 }
 
@@ -390,7 +390,7 @@ function pt_draw_comparison_menu(project_id, id, deleted)
        return ret + "<a onclick=\"window.location.replace('/{0}/job/?edit={1}');return false;\" >Undelete</a>".ptFormat(project_id, id);
     }
     ret += "<a href='#' onclick=\"return pt_ajax_comparison_delete({0})\">Delete</a><span>|</span>".ptFormat(id);
-    ret += "<a onclick=\"alert('Sorry, not implemented');return false;\" >Download XLS</a><span>|</span>";
+    ret += "<a href='/0/comparison/{0}?as_xlsx=1'>Download Excel</a><span>|</span>".ptFormat(id);
     ret += "<a onclick=\"pt_label_data()\">Label data</a>";
     return ret;
 }
@@ -468,7 +468,7 @@ function pt_ajax_comparison_delete(comparison_id)
 function pt_draw_regression_menu(d)
 {
     return "<a href='/admin/perftracker/regressionmodel/{0}/change/'>Edit</a><span>|</span>".ptFormat(d.id) +
-           "<a onclick=\"alert('Sorry, not implemented');return false;\" >Download XLS</a>";
+           "<a href='/0/regression/{0}?as_xlsx=1'>Download Excel</a>".ptFormat(d.id);
 }
 
 function pt_draw_regression_details(d, err_msg)

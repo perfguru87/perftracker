@@ -5,6 +5,7 @@ import base64
 import http.client
 import json
 import logging
+import re
 
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
@@ -20,6 +21,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django_datatables_view.base_datatable_view import BaseDatatableView
 
 from perftracker import __pt_version__, grafana
+from perftracker.excel import XLSX_TYPE, pt_job_xlsx, pt_jobs_xlsx
 from perftracker.forms import PTCmpDialogForm, PTHwFarmNodeLockForm, PTJobUploadForm
 from perftracker.helpers import pt_dur2str, pt_is_valid_uuid
 from perftracker.home import PTHomeView
@@ -126,6 +128,16 @@ def pt_base_html(request, project_id, template, params=None, obj=None):
                                   ('Test Infrastructure', '/%d/hw_farm/' % project_id)]}
     params.update(default_params)
     return TemplateResponse(request, template, params)
+def _pt_xlsx_response(name, data):
+    resp = HttpResponse(data, content_type=XLSX_TYPE)
+    resp['Content-Disposition'] = 'attachment; filename=%s.xlsx' % re.sub(r'[^a-zA-Z0-9_-]', '_', name)
+    return resp
+
+
+def _pt_get_threshold(request):
+    return min(max((_pt_get_ids(request, 'threshold', 1) or [5])[0], 0), 1000)
+
+
 
 
 def pt_home_html(request, project_id):
@@ -261,6 +273,13 @@ def pt_comparison_id_html(request, project_id, cmp_id):
     except ComparisonModel.DoesNotExist:
         raise Http404
 
+    if request.GET.get('as_xlsx', False):
+        # The new skin can show other jobs or another baseline before the user saves them
+        jobs = pt_get_jobs(0, _pt_get_ids(request, 'jobs', 50)) if 'jobs' in request.GET else obj.pt_get_jobs()
+        baseline = (_pt_get_ids(request, 'baseline', 1) or [0])[0] if 'baseline' in request.GET else obj.baseline_id
+        return _pt_xlsx_response('comparison-%d-%s' % (obj.id, obj.title),
+                                 pt_jobs_xlsx(jobs, baseline, threshold=_pt_get_threshold(request)))
+
     # register 'range' template tag
     cmp_view = PTComparisonServSideView(obj)
     return pt_base_html(request, project_id, 'comparison_id.html',
@@ -288,6 +307,9 @@ def pt_regression_id_html(request, project_id, regression_id):
         obj = RegressionModel.objects.get(pk=regression_id)
     except RegressionModel.DoesNotExist:
         raise Http404
+
+    if request.GET.get('as_xlsx', False):
+        return _pt_xlsx_response('regression-%d-%s' % (obj.id, obj.title), pt_jobs_xlsx(obj.pt_get_linked_jobs(), best=False))
 
     # a regression has no first/last job until the first job is linked to it
     duration = pt_dur2str(obj.last_job.end - obj.first_job.end) if obj.first_job and obj.last_job else None
@@ -390,6 +412,10 @@ def pt_job_id_html(request, project_id, job_id):
         resp = JsonResponse(JobDetailedSerializer(job, allow_null=False).data, safe=False, json_dumps_params={'indent': 2})
         resp['Content-Disposition'] = 'attachment; filename=%s.json' % job.pt_gen_filename()
         return resp
+
+    if request.GET.get('as_xlsx', False):
+        baseline = next(iter(pt_get_jobs(0, _pt_get_ids(request, 'baseline', 1))), None)
+        return _pt_xlsx_response(job.pt_gen_filename(), pt_job_xlsx(job, baseline, _pt_get_threshold(request)))
 
     cmp_view = PTComparisonServSideView.pt_from_job(job)
     return pt_base_html(request, project_id, 'job_id.html',
