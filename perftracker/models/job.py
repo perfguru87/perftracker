@@ -28,7 +28,6 @@ JOB_REPORTED_STATUSES = (JOB_RUNNING, JOB_COMPLETED, JOB_ABORTED, JOB_CANCELLED)
 
 # What the server derives and never stores
 JOB_STALE = 'STALE'          # must be running, but does not report
-JOB_UPLOADED = 'UPLOADED'    # the client does not report the status, e.g. it is old, or it is a manual upload
 
 # Only heartbeats write these fields, see JobModel.save()
 JOB_STATUS_FIELDS = ('status', 'status_msg', 'heartbeat', 'heartbeat_session', 'progress_done', 'progress_total', 'eta')
@@ -343,7 +342,8 @@ class JobModel(models.Model):
         if self.heartbeat:
             age = max(0, int((timezone.now() - self.heartbeat).total_seconds()))
 
-        status = self.status or JOB_UPLOADED
+        # A client without heartbeats, e.g. an old one or a manual upload, uploads the results of a job that has ended
+        status = self.status or JOB_COMPLETED
         if status == JOB_RUNNING and (age is None or age >= JOB_STALE_SEC):
             status = JOB_STALE
 

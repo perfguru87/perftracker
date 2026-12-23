@@ -72,8 +72,7 @@ var PT_JOB_STATUSES = {
     STALE:     {icon: 'warning-sign', title: 'Stale'},
     COMPLETED: {icon: 'ok-sign',      title: 'Completed'},
     ABORTED:   {icon: 'remove-sign',  title: 'Aborted'},
-    CANCELLED: {icon: 'ban-circle',   title: 'Cancelled'},
-    UPLOADED:  {icon: 'cloud-upload', title: 'Uploaded'}
+    CANCELLED: {icon: 'ban-circle',   title: 'Cancelled'}
 };
 
 function pt_escape(text)
@@ -94,8 +93,6 @@ function pt_draw_job_status(status)
     var details = [];
     var hint = [];
 
-    if (status.name == 'UPLOADED')
-        hint.push('The client does not report the status of this job');
     if (status.message)
         hint.push(status.message);
     if (has_progress)

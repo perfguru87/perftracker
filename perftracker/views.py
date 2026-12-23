@@ -11,7 +11,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import SuspiciousOperation, ValidationError
 from django.db import transaction
 from django.db.models import Count
-from django.db.models import Q
+from django.db.models import Case, Q, Value, When
 from django.http import HttpResponse, HttpResponseRedirect, HttpResponseBadRequest, HttpResponseNotFound
 from django.http import JsonResponse, Http404
 from django.template import RequestContext
@@ -32,7 +32,7 @@ from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNode
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockSimpleSerializer, HwFarmNodeLockNestedSerializer, \
     HwFarmNodesLocksTimeline
 from perftracker.models.job import JobModel, JobSimpleSerializer, JobNestedSerializer, JobDetailedSerializer, \
-    JobStatusSerializer, pt_lock_job_uuid
+    JobStatusSerializer, JOB_COMPLETED, pt_lock_job_uuid
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel, RegressionSimpleSerializer, RegressionNestedSerializer, \
     PTRegressionServSideView
@@ -454,7 +454,7 @@ def pt_job_all_json(request, api_ver, project_id):
         # order is important and should be same as order of columns
         # displayed by datatables. For non sortable columns use empty
         # value like ''
-        order_columns = ['', 'id', ['status', 'heartbeat'], 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
+        order_columns = ['', 'id', ['shown_status', 'heartbeat'], 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
                          'suite_ver', 'duration', 'tests_total', 'tests_completed', 'tests_errors',
                          'testcases_total', 'testcases_errors']
 
@@ -474,6 +474,9 @@ def pt_job_all_json(request, api_ver, project_id):
                 qs = qs.filter(Q(project_id=project_id))
 
             qs = qs.filter(Q(deleted=False))
+
+            # A job without a reported status is shown as completed, sort it so
+            qs = qs.annotate(shown_status=Case(When(status='', then=Value(JOB_COMPLETED)), default='status'))
 
             # more advanced example using extra parameters
             # filter_title = self.request.GET.get(u'title', None)

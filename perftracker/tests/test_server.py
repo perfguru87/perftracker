@@ -307,13 +307,15 @@ class JobStatusTest(PTTestCase):
 
     def test_client_without_heartbeats(self):
         self.upload()
-        self.assertEqual((self.status()['name'], self.status()['heartbeat_age']), ('UPLOADED', None))
+        self.assertEqual((self.status()['name'], self.status()['heartbeat_age']), ('COMPLETED', None))
 
     def test_sort_by_status(self):
         self.upload()
         self.heartbeat()
+        self.uuid = str(uuid.uuid1())
+        self.heartbeat(status='ABORTED')
         data = self.client.get(self.api + '/job/?order[0][column]=2&order[0][dir]=desc').json()['data']
-        self.assertEqual([job['status']['name'] for job in data], ['RUNNING', 'UPLOADED'])
+        self.assertEqual([job['status']['name'] for job in data], ['RUNNING', 'COMPLETED', 'ABORTED'])
 
     def test_newest(self):
         self.upload()

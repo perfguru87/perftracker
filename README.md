@@ -124,8 +124,8 @@ so a successful run removes it from the list.
 The column 'Status' of the page 'Jobs' shows which jobs are running, their progress and the remaining time. The client sends
 `POST /api/v1.0/<project id>/job/<job uuid>/heartbeat` every 5 seconds with a JSON that has `session` (a random UUID of this run),
 `status` (`RUNNING`, `COMPLETED`, `ABORTED` or `CANCELLED`), `title` and optionally `status_msg`, `progress_done`, `progress_total`,
-`eta` (seconds). The first heartbeat creates the job. A running job without heartbeats for 15 seconds is shown as stale, and a job of
-a client that does not send them as uploaded.
+`eta` (seconds). The first heartbeat creates the job. A running job without heartbeats for 15 seconds is shown as stale. A job of a
+client that does not send them is shown as completed.
 
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.

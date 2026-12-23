@@ -39,7 +39,7 @@ tr td.pt_test_errors {
 .pt_job_status_stale { color: #a85d00; }
 .pt_job_status_completed { color: #2b7d3c; }
 .pt_job_status_aborted { color: #b52b20; }
-.pt_job_status_cancelled, .pt_job_status_uploaded { color: #666; }
+.pt_job_status_cancelled { color: #666; }
 .pt_job_status_running .glyphicon { animation: pt_job_spin 1.6s linear infinite; }
 @keyframes pt_job_spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
