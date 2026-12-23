@@ -133,6 +133,10 @@ The column 'Status' of the page 'Jobs' shows which jobs are running, their progr
 `eta` (seconds). The first heartbeat creates the job. A running job without heartbeats for 15 seconds is shown as stale. A job of a
 client that does not send them is shown as completed.
 
+A heartbeat can also have the test that runs now: `current_test` with `tag`, and optionally `group`, `category`,
+`description`, `cmdline` and `begin`, or call `suite.setCurrentTest()` of perftrackerlib. The page of the job in the new skin
+shows it with the time since its start. Without it, the page shows the latest result of the running job.
+
 A running client also sends its new results, so they are visible before the upload of the whole job:
 `PATCH /api/v1.0/<project id>/job/<job uuid>` with `{"tests": [...]}`, the same objects as in the upload. The server finds the
 tests by `uuid`: it adds the new ones, updates the known ones, and keeps the rest. Only an upload changes everything else and

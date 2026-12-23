@@ -268,9 +268,25 @@ class JobStatusTest(PTTestCase):
         self.assertEqual(response.json(), {'id': job.id})
         self.assertEqual((job.title, str(job.uuid), job.tests_total), ('My job', self.uuid, 0))
         self.assertEqual(self.status(), {'name': 'RUNNING', 'message': '', 'heartbeat_age': 0, 'percent': 25,
-                                         'done': 1, 'total': 4, 'eta': 30})
+                                         'done': 1, 'total': 4, 'eta': 30, 'current_test': None})
         self.assertEqual(self.client.get('%s/job/%d' % (self.url, job.id)).status_code, 200)
         self.assertEqual(self.client.get('%s/job/%d' % (self.api, job.id)).json()['status']['name'], 'RUNNING')
+
+    def test_current_test(self):
+        current = {'tag': 'Read', 'group': 'Disk', 'category': '1 thread', 'cmdline': 'fio\x00 -x', 'description': None,
+                   'begin': '2024-04-30T10:00:05+00:00', 'unknown': 1}
+        self.heartbeat(current_test=current)
+        self.assertEqual(self.status()['current_test'], {'tag': 'Read', 'group': 'Disk', 'category': '1 thread',
+                                                         'cmdline': 'fio -x', 'description': '',
+                                                         'begin': '2024-04-30T10:00:05+00:00'})
+        for wrong in ('Read', {}, {'tag': 'Read', 'begin': '2024-04-30T10:00:05'}):
+            self.assertEqual(self.heartbeat(current_test=wrong).status_code, 400)
+        self.heartbeat()  # between the tests
+        self.assertIsNone(self.status()['current_test'])
+        self.heartbeat(current_test=current)
+        self.heartbeat(status='COMPLETED', current_test=current)
+        self.assertIsNone(self.status()['current_test'])
+        self.assertIsNone(JobModel.objects.get().current_test)
 
     def test_stale(self):
         self.heartbeat(eta=30)

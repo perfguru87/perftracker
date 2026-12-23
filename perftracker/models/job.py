@@ -30,8 +30,12 @@ JOB_REPORTED_STATUSES = (JOB_RUNNING, JOB_COMPLETED, JOB_ABORTED, JOB_CANCELLED)
 # What the server derives and never stores
 JOB_STALE = 'STALE'          # must be running, but does not report
 
+# The fields of the test that is running now, and their longest values
+CURRENT_TEST_FIELDS = (('tag', 512), ('group', 128), ('category', 128), ('cmdline', 4096), ('description', 4096))
+
 # Only heartbeats write these fields, see JobModel.save()
-JOB_STATUS_FIELDS = ('status', 'status_msg', 'heartbeat', 'heartbeat_session', 'progress_done', 'progress_total', 'eta')
+JOB_STATUS_FIELDS = ('status', 'status_msg', 'heartbeat', 'heartbeat_session', 'progress_done', 'progress_total', 'eta',
+                     'current_test')
 
 
 def pt_lock_job_uuid(job_uuid, wait=True):
@@ -104,6 +108,7 @@ class JobModel(models.Model):
     progress_total  = models.FloatField(help_text="Total amount of work", null=True, blank=True, editable=False)
     eta             = models.FloatField(help_text="Remaining time (sec), estimated by the client", null=True, blank=True,
                                         editable=False)
+    current_test    = models.JSONField(help_text="The test that the client runs now", null=True, blank=True, editable=False)
 
     planned_tests   = models.JSONField(help_text="What the job is going to test, for the X axis of its charts while it is running: "
                                        "[{'tag': 'Reads', 'group': 'Disk', 'categories': ['1 thread', '2 threads']}]",
@@ -410,6 +415,26 @@ class JobModel(models.Model):
             return job.id
 
     @staticmethod
+    def _pt_get_current_test(data):
+        """The test that the client runs now: only the known fields, or None"""
+        if data is None:
+            return None
+        if not isinstance(data, dict):
+            raise SuspiciousOperation("heartbeat json: 'current_test' must be an object")
+        ret = {}
+        for key, max_length in CURRENT_TEST_FIELDS:
+            value = data.get(key)
+            # PostgreSQL can't store NUL characters in JSON
+            ret[key] = str(value).replace('\0', '')[:max_length] if value is not None else ''
+        if not ret['tag']:
+            raise SuspiciousOperation("heartbeat json: 'current_test' has no 'tag'")
+        begin = PTJson(data, obj_name="current_test json", exception_type=SuspiciousOperation).get_datetime('begin')
+        if begin is not None and begin.tzinfo is None:
+            raise SuspiciousOperation("'begin' datetime object must include timezone: %s" % str(begin))
+        ret['begin'] = (begin or timezone.now()).isoformat()
+        return ret
+
+    @staticmethod
     def pt_on_heartbeat(project, job_uuid, json_data):
         """
         Saves the status that a client reports. The first heartbeat creates the job, so it is visible before the upload
@@ -441,6 +466,7 @@ class JobModel(models.Model):
             'progress_done': _get_number('progress_done'),
             'progress_total': _get_number('progress_total'),
             'eta': _get_number('eta'),
+            'current_test': JobModel._pt_get_current_test(json_data.get('current_test')) if status == JOB_RUNNING else None,
         }
 
         job_id = JobModel.objects.filter(uuid=job_uuid).values_list('id', flat=True).first()
@@ -495,6 +521,7 @@ class JobModel(models.Model):
             'done': self.progress_done,
             'total': self.progress_total,
             'eta': self.eta if status == JOB_RUNNING else None,
+            'current_test': self.current_test if status == JOB_RUNNING else None,
         }
 
     def pt_gen_filename(self):
