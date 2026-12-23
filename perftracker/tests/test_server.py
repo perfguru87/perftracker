@@ -697,3 +697,12 @@ class NewSkinApiTest(PTTestCase):
             with self.subTest(query=query):
                 self.assertEqual([p['title'] for p in self.problems(query)['problems']], ['Problem %d' % n for n in titles])
 
+    def test_project_after_default(self):
+        """The default project has an explicit id, the next project must not get the same one"""
+        ProjectModel.objects.all().delete()
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT setval(pg_get_serial_sequence('perftracker_projectmodel', 'id'), 1, false)")
+        ProjectModel.pt_initialize()
+        self.assertEqual(ProjectModel.objects.get().id, 1)
+        self.assertEqual(ProjectModel.objects.create(name='Second', nav_prio=2).id, 2)
+
