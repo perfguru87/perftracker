@@ -7,3 +7,12 @@
 }
 .theme-dark .dashboard-row-wrapper:has([data-viz-panel-key="panel-1000"]) { background: #111217; box-shadow: 0 -16px 0 #111217; }
 .theme-light .dashboard-row-wrapper:has([data-viz-panel-key="panel-1000"]) { background: #f4f5f5; box-shadow: 0 -16px 0 #f4f5f5; }
+
+/* The triangles of the annotations (the starts of the steps) are flags at the top of the plot, not under the X-axis.
+   These are internal names too. The plot box has the padding at the top (8px), the plot and the X-axis (21px),
+   and the triangles are placed from the top of the X-axis: 29px minus the height of the box is the top of the plot. */
+.u-wrap { container-type: size; }
+.u-axis > [data-testid="data-testid annotation-marker"] {
+    top: calc(29px - 100cqh);
+    scale: 1 -1;    /* points down */
+}

@@ -3391,7 +3391,7 @@
       {
         "name": "Steps",
         "enable": true,
-        "iconColor": "rgba(130, 140, 255, 0.7)",
+        "iconColor": "rgba(130, 140, 255, 0.35)",
         "datasource": {
           "type": "prometheus",
           "uid": "victoriametrics"
@@ -3399,7 +3399,7 @@
         "expr": "last_over_time(perf_step{run=\"$run\"}[$__interval])",
         "step": "5s",
         "useValueForTime": "on",
-        "titleFormat": "{{step}}",
+        "titleFormat": "Start: {{step}}",
         "textFormat": "size of the data: {{size}}"
       }
     ]
