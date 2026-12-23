@@ -401,6 +401,63 @@ class JobStatusTest(PTTestCase):
         data = self.client.get(self.api + '/job/?order[0][column]=2&order[0][dir]=desc').json()['data']
         self.assertEqual([job['status']['name'] for job in data], ['RUNNING', 'COMPLETED', 'ABORTED'])
 
+    def patch(self, *tests, **kwargs):
+        return self.client.patch('%s/job/%s' % (self.api, self.uuid), json.dumps({'tests': tests, **kwargs}),
+                                 content_type='application/json')
+
+    @staticmethod
+    def a_test(category, **kwargs):
+        return {'uuid': str(uuid.uuid1()), 'tag': 'latency', 'group': 'disk', 'category': category, 'scores': [1], **kwargs}
+
+    def test_patch(self):
+        self.assertEqual(self.patch(self.a_test('1')).status_code, 404)
+        self.heartbeat(begin=(timezone.now() - timedelta(minutes=5)).isoformat())
+        first, second = self.a_test('1'), self.a_test('2', errors=1)
+        self.assertEqual(self.patch(first).json(), {'id': JobModel.objects.get().id})
+        self.assertEqual(self.patch(second).status_code, 200)
+        self.assertEqual(self.patch({**first, 'scores': [7, 9]}).status_code, 200)
+
+        job = JobModel.objects.get()
+        self.assertEqual([(t.seq_num, t.category, t.avg_score, t.scores) for t in job.tests.order_by('seq_num')],
+                         [(1, '1', 8, '[7, 9]'), (2, '2', 1, '[1]')])
+        self.assertEqual((job.tests_total, job.tests_completed, job.tests_errors), (2, 2, 1))
+        self.assertEqual((job.testcases_total, job.testcases_errors), (1, 1))
+        self.assertIsNone(job.regression_original)
+        polled, = self.client.get('%s/job/status/?ids=%d' % (self.api, job.id)).json()['jobs']
+        self.assertAlmostEqual(polled['duration'], 300, delta=5)
+        self.assertEqual(self.client.get('%s/job/%d' % (self.url, job.id)).status_code, 200)
+
+        # The upload is the final word
+        self.assertContains(self.upload(uuid=self.uuid, tests=[first]), 'updated')
+        job = JobModel.objects.get()
+        self.assertEqual((job.tests_total, job.tests_errors, job.duration), (1, 0, timedelta(hours=1)))
+        self.assertEqual([t.scores for t in job.tests.all()], ['[1]'])
+
+    def test_patch_of_an_uploaded_job(self):
+        self.upload(uuid=self.uuid)
+        before = JobModel.objects.get()
+        added = self.a_test('new')
+        self.assertEqual(self.patch(added).status_code, 200)
+        job = JobModel.objects.get()
+        self.assertEqual((job.tests_total, job.end, job.duration), (2, before.end, before.duration))
+        self.assertGreater(job.upload, before.upload)
+        # The same tests again in the upload of the client that appends
+        self.assertContains(self.upload(uuid=self.uuid, append=True, tests=[added]), 'appended')
+        self.assertEqual(JobModel.objects.get().tests_total, 2)
+
+    def test_bad_patches(self):
+        self.upload(uuid=self.uuid)
+        other = self.a_test('x')
+        self.upload(tests=[other])
+        good = self.a_test('good')
+        for bad in ({'tag': 'no uuid'}, 'x', self.a_test('1', scores=['x']), self.a_test('1', scores=None), other,
+                    self.a_test('1', status='X'), {**good, 'uuid': str(uuid.uuid1())}, {**good, 'uuid': 'x'}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.patch(good, bad).status_code, 400)
+        self.assertEqual(self.patch(tests=None).status_code, 400)
+        self.assertEqual(JobModel.objects.get(uuid=self.uuid).tests.count(), 1)  # all or nothing
+        self.assertEqual(self.client.get('%s/job/%s' % (self.api, self.uuid)).status_code, 405)
+
     def test_newest(self):
         self.upload()
         response = self.client.get(self.api + '/job/status/').json()

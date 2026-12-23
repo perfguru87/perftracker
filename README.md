@@ -127,6 +127,11 @@ The column 'Status' of the page 'Jobs' shows which jobs are running, their progr
 `eta` (seconds). The first heartbeat creates the job. A running job without heartbeats for 15 seconds is shown as stale. A job of a
 client that does not send them is shown as completed.
 
+A running client also sends its new results, so they are visible before the upload of the whole job:
+`PATCH /api/v1.0/<project id>/job/<job uuid>` with `{"tests": [...]}`, the same objects as in the upload. The server finds the
+tests by `uuid`: it adds the new ones, updates the known ones, and keeps the rest. Only an upload changes everything else and
+removes tests.
+
 While a job is running, its charts show the X axis of the whole run, with the points that are ready. PerfTracker takes it from
 the last completed job with the same `suite_name` and `cmdline`. To have it in the first run too, add the plan to the JSON of
 the job: `"planned_tests": [{"tag": "Reads", "group": "Disk", "categories": ["1 thread", "2 threads"]}]`,

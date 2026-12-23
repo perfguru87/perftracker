@@ -9,7 +9,7 @@ import logging
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import SuspiciousOperation, ValidationError
-from django.db import transaction
+from django.db import DataError, transaction
 from django.db.models import Count
 from django.db.models import Case, Q, Value, When
 from django.http import HttpResponse, HttpResponseRedirect, HttpResponseBadRequest, HttpResponseNotFound
@@ -516,6 +516,29 @@ def pt_job_heartbeat_json(request, api_ver, project_id, job_uuid):
         return pt_rest_not_found("project %s doesn't exist" % project_id)
     except (ValueError, SuspiciousOperation) as e:
         return pt_rest_bad_req(str(e))
+    return pt_rest_ok(id=job_id)
+
+
+@csrf_exempt
+def pt_job_tests_patch_json(request, api_ver, project_id, job_uuid):
+    """Adds or updates some tests of a job: {"tests": [...]}, see JobModel.pt_patch_tests()"""
+    if request.method != 'PATCH':
+        return pt_rest_method_not_allowed(request)
+    # Like the upload of a job, it needs no login
+    try:
+        data = json.loads(request.body)
+        if not isinstance(data, dict):
+            raise ValueError("a json object is expected")
+        job_uuid = job_uuid.lower()
+        if not pt_is_valid_uuid(job_uuid):
+            raise ValueError("job uuid '%s' is not valid" % job_uuid)
+        job_id = JobModel.pt_patch_tests(project_id, job_uuid, data)
+    except ValidationError as e:
+        return pt_rest_bad_req("; ".join(e.messages))
+    except (ValueError, TypeError, SuspiciousOperation, DataError) as e:
+        return pt_rest_bad_req(str(e))
+    if job_id is None:
+        return pt_rest_not_found("job %s doesn't exist in project %s" % (job_uuid, project_id))
     return pt_rest_ok(id=job_id)
 
 
