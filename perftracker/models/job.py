@@ -1,9 +1,11 @@
 import json
+import math
 import re
 import uuid
+from datetime import timedelta
 
 from django.core.exceptions import SuspiciousOperation
-from django.db import models
+from django.db import connection, models, transaction
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -12,6 +14,45 @@ from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaSerialize
 from perftracker.models.env_node import EnvNodeModel, EnvNodeUploadSerializer, EnvNodeSimpleSerializer, \
     EnvNodeNestedSerializer
 from perftracker.models.project import ProjectModel, ProjectSerializer
+
+
+# A running client reports every 5 seconds. A job without reports for this time is stale: killed, frozen or disconnected
+JOB_STALE_SEC = 15
+
+# What a client reports
+JOB_RUNNING = 'RUNNING'
+JOB_COMPLETED = 'COMPLETED'  # the suite has done its work, some of the tests can be failed
+JOB_ABORTED = 'ABORTED'      # the suite has crashed
+JOB_CANCELLED = 'CANCELLED'  # the suite has been stopped: Ctrl+C, SIGTERM, ...
+JOB_REPORTED_STATUSES = (JOB_RUNNING, JOB_COMPLETED, JOB_ABORTED, JOB_CANCELLED)
+
+# What the server derives and never stores
+JOB_STALE = 'STALE'          # must be running, but does not report
+JOB_UPLOADED = 'UPLOADED'    # the client does not report the status, e.g. it is old, or it is a manual upload
+
+# Only heartbeats write these fields, see JobModel.save()
+JOB_STATUS_FIELDS = ('status', 'status_msg', 'heartbeat', 'heartbeat_session', 'progress_done', 'progress_total', 'eta')
+
+
+def pt_lock_job_uuid(job_uuid, wait=True):
+    """
+    Lets only one transaction at a time create the job with this uuid. The lock is released in the end of the
+    transaction. Returns False if wait is False, and another transaction has the lock
+    """
+    if connection.vendor == 'sqlite':
+        # Locks the whole database. Without it a transaction that begins with a read fails if another one has written
+        with connection.cursor() as cursor:
+            cursor.execute("UPDATE %s SET deleted = deleted WHERE 1 = 0" % JobModel._meta.db_table)
+        return True
+    if connection.vendor != 'postgresql':
+        return True
+    key = uuid.UUID(str(job_uuid)).int % 2 ** 63
+    with connection.cursor() as cursor:
+        if wait:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [key])
+            return True
+        cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [key])
+        return cursor.fetchone()[0]
 
 
 class JobModel(models.Model):
@@ -50,6 +91,19 @@ class JobModel(models.Model):
                                             related_name="regr_linked", null=True, blank=True, on_delete=models.SET_NULL)
 
     deleted         = models.BooleanField(help_text="True means the Job was deleted", db_index=True, default=False)
+
+    status          = models.CharField(max_length=16, help_text="Last reported status: %s, or empty if the client doesn't report" %
+                                       ", ".join(JOB_REPORTED_STATUSES), blank=True, default='', editable=False)
+    status_msg      = models.CharField(max_length=256, help_text="Why the job was aborted or cancelled", blank=True,
+                                       default='', editable=False)
+    heartbeat       = models.DateTimeField(help_text="Time of the last report, by the server clock", null=True, blank=True,
+                                           editable=False)
+    heartbeat_session = models.UUIDField(help_text="The run of the client that has sent the last report", null=True,
+                                         blank=True, editable=False)
+    progress_done   = models.FloatField(help_text="Completed amount of work", null=True, blank=True, editable=False)
+    progress_total  = models.FloatField(help_text="Total amount of work", null=True, blank=True, editable=False)
+    eta             = models.FloatField(help_text="Remaining time (sec), estimated by the client", null=True, blank=True,
+                                        editable=False)
 
     def __str__(self):
         s = "#%d, %s" % (self.id, self.title)
@@ -220,6 +274,93 @@ class JobModel(models.Model):
 
         self.save()
 
+    @staticmethod
+    def pt_on_heartbeat(project, job_uuid, json_data):
+        """
+        Saves the status that a client reports. The first heartbeat creates the job, so it is visible before the upload
+        of its first results. Returns the job id, or None if the first upload of this job is in progress
+        """
+        j = PTJson(json_data, obj_name="heartbeat json", exception_type=SuspiciousOperation)
+
+        def _get_number(key):
+            val = j.get_float(key, None)
+            if val is not None and not (math.isfinite(val) and val >= 0):
+                raise SuspiciousOperation("heartbeat json: '%s' must be a non-negative number, got: %s" % (key, val))
+            return val
+
+        def _get_text(key):
+            text = j.get_str(key).replace('\0', '')
+            return text[:JobModel._meta.get_field(key).max_length]
+
+        status = j.get_str('status', JOB_RUNNING)
+        if status not in JOB_REPORTED_STATUSES:
+            raise SuspiciousOperation("invalid 'status' value '%s', must be one of: %s" % (status, str(JOB_REPORTED_STATUSES)))
+
+        now = timezone.now()
+        session = j.get_uuid('session', require=True)
+        report = {
+            'status': status,
+            'status_msg': _get_text('status_msg'),
+            'heartbeat': now,
+            'heartbeat_session': session,
+            'progress_done': _get_number('progress_done'),
+            'progress_total': _get_number('progress_total'),
+            'eta': _get_number('eta'),
+        }
+
+        job_id = JobModel.objects.filter(uuid=job_uuid).values_list('id', flat=True).first()
+        if job_id is None:
+            begin = j.get_datetime('begin') or now
+            if begin.tzinfo is None:
+                raise SuspiciousOperation("'begin' datetime object must include timezone: %s" % str(begin))
+            texts = {key: _get_text(key) for key in
+                     ('title', 'cmdline', 'suite_name', 'suite_ver', 'product_name', 'product_ver')}
+            if not texts['title']:
+                raise SuspiciousOperation("heartbeat json: key 'title' is not found")
+            with transaction.atomic():
+                if not pt_lock_job_uuid(job_uuid, wait=False):
+                    return None
+                job_id = JobModel.objects.filter(uuid=job_uuid).values_list('id', flat=True).first()
+                if job_id is None:
+                    return JobModel.objects.create(
+                        uuid=job_uuid, project=project, begin=begin, end=max(begin, now), duration=timedelta(0),
+                        tests_total=0, tests_completed=0, testcases_total=0, testcases_errors=0, **texts, **report).id
+
+        jobs = JobModel.objects.filter(id=job_id)
+        # Requests can come in a wrong order: nothing follows the final report of a run
+        if status == JOB_RUNNING:
+            updated = jobs.exclude(heartbeat_session=session, status__in=(JOB_COMPLETED, JOB_ABORTED, JOB_CANCELLED)).update(**report)
+        else:
+            updated = jobs.update(**report)
+        if updated:
+            # There are no results yet, so the upload has not set the end
+            jobs.filter(duration=timedelta(0), tests_total=0, begin__lte=now).update(end=now)
+        return job_id
+
+    def pt_get_status(self):
+        """The status to show"""
+        age = None
+        if self.heartbeat:
+            age = max(0, int((timezone.now() - self.heartbeat).total_seconds()))
+
+        status = self.status or JOB_UPLOADED
+        if status == JOB_RUNNING and (age is None or age >= JOB_STALE_SEC):
+            status = JOB_STALE
+
+        percent = None
+        if self.progress_total and self.progress_done is not None:
+            percent = min(100, int(100 * self.progress_done / self.progress_total))
+
+        return {
+            'name': status,
+            'message': self.status_msg,
+            'heartbeat_age': age,
+            'percent': percent,
+            'done': self.progress_done,
+            'total': self.progress_total,
+            'eta': self.eta if status == JOB_RUNNING else None,
+        }
+
     def pt_gen_filename(self):
         name = self.title
         if self.id:
@@ -238,6 +379,10 @@ class JobModel(models.Model):
         job.save()
 
     def save(self, *args, **kwargs):
+        # An upload can take longer than the interval of heartbeats, so it must not overwrite them with the old values
+        if not self._state.adding and not args and 'update_fields' not in kwargs:
+            kwargs['update_fields'] = [f.name for f in self._meta.concrete_fields
+                                       if not f.primary_key and f.name not in JOB_STATUS_FIELDS]
         super(JobModel, self).save(*args, **kwargs)
 
         if self.regression_original is not None:
@@ -250,6 +395,9 @@ class JobModel(models.Model):
 
 def handle_job_duration(job):
     if not job.duration:
+        # It has only heartbeats and no results yet
+        if job.heartbeat and not job.tests_total and job.begin and job.end:
+            return max(0, int(round((job.end - job.begin).total_seconds())))
         return 0
     dur = int(round(job.duration.total_seconds()))
     if not job.begin or not job.end:
@@ -264,6 +412,10 @@ class JobBaseSerializer(serializers.ModelSerializer):
     artifacts = serializers.SerializerMethodField()
     project = serializers.SerializerMethodField()
     duration = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+
+    def get_status(self, job):
+        return job.pt_get_status()
 
     def get_is_linked(self, job):
         return job.regression_linked is not None
@@ -297,15 +449,23 @@ class JobBaseSerializer(serializers.ModelSerializer):
 class JobSimpleSerializer(JobBaseSerializer):
     class Meta:
         model = JobModel
-        fields = ('id', 'title', 'suite_name', 'suite_ver', 'env_node', 'end', 'duration', 'upload',
+        fields = ('id', 'status', 'title', 'suite_name', 'suite_ver', 'env_node', 'end', 'duration', 'upload',
                   'tests_total', 'tests_completed', 'tests_failed', 'tests_errors', 'tests_warnings',
                   'project', 'product_name', 'product_ver', 'is_linked', 'testcases_total', 'testcases_errors')
+
+
+class JobStatusSerializer(JobBaseSerializer):
+    """What changes while a job is running"""
+    class Meta:
+        model = JobModel
+        fields = ('id', 'status', 'end', 'duration', 'tests_total', 'tests_completed', 'tests_errors',
+                  'testcases_total', 'testcases_errors')
 
 
 class JobNestedSerializer(JobBaseSerializer):
     class Meta:
         model = JobModel
-        fields = ('id', 'title', 'cmdline', 'uuid', 'suite_name', 'suite_ver', 'product_name', 'product_ver',
+        fields = ('id', 'status', 'title', 'cmdline', 'uuid', 'suite_name', 'suite_ver', 'product_name', 'product_ver',
                   'links', 'env_node', 'begin', 'end', 'duration', 'upload',
                   'tests_total', 'tests_completed', 'tests_failed', 'tests_errors', 'tests_warnings',
                   'project', 'product_name', 'product_ver', 'artifacts', 'testcases_total', 'testcases_errors')

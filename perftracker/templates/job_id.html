@@ -6,6 +6,7 @@
   <div class='pt_deleted'>DELETED</div>
 {% endif %}
 <div class='pt_object_menu' id='pt_object_menu'></div>
+<div id='job_title_status'></div>
 {% endblock %}
 
 {% block content %}
@@ -83,6 +84,11 @@ $(document).ready(function() {
     var id = {{ obj.id }};
 
     pt_ajax_job_details('{{ api_ver }}', {{ project.id }}, id, false);
+
+    pt_poll_job_status('{{ api_ver }}', 0, () => [id], function(data) {
+        if (data.jobs.length)
+            $('#job_status_{0}, #job_title_status'.ptFormat(id)).html(pt_draw_job_status(data.jobs[0].status));
+    });
 
     var table = $('#tests').DataTable( {
         "processing": true,

@@ -9,6 +9,7 @@ import logging
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import SuspiciousOperation, ValidationError
+from django.db import transaction
 from django.db.models import Count
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseRedirect, HttpResponseBadRequest, HttpResponseNotFound
@@ -29,7 +30,8 @@ from perftracker.models.hw_farm_node import HwFarmNodeModel, HwFarmNodeSimpleSer
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockSimpleSerializer, HwFarmNodeLockNestedSerializer, \
     HwFarmNodesLocksTimeline
-from perftracker.models.job import JobModel, JobSimpleSerializer, JobNestedSerializer, JobDetailedSerializer
+from perftracker.models.job import JobModel, JobSimpleSerializer, JobNestedSerializer, JobDetailedSerializer, \
+    JobStatusSerializer, pt_lock_job_uuid
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel, RegressionSimpleSerializer, RegressionNestedSerializer, \
     PTRegressionServSideView
@@ -321,14 +323,19 @@ def _pt_upload_job_json(data, job_title=None, project_name=None):
 
     new = False
     try:
-        job = JobModel.objects.get(uuid=uuid)
-    except JobModel.DoesNotExist:
-        new = True
-        title = j['job_title'] if 'job_title' in j else j['title']
-        job = JobModel(title=title, uuid=uuid)
-
-    try:
-        job.pt_update(j)
+        job = JobModel.objects.filter(uuid=uuid).first()
+        if job:
+            job.pt_update(j)
+        else:
+            with transaction.atomic():
+                # A heartbeat can create the same job at the same time
+                pt_lock_job_uuid(uuid)
+                job = JobModel.objects.filter(uuid=uuid).first()
+                if not job:
+                    new = True
+                    title = j['job_title'] if 'job_title' in j else j['title']
+                    job = JobModel(title=title, uuid=uuid)
+                job.pt_update(j)
     except (SuspiciousOperation, ValidationError) as e:
         return HttpResponse(str(e), status = http.client.BAD_REQUEST)
 
@@ -437,7 +444,7 @@ def pt_job_all_json(request, api_ver, project_id):
         model = JobModel
 
         # define the columns that will be returned
-        columns = ['', 'id', 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
+        columns = ['', 'id', 'status', 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
                    'suite_ver', 'duration', 'tests_total', 'tests_completed', 'tests_errors',
                    'testcases_total', 'testcases_errors']
 
@@ -445,7 +452,7 @@ def pt_job_all_json(request, api_ver, project_id):
         # order is important and should be same as order of columns
         # displayed by datatables. For non sortable columns use empty
         # value like ''
-        order_columns = ['', 'id', 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
+        order_columns = ['', 'id', ['status', 'heartbeat'], 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
                          'suite_ver', 'duration', 'tests_total', 'tests_completed', 'tests_errors',
                          'testcases_total', 'testcases_errors']
 
@@ -485,6 +492,39 @@ def pt_job_all_json(request, api_ver, project_id):
         return _pt_upload_job_json(request.body.decode('utf-8'))
 
     return JobJson.as_view()(request)
+
+
+@csrf_exempt
+def pt_job_heartbeat_json(request, api_ver, project_id, job_uuid):
+    if request.method != 'POST':
+        return pt_rest_method_not_allowed(request)
+    # Like the upload of a job, it needs no login
+    try:
+        data = json.loads(request.body)
+        if not isinstance(data, dict):
+            raise ValueError("a json object is expected")
+        job_uuid = job_uuid.lower()
+        if not pt_is_valid_uuid(job_uuid):
+            raise ValueError("job uuid '%s' is not valid" % job_uuid)
+        job_id = JobModel.pt_on_heartbeat(ProjectModel.objects.get(pk=project_id), job_uuid, data)
+    except ProjectModel.DoesNotExist:
+        return pt_rest_not_found("project %s doesn't exist" % project_id)
+    except (ValueError, SuspiciousOperation) as e:
+        return pt_rest_bad_req(str(e))
+    return pt_rest_ok(id=job_id)
+
+
+def pt_job_status_json(request, api_ver, project_id):
+    """The status of the jobs ?ids=1,2,3 and the id of the newest job, for the pages that refresh themselves"""
+    try:
+        ids = [int(i) for i in request.GET.get('ids', '').split(',') if i][:1000]
+    except ValueError:
+        return pt_rest_bad_req("'ids' must be a list of numbers")
+    jobs = JobModel.objects.filter(deleted=False)
+    if int(project_id):
+        jobs = jobs.filter(project_id=project_id)
+    newest = jobs.order_by('-id').values_list('id', flat=True).first()
+    return pt_rest_ok(newest=newest or 0, jobs=JobStatusSerializer(jobs.filter(id__in=ids), many=True).data)
 
 
 @csrf_exempt

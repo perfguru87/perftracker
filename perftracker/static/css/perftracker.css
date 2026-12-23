@@ -33,6 +33,23 @@ tr.even td.pt_test_errors {
 tr td.pt_test_errors {
   background-color: #f5cdc7 !important;
 }
+/* Job status */
+.pt_job_status { display: inline-block; min-width: 90px; white-space: nowrap; text-align: left; }
+.pt_job_status_running { color: #1f6fb2; }
+.pt_job_status_stale { color: #a85d00; }
+.pt_job_status_completed { color: #2b7d3c; }
+.pt_job_status_aborted { color: #b52b20; }
+.pt_job_status_cancelled, .pt_job_status_uploaded { color: #666; }
+.pt_job_status_running .glyphicon { animation: pt_job_spin 1.6s linear infinite; }
+@keyframes pt_job_spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .pt_job_status_running .glyphicon { animation: none; }
+}
+.pt_job_progress { height: 4px; margin: 2px 0; border-radius: 2px; background-color: #d5d5d5; overflow: hidden; }
+.pt_job_progress div { height: 100%; background-color: currentColor; }
+.pt_job_status_details { font-size: 0.85em; }
+h1 #job_title_status { font-size: 14px; font-weight: normal; }
+
 td.pt_row_details_toggle {
   cursor: pointer;
 }

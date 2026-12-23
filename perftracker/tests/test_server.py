@@ -1,14 +1,19 @@
 import json
+import threading
 import uuid
+from datetime import timedelta
+from unittest import skipUnless
 from urllib.parse import parse_qsl, urlsplit
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.db import connection, transaction
+from django.test import Client, TestCase, TransactionTestCase
+from django.utils import timezone
 
 from perftracker.models.comparison import PTCmpChartType
 from perftracker.models.hw_farm_node import HwFarmNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
-from perftracker.models.job import JobModel
+from perftracker.models.job import JobModel, pt_lock_job_uuid
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel
 
@@ -135,6 +140,136 @@ class JobTest(PTTestCase):
 
     def test_upload_without_uuid(self):
         self.assertEqual(self.upload(uuid=None).status_code, 400)
+
+
+class JobStatusTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        self.uuid = str(uuid.uuid1())
+        self.session = str(uuid.uuid4())
+
+    def heartbeat(self, **kwargs):
+        data = {'session': self.session, 'title': 'My job', 'suite_ver': '1', 'begin': '2024-04-30T10:00:00+00:00'}
+        return self.client.post('%s/job/%s/heartbeat' % (self.api, self.uuid), json.dumps({**data, **kwargs}),
+                                content_type='application/json')
+
+    def status(self):
+        job, = self.client.get(self.api + '/job/').json()['data']
+        polled, = self.client.get('%s/job/status/?ids=%d' % (self.api, job['id'])).json()['jobs']
+        self.assertEqual(polled['status'], job['status'])
+        return job['status']
+
+    def silence(self, seconds):
+        JobModel.objects.update(heartbeat=timezone.now() - timedelta(seconds=seconds))
+
+    def test_heartbeat_creates_the_job(self):
+        response = self.heartbeat(progress_done=1, progress_total=4, eta=30, cmdline='x' * 5000)
+        job = JobModel.objects.get()
+        self.assertEqual(response.json(), {'id': job.id})
+        self.assertEqual((job.title, str(job.uuid), job.tests_total), ('My job', self.uuid, 0))
+        self.assertEqual(self.status(), {'name': 'RUNNING', 'message': '', 'heartbeat_age': 0, 'percent': 25,
+                                         'done': 1, 'total': 4, 'eta': 30})
+        self.assertEqual(self.client.get('%s/job/%d' % (self.url, job.id)).status_code, 200)
+        self.assertEqual(self.client.get('%s/job/%d' % (self.api, job.id)).json()['status']['name'], 'RUNNING')
+
+    def test_stale(self):
+        self.heartbeat(eta=30)
+        self.silence(14)
+        self.assertEqual(self.status()['name'], 'RUNNING')
+        self.silence(15)
+        self.assertEqual((self.status()['name'], self.status()['eta']), ('STALE', None))
+        self.heartbeat()
+        self.assertEqual(self.status()['name'], 'RUNNING')
+
+    def test_end(self):
+        for status in ('COMPLETED', 'ABORTED', 'CANCELLED'):
+            with self.subTest(status=status):
+                self.session = str(uuid.uuid4())
+                self.heartbeat()
+                self.assertEqual(self.status()['name'], 'RUNNING')
+                self.heartbeat(status=status, status_msg='why')
+                self.silence(1000)
+                self.heartbeat()  # late
+                self.assertEqual((self.status()['name'], self.status()['message']), (status, 'why'))
+
+    def test_uploads_keep_the_status(self):
+        self.heartbeat(progress_done=1, progress_total=2)
+        self.assertContains(self.upload(uuid=self.uuid, append=True), 'appended')
+        self.assertContains(self.upload(uuid=self.uuid), 'updated')
+        job = JobModel.objects.get()
+        self.assertEqual((job.tests_total, job.duration), (1, timedelta(hours=1)))
+        end = job.end
+        self.heartbeat(status='COMPLETED')
+        self.assertEqual(self.status()['name'], 'COMPLETED')
+        self.assertEqual(JobModel.objects.get().end, end)
+
+    def test_save_does_not_overwrite_a_heartbeat(self):
+        self.heartbeat()
+        old = JobModel.objects.get()
+        self.heartbeat(status='COMPLETED')
+        old.title = 'New title'
+        old.save()
+        job = JobModel.objects.get()
+        self.assertEqual((job.title, job.status), ('New title', 'COMPLETED'))
+
+    def test_client_without_heartbeats(self):
+        self.upload()
+        self.assertEqual((self.status()['name'], self.status()['heartbeat_age']), ('UPLOADED', None))
+
+    def test_sort_by_status(self):
+        self.upload()
+        self.heartbeat()
+        data = self.client.get(self.api + '/job/?order[0][column]=2&order[0][dir]=desc').json()['data']
+        self.assertEqual([job['status']['name'] for job in data], ['RUNNING', 'UPLOADED'])
+
+    def test_newest(self):
+        self.upload()
+        response = self.client.get(self.api + '/job/status/').json()
+        self.assertEqual(response, {'newest': JobModel.objects.get().id, 'jobs': []})
+
+    def test_bad_requests(self):
+        for bad in ({'session': None}, {'status': 'STALE'}, {'progress_total': -1}, {'eta': float('nan')},
+                    {'eta': float('inf')}, {'progress_done': 'x'}, {'title': ''}, {'begin': '2024-04-30T10:00:00'}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.heartbeat(**bad).status_code, 400)
+        self.assertEqual(JobModel.objects.count(), 0)
+        url = '%s/job/%s/heartbeat' % (self.api, self.uuid)
+        self.assertEqual(self.client.post(url, '[]', content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.get(self.api + '/job/status/?ids=x').status_code, 400)
+        self.api = '/api/v1.0/0'
+        self.assertEqual(self.heartbeat().status_code, 404)
+
+
+@skipUnless(connection.vendor == 'postgresql', "needs PostgreSQL")
+class JobRaceTest(TransactionTestCase):
+    def test_first_upload_and_heartbeats(self):
+        project = ProjectModel.objects.create(name='Test project', nav_prio=1)
+        api = '/api/v1.0/%d/job/' % project.id
+        job_uuid = str(uuid.uuid1())
+        heartbeat = {'session': str(uuid.uuid4()), 'title': 'My job'}
+        job = {'uuid': job_uuid, 'project_name': project.name, 'job_title': 'My job', 'tests': [],
+               'begin': '2024-04-30T10:00:00+00:00', 'end': '2024-04-30T11:00:00+00:00'}
+        answers = []
+
+        def post(url, data):
+            answers.append(Client().post(url, json.dumps(data), content_type='application/json'))
+            connection.close()
+
+        with transaction.atomic():
+            # Like another upload that is creating the job now
+            pt_lock_job_uuid(job_uuid)
+            first = threading.Thread(target=post, args=(api + job_uuid + '/heartbeat', heartbeat))
+            first.start()
+            first.join(10)
+            self.assertEqual(answers[0].json(), {'id': None})  # it does not wait
+            others = [threading.Thread(target=post, args=(api, job)) for _ in range(3)]
+            for thread in others:
+                thread.start()
+        for thread in others:
+            thread.join(10)
+        self.assertEqual([a.status_code for a in answers], [200] * 4)
+        self.assertEqual(JobModel.objects.count(), 1)
 
 
 class RegressionTest(PTTestCase):

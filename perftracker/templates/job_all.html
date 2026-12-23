@@ -16,6 +16,7 @@
     <tr>
       <th class='colExpander'></th>
       <th class='colID'>ID</th>
+      <th class='colStatus'>Status</th>
       <th class='colEndDate'>Test run end</th>
       <th class='colProject'>Project</th>
       <th class='colHw'>Env</th>
@@ -36,6 +37,7 @@
     <tr>
       <th class='colExpander'></th>
       <th class='colID'>ID</th>
+      <th class='colStatus'>Status</th>
       <th class='colEndDate'>Test run end</th>
       <th class='colProject'>Project</th>
       <th class='colHw'>Env</th>
@@ -224,7 +226,7 @@ $(document).ready(function() {
         "serverSide": true,
         "lengthMenu": [[50, 200, 1000, -1], [50, 200, 1000, "All"]],
         "ajax": "/api/v{{ api_ver }}/{{ project.id }}/job/",
-        "order": [[ 2, "desc" ]],
+        "order": [[ 3, "desc" ]],
         "columns": [
             {
                 "className": 'pt_row_details_toggle',
@@ -233,6 +235,7 @@ $(document).ready(function() {
                 "defaultContent": "<span class='glyphicon glyphicon-triangle-right' aria-hidden='true'></span>",
             },
             { "data": "id" },
+            { "data": "status" },
             { "data": "end" },
             { "data": "project" },
             { "data": "env_node" },
@@ -275,6 +278,12 @@ $(document).ready(function() {
                 },
             },
             {
+                "targets": "colStatus",
+                "render": function ( data, type, row ) {
+                    return pt_draw_job_status(data);
+                },
+            },
+            {
                 "targets": "colDuration",
                 "type": "date",
                 "render": function ( data, type, row ) {
@@ -299,7 +308,7 @@ $(document).ready(function() {
             {
                 "targets": "colRunTitle",
                 "type": "string",
-                "orderData": [ 7, 1 ],
+                "orderData": [ 8, 1 ],
                 "render": function ( data, type, row ) {
                     return data;
                 },
@@ -307,7 +316,7 @@ $(document).ready(function() {
             {
                 "targets": "colTestVer",
                 "type": "string",
-                "orderData": [ 8, 1 ],
+                "orderData": [ 9, 1 ],
             },
             {
                 "targets": "colTests",
@@ -386,6 +395,40 @@ $(document).ready(function() {
                 }
             });
         }
+    });
+
+    // Refresh the active jobs in place, it keeps the opened details and the selection
+    var newest_job = null;
+
+    pt_poll_job_status('{{ api_ver }}', {{ project.id }}, function() {
+        return table.rows().data().toArray().filter(job => pt_job_is_active(job.status)).map(job => job.id);
+    }, function(data) {
+        var fields = table.settings()[0].aoColumns.map(column => column.mData);
+
+        table.rows().every(function() {
+            var row = this;
+            var job = data.jobs.find(job => job.id == row.data().id);
+            if (!job)
+                return;
+            // 'tests_total' is a part of the cell of 'tests_completed', so it goes first
+            $.each(['tests_total', 'tests_completed', 'tests_errors', 'testcases_total', 'testcases_errors', 'duration', 'end', 'status'],
+                function(i, field) {
+                    var cell = table.cell(row.index(), fields.indexOf(field));
+                    cell.data(job[field]);
+                    if (field == 'tests_errors' || field == 'testcases_errors')
+                        $(cell.node()).toggleClass('pt_test_errors', job[field] > 0);
+                });
+            $('#job_status_{0}'.ptFormat(job.id)).html(pt_draw_job_status(job.status));
+        });
+
+        // Show the new jobs, if it does not disturb the user
+        var is_new = newest_job !== null && data.newest > newest_job;
+        var is_busy = $('#jobs tr.shown').length || Object.keys(jobs_in_comparison).length || table.page() || table.search();
+        if (is_new && is_busy)
+            return;
+        newest_job = data.newest;
+        if (is_new)
+            table.ajax.reload(null, false);
     });
 
     /*
