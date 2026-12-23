@@ -61,6 +61,7 @@ urlpatterns = [
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_farm/(?P<hw_id>\d+)$', views.pt_hwfarm_node_id_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_farm/$', views.pt_hwfarm_node_all_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_lock/(?P<id>\d+)$', views.pt_hwfarm_node_lock_id_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_lock/timeline/$', views.pt_hwfarm_locks_timeline_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_lock/$', views.pt_hwfarm_node_lock_all_json),
 
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/artifact/$', views.pt_artifact_meta_all_json),

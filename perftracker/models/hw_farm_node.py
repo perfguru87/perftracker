@@ -127,4 +127,6 @@ class HwFarmNodeNestedSerializer(HwFarmNodeBaseSerializer):
         model = HwFarmNodeModel
         fields = ('order', 'id', 'name', 'os', 'hostname', 'purpose', 'ip', 'vendor', 'model',
                   'cpus_count', 'ram_gb', 'storage_tb', 'network_gbs', 'notes', 'locked_by',
-                  'cpu_info', 'ram_info', 'storage_info', 'network_info', 'dashboard', 'inv_id', 'phys_location')
+                  'cpu_info', 'ram_info', 'storage_info', 'network_info', 'dashboard', 'inv_id', 'phys_location', 'numa_nodes',
+                  'cpu_score_up', 'ram_score_up', 'disk_score_up', 'network_score_up', 'storage_flush_per_sec_up',
+                  'cpu_score_smp', 'ram_score_smp', 'disk_score_smp', 'network_score_smp', 'storage_flush_per_sec_smp')

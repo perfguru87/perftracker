@@ -624,6 +624,12 @@ class HwLockTest(PTTestCase):
         self.node.refresh_from_db()
         self.assertIsNone(self.node.locked_by)
 
+    def test_too_long_booking(self):
+        self.login()
+        data = {'title': 'lock', 'planned_dur_hrs': 10 ** 8, 'hw_nodes': [self.node.id], 'lock_type': {'name': ''}}
+        page = self.client.post(self.api + '/hw_lock/', json.dumps(data), content_type='application/json')
+        self.assertEqual(page.status_code, 400)
+
     def test_lock_types_with_the_same_name(self):
         self.login()
         HwFarmNodeLockTypeModel.objects.create(name='dup', bg_color='#111111', fg_color='#ffffff', order=2)
@@ -696,6 +702,24 @@ class NewSkinApiTest(PTTestCase):
                               ('per_page=2&page=2', [2, 1]), ('per_page=2&page=99', [0]), ('search=nothing', [])):
             with self.subTest(query=query):
                 self.assertEqual([p['title'] for p in self.problems(query)['problems']], ['Problem %d' % n for n in titles])
+
+    def test_locks_timeline(self):
+        other = ProjectModel.objects.create(name='Other project', nav_prio=2)
+        nodes = [HwFarmNodeModel.objects.create(name=name, hostname=name) for name in ('s1', 's2')]
+        nodes[0].projects.add(self.project)
+        nodes[1].projects.add(other)
+        self.login()
+        now = timezone.now()
+        self.send('post', '/hw_lock/', {'title': 'Mine', 'planned_dur_hrs': 5, 'hw_nodes': [n.id for n in nodes],
+                                        'lock_type': {'name': 'x'}})
+        old = HwFarmNodeLockModel.objects.create(title='Old', begin=now - timedelta(days=30), end=now - timedelta(days=29))
+        old.hw_nodes.add(nodes[0])
+        late = HwFarmNodeLockModel.objects.create(title='Late', begin=now - timedelta(days=3), planned_dur_hrs=1)
+        late.hw_nodes.add(nodes[0])
+        timeline = self.client.get(self.api + '/hw_lock/timeline/').json()
+        self.assertEqual([host['name'] for host in timeline['hosts']], ['s1'])
+        self.assertEqual([(lock['title'], lock['overdue'], lock['hosts'], lock['other_hosts']) for lock in timeline['locks']],
+                         [('Late', True, [nodes[0].id], []), ('Mine', False, [nodes[0].id], [nodes[1].id])])
 
     def test_project_after_default(self):
         """The default project has an explicit id, the next project must not get the same one"""

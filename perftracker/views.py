@@ -30,7 +30,7 @@ from perftracker.models.comparison import PTCmpTableType, PTCmpChartType
 from perftracker.models.hw_farm_node import HwFarmNodeModel, HwFarmNodeSimpleSerializer, HwFarmNodeNestedSerializer
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockSimpleSerializer, HwFarmNodeLockNestedSerializer, \
-    HwFarmNodesLocksTimeline
+    HwFarmNodesLocksTimeline, pt_locks_timeline
 from perftracker.models.job import JobModel, JobSimpleSerializer, JobNestedSerializer, JobDetailedSerializer, \
     JobStatusSerializer, JOB_COMPLETED, pt_lock_job_uuid
 from perftracker.models.problem import ProblemModel, ProblemSerializer, PROBLEM_KINDS, PROBLEM_STATUSES
@@ -1136,6 +1136,10 @@ def pt_hwfarm_node_lock_all_json(request, api_ver, project_id):
         return LockView.as_view()(request)
 
     return HttpResponseBadRequest("")
+
+
+def pt_hwfarm_locks_timeline_json(request, api_ver, project_id):
+    return pt_rest_ok(pt_locks_timeline(int(project_id)))
 
 
 @csrf_exempt

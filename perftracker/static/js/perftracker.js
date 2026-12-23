@@ -571,7 +571,7 @@ function pt_draw_hw_farm_node_details(d, err_msg)
         s += "<thead><th>Resource</th><th>UP score</th><th>SMP score</th></thead>";
         s += "<tr><td>CPU</td><td>{0}</td><td>{1}</td></tr>".ptFormat(d.cpu_score_up, d.cpu_score_smp);
         s += "<tr><td>RAM</td><td>{0}</td><td>{1}</td></tr>".ptFormat(d.ram_score_up, d.ram_score_smp);
-        s += "<tr><td>Storage</td><td>{0}</td><td>{1}</td></tr>".ptFormat(d.storage_score_up, d.storage_score_smp);
+        s += "<tr><td>Storage</td><td>{0}</td><td>{1}</td></tr>".ptFormat(d.disk_score_up, d.disk_score_smp);
         s += "<tr><td>Network</td><td>{0}</td><td>{1}</td></tr>".ptFormat(d.network_score_up, d.network_score_smp);
         s += "</tbody></table></div>";
         s += "</div></div>";

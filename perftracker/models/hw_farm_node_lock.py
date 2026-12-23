@@ -11,6 +11,8 @@ from rest_framework import serializers
 from perftracker.models.hw_farm_node import HwFarmNodeModel, HwFarmNodeNestedSerializer
 
 
+MAX_DUR_HRS = 10 * 366 * 24
+
 class HwFarmNodeLockTypeModel(models.Model):
     name     = models.CharField(max_length=128, help_text="Lock type name", blank=False)
     bg_color = models.CharField(max_length=7, help_text="The background color: #003399")
@@ -118,8 +120,10 @@ class HwFarmNodeLockModel(models.Model):
             raise SuspiciousOperation("'lock_type.name' is not set")
         try:
             x = int(json_data['planned_dur_hrs'])
-        except ValueError:
+        except (TypeError, ValueError, OverflowError):
             raise SuspiciousOperation("'planned_dur_hrs' must be an int")
+        if not 0 <= x <= MAX_DUR_HRS:
+            raise SuspiciousOperation("'planned_dur_hrs' must be from 0 to %d" % MAX_DUR_HRS)
 
     def pt_update(self, json_data):
         self.title = json_data['title']
@@ -181,6 +185,32 @@ class HwFarmNodeLockNestedSerializer(HwFarmNodeLockSimpleSerializer):
     def get_hw_nodes(self, lock):
         nodes = HwFarmNodeModel.objects.filter(Q(locked_by=lock.id) | Q(locked_by=None))
         return HwFarmNodeNestedSerializer(nodes, many=True).data
+
+
+def pt_locks_timeline(project_id):
+    """The hosts and their locks of the last days and the next ones, for the new skin"""
+    nodes = HwFarmNodeModel.objects.filter(hidden=False)
+    if project_id:
+        nodes = nodes.filter(projects=project_id)
+    nodes = list(nodes.order_by('order', 'id'))
+
+    now = timezone.now()
+    # The page shows 7 days before today and 3 days after it in the time zone of the user
+    begin, end = now - datetime.timedelta(days=9), now + datetime.timedelta(days=5)
+
+    ids = {n.id for n in nodes}
+    locks = HwFarmNodeLockModel.objects.filter(Q(end__gte=begin) | Q(end=None), begin__lte=end, hw_nodes__in=ids, deleted=False)
+    ret = []
+    for lock in locks.distinct().order_by('begin', 'id').select_related('lock_type').prefetch_related('hw_nodes'):
+        deadline = lock.begin + datetime.timedelta(hours=min(max(lock.planned_dur_hrs or 0, 0), MAX_DUR_HRS))
+        lock_type = HwFarmNodeLockTypeModel.pt_get_by_id(lock.lock_type)
+        ret.append({'id': lock.id, 'title': lock.title, 'owner': lock.owner, 'begin': lock.begin, 'end': lock.end,
+                    'deadline': deadline, 'active': lock.is_active(), 'overdue': lock.end is None and deadline < now,
+                    'hosts': [n.id for n in lock.hw_nodes.all() if n.id in ids],
+                    'other_hosts': [n.id for n in lock.hw_nodes.all() if n.id not in ids],
+                    'type': HwFarmNodeLockTypeSerializer(lock_type).data})
+    return {'locks': ret, 'types': [t.name for t in HwFarmNodeLockTypeModel.pt_get_all()],
+            'hosts': [{'id': n.id, 'name': n.name, 'purpose': n.purpose or '', 'locked_by': n.locked_by_id} for n in nodes]}
 
 
 class HwFarmNodesLocksTimeline:
@@ -249,7 +279,7 @@ class HwFarmNodesLocksTimeline:
                 if l.end:
                    end = l.end
                 elif l.planned_dur_hrs:
-                   end = l.begin + datetime.timedelta(hours=l.planned_dur_hrs)
+                   end = l.begin + datetime.timedelta(hours=min(max(l.planned_dur_hrs, 0), MAX_DUR_HRS))
                    if end < now_utc:
                        end = default_end
 
