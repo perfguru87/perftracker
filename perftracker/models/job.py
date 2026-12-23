@@ -189,14 +189,8 @@ class JobModel(models.Model):
         begin = j.get_datetime('begin', now)
         end = j.get_datetime('end', now)
 
-        self.tests_total = 0
-        self.tests_completed = 0
-        self.tests_failed = 0
-        self.tests_errors = 0
-        self.tests_warnings = 0
-
-        self.testcases_total = 0
-        self.testcases_errors = 0
+        for name, count in self._pt_count_tests([]).items():
+            setattr(self, name, count)
 
         self.deleted = False
 
@@ -231,36 +225,12 @@ class JobModel(models.Model):
                 else:
                     raise SuspiciousOperation(str(serializer.errors) + ", original json: " + str(env_node_json))
 
-        testcases = {}
-        #  Test Case (aka Section in comparison) is defined by 2 possible scenarios:
-        #    - tests with the same tag and different categories
-        #    - tests with no categories, and same group
-
         for t in tests_to_commit.values():
             t.job = self
             t.pt_save()
 
-            self.tests_total += 1
-            if t.pt_status_is_completed():
-                self.tests_completed += 1
-            test_ok = True
-            if t.pt_status_is_failed():
-                self.tests_failed += 1
-                test_ok = False
-            if t.errors:
-                test_ok = False
-            if t.warnings:
-                self.tests_warnings += 1
-
-            self.tests_errors += int(not test_ok)
-            testcase = t.tag if t.category else t.group
-            if testcase in testcases:
-                testcases[testcase] = testcases[testcase] and test_ok
-            else:
-                testcases[testcase] = test_ok
-
-        self.testcases_total = len(testcases)
-        self.testcases_errors = len([1 for ok in testcases.values() if not ok])
+        for name, count in self._pt_count_tests(tests_to_commit.values()).items():
+            setattr(self, name, count)
 
         if tests_to_delete:
             TestModel.pt_delete_tests(tests_to_delete.keys())
@@ -272,6 +242,77 @@ class JobModel(models.Model):
             self.regression_linked   = r
 
         self.save()
+
+    @staticmethod
+    def _pt_count_tests(tests):
+        """Returns the values of the counters of a job with these tests"""
+        counters = dict.fromkeys(('tests_total', 'tests_completed', 'tests_failed', 'tests_errors', 'tests_warnings'), 0)
+
+        testcases = {}
+        #  Test Case (aka Section in comparison) is defined by 2 possible scenarios:
+        #    - tests with the same tag and different categories
+        #    - tests with no categories, and same group
+
+        for t in tests:
+            test_ok = not t.pt_status_is_failed() and not t.errors
+            counters['tests_total'] += 1
+            counters['tests_completed'] += int(t.pt_status_is_completed())
+            counters['tests_failed'] += int(t.pt_status_is_failed())
+            counters['tests_errors'] += int(not test_ok)
+            counters['tests_warnings'] += int(bool(t.warnings))
+            testcase = t.tag if t.category else t.group
+            testcases[testcase] = testcases.get(testcase, True) and test_ok
+
+        counters['testcases_total'] = len(testcases)
+        counters['testcases_errors'] = len([1 for ok in testcases.values() if not ok])
+        return counters
+
+    @staticmethod
+    def pt_patch_tests(project_id, job_uuid, json_data):
+        """
+        Adds new tests to the job, and updates the ones that it has, by their uuids. All other tests stay.
+
+        A running client sends its results so, before the upload of the whole job. Only that upload sets everything
+        else: the attributes, the end and the regression of the job. Returns the job id, or None if there is no such job
+        """
+        from perftracker.models.test import TestModel
+
+        tests_json = json_data.get('tests')
+        if not isinstance(tests_json, list) or not all(isinstance(t, dict) and t.get('uuid') for t in tests_json):
+            raise SuspiciousOperation("'tests' must be a list of objects with uuids")
+
+        with transaction.atomic():
+            pt_lock_job_uuid(job_uuid)
+            job = JobModel.objects.filter(uuid=job_uuid, project_id=project_id).first()
+            if job is None:
+                return None
+
+            # The long fields are not needed for the counters
+            tests = {str(t.uuid): t for t in TestModel.objects.filter(job=job).defer(
+                'scores', 'deviations', 'links', 'attribs', 'cmdline', 'description')}
+            changed = {}
+            for t in tests_json:
+                u = TestModel.pt_get_uuid(t)
+                if u not in tests:
+                    if TestModel.objects.filter(uuid=u).exists():
+                        raise SuspiciousOperation("test %s belongs to another job" % u)
+                    seq_num = max((t.seq_num for t in tests.values()), default=0) + 1
+                    tests[u] = TestModel(uuid=u, seq_num=seq_num, job=job)
+                tests[u].pt_update(t)
+                changed[u] = tests[u]
+
+            key2test = {}
+            for t in tests.values():
+                t.pt_validate_uniqueness(key2test)
+            for t in changed.values():
+                t.save()
+
+            now = timezone.now()
+            jobs = JobModel.objects.filter(id=job.id)
+            # Not save(): it would overwrite the changes that an upload or a user makes now
+            jobs.update(upload=now, **JobModel._pt_count_tests(tests.values()))
+            jobs.filter(duration=timedelta(0), begin__lte=now).update(end=now)
+            return job.id
 
     @staticmethod
     def pt_on_heartbeat(project, job_uuid, json_data):
@@ -332,8 +373,8 @@ class JobModel(models.Model):
         else:
             updated = jobs.update(**report)
         if updated:
-            # There are no results yet, so the upload has not set the end
-            jobs.filter(duration=timedelta(0), tests_total=0, begin__lte=now).update(end=now)
+            # The job is not uploaded yet, so nothing else sets the end
+            jobs.filter(duration=timedelta(0), begin__lte=now).update(end=now)
         return job_id
 
     def pt_get_status(self):
@@ -395,8 +436,8 @@ class JobModel(models.Model):
 
 def handle_job_duration(job):
     if not job.duration:
-        # It has only heartbeats and no results yet
-        if job.heartbeat and not job.tests_total and job.begin and job.end:
+        # It has only heartbeats, and maybe the first results, but it is not uploaded yet
+        if job.heartbeat and job.begin and job.end:
             return max(0, int(round((job.end - job.begin).total_seconds())))
         return 0
     dur = int(round(job.duration.total_seconds()))
@@ -458,7 +499,7 @@ class JobStatusSerializer(JobBaseSerializer):
     """What changes while a job is running"""
     class Meta:
         model = JobModel
-        fields = ('id', 'status', 'end', 'duration', 'tests_total', 'tests_completed', 'tests_errors',
+        fields = ('id', 'status', 'end', 'duration', 'upload', 'tests_total', 'tests_completed', 'tests_errors',
                   'testcases_total', 'testcases_errors')
 
 

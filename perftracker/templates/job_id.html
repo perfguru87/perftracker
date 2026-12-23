@@ -21,6 +21,9 @@
 
 <div class='tab-content'>
 <div role='tabpanel' class='tab-pane active' id='tab_results'>
+  <div class='alert alert-info' id='job_new_results' style='display: none'>
+    The job has new results. <a href='' onclick='window.location.reload(); return false;'>Refresh the charts</a>
+  </div>
   {% if cmp_view.groups %}
     {% include '_cmp_sections.html' %}
   {% else %}
@@ -85,9 +88,29 @@ $(document).ready(function() {
 
     pt_ajax_job_details('{{ api_ver }}', {{ project.id }}, id, false);
 
+    var shown_upload = Date.parse('{{ obj.upload.isoformat }}'); // of the results in the table
+
     pt_poll_job_status('{{ api_ver }}', 0, () => [id], function(data) {
-        if (data.jobs.length)
-            $('#job_status_{0}, #job_title_status'.ptFormat(id)).html(pt_draw_job_status(data.jobs[0].status));
+        if (!data.jobs.length)
+            return;
+        var job = data.jobs[0];
+        $('#job_status_{0}, #job_title_status'.ptFormat(id)).html(pt_draw_job_status(job.status));
+
+        if (Date.parse(job.upload) === shown_upload)
+            return;
+        {% if not cmp_view.groups %}
+        if (job.tests_total && $('#tab_results').hasClass('active')) {
+            window.location.reload();
+            return;
+        }
+        {% endif %}
+        $('#job_new_results').show();
+        // Do not close the details that the user is reading, the next poll tries again
+        if (table.rows('.shown').any())
+            return;
+        shown_upload = Date.parse(job.upload);
+        table.ajax.reload(null, false);
+        pt_load_test_groups();
     });
 
     var table = $('#tests').DataTable( {
@@ -199,26 +222,32 @@ $(document).ready(function() {
 
     /* Test group switch handler */
     $('#tests_filter').after("<div id='tests_group_selector' class='pt_tests_group_selector'>Group filter: <select></select></div>");
-    $.ajax({
-        url: '/api/v{{ api_ver }}/{{ project.id }}/job/{0}/group/'.ptFormat({{ obj.id }}),
-        cache: true,
-        data: null,
-        type: 'GET',
-        timeout: 2000,
-        success: function(data, status) {
-            var selector = $('#tests_group_selector').children('select');
-            selector.append($('<option>', {value: 0, text: ''}));
-            $.each(data, function(i, item) {
-                selector.append($('<option>', {value: item.id, text: item.title}));
-            });
-            selector.change(function() {
-                pt_tests_repopulate(table, this.value);
-            });
-        },
-        error: function(data, status, error) {
-            $('#tests_group_selector').html(pt_draw_ajax_error(error));
-        }
+    $('#tests_group_selector select').append($('<option>', {value: 0, text: ''})).change(function() {
+        pt_tests_repopulate(table, this.value);
     });
+
+    // Adds the groups that are not in the selector yet
+    function pt_load_test_groups()
+    {
+        $.ajax({
+            url: '/api/v{{ api_ver }}/{{ project.id }}/job/{0}/group/'.ptFormat({{ obj.id }}),
+            cache: true,
+            data: null,
+            type: 'GET',
+            timeout: 2000,
+            success: function(data, status) {
+                var selector = $('#tests_group_selector').children('select');
+                $.each(data, function(i, item) {
+                    if (!selector.children('[value="{0}"]'.ptFormat(item.id)).length)
+                        selector.append($('<option>', {value: item.id, text: item.title}));
+                });
+            },
+            error: function(data, status, error) {
+                $('#tests_group_selector').html(pt_draw_ajax_error(error));
+            }
+        });
+    }
+    pt_load_test_groups();
 
     $('#job_tabs a').on('shown.bs.tab', function() {
         // the tab is in the URL, so that it survives a reload and can be shared

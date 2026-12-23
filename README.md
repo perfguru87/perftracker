@@ -127,6 +127,11 @@ The column 'Status' of the page 'Jobs' shows which jobs are running, their progr
 `eta` (seconds). The first heartbeat creates the job. A running job without heartbeats for 15 seconds is shown as stale. A job of a
 client that does not send them is shown as completed.
 
+A running client also sends its new results, so they are visible before the upload of the whole job:
+`PATCH /api/v1.0/<project id>/job/<job uuid>` with `{"tests": [...]}`, the same objects as in the upload. The server finds the
+tests by `uuid`: it adds the new ones, updates the known ones, and keeps the rest. Only an upload changes everything else and
+removes tests.
+
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
 
