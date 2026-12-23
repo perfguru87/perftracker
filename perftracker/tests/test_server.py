@@ -344,6 +344,30 @@ class JobStatusTest(PTTestCase):
         section = self.section()
         self.assertEqual((section.chart_type, section.x_axis_categories), (PTCmpChartType.BAR, [0]))
 
+    def test_x_axis_of_the_previous_run(self):
+        def run(numbers, status='RUNNING', **kwargs):
+            self.uuid = str(uuid.uuid1())
+            self.heartbeat(status=status)
+            tests = [{'tag': 'Reads', 'group': 'disk', 'scores': [1], 'category': '%d events' % n} for n in numbers]
+            self.upload(uuid=self.uuid, tests=tests, **{'suite_name': 's', 'cmdline': 'suite.py --quick', **kwargs})
+            page = self.client.get('%s/job/%d' % (self.url, JobModel.objects.get(uuid=self.uuid).id))
+            group, = page.context['cmp_view'].groups.values()
+            section, = group.sections.values()
+            return section.x_axis_categories
+
+        sizes = [0, 10, 20, 30, 40]
+        self.assertEqual(run([0]), [0])  # the first run
+        run(sizes, 'COMPLETED')
+        run([0, 10], 'CANCELLED')
+        self.assertEqual(run([0]), sizes)
+        self.assertEqual(run([0], 'COMPLETED', suite_name='ended'), [0])
+        self.assertEqual(run([0, 5]), [0, 5])  # the previous run was different
+        self.assertEqual(run([0], cmdline='suite.py'), [0])
+        self.assertEqual(run([0], cmdline=''), [0])
+        self.assertEqual(run([0], suite_name='other'), [0])
+        plan = [{'tag': 'Reads', 'group': 'disk', 'categories': ['0 events', '50 events']}]
+        self.assertEqual(run([0], planned_tests=plan), [0, 50])
+
     def test_planned_bars(self):
         self.heartbeat()
         section = self.chart(['small'], ['small', 'medium', 'large'])

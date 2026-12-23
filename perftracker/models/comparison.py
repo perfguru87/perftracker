@@ -586,12 +586,12 @@ class PTComparisonServSideView:
                 self.pt_add_test(job, i, t)
 
         # The charts of running jobs have the X axis of the whole run from the beginning
-        for job in self.job_objs:
-            for planned in job.pt_get_planned_tests():
-                group = self.groups.get(planned['group'])
-                section = group.sections.get(planned['tag']) if group else None
-                if section:
-                    section.planned_categories += planned['categories']
+        for i, job in enumerate(self.job_objs):
+            for group_tag, group in self.groups.items():
+                for tag, section in group.sections.items():
+                    if tag:
+                        tested = [t.category for t in section.series[i].tests]
+                        section.planned_categories += job.pt_get_planned_categories(group_tag, tag, tested)
 
         for g in self.groups.values():
             g.pt_init_chart_and_table()
