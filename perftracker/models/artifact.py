@@ -4,7 +4,6 @@ import mimetypes
 import os
 import sys
 from datetime import timedelta
-from distutils.dir_util import mkpath
 
 from django.conf import settings
 from django.core.exceptions import SuspiciousOperation
@@ -57,8 +56,8 @@ class ArtifactMetaModel(models.Model):
         if not exists:
             d = os.path.dirname(p)
             try:
-                 mkpath(d)
-            except:
+                 os.makedirs(d, exist_ok=True)
+            except OSError:
                  return pt_rest_err(http.client.INTERNAL_SERVER_ERROR, "Can't create directory %s" % d)
 
         flags = os.O_RDWR | os.O_EXCL | os.O_TRUNC

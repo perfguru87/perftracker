@@ -1,0 +1,35 @@
+# Runs the tests against a throwaway PostgreSQL 16, see 'make test'.
+# It does not touch the containers and the data of docker-compose.yml
+name: perftracker-test
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: perftracker_user
+      POSTGRES_PASSWORD: test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # -h: the server listens on TCP only when it is completely initialized
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  test:
+    build: .
+    image: perftracker-test
+    command: >
+      sh -c "python manage.py check
+      && python manage.py makemigrations --check --dry-run
+      && python manage.py test --noinput perftracker.tests"
+    volumes:
+      - ./compose/perftracker/settings_local.py:/usr/src/app/perftracker_django/settings_local.py:ro
+    environment:
+      SECRET_KEY: test
+      DB_NAME: perftracker_user
+      DB_PASSWORD: test
+    depends_on:
+      db:
+        condition: service_healthy

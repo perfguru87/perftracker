@@ -15,7 +15,7 @@ if (!String.prototype.ptFormat) {
 }
 
 function pt_date2str(dt, show_seconds = false) {
-    if (typeof dt == 'undefined')
+    if (dt == null)  // null or undefined
         return '';
 
     var now = new Date();

@@ -262,13 +262,16 @@ def pt_regression_id_html(request, project_id, regression_id):
     except RegressionModel.DoesNotExist:
         raise Http404
 
+    # a regression has no first/last job until the first job is linked to it
+    duration = pt_dur2str(obj.last_job.end - obj.first_job.end) if obj.first_job and obj.last_job else None
+
     # register 'range' template tag
 
     return pt_base_html(request, project_id, 'regression_id.html',
                       params={'jobs': obj.pt_get_linked_jobs(),
                               'first_job': obj.first_job,
                               'last_job': obj.last_job,
-                              'duration': pt_dur2str(obj.last_job.end - obj.first_job.end),
+                              'duration': duration,
                               'regr_view': PTRegressionServSideView(obj),
                               'PTCmpChartType': PTCmpChartType,
                               'PTCmpTableType': PTCmpTableType,

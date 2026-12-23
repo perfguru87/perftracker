@@ -10,3 +10,6 @@ local_settings.py
 .idea/
 .vscode/
 .venv/
+.env
+/static/
+/perftracker_django/settings_local.py

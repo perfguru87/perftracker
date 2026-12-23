@@ -24,8 +24,10 @@ class RegressionModel(models.Model):
     def __str__(self):
         return "#%d, %s" % (self.id, self.title)
 
-    def save(self):
-        super(RegressionModel, self).save()
+    def clean(self):
+        # 'jobs' may be left blank in the admin panel, but the DB column is not nullable
+        if self.jobs is None:
+            self.jobs = self.pt_get_linked_jobs().count() if self.pk else 0
 
     def pt_get_all_jobs(self, order='end'):
         return JobModel.objects.filter(regression_original=self, deleted=False).order_by(order).all()

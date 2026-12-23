@@ -11,9 +11,11 @@
     <ul>
       <table class='pt_regr_summary'>
       <tr><td><li>Jobs total:</td><td>{{ jobs|length }}</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+      {% if first_job and last_job %}
       <tr><td><li>First job:</td><td>#{{ first_job.id }}</td><td> - </td><td>{{ first_job.title }}</td><td> - </td><td>{{ first_job.end }}</td></tr>
       <tr><td><li>Last job:</td><td>#{{ last_job.id }}</td><td> - </td><td>{{ last_job.title }}</td><td> - </td><td>{{ last_job.end }}</td></tr>
       <tr><td></td><td></td><td></td><td style='text-align: right;'><b>Time range</b></td><td> - </td><td><b>{{ duration }}</b></td></tr>
+      {% endif %}
       </table>
     </ul>
     <div class='container'>
