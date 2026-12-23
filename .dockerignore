@@ -1,0 +1,14 @@
+.git
+.gitignore
+.idea
+.vscode
+.venv
+.env
+**/__pycache__
+**/*.py[cod]
+db.sqlite3
+perftracker.log
+perftracker_django/settings_local.py
+static
+Dockerfile
+docker-compose.yml

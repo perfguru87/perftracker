@@ -29,9 +29,6 @@ class RegressionModel(models.Model):
         if self.jobs is None:
             self.jobs = self.pt_get_linked_jobs().count() if self.pk else 0
 
-    def save(self):
-        super(RegressionModel, self).save()
-
     def pt_get_all_jobs(self, order='end'):
         return JobModel.objects.filter(regression_original=self, deleted=False).order_by(order).all()
 

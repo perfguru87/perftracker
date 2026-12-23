@@ -237,8 +237,8 @@ class JobModel(models.Model):
         job.regression_linked = None if job.regression_linked is not None else job.regression_original
         job.save()
 
-    def save(self):
-        super(JobModel, self).save()
+    def save(self, *args, **kwargs):
+        super(JobModel, self).save(*args, **kwargs)
 
         if self.regression_original is not None:
             self.regression_original.pt_set_first_last_job()

@@ -44,50 +44,104 @@ Primary criteria for version 1.0 are:
 
 ## Requirements
 
-- Python3.0+
-- Django2.0+
+- Docker with Docker Compose v2 to run the whole stack, or
+- Python 3.12+ (3.14 is recommended) to run the server on its own. It uses Django 5.2 LTS
+- PostgreSQL 14+ (16 is recommended) or SQLite
 
-## Installation
-### Install python3
+## Quick start with Docker Compose
 
-CentOS-7:
 ```
-sudo yum -y install https://centos7.iuscommunity.org/ius-release.rpm
-sudo yum -y install python36u
-sudo yum -y install python36u-pip
-sudo yum -y install openssl-devel
-sudo yum -y install python36u-devel
-export PYCURL_SSL_LIBRARY=openssl
-export LDFLAGS=-L/usr/local/opt/openssl/lib;export CPPFLAGS=-I/usr/local/opt/openssl/include;
-sudo pip3.6 install pycurl
+git clone https://github.com/perfguru87/perftracker.git
+cd perftracker
+./compose/gen-env.sh
+docker compose up -d --build
 ```
 
-MacOS:
+`gen-env.sh` creates the `.env` file with random passwords. Then open:
 
-Install [Mac port](https://www.macports.org/install.php) first
+| URL | What | Login |
+|---|---|---|
+| http://localhost/ | perftracker | |
+| http://localhost/admin/ | perftracker admin panel | `admin`, `PERFTRACKER_ADMIN_PASSWORD` from `.env` |
+| http://localhost/grafana/ | Grafana | `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
+| http://localhost:8428/vmui/ | VictoriaMetrics UI, available from the docker host only | |
 
-Then:
+If port 80 is busy, set `HTTP_PORT` in `.env`. The other settings are described there as well.
+
+### What is inside
+
+| Service | Image | Purpose |
+|---|---|---|
+| `nginx` | nginx 1.30 | The single entry point: serves static files, proxies to perftracker and Grafana |
+| `web` | built from `Dockerfile` | perftracker server (Python 3.14, gunicorn) |
+| `init` | same as `web` | Applies DB migrations, collects static files, creates the `admin` user and exits |
+| `db` | PostgreSQL 16 | perftracker database, `localhost:5433` on the docker host |
+| `victoriametrics` | VictoriaMetrics | Metrics storage, scrapes the perftracker server every 15 seconds |
+| `grafana` | Grafana | Dashboards, comes with the VictoriaMetrics data source and the 'PerfTracker server' dashboard |
+
+The data is kept in the docker volumes `pgdata`, `artifacts`, `vmdata` and `grafana`.
+
+### Common tasks
+
 ```
-sudo port install openssl
-export PYCURL_SSL_LIBRARY=openssl
-export LDFLAGS=-L/usr/local/opt/openssl/lib;export CPPFLAGS=-I/usr/local/opt/openssl/include;
-sudo port install py36-psycopg2
-pip3.6 install pycurl
+docker compose ps                    # status
+docker compose logs -f web           # server logs
+docker compose up -d --build         # upgrade after 'git pull', DB migrations are applied automatically
+docker compose down                  # stop, the data is kept
+docker compose exec -T db pg_dump -U perftracker_user perftracker_db > backup.sql
+```
+
+Django settings (LDAP, etc) are in `compose/perftracker/settings_local.py`, run `docker compose restart web`
+after changing them.
+
+To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
+and run `docker compose restart victoriametrics`.
+
+### Production notes
+
+- The stack serves plain HTTP. Terminate TLS in front of it and set `CSRF_TRUSTED_ORIGINS=https://your.host` in
+  `.env`, otherwise the admin panel login is rejected
+- Set `ALLOWED_HOSTS` to the real host name(s)
+- Jobs upload and viewing do not require authentication, so do not expose the server to the internet
+
+### Upgrading from the previous docker-compose.yml
+
+- The database volume is reused, and it keeps its old password: set `POSTGRES_PASSWORD=perftracker_password` in `.env`.
+  The admin panel password does not change either
+- The PostgreSQL version was not pinned before. If `db` complains about incompatible database files, the volume was
+  created by another major version: dump it with that version and restore into 16
+- Artifacts used to be stored inside the container. Copy them out **before** the upgrade:
+  `docker cp perftracker_backend:/usr/src/app/perftracker/artifacts ./artifacts-backup`, and back after it:
+  `docker cp ./artifacts-backup/. perftracker_backend:/var/perftracker/artifacts/` followed by
+  `docker compose exec -u root web chown -R perftracker /var/perftracker/artifacts`
+
+## Installation without Docker
+
+### Install system packages
+
+They are needed to build `python-ldap`.
+
+Debian/Ubuntu:
+```
+sudo apt-get install python3-venv python3-dev gcc libldap2-dev libsasl2-dev
+```
+
+RHEL/Fedora:
+```
+sudo dnf install python3-devel gcc openldap-devel cyrus-sasl-devel
+```
+
+MacOS: the Xcode command line tools are enough
+```
+xcode-select --install
 ```
 
 ### Install Django and other requirements
 
 ```
-sudo pip3.6 install -r requirements.txt
-```
-
-### Install WSGI
-
-https://docs.djangoproject.com/en/2.0/howto/deployment/wsgi/uwsgi/
-
-CentOS-7:
-```
-yum -y install uwsgi uwsgi-plugin-python3
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
 ```
 
 ### Connecting to a database
@@ -107,22 +161,22 @@ DATABASES = {
 EOD
 ```
 
-NOTE: please refere to Django [documentation](https://docs.djangoproject.com/en/2.1/ref/databases/) to see which databases are supported. For example Django 2.1 supports PosgtreSQL-9.4 and higher so it will not work on default CentOS-7 which has PostgreSQL-9.2 out of the box
+NOTE: please refer to Django [documentation](https://docs.djangoproject.com/en/5.2/ref/databases/) to see which databases are supported
 
 ### Create DB schema (apply migrations)
 ```
-python3.6 ./manage.py migrate
+python ./manage.py migrate
 ```
 
 ### Create Django admin panel superuser
 
 ```
-python3.6 ./manage.py createsuperuser
+python ./manage.py createsuperuser
 ```
 
 ### Authenticate via Active Directory
 In order to use AD `settings_local.py` should contain the following:
-```python3.7
+```python
 import ldap
 from django_auth_ldap.config import LDAPSearch
 
@@ -138,9 +192,17 @@ For more information please refer to [documentation](https://django-auth-ldap.re
 
 ## Running the server
 
+For development:
 ```
-python3.6 ./manage.py runserver 0.0.0.0:8000
+python ./manage.py runserver 0.0.0.0:8000
 ```
+
+In production use gunicorn behind a web server, see also the [Perftracker Configuration](#perftracker-configuration):
+```
+gunicorn --bind 127.0.0.1:8000 --workers 3 --timeout 120 perftracker_django.wsgi:application
+```
+
+The server exposes its own metrics in the Prometheus format at `/metrics`, close this URL on the web server if it is public.
 
 ## Managing the contents
 
@@ -214,4 +276,5 @@ and disable debug mode:
  DEBUG = False
 
 Note: if you set 'DEBUG = False' Django won't handle static files for you any more, your production web server
-(Apache or something) should take care of that
+(Apache or something) should take care of that: set STATIC_ROOT, run 'python ./manage.py collectstatic' and serve
+that directory as /static/. See compose/nginx/perftracker.conf for an example

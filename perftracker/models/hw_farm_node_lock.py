@@ -1,7 +1,6 @@
 import datetime
 from collections import OrderedDict
 
-import pytz
 from django.core.exceptions import SuspiciousOperation
 from django.db import models
 from django.db.models import Q
@@ -90,8 +89,8 @@ class HwFarmNodeLockModel(models.Model):
         verbose_name = "Hw Node Lock"
         verbose_name_plural = "Hw Node Locks"
 
-    def save(self):
-        super(HwFarmNodeLockModel, self).save()
+    def save(self, *args, **kwargs):
+        super(HwFarmNodeLockModel, self).save(*args, **kwargs)
 
         for n in HwFarmNodeModel.objects.filter(locked_by=self):
             n.locked_by = None
@@ -198,7 +197,7 @@ class HwFarmNodesLocksTimeline:
             return None
 
         now = datetime.datetime.now()
-        now_utc = datetime.datetime.utcnow().replace(tzinfo=pytz.utc)
+        now_utc = timezone.now()
 
         range_begin = (now - datetime.timedelta(days=7)).replace(hour=0, minute=0, second=0, microsecond=0)
         range_end = (now + datetime.timedelta(days=3)).replace(hour=0, minute=0, second=0, microsecond=0)

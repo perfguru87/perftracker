@@ -1,27 +1,40 @@
-# Use an official Python runtime as a parent image
-FROM python:3.9-slim
+FROM python:3.14-slim AS builder
 
-# Set environment variables
-ENV PYTHONDONTWRITEBYTECODE 1
-ENV PYTHONUNBUFFERED 1
+# python-ldap has no binary wheels, so it is compiled here
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev libldap2-dev libsasl2-dev \
+    && rm -rf /var/lib/apt/lists/*
 
-# Set work directory
+COPY requirements.txt /tmp/
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+
+
+FROM python:3.14-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus \
+    PATH=/opt/venv/bin:$PATH
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libldap2 libsasl2-2 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /opt/venv /opt/venv
+
 WORKDIR /usr/src/app/
+COPY . .
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y libpq-dev gcc libldap2-dev libsasl2-dev
+# The named volumes mounted here inherit the ownership of these directories.
+# /usr/src/app itself is writable because settings.py may create perftracker.log there.
+RUN useradd --system --no-create-home perftracker \
+    && mkdir -p static /var/perftracker/artifacts /tmp/prometheus \
+    && chown perftracker . static /var/perftracker/artifacts /tmp/prometheus
 
-# Install dependencies
-COPY requirements.txt /usr/src/app/
+USER perftracker
 
-# Create a virtual environment in the container at /usr/src/app/venv
-RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt
-
-# Copy project
-COPY . /usr/src/app/
-
-# Make port 8000 available to the world outside this container
 EXPOSE 8000
 
-# Define command to run the application using Gunicorn
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "perftracker_django.wsgi:application"]
+# The metrics files of the previous run must not be mixed with the new ones
+CMD ["sh", "-c", "rm -f /tmp/prometheus/*.db && exec gunicorn --bind 0.0.0.0:8000 --workers ${GUNICORN_WORKERS:-3} --timeout 120 perftracker_django.wsgi:application"]
