@@ -33,6 +33,23 @@ tr.even td.pt_test_errors {
 tr td.pt_test_errors {
   background-color: #f5cdc7 !important;
 }
+/* Job status */
+.pt_job_status { display: inline-block; min-width: 90px; white-space: nowrap; text-align: left; }
+.pt_job_status_running { color: #1f6fb2; }
+.pt_job_status_stale { color: #a85d00; }
+.pt_job_status_completed { color: #2b7d3c; }
+.pt_job_status_aborted { color: #b52b20; }
+.pt_job_status_cancelled { color: #666; }
+.pt_job_status_running .glyphicon { animation: pt_job_spin 1.6s linear infinite; }
+@keyframes pt_job_spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .pt_job_status_running .glyphicon { animation: none; }
+}
+.pt_job_progress { height: 4px; margin: 2px 0; border-radius: 2px; background-color: #d5d5d5; overflow: hidden; }
+.pt_job_progress div { height: 100%; background-color: currentColor; }
+.pt_job_status_details { font-size: 0.85em; }
+h1 #job_title_status { font-size: 14px; font-weight: normal; }
+
 td.pt_row_details_toggle {
   cursor: pointer;
 }
@@ -241,6 +258,11 @@ div.pt_tests_group_selector select {
 .pt_section {
   padding-bottom: 5px;
   border-bottom: 1px solid #ccc;
+}
+
+/* Tabs */
+.pt_tabs {
+  margin-bottom: 15px;
 }
 
 /* Comparison page */
@@ -622,3 +644,34 @@ table.dataTable.display tr th {
     text-decoration: none;
     cursor: pointer;
 }
+
+/* Home page */
+.pt_home_critical { color: #b52b20; }
+.pt_home_warning { color: #a85d00; }
+.pt_home_ok { color: #2b7d3c; }
+.pt_home_note { color: #666; font-size: 0.9em; }
+.pt_home_table td { overflow-wrap: anywhere; }
+.pt_home_table td.pt_nowrap { overflow-wrap: normal; width: 1%; }
+.pt_home_table > tbody > tr:first-child > td { border-top: 1px solid #ccc; }
+
+#pt_home .table-responsive { border: 0; }
+
+.pt_home_tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+.pt_home_tile { flex: 1 1 160px; padding: 10px 15px; border: 1px solid #ccc; border-radius: 4px; background-color: #f8f8f8; color: #333; }
+.pt_home_tile:hover, .pt_home_tile:focus { border-color: #888; color: #333; text-decoration: none; }
+.pt_home_tile_title { color: #555; }
+.pt_home_tile_value { font-size: 28px; line-height: 1.3; }
+.pt_home_tile_value .glyphicon { font-size: 18px; }
+.pt_home_tile_note { color: #666; font-size: 0.9em; }
+
+.pt_home_chart { display: flex; gap: 4px; height: 100px; border-bottom: 1px solid #999; }
+.pt_home_day { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
+.pt_home_day:hover { background-color: #eee; }
+.pt_home_day div { min-height: 3px; flex-shrink: 1; }
+.pt_home_day div:first-child { border-radius: 3px 3px 0 0; }
+.pt_home_bar_clean { background-color: #5b9bd0; }
+.pt_home_bar_problems { background-color: #b52b20; }
+.pt_home_axis { display: flex; justify-content: space-between; color: #666; font-size: 0.85em; }
+.pt_home_legend { display: flex; gap: 12px; margin-bottom: 6px; color: #666; font-size: 0.85em; }
+.pt_home_legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; }
+.pt_home_legend_max { margin-left: auto; }

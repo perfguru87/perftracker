@@ -9,8 +9,9 @@ import logging
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import SuspiciousOperation, ValidationError
+from django.db import transaction
 from django.db.models import Count
-from django.db.models import Q
+from django.db.models import Case, Q, Value, When
 from django.http import HttpResponse, HttpResponseRedirect, HttpResponseBadRequest, HttpResponseNotFound
 from django.http import JsonResponse, Http404
 from django.template import RequestContext
@@ -18,9 +19,10 @@ from django.template.response import TemplateResponse
 from django.views.decorators.csrf import csrf_exempt
 from django_datatables_view.base_datatable_view import BaseDatatableView
 
-from perftracker import __pt_version__
+from perftracker import __pt_version__, grafana
 from perftracker.forms import PTCmpDialogForm, PTHwFarmNodeLockForm, PTJobUploadForm
 from perftracker.helpers import pt_dur2str, pt_is_valid_uuid
+from perftracker.home import PTHomeView
 from perftracker.models.artifact import ArtifactMetaModel, ArtifactMetaSerializer
 from perftracker.models.comparison import ComparisonModel, ComparisonSimpleSerializer, ComparisonNestedSerializer, \
     PTComparisonServSideView
@@ -29,7 +31,8 @@ from perftracker.models.hw_farm_node import HwFarmNodeModel, HwFarmNodeSimpleSer
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockSimpleSerializer, HwFarmNodeLockNestedSerializer, \
     HwFarmNodesLocksTimeline
-from perftracker.models.job import JobModel, JobSimpleSerializer, JobNestedSerializer, JobDetailedSerializer
+from perftracker.models.job import JobModel, JobSimpleSerializer, JobNestedSerializer, JobDetailedSerializer, \
+    JobStatusSerializer, JOB_COMPLETED, pt_lock_job_uuid
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel, RegressionSimpleSerializer, RegressionNestedSerializer, \
     PTRegressionServSideView
@@ -102,7 +105,7 @@ def pt_base_html(request, project_id, template, params=None, obj=None):
     params = params if params else {}
 
     dentries = request.path.split("/")
-    verb = dentries[2] if len(dentries) > 3 else "comparison"
+    verb = dentries[2] if len(dentries) > 3 else "home"
 
     default_params = {'projects': ProjectModel().pt_get_all(),
                       'request': request,
@@ -111,17 +114,18 @@ def pt_base_html(request, project_id, template, params=None, obj=None):
                       'pt_version': __pt_version__,
                       'project': ProjectModel.pt_get_by_id(project_id),
                       'api_ver': API_VER,
+                      # The names are the same as in urls.py, the menu highlights the current one
                       'screens': [('Home', '/%d/home/' % project_id),
-                                  ('Regressions', '/%d/regression/' % project_id),
-                                  ('Comparisons', '/%d/comparison/' % project_id),
                                   ('Jobs', '/%d/job/' % project_id),
-                                  ('Hosts', '/%d/hw_farm/' % project_id)]}
+                                  ('Comparisons', '/%d/comparison/' % project_id),
+                                  ('Regressions', '/%d/regression/' % project_id),
+                                  ('Test Infrastructure', '/%d/hw_farm/' % project_id)]}
     params.update(default_params)
     return TemplateResponse(request, template, params)
 
 
 def pt_home_html(request, project_id):
-    return pt_base_html(request, project_id, 'home.html')
+    return pt_base_html(request, project_id, 'home.html', params={'home': PTHomeView(project_id)})
 
 
 def pt_comparison_all_html(request, project_id):
@@ -134,12 +138,24 @@ def pt_comparison_tables_info_json(request, api_ver, project_id, cmp_id, group_i
     except ComparisonModel.DoesNotExist:
         raise Http404
 
-    section_ids = [] if group_id is None and section_id is None else [int(section_id)]
-
-    ret = {}
+    section_ids = [] if section_id is None else [int(section_id)]
     obj.tables_type = PTCmpTableType.SHOW   # override optional table hiding
-    cmp_view = PTComparisonServSideView(obj, section_ids)
+    return _pt_tables_info_json(PTComparisonServSideView(obj, section_ids), section_ids)
 
+
+def pt_job_tables_info_json(request, api_ver, project_id, job_id, group_id=None, section_id=None):
+    try:
+        job = JobModel.objects.get(pk=job_id)
+    except JobModel.DoesNotExist:
+        raise Http404
+
+    section_ids = [] if section_id is None else [int(section_id)]
+    cmp_view = PTComparisonServSideView.pt_from_job(job, section_ids, tables_type=PTCmpTableType.SHOW)
+    return _pt_tables_info_json(cmp_view, section_ids)
+
+
+def _pt_tables_info_json(cmp_view, section_ids):
+    ret = {}
     for group in cmp_view.groups.values():
         for section in group.sections.values():
             if not section_ids or section.id in section_ids:
@@ -229,6 +245,12 @@ def pt_comparison_analyze_json(request, api_ver, project_id, cmp_id):
     return JsonResponse(pt_comparison_series_analyze(data), safe=False)
 
 
+def pt_comparison_metrics(request):
+    """The latest comparisons, for the filters in Grafana"""
+    comparisons = ComparisonModel.objects.filter(deleted=False).prefetch_related("_jobs").order_by("-id")[:500]
+    return HttpResponse(grafana.comparisons_metrics(comparisons), content_type="text/plain; version=0.0.4")
+
+
 def pt_comparison_id_html(request, project_id, cmp_id):
     try:
         obj = ComparisonModel.objects.get(pk=cmp_id)
@@ -239,6 +261,7 @@ def pt_comparison_id_html(request, project_id, cmp_id):
     cmp_view = PTComparisonServSideView(obj)
     return pt_base_html(request, project_id, 'comparison_id.html',
                       params={'jobs': cmp_view.job_objs,
+                              'api_obj': 'comparison',
                               'cmp_view': cmp_view,
                               'PTCmpChartType': PTCmpChartType,
                               'PTCmpTableType': PTCmpTableType,
@@ -302,14 +325,19 @@ def _pt_upload_job_json(data, job_title=None, project_name=None):
 
     new = False
     try:
-        job = JobModel.objects.get(uuid=uuid)
-    except JobModel.DoesNotExist:
-        new = True
-        title = j['job_title'] if 'job_title' in j else j['title']
-        job = JobModel(title=title, uuid=uuid)
-
-    try:
-        job.pt_update(j)
+        job = JobModel.objects.filter(uuid=uuid).first()
+        if job:
+            job.pt_update(j)
+        else:
+            with transaction.atomic():
+                # A heartbeat can create the same job at the same time
+                pt_lock_job_uuid(uuid)
+                job = JobModel.objects.filter(uuid=uuid).first()
+                if not job:
+                    new = True
+                    title = j['job_title'] if 'job_title' in j else j['title']
+                    job = JobModel(title=title, uuid=uuid)
+                job.pt_update(j)
     except (SuspiciousOperation, ValidationError) as e:
         return HttpResponse(str(e), status = http.client.BAD_REQUEST)
 
@@ -359,7 +387,15 @@ def pt_job_id_html(request, project_id, job_id):
         resp['Content-Disposition'] = 'attachment; filename=%s.json' % job.pt_gen_filename()
         return resp
 
-    return pt_base_html(request, project_id, 'job_id.html', obj=job)
+    cmp_view = PTComparisonServSideView.pt_from_job(job)
+    return pt_base_html(request, project_id, 'job_id.html',
+                        params={'jobs': cmp_view.job_objs,
+                                'api_obj': 'job',
+                                'cmp_view': cmp_view,
+                                'PTCmpChartType': PTCmpChartType,
+                                'PTCmpTableType': PTCmpTableType,
+                                },
+                        obj=job)
 
 
 # @login_required
@@ -374,8 +410,16 @@ def pt_hwfarm_all_html(request, project_id):
 
 
 # @login_required
-def pt_hwfarm_id_html(request, project_id, id):
-    return pt_base_html(request, project_id, 'hw_farm_node_id.html')
+def pt_hwfarm_id_html(request, project_id, hw_id):
+    try:
+        node = HwFarmNodeModel.objects.get(pk=hw_id)
+    except HwFarmNodeModel.DoesNotExist:
+        raise Http404
+
+    jobs = JobModel.objects.filter(env_nodes__hw_node=node, deleted=False).distinct().order_by('-id')
+    if project_id:
+        jobs = jobs.filter(project_id=project_id)
+    return pt_base_html(request, project_id, 'hw_farm_node_id.html', params={'jobs': jobs[:100]}, obj=node)
 
 
 # Json views ###
@@ -402,7 +446,7 @@ def pt_job_all_json(request, api_ver, project_id):
         model = JobModel
 
         # define the columns that will be returned
-        columns = ['', 'id', 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
+        columns = ['', 'id', 'status', 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
                    'suite_ver', 'duration', 'tests_total', 'tests_completed', 'tests_errors',
                    'testcases_total', 'testcases_errors']
 
@@ -410,7 +454,7 @@ def pt_job_all_json(request, api_ver, project_id):
         # order is important and should be same as order of columns
         # displayed by datatables. For non sortable columns use empty
         # value like ''
-        order_columns = ['', 'id', 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
+        order_columns = ['', 'id', ['shown_status', 'heartbeat'], 'end', 'project', 'env_node', 'product_name', 'product_ver', 'title',
                          'suite_ver', 'duration', 'tests_total', 'tests_completed', 'tests_errors',
                          'testcases_total', 'testcases_errors']
 
@@ -431,6 +475,9 @@ def pt_job_all_json(request, api_ver, project_id):
 
             qs = qs.filter(Q(deleted=False))
 
+            # A job without a reported status is shown as completed, sort it so
+            qs = qs.annotate(shown_status=Case(When(status='', then=Value(JOB_COMPLETED)), default='status'))
+
             # more advanced example using extra parameters
             # filter_title = self.request.GET.get(u'title', None)
             #
@@ -450,6 +497,39 @@ def pt_job_all_json(request, api_ver, project_id):
         return _pt_upload_job_json(request.body.decode('utf-8'))
 
     return JobJson.as_view()(request)
+
+
+@csrf_exempt
+def pt_job_heartbeat_json(request, api_ver, project_id, job_uuid):
+    if request.method != 'POST':
+        return pt_rest_method_not_allowed(request)
+    # Like the upload of a job, it needs no login
+    try:
+        data = json.loads(request.body)
+        if not isinstance(data, dict):
+            raise ValueError("a json object is expected")
+        job_uuid = job_uuid.lower()
+        if not pt_is_valid_uuid(job_uuid):
+            raise ValueError("job uuid '%s' is not valid" % job_uuid)
+        job_id = JobModel.pt_on_heartbeat(ProjectModel.objects.get(pk=project_id), job_uuid, data)
+    except ProjectModel.DoesNotExist:
+        return pt_rest_not_found("project %s doesn't exist" % project_id)
+    except (ValueError, SuspiciousOperation) as e:
+        return pt_rest_bad_req(str(e))
+    return pt_rest_ok(id=job_id)
+
+
+def pt_job_status_json(request, api_ver, project_id):
+    """The status of the jobs ?ids=1,2,3 and the id of the newest job, for the pages that refresh themselves"""
+    try:
+        ids = [int(i) for i in request.GET.get('ids', '').split(',') if i][:1000]
+    except ValueError:
+        return pt_rest_bad_req("'ids' must be a list of numbers")
+    jobs = JobModel.objects.filter(deleted=False)
+    if int(project_id):
+        jobs = jobs.filter(project_id=project_id)
+    newest = jobs.order_by('-id').values_list('id', flat=True).first()
+    return pt_rest_ok(newest=newest or 0, jobs=JobStatusSerializer(jobs.filter(id__in=ids), many=True).data)
 
 
 @csrf_exempt
@@ -823,6 +903,17 @@ def pt_regression_test_id_json(request, api_ver, project_id, regression_id, grou
 @csrf_exempt
 def pt_hwfarm_node_all_json(request, api_ver, project_id):
     project_id = int(project_id)
+
+    if request.method == 'POST':
+        # Like the upload of a job, it needs no login
+        try:
+            node, created = HwFarmNodeModel.pt_register(ProjectModel.objects.get(pk=project_id), json.loads(request.body))
+        except ProjectModel.DoesNotExist:
+            return pt_rest_not_found("project %d doesn't exist" % project_id)
+        except (ValueError, SuspiciousOperation) as e:
+            return pt_rest_bad_req(str(e))
+        logger.info("host %s has been %s", node, "registered" if created else "updated")
+        return pt_rest_ok(id=node.id, created=created)
 
     class HwFarmNodeJson(BaseDatatableView):
         # The model we're going to show

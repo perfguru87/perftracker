@@ -1,12 +1,20 @@
 import json
+import threading
 import uuid
+from datetime import timedelta
+from unittest import skipUnless
+from urllib.parse import parse_qsl, urlsplit
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.cache import cache
+from django.db import connection, transaction
+from django.test import Client, TestCase, TransactionTestCase
+from django.utils import timezone
 
+from perftracker.models.comparison import PTCmpChartType
 from perftracker.models.hw_farm_node import HwFarmNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
-from perftracker.models.job import JobModel
+from perftracker.models.job import JobModel, pt_lock_job_uuid
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel
 
@@ -38,6 +46,144 @@ class PagesTest(PTTestCase):
         self.assertContains(self.client.get('/metrics'), 'django_http')
 
 
+class HomeTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def run_job(self, title='My job', hours_ago=1, scores=(1,), errors=0, **kwargs):
+        end = timezone.now() - timedelta(hours=hours_ago)
+        self.upload(job_title=title, begin=(end - timedelta(hours=1)).isoformat(), end=end.isoformat(),
+                    tests=[{'tag': 'latency', 'group': 'disk', 'scores': list(scores), 'errors': errors}], **kwargs)
+        return JobModel.objects.latest('id')
+
+    def heartbeat(self, status, seconds_ago=0):
+        job = {'session': str(uuid.uuid4()), 'title': 'Live job', 'status': status, 'status_msg': 'no disk'}
+        self.client.post('%s/job/%s/heartbeat' % (self.api, uuid.uuid1()), json.dumps(job), content_type='application/json')
+        job = JobModel.objects.filter(title='Live job').latest('id')
+        JobModel.objects.filter(id=job.id).update(heartbeat=timezone.now() - timedelta(seconds=seconds_ago))
+        return job
+
+    def home(self, project_id=None):
+        page = self.client.get('/%d/home/' % (self.project.id if project_id is None else project_id))
+        self.assertEqual(page.status_code, 200)
+        return page.context['home']
+
+    def attention(self):
+        return [(item.severity, item.kind, item.title) for item in self.home().attention]
+
+    def test_menu(self):
+        page = self.client.get(self.url + '/home/')
+        self.assertEqual([name for name, url in page.context['screens']],
+                         ['Home', 'Jobs', 'Comparisons', 'Regressions', 'Test Infrastructure'])
+        for name, url in page.context['screens']:
+            with self.subTest(name=name):
+                self.assertContains(self.client.get(url), '<li class="active"> <a href="%s">%s</a> </li>' % (url, name), html=True)
+        self.assertRedirects(self.client.get('/'), '/1/home/', fetch_redirect_response=False)
+
+    def test_empty(self):
+        self.assertContains(self.client.get(self.url + '/home/'), 'There are no jobs yet')
+
+    def test_no_problems(self):
+        self.run_job()
+        self.assertEqual(self.attention(), [])
+        self.assertEqual(self.home().recent_count, 1)
+
+    def test_latest_run_counts(self):
+        self.run_job(hours_ago=5, errors=1)
+        self.run_job('Other job', hours_ago=4)
+        failed = self.run_job('Other job', hours_ago=3, errors=2)
+        self.run_job(hours_ago=2)
+        self.assertEqual(self.attention(), [('critical', 'Job', '#%d Other job' % failed.id)])
+        self.assertEqual(sum(day['problems'] for day in self.home().activity), 2)
+
+    def test_old_problem(self):
+        self.run_job(hours_ago=24 * 8, errors=1)
+        self.assertEqual(self.attention(), [])
+
+    def test_job_status(self):
+        for status, seconds_ago, running, problems in (('RUNNING', 0, 1, 0), ('RUNNING', 60, 0, 1), ('ABORTED', 0, 0, 1),
+                                                       ('CANCELLED', 0, 0, 0), ('COMPLETED', 0, 0, 0)):
+            with self.subTest(status=status, seconds_ago=seconds_ago):
+                JobModel.objects.all().delete()
+                self.heartbeat(status, seconds_ago)
+                home = self.home()
+                self.assertEqual((len(home.running), len(home.attention)), (running, problems))
+                self.assertEqual(sum(day['problems'] for day in home.activity), problems)
+
+    def test_degraded_regression(self):
+        for n, score in enumerate((100, 100, 80)):
+            self.run_job(hours_ago=9 - n, scores=(score,), regression_tag='v2')
+        self.assertEqual([(severity, kind) for severity, kind, _ in self.attention()], [('warning', 'Regression')])
+        cache.clear()
+        self.run_job(scores=(10,), regression_tag='v2')
+        self.assertEqual([(severity, kind) for severity, kind, _ in self.attention()], [('critical', 'Regression')])
+
+    def test_overdue_lock(self):
+        host = HwFarmNodeModel.objects.create(name='s1', hostname='s1')
+        host.projects.add(self.project)
+        self.assertEqual((self.home().hosts_free, self.attention()), (1, []))
+        lock = HwFarmNodeLockModel.objects.create(title='Mine', planned_dur_hrs=2, begin=timezone.now() - timedelta(hours=1))
+        lock.hw_nodes.add(host)
+        lock.save()
+        self.assertEqual((self.home().hosts_free, self.attention()), (0, []))
+        lock.begin -= timedelta(hours=5)
+        lock.save()
+        self.assertEqual(self.attention(), [('warning', 'Host lock', 'Mine')])
+
+    def test_projects(self):
+        self.run_job(errors=1)
+        other = ProjectModel.objects.create(name='Other project', nav_prio=2)
+        self.assertEqual(self.home(other.id).attention_count, 0)
+        self.assertEqual(self.home(0).attention_count, 1)
+
+
+class GrafanaTest(PTTestCase):
+    def compare(self, *runs, title='My comparison', scheme='http'):
+        """Creates a comparison with one job for each run"""
+        jobs = []
+        for run in runs:
+            url = '%s://grafana/d/%%s?var-run=%s' % (scheme, run)
+            links = {'Grafana chart': url % 'perf-chart' + '&var-chart=a%2Fb+c'} if run else {}
+            tests = [{'tag': 'latency', 'group': 'disk', 'scores': [1], 'category': '%d events' % n, 'links': links}
+                     for n in range(4)]
+            self.upload(tests=tests, links={'Grafana': url % 'perf-run'} if run else {})
+            jobs.append(JobModel.objects.latest('id').id)
+        response = self.client.post(self.api + '/comparison/', json.dumps({'title': title, 'jobs': jobs}),
+                                    content_type='application/json')
+        return response.json()['id']
+
+    def link(self, *runs, **kwargs):
+        """The parameters of the link on the only chart of a comparison"""
+        self.cmp_id = self.compare(*runs, **kwargs)
+        page = self.client.get('%s/comparison/%d' % (self.url, self.cmp_id))
+        self.assertEqual(page.status_code, 200)
+        group, = page.context['cmp_view'].groups.values()
+        section, = group.sections.values()
+        return dict(parse_qsl(urlsplit(section.grafana_url).query))
+
+    def test_link(self):
+        self.assertEqual(self.link('r1', 'r2'), {
+            'var-run': 'r1', 'var-chart': 'a/b c', 'var-comparison': 'comparison-%d|r1|r2' % self.cmp_id})
+
+    def test_link_of_some_jobs(self):
+        self.assertEqual(self.link(None, 'r2'), {
+            'var-run': 'r2', 'var-chart': 'a/b c', 'var-comparison': 'comparison-%d|r2' % self.cmp_id})
+
+    def test_no_link(self):
+        self.assertEqual(self.link(None, None), {})
+
+    def test_unsafe_link(self):
+        self.assertEqual(self.link('r1', scheme='javascript'), {})
+
+    def test_comparisons_metrics(self):
+        first = self.compare('r1', 'r2', title='A "quoted" \\ title\n')
+        self.compare(None)
+        self.assertEqual(self.client.get('/metrics/comparisons').content.decode(),
+                         'perf_comparison{id="%d",title="#%d A \'quoted\' / title",runs="comparison-%d|r1|r2"} 1\n'
+                         % (first, first, first))
+
+
 class JobTest(PTTestCase):
     def test_upload(self):
         self.assertContains(self.upload(), 'created')
@@ -45,6 +191,37 @@ class JobTest(PTTestCase):
         self.assertEqual(job.tests_total, 1)
         self.assertEqual(self.client.get('%s/job/%d' % (self.url, job.id)).status_code, 200)
         self.assertEqual(self.client.get('%s/job/%d' % (self.api, job.id)).json()['title'], 'My job')
+
+    def test_page(self):
+        def test(category, **kwargs):
+            return {'tag': 'back\\slash\\', 'group': 'disk', 'scores': [1], 'category': category, **kwargs}
+
+        link = 'http://grafana/d/perf-chart?var-run=r1'
+        self.upload(tests=[test('%d events' % n, links={'Grafana chart': link}) for n in range(6)],
+                    links={'Grafana': link})
+        job = JobModel.objects.get()
+        page = self.client.get('%s/job/%d' % (self.url, job.id))
+        for tab in ('results', 'data', 'details'):
+            self.assertContains(page, "id='tab_%s'" % tab)
+        self.assertContains(page, 'title: "back\\\\slash\\\\"')  # escaped, or the script is broken
+        self.assertContains(page, '/job/%d";' % job.id)  # the root of API
+
+        group, = page.context['cmp_view'].groups.values()
+        section, = group.sections.values()
+        self.assertEqual(section.chart_type, PTCmpChartType.XYLINE)
+        self.assertEqual(section.grafana_url, link)
+
+        # The table is hidden, the page loads it on demand
+        for path in ('tables', 'group/0/section/%d' % section.id):
+            tables = self.client.get('%s/job/%d/%s' % (self.api, job.id, path)).json()
+            self.assertEqual(list(tables), [str(section.id)])
+            self.assertEqual(len(tables[str(section.id)]['table_data']), 6)
+        self.assertEqual(self.client.get('%s/job/0/tables' % self.api).status_code, 404)
+
+    def test_page_without_tests(self):
+        self.upload(tests=[])
+        page = self.client.get('%s/job/%d' % (self.url, JobModel.objects.get().id))
+        self.assertContains(page, 'The job has no test results')
 
     def test_append(self):
         job_uuid = str(uuid.uuid1())
@@ -56,6 +233,138 @@ class JobTest(PTTestCase):
 
     def test_upload_without_uuid(self):
         self.assertEqual(self.upload(uuid=None).status_code, 400)
+
+
+class JobStatusTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        self.uuid = str(uuid.uuid1())
+        self.session = str(uuid.uuid4())
+
+    def heartbeat(self, **kwargs):
+        data = {'session': self.session, 'title': 'My job', 'suite_ver': '1', 'begin': '2024-04-30T10:00:00+00:00'}
+        return self.client.post('%s/job/%s/heartbeat' % (self.api, self.uuid), json.dumps({**data, **kwargs}),
+                                content_type='application/json')
+
+    def status(self):
+        job, = self.client.get(self.api + '/job/').json()['data']
+        polled, = self.client.get('%s/job/status/?ids=%d' % (self.api, job['id'])).json()['jobs']
+        self.assertEqual(polled['status'], job['status'])
+        return job['status']
+
+    def silence(self, seconds):
+        JobModel.objects.update(heartbeat=timezone.now() - timedelta(seconds=seconds))
+
+    def test_heartbeat_creates_the_job(self):
+        response = self.heartbeat(progress_done=1, progress_total=4, eta=30, cmdline='x' * 5000)
+        job = JobModel.objects.get()
+        self.assertEqual(response.json(), {'id': job.id})
+        self.assertEqual((job.title, str(job.uuid), job.tests_total), ('My job', self.uuid, 0))
+        self.assertEqual(self.status(), {'name': 'RUNNING', 'message': '', 'heartbeat_age': 0, 'percent': 25,
+                                         'done': 1, 'total': 4, 'eta': 30})
+        self.assertEqual(self.client.get('%s/job/%d' % (self.url, job.id)).status_code, 200)
+        self.assertEqual(self.client.get('%s/job/%d' % (self.api, job.id)).json()['status']['name'], 'RUNNING')
+
+    def test_stale(self):
+        self.heartbeat(eta=30)
+        self.silence(14)
+        self.assertEqual(self.status()['name'], 'RUNNING')
+        self.silence(15)
+        self.assertEqual((self.status()['name'], self.status()['eta']), ('STALE', None))
+        self.heartbeat()
+        self.assertEqual(self.status()['name'], 'RUNNING')
+
+    def test_end(self):
+        for status in ('COMPLETED', 'ABORTED', 'CANCELLED'):
+            with self.subTest(status=status):
+                self.session = str(uuid.uuid4())
+                self.heartbeat()
+                self.assertEqual(self.status()['name'], 'RUNNING')
+                self.heartbeat(status=status, status_msg='why')
+                self.silence(1000)
+                self.heartbeat()  # late
+                self.assertEqual((self.status()['name'], self.status()['message']), (status, 'why'))
+
+    def test_uploads_keep_the_status(self):
+        self.heartbeat(progress_done=1, progress_total=2)
+        self.assertContains(self.upload(uuid=self.uuid, append=True), 'appended')
+        self.assertContains(self.upload(uuid=self.uuid), 'updated')
+        job = JobModel.objects.get()
+        self.assertEqual((job.tests_total, job.duration), (1, timedelta(hours=1)))
+        end = job.end
+        self.heartbeat(status='COMPLETED')
+        self.assertEqual(self.status()['name'], 'COMPLETED')
+        self.assertEqual(JobModel.objects.get().end, end)
+
+    def test_save_does_not_overwrite_a_heartbeat(self):
+        self.heartbeat()
+        old = JobModel.objects.get()
+        self.heartbeat(status='COMPLETED')
+        old.title = 'New title'
+        old.save()
+        job = JobModel.objects.get()
+        self.assertEqual((job.title, job.status), ('New title', 'COMPLETED'))
+
+    def test_client_without_heartbeats(self):
+        self.upload()
+        self.assertEqual((self.status()['name'], self.status()['heartbeat_age']), ('COMPLETED', None))
+
+    def test_sort_by_status(self):
+        self.upload()
+        self.heartbeat()
+        self.uuid = str(uuid.uuid1())
+        self.heartbeat(status='ABORTED')
+        data = self.client.get(self.api + '/job/?order[0][column]=2&order[0][dir]=desc').json()['data']
+        self.assertEqual([job['status']['name'] for job in data], ['RUNNING', 'COMPLETED', 'ABORTED'])
+
+    def test_newest(self):
+        self.upload()
+        response = self.client.get(self.api + '/job/status/').json()
+        self.assertEqual(response, {'newest': JobModel.objects.get().id, 'jobs': []})
+
+    def test_bad_requests(self):
+        for bad in ({'session': None}, {'status': 'STALE'}, {'progress_total': -1}, {'eta': float('nan')},
+                    {'eta': float('inf')}, {'progress_done': 'x'}, {'title': ''}, {'begin': '2024-04-30T10:00:00'}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.heartbeat(**bad).status_code, 400)
+        self.assertEqual(JobModel.objects.count(), 0)
+        url = '%s/job/%s/heartbeat' % (self.api, self.uuid)
+        self.assertEqual(self.client.post(url, '[]', content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.get(self.api + '/job/status/?ids=x').status_code, 400)
+        self.api = '/api/v1.0/0'
+        self.assertEqual(self.heartbeat().status_code, 404)
+
+
+@skipUnless(connection.vendor == 'postgresql', "needs PostgreSQL")
+class JobRaceTest(TransactionTestCase):
+    def test_first_upload_and_heartbeats(self):
+        project = ProjectModel.objects.create(name='Test project', nav_prio=1)
+        api = '/api/v1.0/%d/job/' % project.id
+        job_uuid = str(uuid.uuid1())
+        heartbeat = {'session': str(uuid.uuid4()), 'title': 'My job'}
+        job = {'uuid': job_uuid, 'project_name': project.name, 'job_title': 'My job', 'tests': [],
+               'begin': '2024-04-30T10:00:00+00:00', 'end': '2024-04-30T11:00:00+00:00'}
+        answers = []
+
+        def post(url, data):
+            answers.append(Client().post(url, json.dumps(data), content_type='application/json'))
+            connection.close()
+
+        with transaction.atomic():
+            # Like another upload that is creating the job now
+            pt_lock_job_uuid(job_uuid)
+            first = threading.Thread(target=post, args=(api + job_uuid + '/heartbeat', heartbeat))
+            first.start()
+            first.join(10)
+            self.assertEqual(answers[0].json(), {'id': None})  # it does not wait
+            others = [threading.Thread(target=post, args=(api, job)) for _ in range(3)]
+            for thread in others:
+                thread.start()
+        for thread in others:
+            thread.join(10)
+        self.assertEqual([a.status_code for a in answers], [200] * 4)
+        self.assertEqual(JobModel.objects.count(), 1)
 
 
 class RegressionTest(PTTestCase):
@@ -92,6 +401,61 @@ class RegressionTest(PTTestCase):
         self.assertEqual(self.admin_save('%d/change/' % regression.id).status_code, 302)
         regression.refresh_from_db()
         self.assertEqual(regression.jobs, 1)
+
+
+class HostTest(PTTestCase):
+    HW_UUID = str(uuid.uuid4())
+    PROFILE = {'hw_uuid': HW_UUID, 'name': 'mac', 'hostname': 'mac.local', 'os': 'macOS 26', 'vendor': 'Apple',
+               'model': 'Mac17,8', 'cpus_count': 18, 'cpu_info': 'Apple M5 Pro', 'ram_gb': 64, 'storage_tb': 1}
+
+    def register(self, **kwargs):
+        return self.client.post(self.api + '/hw_farm/', json.dumps({**self.PROFILE, **kwargs}),
+                                content_type='application/json')
+
+    def test_register(self):
+        response = self.register().json()
+        self.assertTrue(response['created'])
+        node = HwFarmNodeModel.objects.get()
+        self.assertEqual((response['id'], node.cpus_count, node.model), (node.id, 18, 'Mac17,8'))
+        self.assertEqual(list(node.projects.all()), [self.project])
+
+    def test_register_again(self):
+        self.register()
+        HwFarmNodeModel.objects.update(name='my mac', purpose='tests')
+        response = self.register(os='macOS 27', hostname='other.local', purpose='x', ssh_user='x')
+        self.assertFalse(response.json()['created'])
+        node = HwFarmNodeModel.objects.get()
+        self.assertEqual((node.os, node.hostname), ('macOS 27', 'other.local'))
+        self.assertEqual((node.name, node.purpose, node.ssh_user), ('my mac', 'tests', ''))
+
+    def test_register_a_host_added_by_hand(self):
+        node = HwFarmNodeModel.objects.create(name='by hand', hostname='mac.local')
+        node.projects.add(self.project)
+        self.assertEqual(self.register().json(), {'id': node.id, 'created': False})
+
+    def test_bad_requests(self):
+        self.assertEqual(self.register(hw_uuid=None).status_code, 400)
+        self.assertEqual(self.register(cpus_count='many').status_code, 400)
+        self.assertEqual(self.client.post(self.api + '/hw_farm/', '[', content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post('/api/v1.0/0/hw_farm/', '{}', content_type='application/json').status_code, 404)
+
+    def test_job_refers_to_host(self):
+        host_id = self.register().json()['id']
+        host = {'name': 'mac', 'uuid': str(uuid.uuid1()), 'node_type': 'Host', 'hw_uuid': self.HW_UUID}
+        vm = {'name': 'colima', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker VM'}
+        self.assertContains(self.upload(env_nodes=[{**host, 'children': [vm]}]), 'created')
+        job = JobModel.objects.get()
+        node, = self.client.get('%s/job/%d' % (self.api, job.id)).json()['env_node']
+        self.assertEqual(node['hw_node'], host_id)
+        self.assertIsNone(node['children'][0]['hw_node'])
+        page = self.client.get('%s/hw_farm/%d' % (self.url, host_id))
+        self.assertContains(page, '/job/%d' % job.id)
+
+    def test_job_with_unknown_host(self):
+        for hw_uuid in (self.HW_UUID, 'not a uuid'):
+            host = {'name': 'mac', 'uuid': str(uuid.uuid1()), 'node_type': 'Host', 'hw_uuid': hw_uuid}
+            self.assertContains(self.upload(env_nodes=[host]), 'created')
+        self.assertEqual(self.client.get('%s/hw_farm/1' % self.url).status_code, 404)
 
 
 class HwLockTest(PTTestCase):

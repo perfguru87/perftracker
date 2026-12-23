@@ -1,4 +1,5 @@
-from django.db import models
+from django.core.exceptions import SuspiciousOperation, ValidationError
+from django.db import models, transaction
 from rest_framework import serializers
 
 from perftracker.models.project import ProjectModel
@@ -7,6 +8,7 @@ from perftracker.models.project import ProjectModel
 class HwFarmNodeModel(models.Model):
     name            = models.CharField(max_length=64, help_text="s1")
     hostname        = models.CharField(max_length=256, help_text="s1.perfteam.example.com")
+    hw_uuid         = models.UUIDField(blank=True, null=True, unique=True, help_text="Set by test suites that register their host")
     purpose         = models.CharField(max_length=256, help_text="a test server", default=None, blank=True, null=True)
     ip              = models.CharField(blank=True, max_length=64, help_text="10.0.0.1")
     projects        = models.ManyToManyField(ProjectModel, related_name="hw_node_projects", help_text="Project")
@@ -65,9 +67,52 @@ class HwFarmNodeModel(models.Model):
         verbose_name = "Hw Node"
         verbose_name_plural = "Hw Nodes"
 
+    @staticmethod
+    def pt_get_by_hw_uuid(hw_uuid):
+        try:
+            return HwFarmNodeModel.objects.filter(hw_uuid=hw_uuid).first() if hw_uuid else None
+        except ValidationError:  # not a uuid, old clients send anything here
+            return None
+
+    @staticmethod
+    @transaction.atomic
+    def pt_register(project, json):
+        """ Create the host, or update its profile. Returns (node, created).
+
+        It never changes what people edit: the name, the purpose, the notes, the lock and so on"""
+        serializer = HwFarmNodeProfileSerializer(data=json)
+        if not serializer.is_valid():
+            raise SuspiciousOperation(str(serializer.errors))
+        profile = serializer.validated_data
+        name = profile.pop('name')
+
+        node = HwFarmNodeModel.pt_get_by_hw_uuid(profile['hw_uuid'])
+        if not node:
+            # somebody could add this host by hand
+            node = HwFarmNodeModel.objects.filter(hw_uuid=None, projects=project, hostname=profile['hostname']).first()
+        created = node is None
+        if created:
+            node = HwFarmNodeModel(name=name)
+        for field, value in profile.items():
+            setattr(node, field, value)
+        node.save()
+        node.projects.add(project)
+        return node, created
+
 
 class HwFarmNodeBaseSerializer(serializers.ModelSerializer):
     pass
+
+
+class HwFarmNodeProfileSerializer(serializers.ModelSerializer):
+    """What a test suite can tell about its host"""
+    # The model checks that it is unique, but here the host can exist already
+    hw_uuid = serializers.UUIDField()
+
+    class Meta:
+        model = HwFarmNodeModel
+        fields = ('hw_uuid', 'name', 'hostname', 'os', 'vendor', 'model', 'numa_nodes', 'cpus_count', 'cpu_info',
+                  'ram_gb', 'ram_info', 'storage_tb', 'storage_info')
 
 
 class HwFarmNodeSimpleSerializer(HwFarmNodeBaseSerializer):
@@ -81,4 +126,5 @@ class HwFarmNodeNestedSerializer(HwFarmNodeBaseSerializer):
     class Meta:
         model = HwFarmNodeModel
         fields = ('order', 'id', 'name', 'os', 'hostname', 'purpose', 'ip', 'vendor', 'model',
-                  'cpus_count', 'ram_gb', 'storage_tb', 'network_gbs', 'notes', 'locked_by')
+                  'cpus_count', 'ram_gb', 'storage_tb', 'network_gbs', 'notes', 'locked_by',
+                  'cpu_info', 'ram_info', 'storage_info', 'network_info', 'dashboard', 'inv_id', 'phys_location')

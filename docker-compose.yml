@@ -72,6 +72,8 @@ services:
       - --storageDataPath=/storage
       - --retentionPeriod=${VICTORIAMETRICS_RETENTION:-90d}
       - --promscrape.config=/etc/victoriametrics/scrape.yml
+      # Grafana shows new data at once. The default hides it for 30 seconds
+      - --search.latencyOffset=1s
     ports:
       - "${VICTORIAMETRICS_BIND:-127.0.0.1}:${VICTORIAMETRICS_PORT:-8031}:8428"
     volumes:

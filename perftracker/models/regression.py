@@ -219,7 +219,8 @@ class PTRegressionServSideView:
         for job_n in range(0, len(self.job_objs)):
             job = self.job_objs[job_n]
 
-            tests = TestModel.objects.filter(job=job).order_by('seq_num')
+            tests = TestModel.objects.filter(job=job).order_by('seq_num').only(
+                'tag', 'group', 'category', 'avg_score', 'metrics', 'less_better')
             for test_obj in tests:
                 self.pt_add_test(job, job_n, test_obj)
 

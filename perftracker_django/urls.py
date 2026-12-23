@@ -23,6 +23,7 @@ from perftracker import test_endpoint_view
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('django_prometheus.urls')),  # /metrics
+    path('metrics/comparisons', views.pt_comparison_metrics),
     re_path(r'^favicon\.ico$', RedirectView.as_view(url='/static/img/favicon.ico'), name='favicon'),
 
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/auth$', views.pt_auth),
@@ -48,8 +49,13 @@ urlpatterns = [
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/group/(?P<group_id>\d+)/test/(?P<test_id>\d+)$',
         views.pt_job_test_id_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/group/(?P<group_id>\d+)/test/$', views.pt_job_test_all_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/group/(?P<group_id>\d+)/section/(?P<section_id>\d+)$',
+        views.pt_job_tables_info_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/tables$', views.pt_job_tables_info_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/group/$', views.pt_job_group_all_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)$', views.pt_job_id_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_uuid>[0-9a-fA-F-]{36})/heartbeat$', views.pt_job_heartbeat_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/status/$', views.pt_job_status_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/$', views.pt_job_all_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_farm/(?P<hw_id>\d+)$', views.pt_hwfarm_node_id_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_farm/$', views.pt_hwfarm_node_all_json),
@@ -61,14 +67,14 @@ urlpatterns = [
     re_path(r'^api/v\d+.\d+/(?P<project_id>\d+)/artifact_content/(?P<uuid>[0-9a-fA-F-]+)$', views.pt_artifact_content_id),
 
     path('<int:project_id>/home/', views.pt_home_html, name='Home'),
-    path('<int:project_id>/regression/<int:regression_id>', views.pt_regression_id_html, name='Regressions'),
-    path('<int:project_id>/regression/', views.pt_regression_all_html, name='Regressions'),
-    path('<int:project_id>/comparison/<int:cmp_id>', views.pt_comparison_id_html, name='Comparisons'),
-    path('<int:project_id>/comparison/', views.pt_comparison_all_html, name='Comparisons'),
     path('<int:project_id>/job/<int:job_id>', views.pt_job_id_html, name='Jobs'),
     path('<int:project_id>/job/', views.pt_job_all_html, name='Jobs'),
-    path('<int:project_id>/hw_farm/<int:hw_id>', views.pt_hwfarm_id_html, name='Hosts'),
-    path('<int:project_id>/hw_farm/', views.pt_hwfarm_all_html, name='Hosts'),
+    path('<int:project_id>/comparison/<int:cmp_id>', views.pt_comparison_id_html, name='Comparisons'),
+    path('<int:project_id>/comparison/', views.pt_comparison_all_html, name='Comparisons'),
+    path('<int:project_id>/regression/<int:regression_id>', views.pt_regression_id_html, name='Regressions'),
+    path('<int:project_id>/regression/', views.pt_regression_all_html, name='Regressions'),
+    path('<int:project_id>/hw_farm/<int:hw_id>', views.pt_hwfarm_id_html, name='Test Infrastructure'),
+    path('<int:project_id>/hw_farm/', views.pt_hwfarm_all_html, name='Test Infrastructure'),
 
     path('test_endpoint/', test_endpoint_view.pt_test_endpoint_home, name='Home'),
     path('test_endpoint/news/', test_endpoint_view.pt_test_endpoint_news, name='News'),
@@ -79,6 +85,6 @@ urlpatterns = [
 
     path('<int:project_id>/artifact_content/<uuid:uuid>', views.pt_artifact_content_id),
 
-    path('', RedirectView.as_view(url='/1/comparison/')),
+    path('', RedirectView.as_view(url='/1/home/')),
     path('redirect/', views.pt_redirect),
 ]

@@ -65,6 +65,90 @@ function pt_dur2str(duration) {
     return rv + z(min) + ":" + z(sec);
 }
 
+var PT_JOB_POLL_MSEC = 5000;
+
+var PT_JOB_STATUSES = {
+    RUNNING:   {icon: 'refresh',      title: 'Running'},
+    STALE:     {icon: 'warning-sign', title: 'Stale'},
+    COMPLETED: {icon: 'ok-sign',      title: 'Completed'},
+    ABORTED:   {icon: 'remove-sign',  title: 'Aborted'},
+    CANCELLED: {icon: 'ban-circle',   title: 'Cancelled'}
+};
+
+function pt_escape(text)
+{
+    return $('<i>').text(text).html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function pt_job_is_active(status)
+{
+    // A stale job can continue to report, e.g. after a network failure
+    return status.name == 'RUNNING' || status.name == 'STALE';
+}
+
+function pt_draw_job_status(status)
+{
+    var known = PT_JOB_STATUSES[status.name];
+    var has_progress = status.percent !== null;
+    var details = [];
+    var hint = [];
+
+    if (status.message)
+        hint.push(status.message);
+    if (has_progress)
+        hint.push('{0} of {1} done'.ptFormat(Math.round(status.done * 100) / 100, Math.round(status.total * 100) / 100));
+    if (status.heartbeat_age !== null)
+        hint.push('last report: {0} ago'.ptFormat(pt_dur2human(status.heartbeat_age)));
+
+    if (has_progress && status.name != 'COMPLETED')
+        details.push(status.percent + '%');
+    if (status.eta !== null)
+        details.push(pt_dur2human(status.eta) + ' left');
+    if (status.name == 'STALE')
+        details.push('silent for ' + pt_dur2human(status.heartbeat_age));
+
+    var s = "<div class='pt_job_status pt_job_status_{0}' title='{1}'>".ptFormat(status.name.toLowerCase(), pt_escape(hint.join('; ')));
+    s += "<span class='glyphicon glyphicon-{0}' aria-hidden='true'></span> {1}".ptFormat(known.icon, known.title);
+    if (pt_job_is_active(status) && has_progress)
+        s += "<div class='pt_job_progress'><div style='width: {0}%'></div></div>".ptFormat(status.percent);
+    if (details.length)
+        s += "<div class='pt_job_status_details'>{0}</div>".ptFormat(details.join(', '));
+    return s + "</div>";
+}
+
+/*
+ * Requests the status of the jobs while the page is visible. get_ids() returns the ids, and on_data() gets
+ * {newest: id, jobs: [...]}
+ */
+function pt_poll_job_status(api_ver, project_id, get_ids, on_data)
+{
+    setInterval(function() {
+        if (document.hidden)
+            return;
+        $.ajax({
+            url: '/api/v{0}/{1}/job/status/'.ptFormat(api_ver, project_id),
+            data: {ids: get_ids().join(',')},
+            timeout: PT_JOB_POLL_MSEC,
+            success: on_data
+        });
+    }, PT_JOB_POLL_MSEC);
+}
+
+// Approximate, e.g. 45s, 12m, 3h 5m, 2d 4h
+function pt_dur2human(sec)
+{
+    sec = Math.round(sec);
+    if (sec < 60)
+        return sec + 's';
+    var min = Math.round(sec / 60);
+    if (min < 60)
+        return min + 'm';
+    var hr = Math.floor(min / 60);
+    if (hr < 24)
+        return '{0}h {1}m'.ptFormat(hr, min % 60);
+    return '{0}d {1}h'.ptFormat(Math.floor(hr / 24), hr % 24);
+}
+
 function pt_date2ISOstr(date) {
     const dateCopy = new Date(date);
     dateCopy.setSeconds(0, 0);
@@ -109,7 +193,8 @@ function pt_env_node_draw(j, parent_id)
              parent_tag,
              glyphicon,
              [
-                 "<span class='treetable-node-name'>{0}</span>".ptFormat(j['name']),
+                 "<span class='treetable-node-name'>{0}</span>".ptFormat(
+                     j['hw_node'] ? "<a href='/0/hw_farm/{0}'>{1}</a>".ptFormat(j['hw_node'], j['name']) : j['name']),
                  typeof j['version'] != 'undefined' ? "({0})".ptFormat(j['version']) : '',
              ].filter(function (v) {return v;}).join(' '),
              [
@@ -220,6 +305,7 @@ function pt_draw_job_details(d, err_msg, show_menu = true)
     }
 
     s += "<tr><td>Job #</td><td>{0}</td></tr>".ptFormat(d.id)
+    s += "<tr><td>Status</td><td id='job_status_{0}'>{1}</td></tr>".ptFormat(d.id, pt_draw_job_status(d.status));
     s += "<tr><td>UUID</td><td>{0}</td></tr>".ptFormat(d.uuid)
     s += "<tr><td>Duration</td><td>{0}, time: {1}, uploaded: {2}</td></tr>".ptFormat(
         pt_dur2str(d.duration), pt_daterange2str(d.begin, d.end, d.duration), pt_date2str(d.upload));
@@ -265,6 +351,7 @@ function pt_ajax_job_details(api_ver, project_id, job_id, show_menu = true)
         timeout: 2000,
         success: function(data, status) {
             $('#job_details_{0}'.ptFormat(job_id)).html(pt_draw_job_details(data, null, show_menu));
+            $('#job_title_status').html(pt_draw_job_status(data.status));
             $('#env_nodes_{0}'.ptFormat(job_id)).treetable({expandable: true});
             $('#job_details_slider_{0}'.ptFormat(job_id)).slideDown();
         },
@@ -466,13 +553,14 @@ function pt_draw_hw_farm_node_details(d, err_msg)
     s += "<tr><td>CPU</td><td>{0} {1}</td></tr>".ptFormat(d.cpus_count, d.cpu_info);
     s += "<tr><td>RAM</td><td>{0} GB {1}</td></tr>".ptFormat(d.ram_gb, d.ram_info);
     s += "<tr><td>Storage</td><td>{0} TB {1}</td></tr>".ptFormat(d.storage_tb, d.storage_info);
-    s += "<tr><td>Network</td><td>{0} Gb/s {1}</td></tr>".ptFormat(d.network_gbs, d.network_info);
+    if (d.network_gbs || d.network_info)
+        s += "<tr><td>Network</td><td>{0} {1}</td></tr>".ptFormat(d.network_gbs ? d.network_gbs + " Gb/s" : "", d.network_info);
     if (d.dashboard)
         s += "<tr><td>Dashboard</td><td><a href='{0}'>Link</a></td></tr>".ptFormat(d.dashboard);
     if (d.inv_id)
         s += "<tr><td>Inventory ID</td><td>{0}</td></tr>".ptFormat(d.inv_id);
     if (d.phys_location)
-        s += "<tr><td>Phys location</td><td>{0}</td></tr>".ptFormat(d.phys_loation);
+        s += "<tr><td>Phys location</td><td>{0}</td></tr>".ptFormat(d.phys_location);
     s += "</table></div>";
     s += "</div>";
 
@@ -867,7 +955,8 @@ function pt_cmp_configure_table(container, table_id, job_titles, pageable, data,
                 type: 'GET',
                 timeout: 2000,
                 success: function(data, status) {
-                    row.child(pt_cmp_test_details_draw(data, null)).show();
+                    // a comparison returns a list of tests, a job returns one test
+                    row.child(pt_cmp_test_details_draw([].concat(data), null)).show();
                     tr.next('tr').children().toggleClass('pt_row_details');
                     tr.addClass('shown');
                     tr.next('tr').children().find('.pt_slider').slideDown();

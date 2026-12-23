@@ -92,7 +92,7 @@ make test       # run the tests in docker, does not affect the running stack
 | `init` | same as `web` | Applies DB migrations, collects static files, creates the `admin` user and exits |
 | `db` | PostgreSQL 16 | perftracker database, `localhost:5433` on the docker host |
 | `victoriametrics` | VictoriaMetrics | Metrics storage, scrapes the perftracker server every 15 seconds |
-| `grafana` | Grafana | Dashboards, comes with the VictoriaMetrics data source and the 'PerfTracker server' dashboard |
+| `grafana` | Grafana | Dashboards, comes with the VictoriaMetrics data source and the dashboards from `compose/grafana/dashboards` |
 
 The data is kept in the docker volumes `pgdata`, `artifacts`, `vmdata` and `grafana`.
 
@@ -105,6 +105,27 @@ docker compose exec -T db pg_dump -U perftracker_user perftracker_db > backup.sq
 
 Django settings (LDAP, etc) are in `compose/perftracker/settings_local.py`, run `docker compose restart web`
 after changing them.
+
+Grafana reloads the dashboards in `compose/grafana/dashboards` in about 15 seconds after a change.
+
+If a test has a link with the name `Grafana chart`, e.g. `http://localhost:8032/grafana/d/perf-chart?var-run=5cc0b364&var-chart=Reads`,
+its chart on the comparison page gets a Grafana icon. The dashboard shows one job (`var-run`), and PerfTracker
+adds the comparison to the link (`var-comparison`), so that the user can select another job of it. The jobs also need a link with
+`var-run`. The list of comparisons for the filters of Grafana is in the metric `perf_comparison`, from `/metrics/comparisons`.
+
+A test suite can register its host on the page 'Test Infrastructure': `POST /api/v1.0/<project id>/hw_farm/` with a JSON that has `hw_uuid`, `name`,
+`hostname` and optionally `os`, `vendor`, `model`, `cpus_count`, `cpu_info`, `ram_gb`, `storage_tb`. Like the upload of a job, it needs no login.
+A job refers to this host if its environment node has the same `hw_uuid`.
+
+The page 'Home' shows what needs attention: jobs that crashed, hang or have errors, regressions with degraded tests, and
+overdue locks of hosts. If a job was run several times (the same suite and title), only its latest run of the last 7 days counts,
+so a successful run removes it from the list.
+
+The column 'Status' of the page 'Jobs' shows which jobs are running, their progress and the remaining time. The client sends
+`POST /api/v1.0/<project id>/job/<job uuid>/heartbeat` every 5 seconds with a JSON that has `session` (a random UUID of this run),
+`status` (`RUNNING`, `COMPLETED`, `ABORTED` or `CANCELLED`), `title` and optionally `status_msg`, `progress_done`, `progress_total`,
+`eta` (seconds). The first heartbeat creates the job. A running job without heartbeats for 15 seconds is shown as stale. A job of a
+client that does not send them is shown as completed.
 
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
@@ -229,7 +250,7 @@ $PERF_TRACKER_URL/admin/perftracker/projectmodel/
 You can add your hardware fleet and specify in which projects it is used:
 $PERF_TRACKER_URL/admin/perftracker/hwfarmnodemodel/
 
-So then you will be able to manage hardware locking on the 'Hosts' tab
+So then you will be able to manage hardware locking on the 'Test Infrastructure' tab
 
 ### Configuring the hardware lock types
 
