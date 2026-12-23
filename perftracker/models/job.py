@@ -7,6 +7,7 @@ from datetime import timedelta
 from django.core.exceptions import SuspiciousOperation
 from django.db import connection, models, transaction
 from django.utils import timezone
+from django.utils.functional import cached_property
 from rest_framework import serializers
 
 from perftracker.helpers import PTDurationField, PTJson
@@ -104,6 +105,10 @@ class JobModel(models.Model):
     eta             = models.FloatField(help_text="Remaining time (sec), estimated by the client", null=True, blank=True,
                                         editable=False)
 
+    planned_tests   = models.JSONField(help_text="What the job is going to test, for the X axis of its charts while it is running: "
+                                       "[{'tag': 'Reads', 'group': 'Disk', 'categories': ['1 thread', '2 threads']}]",
+                                       blank=True, default=list, editable=False)
+
     def __str__(self):
         s = "#%d, %s" % (self.id, self.title)
         if self.product_name or self.product_ver:
@@ -128,6 +133,9 @@ class JobModel(models.Model):
         append = j.get_bool('append')
 
         now = timezone.now()
+
+        if 'planned_tests' in json_data or not append:
+            self.planned_tests = self._pt_parse_planned_tests(json_data.get('planned_tests'))
 
         env_nodes_json = j.get_list('env_nodes')
         tests_json = j.get_list('tests')
@@ -272,6 +280,50 @@ class JobModel(models.Model):
             self.regression_linked   = r
 
         self.save()
+
+    @staticmethod
+    def _pt_parse_planned_tests(planned):
+        def _is_valid(p):
+            return isinstance(p, dict) and p.get('tag') and isinstance(p['tag'], str) \
+                and isinstance(p.get('group') or '', str) and isinstance(p.get('categories'), list) \
+                and all(isinstance(c, str) for c in p['categories'])
+
+        planned = planned or []
+        if not isinstance(planned, list) or not all(_is_valid(p) for p in planned):
+            raise SuspiciousOperation("job json: 'planned_tests' must be a list like "
+                                      "[{'tag': '...', 'group': '...', 'categories': ['...', ...]}, ...]")
+        return [{'tag': p['tag'], 'group': p.get('group') or '', 'categories': p['categories']} for p in planned]
+
+    def pt_get_planned_categories(self, group, tag, tested):
+        """
+        Returns the categories of all the tests that a chart of this job is going to have, [] if they are unknown.
+
+        If the client has not sent the plan, it is the same as in the last completed run of the same command
+        tested - the categories that the chart already has. If the previous run had no such ones, it was a different run
+        """
+        if self.pt_get_status()['name'] not in (JOB_RUNNING, JOB_STALE):
+            return []  # it will not run the rest of its plan
+        for p in self.planned_tests:
+            if (p['group'], p['tag']) == (group, tag):
+                return p['categories']
+        categories = self._pt_previous_categories.get((group, tag), [])
+        return categories if set(tested) <= set(categories) else []
+
+    @cached_property
+    def _pt_previous_categories(self):
+        from perftracker.models.test import TestModel
+
+        if not self.cmdline:
+            return {}
+        previous = JobModel.objects.filter(
+            project=self.project_id, suite_name=self.suite_name, cmdline=self.cmdline, deleted=False,
+            status__in=('', JOB_COMPLETED), tests_total__gt=0).exclude(id=self.id).order_by('-id').first()
+        categories = {}
+        if previous:
+            for group, tag, category in TestModel.objects.filter(job=previous).exclude(category='').order_by(
+                    'seq_num').values_list('group', 'tag', 'category'):
+                categories.setdefault((group, tag), []).append(category)
+        return categories
 
     @staticmethod
     def pt_on_heartbeat(project, job_uuid, json_data):
