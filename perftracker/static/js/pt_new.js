@@ -403,7 +403,7 @@ const cur = (q, g, k, i) => S.d && S.q === q && S.g === g.id && S.k === k && S.i
 function cell(q, g, k, i, ref, best, c0) {
   const r = R(q, g, k, i); if (!r) return '<td class="num mu">not run</td>';
   const c = r.v !== null && ref !== null && ref !== r.v ? chg(r.v, ref) : null, cls = same(c) || D.base < 0 ? 'mu' : good(g, c) ? 'c-g' : 'c-w';
-  return `<td><button class="rv ${cur(q, g, k, i) ? 'on' : ''} ${best ? 'best' : ''}" style="--c:${c0 || col(q)}" data-a="det" data-x="${q}.${g.id}.${k}.${i}">${r.v === null ? `<b class="${r.f ? 'c-w' : 'mu'}">${r.f ? 'failed' : 'no result'}</b>` : `${bad(r) ? `<span class="er" title="${plural(r.e, 'error')}">!</span> ` : ''}${best ? `<b>${fmt(r.v)}</b>` : fmt(r.v)}${isCmp() ? ` <small class="${cls}">${c === null ? '' : pct(c)}</small>` : ''}`}</button></td>`;
+  return `<td ${best ? `class="bst" style="--c:${c0 || col(q)}"` : ''}><button class="rv ${cur(q, g, k, i) ? 'on' : ''}" data-a="det" data-x="${q}.${g.id}.${k}.${i}">${r.v === null ? `<b class="${r.f ? 'c-w' : 'mu'}">${r.f ? 'failed' : 'no result'}</b>` : `${bad(r) ? `<span class="er" title="${plural(r.e, 'error')}">!</span> ` : ''}${best ? `<b>${fmt(r.v)}</b>` : fmt(r.v)}${isCmp() ? ` <small class="${cls}">${c === null ? '' : pct(c)}</small>` : ''}`}</button></td>`;
 }
 const scope = g => S.sc || (g.n <= 10 ? 'all' : 'pt');
 function results(g, narrow) {                                      // all flavours and all jobs

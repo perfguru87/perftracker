@@ -101,10 +101,11 @@ button:disabled {cursor: default; opacity: .5}
 .m tr.fh td {background: color-mix(in srgb, var(--mu) 7%, var(--pn)); font-weight: 600}
 .wrap {overflow-wrap: anywhere; min-width: 130px}
 .rv {background: none; border: 0; padding: 2px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; width: 100%; text-align: right; white-space: nowrap}
-.rv:hover {background: color-mix(in srgb, var(--ac) 14%, var(--pn))}
+.rv:hover {background: color-mix(in srgb, var(--ac) 14%, transparent)}
 .rv.on {outline: 2px solid var(--ink)}
 .rv small {font-size: 12px; display: inline-block; min-width: 44px}
-.rv.best {box-shadow: inset 0 -3px var(--c)}
+.m td.bst {background: color-mix(in srgb, var(--c) 22%, var(--pn))}   /* the best result of the row, in the colour of its job */
+.m tr.on td.bst {background: color-mix(in srgb, var(--c) 42%, var(--pn)) !important}
 .kv td {padding: 5px 8px 5px 0; vertical-align: top; overflow-wrap: anywhere}
 .kv td:first-child {color: var(--mu); width: 118px}
 
