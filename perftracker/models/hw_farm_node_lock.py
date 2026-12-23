@@ -45,10 +45,9 @@ class HwFarmNodeLockTypeModel(models.Model):
     def pt_get_by_name(name):
         if not name:
             return HwFarmNodeLockTypeModel._pt_get_default()
-        try:
-            return HwFarmNodeLockTypeModel.objects.get(name=name)
-        except HwFarmNodeLockTypeModel.DoesNotExist:
-            return HwFarmNodeLockTypeModel._pt_get_default()
+        # names are not unique, so take the first one in the display order
+        lock_type = HwFarmNodeLockTypeModel.objects.filter(name=name).order_by('order', 'id').first()
+        return lock_type or HwFarmNodeLockTypeModel._pt_get_default()
 
     @staticmethod
     def pt_get_all():
