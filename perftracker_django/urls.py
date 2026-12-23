@@ -73,6 +73,7 @@ urlpatterns = [
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/problem/$', views.pt_problem_all_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/problem/(?P<problem_id>\d+)$', views.pt_problem_id_json),
 
+    path('<int:project_id>/problem/', views.pt_problem_all_html, name='Problems'),
     path('<int:project_id>/home/', views.pt_home_html, name='Home'),
     path('<int:project_id>/job/<int:job_id>', views.pt_job_id_html, name='Jobs'),
     path('<int:project_id>/job/', views.pt_job_all_html, name='Jobs'),

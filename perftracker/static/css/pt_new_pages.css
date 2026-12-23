@@ -1,0 +1,52 @@
+/* The pages without a new version (home, regressions): the look of the new skin for the old markup */
+body {font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f7f8; color: #1d252b; margin: 0 0 30px}
+body > .container {width: auto; max-width: 1560px; padding: 4px 22px 0}
+h1 {font-size: 21px; font-weight: 700; letter-spacing: -.01em; margin: 16px 0 14px; border: 0; padding: 0}
+h3 {font-size: 16px; font-weight: 700; margin: 24px 0 8px}
+a {color: #1767ab}
+.btn {border-radius: 5px}
+.btn-primary {background: #1767ab; border-color: #1767ab}
+.table > thead > tr > th {color: #59656e; font-weight: 500; border-bottom: 1px solid #dfe4e8}
+.table.table-condensed > tbody > tr > td, .table.table-condensed > thead > tr > th {padding: 7px 12px; border-top-color: #dfe4e8}
+.pt_kind {white-space: nowrap}
+.pt_kind_bug {color: #b8291e}
+.pt_kind_rerun {color: #1767ab}
+.pt_kind_expected {color: #59656e}
+
+/* cards, the same as .pn in pt_new.css */
+.pt_home_tile, .pt_home_table, .pt_home_card, table.dataTable, .pt_chart {background: #fff; border: 1px solid #dfe4e8; border-radius: var(--cr)}
+.pt_home_table, table.dataTable {border-collapse: separate; border-spacing: 0; overflow: hidden}
+.pt_home_table > tbody > tr:first-child > td {border-top: 0}
+.pt_home_table > thead + tbody > tr:first-child > td {border-top: 0}
+.table-responsive > .pt_home_table {margin-bottom: 0}
+.pt_home_table, #pt_home .table-responsive {margin-bottom: 12px}
+.pt_home_tiles {gap: 12px}
+.pt_home_tile {padding: var(--cp); color: #1d252b}
+.pt_home_tile:hover, .pt_home_tile:focus {border-color: #b4bec5; color: #1d252b}
+.pt_home_tile_title, .pt_home_tile_note, .pt_home_note, .pt_home_legend, .pt_home_axis {color: #59656e; font-size: 12.5px}
+.pt_home_tile_value {font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums}
+.pt_home_card {padding: var(--cp)}
+
+/* the list of regressions */
+table.dataTable.display > thead > tr > th {background: #fff; color: #59656e; font-weight: 500; border-bottom: 1px solid #dfe4e8; padding: 7px 12px; text-align: left}
+table.dataTable.display > tbody > tr > td, table.dataTable.display > tbody > tr:hover > td {padding: 7px 12px; border-top: 1px solid #dfe4e8; text-align: left}
+table.dataTable.display > tbody > tr:first-child > td {border-top: 0}
+table.dataTable.display > tbody > tr, table.dataTable.display > tbody > tr > td.sorting_1 {background: #fff !important}
+table.dataTable.display > tbody > tr:hover, table.dataTable.display > tbody > tr:hover > td.sorting_1 {background: #f3f7fb !important}
+table.dataTable.display > tfoot {display: none}
+.dataTables_wrapper.no-footer .dataTables_scrollBody, table.dataTable.no-footer {border-bottom: 1px solid #dfe4e8}
+.dataTables_wrapper input, .dataTables_wrapper select {border: 1px solid #b4bec5; border-radius: 5px; height: var(--ch); box-sizing: border-box; padding-top: 0; padding-bottom: 0}
+.dataTables_wrapper .dataTables_filter, .dataTables_wrapper .dataTables_length {margin-bottom: 10px}
+
+/* a regression */
+#summary, .row.pt_regr_filter {background: #fff; border: 1px solid #dfe4e8; border-radius: var(--cr); padding: var(--cp); margin: 0 0 12px}
+.pt_section:has(> #summary), .pt_section:has(> .pt_regr_filter) {border: 0}
+#summary ul, #summary ol {margin-bottom: 0}
+#summary > ul {padding-left: 18px}
+#summary > .container {width: auto; margin: 0; padding: 4px 0 0}
+.pt_regr_filter > div:first-child {padding-left: 0 !important}
+.pt_regr_chart_title {font-size: 12.5px; margin: 6px 0 4px}
+@media (max-width: 820px) {
+  .pt_home_table td.pt_right.pt_nowrap {white-space: normal; min-width: 90px}
+  .dataTables_wrapper {overflow-x: auto}
+}

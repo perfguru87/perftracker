@@ -63,6 +63,23 @@
       <a href='https://github.com/perfguru87/perftracker-lib'>perftracker-lib</a>, or upload a file on the page <a href='/{{ project.id }}/job/'>Jobs</a>.{% endif %}</p>
   {% endif %}
 
+  {% if skin == 'new' %}
+  <h3>Open problems</h3>
+  <table class='table table-condensed pt_home_table'>
+    <tbody>
+    {% for problem in problems %}
+      <tr>
+        <td class='pt_nowrap'><b class='pt_kind pt_kind_{{ problem.kind }}'>{{ problem.get_kind_display }}</b></td>
+        <td><a href='/{{ problem.project_id }}/problem/#p={{ problem.id }}'>#{{ problem.id }} {{ problem.title }}</a></td>
+        <td class='pt_nowrap pt_right pt_home_note'>{{ problem.created|timesince }} ago</td>
+      </tr>
+    {% empty %}<tr><td>No open problems</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><a href='/{{ project.id }}/problem/'>All problems</a></p>
+  {% endif %}
+
   {% if home.running %}
   <h3>Running now</h3>
   <table class='table table-condensed pt_home_table'>
@@ -123,6 +140,7 @@
 <div class='col-md-4'>
 
   <h3>Jobs per day, {{ home.activity_days }} days</h3>
+  <div class='pt_home_card'>
   <div class='pt_home_legend'>
     <span><i class='pt_home_bar_clean'></i>without errors</span>
     <span><i class='pt_home_bar_problems'></i>with problems</span>
@@ -137,6 +155,7 @@
   {% endfor %}
   </div>
   <div class='pt_home_axis'><span>{{ home.activity.0.day|date:"j M" }}</span><span>today</span></div>
+  </div>
 
   <h3>Latest comparisons</h3>
   <table class='table table-condensed pt_home_table'>

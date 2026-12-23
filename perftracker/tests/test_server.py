@@ -661,6 +661,34 @@ class HwLockTest(PTTestCase):
         first = HwFarmNodeLockTypeModel.objects.create(name='dup', bg_color='#222222', fg_color='#ffffff', order=1)
         self.assertEqual(self.lock('dup').status_code, 200)
         self.assertEqual(HwFarmNodeLockModel.objects.get().lock_type, first)
+
+
+class SkinTest(PTTestCase):
+    def test_switch(self):
+        self.assertEqual(self.client.get(self.url + '/job/').context['skin'], 'classic')
+        page = self.client.get(self.url + '/job/?skin=new')
+        self.assertTemplateUsed(page, 'new_skin.html')
+        self.assertEqual(page.cookies['pt_skin'].value, 'new')
+        self.assertTemplateUsed(self.client.get(self.url + '/job/'), 'new_skin.html')
+        self.assertEqual([name for name, url in self.client.get(self.url + '/home/').context['screens']],
+                         ['Home', 'Jobs', 'Comparisons', 'Regressions', 'Problems', 'Test Infrastructure'])
+        self.client.get(self.url + '/job/?skin=classic')
+        self.assertTemplateNotUsed(self.client.get(self.url + '/job/'), 'new_skin.html')
+
+    def test_unknown_skin(self):
+        page = self.client.get(self.url + '/job/?skin=nope')
+        self.assertEqual(page.context['skin'], 'classic')
+        self.assertNotIn('pt_skin', page.cookies)
+
+    def test_pages(self):
+        self.upload(job_title='</script><script>alert(1)</script>')
+        job = JobModel.objects.get()
+        self.client.cookies['pt_skin'] = 'new'
+        for page in ('home/', 'job/', 'comparison/', 'regression/', 'problem/', 'hw_farm/', 'job/%d' % job.id):
+            with self.subTest(page=page):
+                self.assertNotContains(self.client.get('%s/%s' % (self.url, page)), '<script>alert(1)')
+
+
 class NewSkinApiTest(PTTestCase):
     def send(self, method, path, data, content_type='application/json'):
         return getattr(self.client, method)(self.api + path, json.dumps(data), content_type=content_type)
@@ -881,6 +909,16 @@ class NewSkinApiTest(PTTestCase):
             with self.subTest(query=query):
                 self.assertEqual(sorted(job['title'] for job in self.client.get(self.api + '/job/?' + query).json()['data']), titles)
 
+    def test_host(self):
+        node = HwFarmNodeModel.objects.create(name='s1', hostname='s1.example.com', ssh_passwd='secret', hw_uuid=uuid.uuid4())
+        node.projects.add(self.project)
+        self.upload(env_nodes=[{'name': 'vm', 'uuid': str(uuid.uuid4()), 'hw_uuid': str(node.hw_uuid)}])
+        self.assertEqual(len(self.client.get('%s/job/?host=%d' % (self.api, node.id)).json()['data']), 1)
+        self.assertNotContains(self.client.get('%s/hw_farm/%d' % (self.api, node.id)), 'secret')
+        for path in ('/hw_farm/', '/hw_farm/%d' % node.id):
+            page = self.client.get(self.url + path + '?skin=new')
+            self.assertTemplateUsed(page, 'new_skin.html')
+
     def test_locks_timeline(self):
         other = ProjectModel.objects.create(name='Other project', nav_prio=2)
         nodes = [HwFarmNodeModel.objects.create(name=name, hostname=name) for name in ('s1', 's2')]
@@ -950,6 +988,21 @@ class NewSkinApiTest(PTTestCase):
         ProjectModel.pt_initialize()
         self.assertEqual(ProjectModel.objects.get().id, 1)
         self.assertEqual(ProjectModel.objects.create(name='Second', nav_prio=2).id, 2)
+
+    def test_projects(self):
+        """The selector of projects is the same in both skins"""
+        ProjectModel.objects.create(name='Second', nav_prio=2)
+        ProjectModel.objects.create(name='Hidden', nav_prio=3, nav_visible=False)
+        for skin in ('classic', 'new'):
+            for page in ('home', 'job', 'comparison', 'regression', 'hw_farm'):
+                with self.subTest(skin=skin, page=page):
+                    html = self.client.get('%s/%s/?skin=%s' % (self.url, page, skin)).content.decode()
+                    links = [(link.rstrip('/'), name) for link, name in re.findall(r'<a href="(/\d+/%s/?)">([^<]*)</a>' % page, html)]
+                    for project in ProjectModel.objects.filter(nav_visible=True):
+                        self.assertIn(('/%d/%s' % (project.id, page), project.name), links)
+                    self.assertIn(('/0/' + page, 'All projects'), links)
+                    self.assertNotIn('Hidden', [name for _, name in links])
+
 
 class ServerLogTest(PTTestCase):
     LOG = '\n'.join((

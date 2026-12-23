@@ -1,0 +1,33 @@
+:root {--cr: 8px; --cp: 10px 12px; --ch: 32px}  /* the corners and the padding of all cards, the height of buttons and fields */
+/* The top menu of the new skin. The pages that have no new version yet use it too */
+.ptn {display: flex; align-items: center; gap: 4px; background: #20303d; color: #d3dce3; padding: 0 16px; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; flex: none}
+.ptn *, .ptn *::before {box-sizing: border-box}
+.ptn a {color: #d3dce3; text-decoration: none}
+.ptn a:hover, .ptn summary:hover {color: #fff}
+.ptn :focus-visible {outline: 2px solid #7cc0f5; outline-offset: -2px}
+.ptn-logo {font-weight: 700; padding: 10px 16px 10px 0; white-space: nowrap}
+.ptn a.ptn-logo {color: #fff}
+.ptn-menu {display: flex; overflow-x: auto; flex: 1; min-width: 0}
+.ptn-menu a {padding: 10px 13px 7px; border-bottom: 3px solid transparent; white-space: nowrap}
+.ptn-menu a[aria-current] {color: #fff; font-weight: 600; border-color: #7cc0f5}
+.ptn-right {display: flex; align-items: center; gap: 4px 12px; flex: none}
+.ptn-dd {position: relative}
+.ptn-dd summary {cursor: pointer; padding: 6px 4px; white-space: nowrap}
+.ptn-dd > div {position: absolute; right: 0; top: 100%; z-index: 1000; background: #fff; color: #1d252b; border: 1px solid #b4bec5; border-radius: var(--cr); box-shadow: 0 8px 28px #0004; padding: 6px; min-width: 190px}
+.ptn-dd > div a {display: block; padding: 6px 10px; border-radius: 4px; color: #1d252b}
+.ptn-dd > div a:hover {background: #e6eff7; color: #1d252b}
+.ptn-dd form {padding: 8px; display: grid; gap: 8px; min-width: 240px}
+.ptn-dd label {display: grid; gap: 3px; font-weight: 600; margin: 0}
+.ptn-dd input {font: inherit; font-weight: 400; border: 1px solid #b4bec5; border-radius: 5px; padding: 5px 8px; width: 100%}
+.ptn-dd button {font: inherit; font-weight: 600; background: #1767ab; color: #fff; border: 0; border-radius: 5px; padding: 6px 12px; cursor: pointer}
+.ptn-err {color: #b8291e}
+.ptn-skins {display: flex; font-size: 13px}
+.ptn-skins a {padding: 3px 10px; border: 1px solid #6c7f8d}
+.ptn-skins a:first-child {border-radius: 5px 0 0 5px}
+.ptn-skins a:last-child {border-radius: 0 5px 5px 0; border-left: 0}
+.ptn .ptn-skins a[aria-current] {background: #d3dce3; color: #20303d; font-weight: 600}
+@media (max-width: 820px) {
+  .ptn {flex-wrap: wrap; padding: 0 10px}
+  .ptn-menu {order: 3; flex: 1 0 100%}
+  .ptn-right {margin-left: auto}
+}
