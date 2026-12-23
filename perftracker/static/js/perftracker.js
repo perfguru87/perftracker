@@ -109,7 +109,8 @@ function pt_env_node_draw(j, parent_id)
              parent_tag,
              glyphicon,
              [
-                 "<span class='treetable-node-name'>{0}</span>".ptFormat(j['name']),
+                 "<span class='treetable-node-name'>{0}</span>".ptFormat(
+                     j['hw_node'] ? "<a href='/0/hw_farm/{0}'>{1}</a>".ptFormat(j['hw_node'], j['name']) : j['name']),
                  typeof j['version'] != 'undefined' ? "({0})".ptFormat(j['version']) : '',
              ].filter(function (v) {return v;}).join(' '),
              [
@@ -466,13 +467,14 @@ function pt_draw_hw_farm_node_details(d, err_msg)
     s += "<tr><td>CPU</td><td>{0} {1}</td></tr>".ptFormat(d.cpus_count, d.cpu_info);
     s += "<tr><td>RAM</td><td>{0} GB {1}</td></tr>".ptFormat(d.ram_gb, d.ram_info);
     s += "<tr><td>Storage</td><td>{0} TB {1}</td></tr>".ptFormat(d.storage_tb, d.storage_info);
-    s += "<tr><td>Network</td><td>{0} Gb/s {1}</td></tr>".ptFormat(d.network_gbs, d.network_info);
+    if (d.network_gbs || d.network_info)
+        s += "<tr><td>Network</td><td>{0} {1}</td></tr>".ptFormat(d.network_gbs ? d.network_gbs + " Gb/s" : "", d.network_info);
     if (d.dashboard)
         s += "<tr><td>Dashboard</td><td><a href='{0}'>Link</a></td></tr>".ptFormat(d.dashboard);
     if (d.inv_id)
         s += "<tr><td>Inventory ID</td><td>{0}</td></tr>".ptFormat(d.inv_id);
     if (d.phys_location)
-        s += "<tr><td>Phys location</td><td>{0}</td></tr>".ptFormat(d.phys_loation);
+        s += "<tr><td>Phys location</td><td>{0}</td></tr>".ptFormat(d.phys_location);
     s += "</table></div>";
     s += "</div>";
 

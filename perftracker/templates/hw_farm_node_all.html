@@ -85,6 +85,12 @@ $(document).ready(function() {
                 "visible": false,
             },
             {
+                "targets": "colName",
+                "render": function ( data, type, row ) {
+                    return $("<a>", { href: '/{{ project.id }}/hw_farm/' + row.id, text: data })[0].outerHTML;
+                },
+            },
+            {
                 "targets": "colModel",
                 "className": "pt_nowrap",
                 "type": "string",

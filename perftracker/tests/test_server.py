@@ -123,6 +123,61 @@ class RegressionTest(PTTestCase):
         self.assertEqual(regression.jobs, 1)
 
 
+class HostTest(PTTestCase):
+    HW_UUID = str(uuid.uuid4())
+    PROFILE = {'hw_uuid': HW_UUID, 'name': 'mac', 'hostname': 'mac.local', 'os': 'macOS 26', 'vendor': 'Apple',
+               'model': 'Mac17,8', 'cpus_count': 18, 'cpu_info': 'Apple M5 Pro', 'ram_gb': 64, 'storage_tb': 1}
+
+    def register(self, **kwargs):
+        return self.client.post(self.api + '/hw_farm/', json.dumps({**self.PROFILE, **kwargs}),
+                                content_type='application/json')
+
+    def test_register(self):
+        response = self.register().json()
+        self.assertTrue(response['created'])
+        node = HwFarmNodeModel.objects.get()
+        self.assertEqual((response['id'], node.cpus_count, node.model), (node.id, 18, 'Mac17,8'))
+        self.assertEqual(list(node.projects.all()), [self.project])
+
+    def test_register_again(self):
+        self.register()
+        HwFarmNodeModel.objects.update(name='my mac', purpose='tests')
+        response = self.register(os='macOS 27', hostname='other.local', purpose='x', ssh_user='x')
+        self.assertFalse(response.json()['created'])
+        node = HwFarmNodeModel.objects.get()
+        self.assertEqual((node.os, node.hostname), ('macOS 27', 'other.local'))
+        self.assertEqual((node.name, node.purpose, node.ssh_user), ('my mac', 'tests', ''))
+
+    def test_register_a_host_added_by_hand(self):
+        node = HwFarmNodeModel.objects.create(name='by hand', hostname='mac.local')
+        node.projects.add(self.project)
+        self.assertEqual(self.register().json(), {'id': node.id, 'created': False})
+
+    def test_bad_requests(self):
+        self.assertEqual(self.register(hw_uuid=None).status_code, 400)
+        self.assertEqual(self.register(cpus_count='many').status_code, 400)
+        self.assertEqual(self.client.post(self.api + '/hw_farm/', '[', content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post('/api/v1.0/0/hw_farm/', '{}', content_type='application/json').status_code, 404)
+
+    def test_job_refers_to_host(self):
+        host_id = self.register().json()['id']
+        host = {'name': 'mac', 'uuid': str(uuid.uuid1()), 'node_type': 'Host', 'hw_uuid': self.HW_UUID}
+        vm = {'name': 'colima', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker VM'}
+        self.assertContains(self.upload(env_nodes=[{**host, 'children': [vm]}]), 'created')
+        job = JobModel.objects.get()
+        node, = self.client.get('%s/job/%d' % (self.api, job.id)).json()['env_node']
+        self.assertEqual(node['hw_node'], host_id)
+        self.assertIsNone(node['children'][0]['hw_node'])
+        page = self.client.get('%s/hw_farm/%d' % (self.url, host_id))
+        self.assertContains(page, '/job/%d' % job.id)
+
+    def test_job_with_unknown_host(self):
+        for hw_uuid in (self.HW_UUID, 'not a uuid'):
+            host = {'name': 'mac', 'uuid': str(uuid.uuid1()), 'node_type': 'Host', 'hw_uuid': hw_uuid}
+            self.assertContains(self.upload(env_nodes=[host]), 'created')
+        self.assertEqual(self.client.get('%s/hw_farm/1' % self.url).status_code, 404)
+
+
 class HwLockTest(PTTestCase):
     def setUp(self):
         super().setUp()

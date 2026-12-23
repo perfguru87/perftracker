@@ -395,8 +395,16 @@ def pt_hwfarm_all_html(request, project_id):
 
 
 # @login_required
-def pt_hwfarm_id_html(request, project_id, id):
-    return pt_base_html(request, project_id, 'hw_farm_node_id.html')
+def pt_hwfarm_id_html(request, project_id, hw_id):
+    try:
+        node = HwFarmNodeModel.objects.get(pk=hw_id)
+    except HwFarmNodeModel.DoesNotExist:
+        raise Http404
+
+    jobs = JobModel.objects.filter(env_nodes__hw_node=node, deleted=False).distinct().order_by('-id')
+    if project_id:
+        jobs = jobs.filter(project_id=project_id)
+    return pt_base_html(request, project_id, 'hw_farm_node_id.html', params={'jobs': jobs[:100]}, obj=node)
 
 
 # Json views ###
@@ -844,6 +852,17 @@ def pt_regression_test_id_json(request, api_ver, project_id, regression_id, grou
 @csrf_exempt
 def pt_hwfarm_node_all_json(request, api_ver, project_id):
     project_id = int(project_id)
+
+    if request.method == 'POST':
+        # Like the upload of a job, it needs no login
+        try:
+            node, created = HwFarmNodeModel.pt_register(ProjectModel.objects.get(pk=project_id), json.loads(request.body))
+        except ProjectModel.DoesNotExist:
+            return pt_rest_not_found("project %d doesn't exist" % project_id)
+        except (ValueError, SuspiciousOperation) as e:
+            return pt_rest_bad_req(str(e))
+        logger.info("host %s has been %s", node, "registered" if created else "updated")
+        return pt_rest_ok(id=node.id, created=created)
 
     class HwFarmNodeJson(BaseDatatableView):
         # The model we're going to show

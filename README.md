@@ -106,6 +106,10 @@ docker compose exec -T db pg_dump -U perftracker_user perftracker_db > backup.sq
 Django settings (LDAP, etc) are in `compose/perftracker/settings_local.py`, run `docker compose restart web`
 after changing them.
 
+A test suite can register its host on the page 'Hosts': `POST /api/v1.0/<project id>/hw_farm/` with a JSON that has `hw_uuid`, `name`,
+`hostname` and optionally `os`, `vendor`, `model`, `cpus_count`, `cpu_info`, `ram_gb`, `storage_tb`. Like the upload of a job, it needs no login.
+A job refers to this host if its environment node has the same `hw_uuid`.
+
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
 

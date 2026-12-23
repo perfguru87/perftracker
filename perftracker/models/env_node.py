@@ -6,6 +6,8 @@ from django.db import models
 from rest_framework import serializers
 from django.conf import settings
 
+from perftracker.models.hw_farm_node import HwFarmNodeModel
+
 
 class HwChassisModel(models.Model):
     model      = models.CharField(max_length=64, help_text="Dell Rx730, Azure D3v2", null=True, blank=True, db_index=True)
@@ -107,6 +109,8 @@ class EnvNodeModel(models.Model):
 
     parent     = models.ForeignKey('self', blank=True, null=True, on_delete=models.CASCADE, related_name='children')
     hw_chassis = models.ForeignKey(HwChassisModel, blank=True, null=True, on_delete=models.CASCADE, default=None)
+    hw_node    = models.ForeignKey(HwFarmNodeModel, blank=True, null=True, on_delete=models.SET_NULL, default=None,
+                                   related_name='env_nodes', help_text="The registered host")
     job        = models.ForeignKey('perftracker.JobModel', help_text="Job", on_delete=models.CASCADE, related_name='env_nodes')
 
     @property
@@ -182,12 +186,14 @@ class EnvNodeUploadSerializer(serializers.ModelSerializer):
             if 'hw_uuid' in self.initial_data:
                 hw_chassis = HwChassisModel.pt_get_by_json(self.initial_data)
                 self.initial_data['hw_chassis'] = hw_chassis.id if hw_chassis else None
+                hw_node = HwFarmNodeModel.pt_get_by_hw_uuid(self.initial_data['hw_uuid'])
+                self.initial_data['hw_node'] = hw_node.id if hw_node else None
 
     class Meta:
         model = EnvNodeModel
         fields = ('name', 'uuid', 'version', 'node_type', 'ip', 'hostname', 'params',
                   'cpus', 'cpus_topology', 'ram_mb', 'disk_gb',
-                  'links', 'parent', 'job', 'hw_chassis')
+                  'links', 'parent', 'job', 'hw_chassis', 'hw_node')
 
 
 class EnvNodeSimpleSerializer(serializers.ModelSerializer):
@@ -211,4 +217,4 @@ class EnvNodeNestedSerializer(serializers.ModelSerializer):
         model = EnvNodeModel
         fields = ('name', 'display_name', 'id', 'uuid', 'version', 'node_type', 'ip', 'hostname', 'params',
                   'cpus', 'cpus_topology', 'ram_mb', 'disk_gb',
-                  'links', 'parent', 'job', 'hw_chassis', 'children')
+                  'links', 'parent', 'job', 'hw_chassis', 'hw_node', 'children')
