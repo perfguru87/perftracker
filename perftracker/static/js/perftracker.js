@@ -788,8 +788,10 @@ function pt_configure_chart(element, chart_type, has_failures, x_categories, x_n
     if (has_failures)
         legends.push({"name": "Failed test", "icon": "diamond"});
 
+    // The points without Y are not drawn, but they extend a numeric X axis to the tests that a running job has not done yet
     option.series.push(
-        {name: 'Failed test', type: 'line', itemStyle: { color: '#000'}}
+        {name: 'Failed test', type: 'line', itemStyle: { color: '#000'},
+         data: x_type === 'value' ? x_categories.map(x => [x, null]) : []}
     );
     // console.log(JSON.stringify(option));
     chart.setOption(option);

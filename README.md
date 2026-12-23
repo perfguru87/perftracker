@@ -127,6 +127,10 @@ The column 'Status' of the page 'Jobs' shows which jobs are running, their progr
 `eta` (seconds). The first heartbeat creates the job. A running job without heartbeats for 15 seconds is shown as stale. A job of a
 client that does not send them is shown as completed.
 
+While a job is running, its charts can show the X axis of the whole run, with the points that are ready. For that, add
+the plan to the JSON of the job: `"planned_tests": [{"tag": "Reads", "group": "Disk", "categories": ["1 thread", "2 threads"]}]`,
+or call `suite.planTests()` of perftrackerlib. When the job ends, its charts show only what was really tested.
+
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
 

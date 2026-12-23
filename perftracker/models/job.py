@@ -104,6 +104,10 @@ class JobModel(models.Model):
     eta             = models.FloatField(help_text="Remaining time (sec), estimated by the client", null=True, blank=True,
                                         editable=False)
 
+    planned_tests   = models.JSONField(help_text="What the job is going to test, for the X axis of its charts while it is running: "
+                                       "[{'tag': 'Reads', 'group': 'Disk', 'categories': ['1 thread', '2 threads']}]",
+                                       blank=True, default=list, editable=False)
+
     def __str__(self):
         s = "#%d, %s" % (self.id, self.title)
         if self.product_name or self.product_ver:
@@ -128,6 +132,9 @@ class JobModel(models.Model):
         append = j.get_bool('append')
 
         now = timezone.now()
+
+        if 'planned_tests' in json_data or not append:
+            self.planned_tests = self._pt_parse_planned_tests(json_data.get('planned_tests'))
 
         env_nodes_json = j.get_list('env_nodes')
         tests_json = j.get_list('tests')
@@ -272,6 +279,23 @@ class JobModel(models.Model):
             self.regression_linked   = r
 
         self.save()
+
+    @staticmethod
+    def _pt_parse_planned_tests(planned):
+        def _is_valid(p):
+            return isinstance(p, dict) and p.get('tag') and isinstance(p['tag'], str) \
+                and isinstance(p.get('group') or '', str) and isinstance(p.get('categories'), list) \
+                and all(isinstance(c, str) for c in p['categories'])
+
+        planned = planned or []
+        if not isinstance(planned, list) or not all(_is_valid(p) for p in planned):
+            raise SuspiciousOperation("job json: 'planned_tests' must be a list like "
+                                      "[{'tag': '...', 'group': '...', 'categories': ['...', ...]}, ...]")
+        return [{'tag': p['tag'], 'group': p.get('group') or '', 'categories': p['categories']} for p in planned]
+
+    def pt_get_planned_tests(self):
+        """A job that has ended will not run the rest of its plan"""
+        return self.planned_tests if self.pt_get_status()['name'] in (JOB_RUNNING, JOB_STALE) else []
 
     @staticmethod
     def pt_on_heartbeat(project, job_uuid, json_data):
