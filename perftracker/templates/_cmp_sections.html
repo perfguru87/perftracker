@@ -165,7 +165,7 @@ var group_data = {
 var sect_data = {
 {% for g_tag, g in cmp_view.groups.items %} {% for s_tag, s in g.sections.items %}
 '{{ s.id }}': { g_id: '{{ g.id }}', s_id: '{{ s.id }}',
-    title: {{ s.title|force_escape|tojson }}, has_failures: {% if s.has_failures %}true{% else %}false{% endif %},
+    title: {{ s.title|force_escape|tojson }}, grafana_url: {{ s.grafana_url|tojson }}, has_failures: {% if s.has_failures %}true{% else %}false{% endif %},
     chart_type: {{ s.chart_type }}, {% if s.chart_type != PTCmpChartType.NOCHART %}
     x_categories: {{ s.x_axis_categories|tojson }},
     x_name: {{ s.x_axis_name|force_escape|tojson }}, x_type: {{ s.x_axis_type|force_escape|tojson }}, x_rotate: {{ s.x_axis_rotate }}, y_name: {{ s.y_axis_name|force_escape|tojson }},
@@ -203,6 +203,9 @@ $(document).ready(function() {
         var label_div = (s.chart_type !== NOCHART) ?
             `<a id="survey_label_${s_id}" onclick="pt_charts_label_data(${s.s_id})" title="Label data"><span class="glyphicon glyphicon-tag"/></a>` : "";
 
+        var grafana_link = s.grafana_url ?
+            `<a href="${s.grafana_url.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" target="_blank" title="Open in Grafana"><span class="glyphicon glyphicon-dashboard"></span></a>` : "";
+
         $(`#data_${s.g_id}`).append(
            `<div class="section__container_${s_id}">
             <h4 class="plot__title">${s.title}
@@ -210,6 +213,7 @@ $(document).ready(function() {
             <a href='#g_${s.g_id}' title="Section Top"><span class="glyphicon glyphicon-menu-up"/></a>
             <a href='#s_${s_id}' id='s_${s_id}' title="Permanent Link"><span class="glyphicon glyphicon-link"/></a>
             <a onclick="toggle_table(${s.s_id})" title="Toggle table"><span class="glyphicon glyphicon-list"/></a>
+            ${grafana_link}
             ${label_div}</span></h4>
             ${chart_div}<div id='results_${s_id}' class='pt_table' ><div id='survey_${s_id}'></div></div></div>`
         );

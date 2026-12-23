@@ -92,7 +92,7 @@ make test       # run the tests in docker, does not affect the running stack
 | `init` | same as `web` | Applies DB migrations, collects static files, creates the `admin` user and exits |
 | `db` | PostgreSQL 16 | perftracker database, `localhost:5433` on the docker host |
 | `victoriametrics` | VictoriaMetrics | Metrics storage, scrapes the perftracker server every 15 seconds |
-| `grafana` | Grafana | Dashboards, comes with the VictoriaMetrics data source and the 'PerfTracker server' dashboard |
+| `grafana` | Grafana | Dashboards, comes with the VictoriaMetrics data source and the dashboards from `compose/grafana/dashboards` |
 
 The data is kept in the docker volumes `pgdata`, `artifacts`, `vmdata` and `grafana`.
 
@@ -105,6 +105,13 @@ docker compose exec -T db pg_dump -U perftracker_user perftracker_db > backup.sq
 
 Django settings (LDAP, etc) are in `compose/perftracker/settings_local.py`, run `docker compose restart web`
 after changing them.
+
+Grafana reloads the dashboards in `compose/grafana/dashboards` in about 15 seconds after a change.
+
+If a test has a link with the name `Grafana chart`, e.g. `http://localhost:8032/grafana/d/perf-chart?var-run=5cc0b364&var-chart=Reads`,
+its chart on the comparison page gets a Grafana icon. The dashboard shows one job (`var-run`), and PerfTracker
+adds the comparison to the link (`var-comparison`), so that the user can select another job of it. The jobs also need a link with
+`var-run`. The list of comparisons for the filters of Grafana is in the metric `perf_comparison`, from `/metrics/comparisons`.
 
 A test suite can register its host on the page 'Hosts': `POST /api/v1.0/<project id>/hw_farm/` with a JSON that has `hw_uuid`, `name`,
 `hostname` and optionally `os`, `vendor`, `model`, `cpus_count`, `cpu_info`, `ram_gb`, `storage_tb`. Like the upload of a job, it needs no login.

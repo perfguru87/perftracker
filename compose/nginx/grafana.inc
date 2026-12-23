@@ -8,6 +8,30 @@ location = /grafana {
 
 location /grafana/ {
     proxy_pass $grafana;
+
+    # Grafana cannot keep a panel at the top of the page. The dashboards of performance tests give
+    # their main chart the number 1000, and this stylesheet makes it sticky
+    sub_filter '</head>' '<link rel="stylesheet" href="/grafana-sticky.css"></head>';
+
+    # sub_filter cannot change a compressed page, so nginx compresses it instead of Grafana.
+    # One proxy_set_header turns off all inherited ones, these are from perftracker.conf
+    proxy_set_header Accept-Encoding "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    gzip on;
+    gzip_types application/json;
+}
+
+location /grafana/public/ {
+    proxy_pass $grafana;
+}
+
+location = /grafana-sticky.css {
+    alias /etc/nginx/conf.d/grafana-sticky.css;
+    types { text/css css; }
+    add_header Cache-Control no-cache;
 }
 
 # Grafana Live

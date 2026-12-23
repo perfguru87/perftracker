@@ -1,0 +1,9 @@
+/* The row with the main chart of a performance dashboard stays at the top, see grafana.inc.
+   After an update of Grafana, check that it still works: these are its internal names. */
+.dashboard-row-wrapper:has([data-viz-panel-key="panel-1000"]) {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+.theme-dark .dashboard-row-wrapper:has([data-viz-panel-key="panel-1000"]) { background: #111217; box-shadow: 0 -16px 0 #111217; }
+.theme-light .dashboard-row-wrapper:has([data-viz-panel-key="panel-1000"]) { background: #f4f5f5; box-shadow: 0 -16px 0 #f4f5f5; }

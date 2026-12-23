@@ -4,5 +4,8 @@ providers:
   - name: perftracker
     type: file
     allowUiUpdates: true
+    # Above 10, Grafana reads the folder again and again. Otherwise it waits for file events,
+    # and Docker on macOS does not deliver them
+    updateIntervalSeconds: 15
     options:
       path: /var/lib/grafana/dashboards

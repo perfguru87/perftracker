@@ -24,10 +24,10 @@
         "refresh": 2,
         "regex": "/runs=\"(?<value>[^\"]+)\".*title=\"(?<text>[^\"]+)\"/",
         "query": {
-          "query": "query_result(perf_comparison)",
+          "query": "query_result(perf_comparison @ now())",
           "refId": "comparison"
         },
-        "definition": "query_result(perf_comparison)",
+        "definition": "query_result(perf_comparison @ now())",
         "sort": 4,
         "includeAll": true,
         "allValue": ".*",

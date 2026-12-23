@@ -6,6 +6,13 @@ scrape_configs:
     static_configs:
       - targets: ['web:8000']
 
+  # A new comparison must be in the filters of Grafana when the user opens it from PerfTracker
+  - job_name: perftracker-comparisons
+    scrape_interval: 5s
+    metrics_path: /metrics/comparisons
+    static_configs:
+      - targets: ['web:8000']
+
   - job_name: victoriametrics
     static_configs:
       - targets: ['localhost:8428']

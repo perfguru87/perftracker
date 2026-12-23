@@ -18,7 +18,7 @@ from django.template.response import TemplateResponse
 from django.views.decorators.csrf import csrf_exempt
 from django_datatables_view.base_datatable_view import BaseDatatableView
 
-from perftracker import __pt_version__
+from perftracker import __pt_version__, grafana
 from perftracker.forms import PTCmpDialogForm, PTHwFarmNodeLockForm, PTJobUploadForm
 from perftracker.helpers import pt_dur2str, pt_is_valid_uuid
 from perftracker.models.artifact import ArtifactMetaModel, ArtifactMetaSerializer
@@ -239,6 +239,12 @@ def pt_comparison_analyze_json(request, api_ver, project_id, cmp_id):
         return HttpResponseBadRequest("Wrong json")
 
     return JsonResponse(pt_comparison_series_analyze(data), safe=False)
+
+
+def pt_comparison_metrics(request):
+    """The latest comparisons, for the filters in Grafana"""
+    comparisons = ComparisonModel.objects.filter(deleted=False).prefetch_related("_jobs").order_by("-id")[:500]
+    return HttpResponse(grafana.comparisons_metrics(comparisons), content_type="text/plain; version=0.0.4")
 
 
 def pt_comparison_id_html(request, project_id, cmp_id):

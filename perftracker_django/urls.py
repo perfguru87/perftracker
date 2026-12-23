@@ -23,6 +23,7 @@ from perftracker import test_endpoint_view
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('django_prometheus.urls')),  # /metrics
+    path('metrics/comparisons', views.pt_comparison_metrics),
     re_path(r'^favicon\.ico$', RedirectView.as_view(url='/static/img/favicon.ico'), name='favicon'),
 
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/auth$', views.pt_auth),

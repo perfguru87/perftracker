@@ -1,5 +1,6 @@
 import json
 import uuid
+from urllib.parse import parse_qsl, urlsplit
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -39,6 +40,52 @@ class PagesTest(PTTestCase):
         self.assertContains(self.client.get('/metrics'), 'django_http')
 
 
+class GrafanaTest(PTTestCase):
+    def compare(self, *runs, title='My comparison', scheme='http'):
+        """Creates a comparison with one job for each run"""
+        jobs = []
+        for run in runs:
+            url = '%s://grafana/d/%%s?var-run=%s' % (scheme, run)
+            links = {'Grafana chart': url % 'perf-chart' + '&var-chart=a%2Fb+c'} if run else {}
+            tests = [{'tag': 'latency', 'group': 'disk', 'scores': [1], 'category': '%d events' % n, 'links': links}
+                     for n in range(4)]
+            self.upload(tests=tests, links={'Grafana': url % 'perf-run'} if run else {})
+            jobs.append(JobModel.objects.latest('id').id)
+        response = self.client.post(self.api + '/comparison/', json.dumps({'title': title, 'jobs': jobs}),
+                                    content_type='application/json')
+        return response.json()['id']
+
+    def link(self, *runs, **kwargs):
+        """The parameters of the link on the only chart of a comparison"""
+        self.cmp_id = self.compare(*runs, **kwargs)
+        page = self.client.get('%s/comparison/%d' % (self.url, self.cmp_id))
+        self.assertEqual(page.status_code, 200)
+        group, = page.context['cmp_view'].groups.values()
+        section, = group.sections.values()
+        return dict(parse_qsl(urlsplit(section.grafana_url).query))
+
+    def test_link(self):
+        self.assertEqual(self.link('r1', 'r2'), {
+            'var-run': 'r1', 'var-chart': 'a/b c', 'var-comparison': 'comparison-%d|r1|r2' % self.cmp_id})
+
+    def test_link_of_some_jobs(self):
+        self.assertEqual(self.link(None, 'r2'), {
+            'var-run': 'r2', 'var-chart': 'a/b c', 'var-comparison': 'comparison-%d|r2' % self.cmp_id})
+
+    def test_no_link(self):
+        self.assertEqual(self.link(None, None), {})
+
+    def test_unsafe_link(self):
+        self.assertEqual(self.link('r1', scheme='javascript'), {})
+
+    def test_comparisons_metrics(self):
+        first = self.compare('r1', 'r2', title='A "quoted" \\ title\n')
+        self.compare(None)
+        self.assertEqual(self.client.get('/metrics/comparisons').content.decode(),
+                         'perf_comparison{id="%d",title="#%d A \'quoted\' / title",runs="comparison-%d|r1|r2"} 1\n'
+                         % (first, first, first))
+
+
 class JobTest(PTTestCase):
     def test_upload(self):
         self.assertContains(self.upload(), 'created')
@@ -51,7 +98,9 @@ class JobTest(PTTestCase):
         def test(category, **kwargs):
             return {'tag': 'back\\slash\\', 'group': 'disk', 'scores': [1], 'category': category, **kwargs}
 
-        self.upload(tests=[test('%d events' % n) for n in range(6)])
+        link = 'http://grafana/d/perf-chart?var-run=r1'
+        self.upload(tests=[test('%d events' % n, links={'Grafana chart': link}) for n in range(6)],
+                    links={'Grafana': link})
         job = JobModel.objects.get()
         page = self.client.get('%s/job/%d' % (self.url, job.id))
         for tab in ('results', 'data', 'details'):
@@ -62,6 +111,7 @@ class JobTest(PTTestCase):
         group, = page.context['cmp_view'].groups.values()
         section, = group.sections.values()
         self.assertEqual(section.chart_type, PTCmpChartType.XYLINE)
+        self.assertEqual(section.grafana_url, link)
 
         # The table is hidden, the page loads it on demand
         for path in ('tables', 'group/0/section/%d' % section.id):

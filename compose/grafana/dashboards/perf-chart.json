@@ -24,10 +24,10 @@
         "refresh": 2,
         "regex": "/runs=\"(?<value>[^\"]+)\".*title=\"(?<text>[^\"]+)\"/",
         "query": {
-          "query": "query_result(perf_comparison)",
+          "query": "query_result(perf_comparison @ now())",
           "refId": "comparison"
         },
-        "definition": "query_result(perf_comparison)",
+        "definition": "query_result(perf_comparison @ now())",
         "sort": 4,
         "includeAll": true,
         "allValue": ".*",
@@ -115,6 +115,42 @@
             "$__all"
           ]
         }
+      },
+      {
+        "name": "begin",
+        "label": "begin",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "refresh": 2,
+        "regex": "/ (\\d+) \\d+$/",
+        "query": {
+          "query": "query_result(1000 * (min(tfirst_over_time(perf_run{run=\"$run\"}[60d] offset -30d)) - 15))",
+          "refId": "begin"
+        },
+        "definition": "query_result(1000 * (min(tfirst_over_time(perf_run{run=\"$run\"}[60d] offset -30d)) - 15))",
+        "sort": 7,
+        "hide": 2
+      },
+      {
+        "name": "end",
+        "label": "end",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "refresh": 2,
+        "regex": "/ (\\d+) \\d+$/",
+        "query": {
+          "query": "query_result(1000 * (max(tlast_over_time(perf_result{run=\"$run\"}[60d] offset -30d)) + 15))",
+          "refId": "end"
+        },
+        "definition": "query_result(1000 * (max(tlast_over_time(perf_result{run=\"$run\"}[60d] offset -30d)) + 15))",
+        "sort": 7,
+        "hide": 2
       }
     ]
   },
@@ -4822,7 +4858,7 @@
     {
       "type": "link",
       "title": "Whole run",
-      "url": "/grafana/d/perf-run?var-run=$run&${comparison:queryparam}",
+      "url": "/grafana/d/perf-run?var-run=$run&${comparison:queryparam}&from=$begin&to=$end",
       "icon": "dashboard"
     }
   ]

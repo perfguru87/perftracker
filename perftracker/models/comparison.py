@@ -8,6 +8,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from scipy import stats
 
+from perftracker import grafana
 from perftracker.helpers import pt_float2human, pt_cut_common_sfx
 from perftracker.models.env_node import EnvNodeSimpleSerializer
 from perftracker.models.job import JobModel, JobSimpleSerializer
@@ -411,6 +412,7 @@ class PTComparisonServSideSectView:
         self.x_axis_rotate = 0
         self.y_axis_name = ''
         self.has_failures = False
+        self.grafana_url = ""
 
         titles = set(j.title for j in jobs)
         titles_vers = set(",".join((j.title, j.product_name, j.product_ver)) for j in jobs)
@@ -442,6 +444,10 @@ class PTComparisonServSideSectView:
         self.series[job_n].pt_add_test(job, job_n, test_obj)
         self.tests[key].pt_add_test(job, job_n, test_obj)
         self.tests_tags.add(test_obj.tag)
+        if not self.grafana_url:
+            # The first job with a link. The user can select another job in Grafana
+            self.grafana_url = grafana.chart_url(
+                test_obj, grafana.comparison_filter(self.cmp_obj.id, self.jobs) if self.cmp_obj.id else "")
 
     @property
     def id(self):
@@ -492,6 +498,8 @@ class PTComparisonServSideSectView:
         self.chart_type = PTCmpChartType.XYLINE
 
     def pt_init_chart_and_table(self):
+        if not self.same_tag:
+            self.grafana_url = ""  # several charts in one section
         self.x_axis_name, self.x_axis_categories, self.test_cat_to_axis_cat_seqnum = pt_cut_common_sfx(self.tests_categories)
 
         self._pt_init_chart_type()
