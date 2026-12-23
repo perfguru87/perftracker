@@ -222,6 +222,11 @@ button:disabled {cursor: default; opacity: .5}
 .tabs button[aria-pressed=true] {border-color: var(--ink); background: var(--sel); font-weight: 600}
 
 /* charts */
+.abt h4, .abf {margin: 12px 0 2px; font-size: 13px}
+.abf {margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--ln)}
+.abt {overflow-wrap: anywhere}
+.abt .cmdl {align-items: flex-start}
+.abt .cmdl code {white-space: pre-wrap; max-height: 8em; overflow: auto}
 .ch {cursor: pointer}
 .ch.st {cursor: default}
 .ch svg {display: block}
