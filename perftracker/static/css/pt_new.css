@@ -221,6 +221,15 @@ button:disabled {cursor: default; opacity: .5}
 .tabs button {background: none; border: 1px solid var(--ln); border-radius: var(--r); padding: 4px 9px; display: flex; gap: 7px; align-items: center}
 .tabs button[aria-pressed=true] {border-color: var(--ink); background: var(--sel); font-weight: 600}
 
+/* the running test, the last and the executed ones */
+.now {padding: 10px 14px; margin-bottom: 14px}
+.now code {display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono); color: var(--mu)}
+.now > .sm {margin-top: 4px}
+.last {display: flex; flex-wrap: wrap; column-gap: 6px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--ln); padding: 7px 4px; overflow-wrap: anywhere}
+.last .sm {flex-basis: 100%}
+.last:hover {background: color-mix(in srgb, var(--ac) 9%, transparent)}
+.last.on {background: var(--sel)}
+
 /* charts */
 .abt h4, .abf {margin: 12px 0 2px; font-size: 13px}
 .abf {margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--ln)}
