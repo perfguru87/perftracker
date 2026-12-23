@@ -733,6 +733,17 @@ class NewSkinApiTest(PTTestCase):
         first, second = [cells[0] for cells in group['flavours'][1]['cells']]
         self.assertEqual((first[1], second[1], second[3]), (80, 160, 2))
 
+    def test_test_log(self):
+        tests = [{'tag': 'read %d' % n, 'group': 'disk', 'category': 'c', 'scores': [n], 'status': 'SUCCESS',
+                  'begin': '2024-04-30T10:%02d:00+00:00' % n, 'end': '2024-04-30T10:%02d:30+00:00' % n}
+                 for n in (7, 1, 6, 2, 5, 3, 4)]
+        tests.append({'tag': 'later', 'group': 'disk', 'status': 'NOTTESTED', 'scores': [0], 'end': '2024-04-30T10:59:00+00:00'})
+        response = self.upload(tests=tests)
+        self.assertEqual(response.status_code, 200, response.content)
+        log = self.client.get('%s/job/%d/log/' % (self.api, JobModel.objects.get().id)).json()['tests']
+        self.assertEqual([(t['tag'], t['score']) for t in log], [('read %d' % n, n) for n in (7, 6, 5, 4, 3, 2, 1)])
+        self.assertEqual(self.client.get(self.api + '/job/999999/log/').status_code, 404)
+
     def test_grafana_links(self):
         for run in ('r1', 'r2', ''):
             link = {'Grafana chart': 'http://grafana/d/perf-chart?var-run=%s&var-chart=a%%2Fb' % run} if run else {}

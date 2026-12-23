@@ -173,6 +173,7 @@ The new skin takes the data from these addresses, `<project id>` 0 means all pro
 | Method and address after `/api/v1.0/<project id>/` | What |
 |---|---|
 | `GET results/?jobs=1,2,3` | All results of the jobs side by side |
+| `GET job/<job id>/log/` | The executed tests of a job, the newest first |
 | `GET history/?tests=1,2&jobs=3` | Scores of the same tests in the latest jobs of the suite, and in the given jobs |
 | `GET job/?q=words` | Jobs that have all the words, also `ids=`, `suite=`, `host=`, `with_logs=1` |
 | `PATCH job/<job id>` | Change `title`, `product_name`, `product_ver`, `suite_ver`, `links` or `deleted`, the results are not touched |

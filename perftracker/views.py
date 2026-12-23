@@ -45,7 +45,7 @@ from perftracker.models.test_group import TestGroupModel, TestGroupSerializer
 from perftracker.models.train_data import TrainDataModel, CHART_FUNCTION_TYPE, \
     CHART_OUTLIERS, CHART_DEVIATION, CHART_ANOMALY, CHART_IS_OK
 from perftracker.rest import pt_rest_ok, pt_rest_err, pt_rest_not_found, pt_rest_method_not_allowed, pt_rest_bad_req
-from perftracker.results import pt_get_jobs, pt_history, pt_results
+from perftracker.results import pt_get_jobs, pt_history, pt_results, pt_test_log
 from perftracker.server_log import pt_add_log_errors
 from perftracker.skin import SKINS, SKIN_NEW, pt_get_skin, pt_save_skin
 from perftracker_django.settings import DEV_MODE
@@ -747,6 +747,14 @@ def pt_results_json(request, api_ver, project_id):
     # Grafana knows only the saved jobs, see pt_comparison_metrics(). The user can look at other ones before saving
     saved = cmp and [job.id for job in cmp.pt_get_jobs()] == [job.id for job in jobs]
     return pt_rest_ok(pt_results(jobs, cmp.id if saved else 0, with_logs=True))
+
+
+def pt_job_test_log_json(request, api_ver, project_id, job_id):
+    """The executed tests of a job, the newest first"""
+    jobs = pt_get_jobs(project_id, [int(job_id)])
+    if not jobs:
+        return pt_rest_not_found("job %s doesn't exist" % job_id)
+    return pt_rest_ok(tests=pt_test_log(jobs[0]))
 
 
 def pt_history_json(request, api_ver, project_id):

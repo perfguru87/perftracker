@@ -90,6 +90,19 @@ def pt_get_jobs(project_id, ids):
     return [by_id[i] for i in OrderedDict.fromkeys(ids) if i in by_id]
 
 
+def pt_test_log(job):
+    """The tests of the job that have been executed, the newest first"""
+    logs = PTServerLogErrors([job])
+    tests = TestModel.objects.filter(job=job, end__isnull=False).exclude(status__in=('NOTTESTED', 'INPROGRESS', 'SKIPPED'))
+    ret = []
+    for t in tests.order_by('-end', '-id').values(*TEST_FIELDS):
+        cell = _cell(t, logs.count(job, t['begin'], t['end']))
+        ret.append({'id': t['id'], 'tag': t['tag'], 'group': t['group'], 'category': t['category'], 'metrics': t['metrics'],
+                    'score': cell[1], 'status': t['status'], 'errors': t['errors'], 'log_errors': cell[5],
+                    'begin': t['begin'], 'end': t['end']})
+    return ret
+
+
 def pt_results(jobs, cmp_id=0, with_logs=False):
     logs = PTServerLogErrors(jobs) if with_logs else None
     tests = {job.id: [] for job in jobs}
