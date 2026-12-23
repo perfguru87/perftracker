@@ -33,6 +33,7 @@ from perftracker.models.hw_farm_node_lock import HwFarmNodeLockSimpleSerializer,
     HwFarmNodesLocksTimeline
 from perftracker.models.job import JobModel, JobSimpleSerializer, JobNestedSerializer, JobDetailedSerializer, \
     JobStatusSerializer, JOB_COMPLETED, pt_lock_job_uuid
+from perftracker.models.problem import ProblemModel, ProblemSerializer, PROBLEM_KINDS, PROBLEM_STATUSES
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel, RegressionSimpleSerializer, RegressionNestedSerializer, \
     PTRegressionServSideView
@@ -609,6 +610,96 @@ def pt_job_id_json(request, api_ver, project_id, job_id):
             return JsonResponse([], safe=False)
 
     return JsonResponse([], safe=False, status=http.client.NOT_IMPLEMENTED)
+
+
+def _pt_json_object(request):
+    # Other sites can't send this type without a permission, so they can't use the browser of a user to change the data
+    if request.content_type != 'application/json':
+        raise ValueError("content_type must be 'application/json'")
+    data = json.loads(request.body)
+    if not isinstance(data, dict):
+        raise ValueError("a json object is expected")
+    return data
+
+
+def _pt_get_ids(request, key, max_count):
+    try:
+        return [int(i) for i in request.GET.get(key, '').split(',') if i][:max_count]
+    except ValueError:
+        raise SuspiciousOperation("'%s' must be a list of numbers" % key)
+
+
+@csrf_exempt
+def pt_problem_all_json(request, api_ver, project_id):
+    """
+    GET: a page of the problems, the newest first: ?status=open|closed|all &kind= &search= &jobs=1,2 &page= &per_page=
+    POST: creates a problem, see ProblemModel.pt_update()
+    """
+    project_id = int(project_id)
+    if request.method == 'POST':
+        try:
+            project = ProjectModel.objects.get(pk=project_id)
+        except ProjectModel.DoesNotExist:
+            return pt_rest_not_found("project %d doesn't exist" % project_id)
+        problem = ProblemModel(project=project, author=request.user.get_username())
+        return _pt_problem_update(request, problem)
+    if request.method != 'GET':
+        return pt_rest_method_not_allowed(request)
+
+    problems = ProblemModel.objects.all()
+    if project_id:
+        problems = problems.filter(project_id=project_id)
+    if 'jobs' in request.GET:
+        problems = problems.filter(tests__job__in=_pt_get_ids(request, 'jobs', 50)).distinct()
+    kind = request.GET.get('kind', '')
+    if kind in dict(PROBLEM_KINDS):
+        problems = problems.filter(kind=kind)
+    search = request.GET.get('search', '').replace('\0', '').strip()
+    if search:
+        condition = Q(title__icontains=search) | Q(description__icontains=search) | Q(links__icontains=search) \
+            | Q(author__icontains=search) | Q(tests__tag__icontains=search)
+        number = search.lstrip('#')
+        if number.isdecimal() and len(number) < 10:
+            condition |= Q(id=int(number))
+        problems = problems.filter(condition).distinct()
+
+    counts = {name: problems.filter(status=name).count() for name in dict(PROBLEM_STATUSES)}
+    counts['all'] = sum(counts.values())
+    status = request.GET.get('status', 'all')
+    if status in dict(PROBLEM_STATUSES):
+        problems = problems.filter(status=status)
+    else:
+        status = 'all'
+
+    per_page = min(max((_pt_get_ids(request, 'per_page', 1) or [25])[0], 1), 200)
+    pages = max(1, -(-counts[status] // per_page))
+    page = min(max((_pt_get_ids(request, 'page', 1) or [1])[0], 1), pages)
+    problems = problems.order_by('-id').prefetch_related('tests')[(page - 1) * per_page:page * per_page]
+    return pt_rest_ok(counts=counts, page=page, pages=pages, per_page=per_page, problems=ProblemSerializer(problems, many=True).data)
+
+
+def _pt_problem_update(request, problem):
+    try:
+        problem.pt_update(_pt_json_object(request))
+    except (ValueError, SuspiciousOperation) as e:
+        return pt_rest_bad_req(str(e))
+    problem = ProblemModel.objects.get(pk=problem.id)
+    return pt_rest_ok(ProblemSerializer(problem).data)
+
+
+@csrf_exempt
+def pt_problem_id_json(request, api_ver, project_id, problem_id):
+    problems = ProblemModel.objects.filter(pk=problem_id)
+    if int(project_id):
+        problems = problems.filter(project_id=project_id)
+    problem = problems.first()
+    if problem is None:
+        return pt_rest_not_found("problem %s doesn't exist" % problem_id)
+    if request.method == 'GET':
+        return pt_rest_ok(ProblemSerializer(problem).data)
+    if request.method == 'PATCH':
+        return _pt_problem_update(request, problem)
+    return pt_rest_method_not_allowed(request)
 
 
 def pt_job_test_all_json(request, api_ver, project_id, job_id, group_id):

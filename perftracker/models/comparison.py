@@ -92,6 +92,8 @@ class ComparisonModel(models.Model):
 
     _jobs       = models.ManyToManyField(JobModel, help_text="Jobs")
     _job_ids    = models.TextField(help_text="Id's of the jobs (needed for proper jobs ordering)")
+    baseline    = models.ForeignKey(JobModel, help_text="The job to compare the others with, or empty to show the jobs side by side",
+                                    related_name='+', null=True, blank=True, on_delete=models.SET_NULL)
 
     @staticmethod
     def pt_validate_json(json_data):
@@ -133,6 +135,11 @@ class ComparisonModel(models.Model):
             jobs.append(job)
 
         self._job_ids = ",".join([str(j.id) for j in jobs])
+
+        baseline_id = json_data.get('baseline', self.baseline_id)
+        self.baseline = next((j for j in jobs if j.id == baseline_id), None)
+        if json_data.get('baseline') and not self.baseline:
+            raise SuspiciousOperation("The baseline must be one of the jobs")
 
         self.save()
         self._jobs.clear()
@@ -227,7 +234,7 @@ class ComparisonSimpleSerializer(ComparisonBaseSerializer):
     class Meta:
         model = ComparisonModel
         fields = ('id', 'title', 'suite_name', 'suite_ver', 'env_node', 'updated',
-                  'tests_total', 'tests_errors', 'testcases_total', 'testcases_errors', 'project', 'jobs')
+                  'tests_total', 'tests_errors', 'testcases_total', 'testcases_errors', 'project', 'jobs', 'baseline')
 
 
 class ComparisonNestedSerializer(ComparisonBaseSerializer):
@@ -241,7 +248,7 @@ class ComparisonNestedSerializer(ComparisonBaseSerializer):
         model = ComparisonModel
         fields = ('id', 'title', 'suite_name', 'suite_ver', 'env_node', 'updated', 'tests_total',
                   'tests_errors', 'testcases_total', 'testcases_errors', 'project', 'jobs', 'charts_type',
-                  'tables_type', 'tests_type', 'values_type', 'deleted')
+                  'tables_type', 'tests_type', 'values_type', 'deleted', 'baseline')
 
 
 ######################################################################

@@ -3,6 +3,7 @@ import re
 from django.contrib import admin
 
 from perftracker.models.project import ProjectModel
+from perftracker.models.problem import ProblemModel, ProblemTestModel
 from perftracker.models.job import JobModel
 from perftracker.models.regression import RegressionModel
 from perftracker.models.comparison import ComparisonModel
@@ -89,3 +90,19 @@ admin.site.register(EnvNodeTypeModel)
 admin.site.register(HwFarmNodeModel)
 admin.site.register(HwFarmNodeLockModel, HwFarmNodeLockModelAdmin)
 admin.site.register(HwFarmNodeLockTypeModel, HwFarmNodeLockTypeAdmin)
+
+
+class ProblemTestInline(admin.TabularInline):
+    model = ProblemTestModel
+    raw_id_fields = ('job',)
+    extra = 0
+
+
+class ProblemModelAdmin(admin.ModelAdmin):
+    list_display = ('id', 'kind', 'status', 'title', 'author', 'created')
+    list_filter = ('status', 'kind', 'project')
+    search_fields = ('title', 'description')
+    inlines = [ProblemTestInline]
+
+
+admin.site.register(ProblemModel, ProblemModelAdmin)

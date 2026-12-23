@@ -630,3 +630,70 @@ class HwLockTest(PTTestCase):
         first = HwFarmNodeLockTypeModel.objects.create(name='dup', bg_color='#222222', fg_color='#ffffff', order=1)
         self.assertEqual(self.lock('dup').status_code, 200)
         self.assertEqual(HwFarmNodeLockModel.objects.get().lock_type, first)
+class NewSkinApiTest(PTTestCase):
+    def send(self, method, path, data, content_type='application/json'):
+        return getattr(self.client, method)(self.api + path, json.dumps(data), content_type=content_type)
+
+    def run_job(self, score, title='My job', errors=0):
+        tests = [{'tag': 'write, %d workers' % n, 'group': 'disk', 'category': '%d events' % x, 'scores': [score * n], 'errors': errors}
+                 for n in (1, 8) for x in (0, 1000)]
+        self.upload(job_title=title, tests=tests)
+        return JobModel.objects.latest('id')
+
+    def problem(self, **kwargs):
+        return self.send('post', '/problem/', dict({'title': 'Slow disk'}, **kwargs))
+
+    def problems(self, query=''):
+        page = self.client.get(self.api + '/problem/?' + query)
+        self.assertEqual(page.status_code, 200)
+        return page.json()
+
+    def test_remove_tests_keeps_the_others(self):
+        job = self.run_job(10)
+        one, two = [{'job': job.id, 'group': 'disk', 'tag': 'write, %d workers' % n} for n in (1, 8)]
+        path = '/problem/%d' % self.problem(tests=[one]).json()['id']
+        self.send('patch', path, {'add_tests': [two]})
+        self.assertEqual(self.send('patch', path, {'title': 'New', 'remove_tests': [one]}).json()['tests'], [two])
+
+    def test_nul_characters(self):
+        job = self.run_job(10)
+        for data in ({'links': ['http://a/\0']}, {'tests': [{'job': job.id, 'tag': 'a\0'}]}):
+            with self.subTest(data=data):
+                self.assertEqual(self.problem(**data).status_code, 400)
+
+    def test_problem(self):
+        job = self.run_job(10)
+        tests = [{'job': job.id, 'group': 'disk', 'tag': 'write, 1 workers'}]
+        links = ['https://github.com/org/repo/issues/1']
+        problem = self.problem(links=links, tests=tests).json()
+        self.assertEqual((problem['kind'], problem['status'], problem['links'], problem['tests']), ('bug', 'open', links, tests))
+        path = '/problem/%d' % problem['id']
+        more = {'job': job.id, 'group': 'disk', 'tag': 'write, 8 workers'}
+        self.assertEqual(len(self.send('patch', path, {'add_tests': [more]}).json()['tests']), 2)
+        problem = self.send('patch', path, {'status': 'closed', 'tests': [more]}).json()
+        self.assertEqual((problem['status'], problem['title'], problem['tests']), ('closed', 'Slow disk', [more]))
+
+    def test_bad_problem(self):
+        other = ProjectModel.objects.create(name='Other project', nav_prio=2)
+        self.client.post('/api/v1.0/%d/job/' % other.id, json.dumps({
+            'uuid': str(uuid.uuid1()), 'project_name': other.name, 'job_title': 'Other', 'begin': '2024-04-30T10:00:00+00:00',
+            'end': '2024-04-30T11:00:00+00:00', 'tests': []}), content_type='application/json')
+        job = JobModel.objects.get()
+        for data in ({'title': ' '}, {'title': 1}, {'title': 'x' * 513}, {'kind': 'x'}, {'status': 'x'}, {'links': 'x'},
+                     {'links': ['javascript:alert(1)']}, {'links': ['https://a.b/%d' % i for i in range(21)]},
+                     {'tests': [{'job': job.id, 'tag': 'x'}]}, {'tests': [{'job': 0, 'tag': 'x'}]}, {'tests': [1]}):
+            with self.subTest(data=data):
+                self.assertEqual(self.problem(**data).status_code, 400)
+        self.assertEqual(self.send('post', '/problem/', {'title': 'x'}, 'text/plain').status_code, 400)
+        self.assertEqual(self.problems()['counts']['all'], 0)
+
+    def test_problem_list(self):
+        for n in range(5):
+            self.problem(title='Problem %d' % n, status='closed' if n % 2 else 'open', kind='rerun' if n == 4 else 'bug',
+                         links=['https://jira.example.com/browse/AUD-%d' % n])
+        self.assertEqual(self.problems()['counts'], {'open': 3, 'closed': 2, 'all': 5})
+        for query, titles in (('status=closed', [3, 1]), ('kind=rerun', [4]), ('search=AUD-2', [2]), ('search=problem+3', [3]),
+                              ('per_page=2&page=2', [2, 1]), ('per_page=2&page=99', [0]), ('search=nothing', [])):
+            with self.subTest(query=query):
+                self.assertEqual([p['title'] for p in self.problems(query)['problems']], ['Problem %d' % n for n in titles])
+
