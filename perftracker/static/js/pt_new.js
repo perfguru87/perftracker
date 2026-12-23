@@ -436,10 +436,10 @@ function groupPanel() {                                    // the job page: the 
    ${g.fl.length > 1 && !m ? `<div class="bar" style="gap:4px;margin-bottom:8px">${g.fl.map((_, q) => btn('fl', q, esc(fname(g, q)), 'b sml', q === k)).join('')}</div>` : ''}
    ${b ? `<div class="facts"><div><span class="mu">Baseline</span><b>${y === null ? ((R(D.base, g, k, S.i) || {}).f ? 'failed' : '–') : fmt(y)}</b></div><div><span class="mu">This job${g.n > 1 ? `, ${esc(xl(g, S.i) + unit(g))}` : ''}</span><b>${v === null ? '–' : fmt(v)}</b></div>${c === null ? '' : `<div><span class="mu">Change</span><b class="${same(c) ? '' : good(g, c) ? 'c-g' : 'c-w'}">${pct(c)}</b></div>`}</div><div style="margin-bottom:8px">${esc(phrase(g, k, me))}</div>` : ''}
    <div class="bar">${decide(g, kk)}${probsOf(g, kk).map(p => probChip(p, 1)).join('')}</div>
-   ${aboutTests(g, m ? g.fl.map((_, f) => f) : [k])}
+   ${about.top}
    <div class="bar" style="margin:14px 0 6px"><h3>Data</h3><span class="mu sm">${g.n > 25 ? 'Open a zone, then click a result' : 'Click a result'} to see the test</span></div>
    <div class="pn tw"><table><thead><tr><th class="num">${esc(cap(g.unit))}</th>${m ? g.fl.map((_, f) => `<th class="num">${esc(fname(g, f))}</th>`).join('') : `${b ? '<th class="num">Baseline</th>' : ''}<th class="num">This job</th>${b ? '<th class="num">Change</th>' : ''}${dev ? '<th class="num">Deviation</th>' : ''}`}${logs ? logTh('the test') : ''}</tr></thead><tbody>${body}</tbody></table></div>
-   <div style="margin-top:14px">${s.length > 1 ? `<div class="bar sm" style="gap:4px 14px;margin-bottom:4px">${legend(s)}</div>` : ''}${chart(g, m ? 'all' : k, 200)}<div class="bar">${tools(g, m ? 'all' : k)}</div></div>${m ? history(g) : history(g, k)}`;
+   <div style="margin-top:14px">${s.length > 1 ? `<div class="bar sm" style="gap:4px 14px;margin-bottom:4px">${legend(s)}</div>` : ''}${chart(g, m ? 'all' : k, 200)}<div class="bar">${tools(g, m ? 'all' : k)}</div></div>${m ? history(g) : history(g, k)}${about.end}`;
 }
 function test(q, g, k, i) {                                // the raw data, loaded when it is needed
   const r = R(q, g, k, i), j = D.jobs[q]; if (!r) return null;
@@ -448,8 +448,8 @@ function test(q, g, k, i) {                                // the raw data, load
 }
 // What a test does and how it was run. Both are always shown, also when the suite did not report them
 const cmdOf = t => [t.binary, t.cmdline].filter(Boolean).join(' '), NOTE = 'The suite did not report ';
-const aboutHtml = (desc, cmd, job, x, where = '', d = '', c = '') => `<div class="abt"><h4>Description${d}</h4><div class="${desc ? '' : 'mu'}">${desc ? esc(desc) : NOTE + 'it'}</div>
-   <h4>Command line${cmd ? esc(where) : ''}${c}</h4>${cmd ? '' : `<div class="mu">${NOTE}it for the test${job ? '. This is the command line of the job:' : ''}</div>`}${cmd || job ? cmdLine(cmd || job, x) : ''}</div>`;
+const descHtml = (desc, d = '') => `<div class="abt"><h4>Description${d}</h4><div class="${desc ? '' : 'mu'}">${desc ? esc(desc) : NOTE + 'it'}</div></div>`;
+const cmdHtml = (cmd, job, x, where = '', c = '') => `<div class="abt"><h4>Command line${cmd ? esc(where) : ''}${c}</h4>${cmd ? '' : `<div class="mu">${NOTE}it for the test${job ? '. This is the command line of the job:' : ''}</div>`}${cmd || job ? cmdLine(cmd || job, x) : ''}</div>`;
 const ABOUT = {};                                          // stays on the screen while new results of a running job are loaded
 function aboutTests(g, ks) {
   const q = mine(), j = D.jobs[q], seen = new Map();
@@ -458,10 +458,12 @@ function aboutTests(g, ks) {
     if (!t.wait && !t.error) ABOUT[key] = ABOUT[last] = {desc: t.description, cmd: cmdOf(t), at: g.n > 1 ? `, ${xl(g, i)}${unit(g)}` : ''};
     const a = ABOUT[key] || ABOUT[last] || {wait: t.wait, error: t.error}, id = JSON.stringify([a.desc, a.cmd, a.wait, a.error]); if (seen.has(id)) seen.get(id).ks.push(k); else seen.set(id, {a, ks: [k]});
   });
-  if (!seen.size) return aboutHtml('', '', j.cmdline, 'ab0');
+  if (!seen.size) return {top: descHtml(''), end: cmdHtml('', j.cmdline, 'ab0')};
   const all1 = [...seen.values()], one = all1.length > 1 && all1.every(({a}) => !a.wait && !a.error && a.desc === all1[0].a.desc), names = f => esc(f.map(k => fname(g, k)).join(', '));
-  if (one) return `<div class="abt"><h4>Description</h4><div class="${all1[0].a.desc ? '' : 'mu'}">${all1[0].a.desc ? esc(all1[0].a.desc) : NOTE + 'it'}</div><h4>Command line${esc(all1[0].a.at)}</h4>${all1.map(({a, ks: f}, n) => `<div class="mu sm">${names(f)}</div>${a.cmd ? cmdLine(a.cmd, 'ab' + n) : `<div class="mu">${NOTE}it</div>`}`).join('')}</div>`;
-  return all1.map(({a, ks: f}, n) => (all1.length > 1 ? `<h4 class="abf">${names(f)}</h4>` : '') + (a.wait ? '<p class="mu">Loading…</p>' : a.error ? `<div class="warn">The test is not loaded: ${esc(a.error)}</div>` : aboutHtml(a.desc, a.cmd, j.cmdline, 'ab' + n, a.at))).join('');
+  const head = (f, n) => all1.length > 1 ? `<h4 class="abf">${names(f)}</h4>` : '', ready = a => !a.wait && !a.error;
+  const top = one ? descHtml(all1[0].a.desc) : all1.map(({a, ks: f}, n) => head(f, n) + (a.wait ? '<p class="mu">Loading…</p>' : a.error ? `<div class="warn">The test is not loaded: ${esc(a.error)}</div>` : descHtml(a.desc))).join('');
+  const end = all1.map(({a, ks: f}, n) => ready(a) ? head(f, n) + cmdHtml(a.cmd, j.cmdline, 'ab' + n, a.at) : '').join('');
+  return {top, end};
 }
 const numbers = s => { try { const a = typeof s === 'string' ? JSON.parse(s) : s; return Array.isArray(a) ? a.filter(x => typeof x === 'number') : []; } catch (e) { return []; } };
 function testPanel() {
@@ -474,10 +476,10 @@ function testPanel() {
     const sc = numbers(t.scores), dv = numbers(t.deviations), c = chg(r.v, bv), cmd = cmdOf(t), differs = f => sibs.some(o => f(o) !== f(t)) ? ' <span class="v" title="Not the same in the other jobs">differs</span>' : '';
     return `<div class="bar" style="margin:8px 0">${r.f ? '<span class="big c-w">Failed</span>' : r.v === null ? '<span class="big">No result</span>' : `<span class="big">${fmt(r.v)}</span>`}<span>${esc(g.metric)}<br><span class="mu sm">${[r.dev ? `±${r.dev.toFixed(1)}%` : '', c === null ? '' : `${pct(c)} to the baseline`].filter(Boolean).join(', ')}</span></span><span class="sp">${seg('json', [['', 'Fields'], ['1', 'Raw JSON']], S.json ? '1' : '')}</span></div>
     ${bad(r) ? `<div class="warn"><b class="c-w">${plural(r.e, 'error')}</b>, the status is ${esc(t.status)}</div>` : ''}
-    ${aboutHtml(t.description, cmd, j.cmdline, 'cmd', '', differs(o => o.description || ''), differs(cmdOf))}
+    ${descHtml(t.description, differs(o => o.description || ''))}
     ${S.json ? `<pre>${esc(JSON.stringify(t, null, 2))}</pre><div style="margin-top:8px">${btn('copy', 'json', 'Copy JSON', 'b sml')}</div>` : `
     ${sc.length ? `<div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Score</th>${sc.map((_, n) => `<th class="num">${n + 1}</th>`).join('')}</tr></thead><tbody><tr><td class="mu">${esc(g.metric)}</td>${sc.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join('')}</tr>${dv.some(Boolean) ? `<tr><td class="mu">Deviation</td>${sc.map((v, n) => `<td class="num mu">${dv[n] && v ? `±${Math.abs(dv[n] / v * 100).toFixed(1)}%` : ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>` : ''}
-    <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}`; };
+    <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}`; };
   return `<div class="ph"><div><h3>${esc(g.title)}</h3><div class="mu">${esc([g.fl[k].name, g.n > 1 ? xl(g, i) + unit(g) : ''].filter(Boolean).join(', '))}</div></div><span class="sp nw">${g.n > 1 ? `<button class="ic" data-a="dstep" data-x="-1" aria-label="Previous point" title="Previous point">‹</button><button class="ic" data-a="dstep" data-x="1" aria-label="Next point" title="Next point">›</button>` : ''}${xBtn('dclose')}</span></div>
    ${D.jobs.length > 1 ? `<div class="tabs">${all().map(p => { const x = R(p, g, k, i), v = !x ? 'not run' : x.f ? 'failed' : x.v === null ? 'no result' : fmt(x.v); return `<button data-a="dtab" data-x="${p}" aria-pressed="${p === q}">${isCmp() ? J(p, v) : `${p === D.base ? 'Baseline' : 'This job'}: ${v}`}</button>`; }).join('')}</div>` : ''}${body()}`;
 }
