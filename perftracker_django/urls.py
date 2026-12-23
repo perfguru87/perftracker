@@ -67,14 +67,14 @@ urlpatterns = [
     re_path(r'^api/v\d+.\d+/(?P<project_id>\d+)/artifact_content/(?P<uuid>[0-9a-fA-F-]+)$', views.pt_artifact_content_id),
 
     path('<int:project_id>/home/', views.pt_home_html, name='Home'),
-    path('<int:project_id>/regression/<int:regression_id>', views.pt_regression_id_html, name='Regressions'),
-    path('<int:project_id>/regression/', views.pt_regression_all_html, name='Regressions'),
-    path('<int:project_id>/comparison/<int:cmp_id>', views.pt_comparison_id_html, name='Comparisons'),
-    path('<int:project_id>/comparison/', views.pt_comparison_all_html, name='Comparisons'),
     path('<int:project_id>/job/<int:job_id>', views.pt_job_id_html, name='Jobs'),
     path('<int:project_id>/job/', views.pt_job_all_html, name='Jobs'),
-    path('<int:project_id>/hw_farm/<int:hw_id>', views.pt_hwfarm_id_html, name='Hosts'),
-    path('<int:project_id>/hw_farm/', views.pt_hwfarm_all_html, name='Hosts'),
+    path('<int:project_id>/comparison/<int:cmp_id>', views.pt_comparison_id_html, name='Comparisons'),
+    path('<int:project_id>/comparison/', views.pt_comparison_all_html, name='Comparisons'),
+    path('<int:project_id>/regression/<int:regression_id>', views.pt_regression_id_html, name='Regressions'),
+    path('<int:project_id>/regression/', views.pt_regression_all_html, name='Regressions'),
+    path('<int:project_id>/hw_farm/<int:hw_id>', views.pt_hwfarm_id_html, name='Test Infrastructure'),
+    path('<int:project_id>/hw_farm/', views.pt_hwfarm_all_html, name='Test Infrastructure'),
 
     path('test_endpoint/', test_endpoint_view.pt_test_endpoint_home, name='Home'),
     path('test_endpoint/news/', test_endpoint_view.pt_test_endpoint_news, name='News'),
@@ -85,6 +85,6 @@ urlpatterns = [
 
     path('<int:project_id>/artifact_content/<uuid:uuid>', views.pt_artifact_content_id),
 
-    path('', RedirectView.as_view(url='/1/comparison/')),
+    path('', RedirectView.as_view(url='/1/home/')),
     path('redirect/', views.pt_redirect),
 ]

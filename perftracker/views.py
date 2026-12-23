@@ -22,6 +22,7 @@ from django_datatables_view.base_datatable_view import BaseDatatableView
 from perftracker import __pt_version__, grafana
 from perftracker.forms import PTCmpDialogForm, PTHwFarmNodeLockForm, PTJobUploadForm
 from perftracker.helpers import pt_dur2str, pt_is_valid_uuid
+from perftracker.home import PTHomeView
 from perftracker.models.artifact import ArtifactMetaModel, ArtifactMetaSerializer
 from perftracker.models.comparison import ComparisonModel, ComparisonSimpleSerializer, ComparisonNestedSerializer, \
     PTComparisonServSideView
@@ -104,7 +105,7 @@ def pt_base_html(request, project_id, template, params=None, obj=None):
     params = params if params else {}
 
     dentries = request.path.split("/")
-    verb = dentries[2] if len(dentries) > 3 else "comparison"
+    verb = dentries[2] if len(dentries) > 3 else "home"
 
     default_params = {'projects': ProjectModel().pt_get_all(),
                       'request': request,
@@ -113,17 +114,18 @@ def pt_base_html(request, project_id, template, params=None, obj=None):
                       'pt_version': __pt_version__,
                       'project': ProjectModel.pt_get_by_id(project_id),
                       'api_ver': API_VER,
+                      # The names are the same as in urls.py, the menu highlights the current one
                       'screens': [('Home', '/%d/home/' % project_id),
-                                  ('Regressions', '/%d/regression/' % project_id),
-                                  ('Comparisons', '/%d/comparison/' % project_id),
                                   ('Jobs', '/%d/job/' % project_id),
-                                  ('Hosts', '/%d/hw_farm/' % project_id)]}
+                                  ('Comparisons', '/%d/comparison/' % project_id),
+                                  ('Regressions', '/%d/regression/' % project_id),
+                                  ('Test Infrastructure', '/%d/hw_farm/' % project_id)]}
     params.update(default_params)
     return TemplateResponse(request, template, params)
 
 
 def pt_home_html(request, project_id):
-    return pt_base_html(request, project_id, 'home.html')
+    return pt_base_html(request, project_id, 'home.html', params={'home': PTHomeView(project_id)})
 
 
 def pt_comparison_all_html(request, project_id):

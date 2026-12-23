@@ -6,6 +6,7 @@ from unittest import skipUnless
 from urllib.parse import parse_qsl, urlsplit
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.db import connection, transaction
 from django.test import Client, TestCase, TransactionTestCase
 from django.utils import timezone
@@ -43,6 +44,98 @@ class PagesTest(PTTestCase):
 
     def test_metrics(self):
         self.assertContains(self.client.get('/metrics'), 'django_http')
+
+
+class HomeTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def run_job(self, title='My job', hours_ago=1, scores=(1,), errors=0, **kwargs):
+        end = timezone.now() - timedelta(hours=hours_ago)
+        self.upload(job_title=title, begin=(end - timedelta(hours=1)).isoformat(), end=end.isoformat(),
+                    tests=[{'tag': 'latency', 'group': 'disk', 'scores': list(scores), 'errors': errors}], **kwargs)
+        return JobModel.objects.latest('id')
+
+    def heartbeat(self, status, seconds_ago=0):
+        job = {'session': str(uuid.uuid4()), 'title': 'Live job', 'status': status, 'status_msg': 'no disk'}
+        self.client.post('%s/job/%s/heartbeat' % (self.api, uuid.uuid1()), json.dumps(job), content_type='application/json')
+        job = JobModel.objects.filter(title='Live job').latest('id')
+        JobModel.objects.filter(id=job.id).update(heartbeat=timezone.now() - timedelta(seconds=seconds_ago))
+        return job
+
+    def home(self, project_id=None):
+        page = self.client.get('/%d/home/' % (self.project.id if project_id is None else project_id))
+        self.assertEqual(page.status_code, 200)
+        return page.context['home']
+
+    def attention(self):
+        return [(item.severity, item.kind, item.title) for item in self.home().attention]
+
+    def test_menu(self):
+        page = self.client.get(self.url + '/home/')
+        self.assertEqual([name for name, url in page.context['screens']],
+                         ['Home', 'Jobs', 'Comparisons', 'Regressions', 'Test Infrastructure'])
+        for name, url in page.context['screens']:
+            with self.subTest(name=name):
+                self.assertContains(self.client.get(url), '<li class="active"> <a href="%s">%s</a> </li>' % (url, name), html=True)
+        self.assertRedirects(self.client.get('/'), '/1/home/', fetch_redirect_response=False)
+
+    def test_empty(self):
+        self.assertContains(self.client.get(self.url + '/home/'), 'There are no jobs yet')
+
+    def test_no_problems(self):
+        self.run_job()
+        self.assertEqual(self.attention(), [])
+        self.assertEqual(self.home().recent_count, 1)
+
+    def test_latest_run_counts(self):
+        self.run_job(hours_ago=5, errors=1)
+        self.run_job('Other job', hours_ago=4)
+        failed = self.run_job('Other job', hours_ago=3, errors=2)
+        self.run_job(hours_ago=2)
+        self.assertEqual(self.attention(), [('critical', 'Job', '#%d Other job' % failed.id)])
+        self.assertEqual(sum(day['problems'] for day in self.home().activity), 2)
+
+    def test_old_problem(self):
+        self.run_job(hours_ago=24 * 8, errors=1)
+        self.assertEqual(self.attention(), [])
+
+    def test_job_status(self):
+        for status, seconds_ago, running, problems in (('RUNNING', 0, 1, 0), ('RUNNING', 60, 0, 1), ('ABORTED', 0, 0, 1),
+                                                       ('CANCELLED', 0, 0, 0), ('COMPLETED', 0, 0, 0)):
+            with self.subTest(status=status, seconds_ago=seconds_ago):
+                JobModel.objects.all().delete()
+                self.heartbeat(status, seconds_ago)
+                home = self.home()
+                self.assertEqual((len(home.running), len(home.attention)), (running, problems))
+                self.assertEqual(sum(day['problems'] for day in home.activity), problems)
+
+    def test_degraded_regression(self):
+        for n, score in enumerate((100, 100, 80)):
+            self.run_job(hours_ago=9 - n, scores=(score,), regression_tag='v2')
+        self.assertEqual([(severity, kind) for severity, kind, _ in self.attention()], [('warning', 'Regression')])
+        cache.clear()
+        self.run_job(scores=(10,), regression_tag='v2')
+        self.assertEqual([(severity, kind) for severity, kind, _ in self.attention()], [('critical', 'Regression')])
+
+    def test_overdue_lock(self):
+        host = HwFarmNodeModel.objects.create(name='s1', hostname='s1')
+        host.projects.add(self.project)
+        self.assertEqual((self.home().hosts_free, self.attention()), (1, []))
+        lock = HwFarmNodeLockModel.objects.create(title='Mine', planned_dur_hrs=2, begin=timezone.now() - timedelta(hours=1))
+        lock.hw_nodes.add(host)
+        lock.save()
+        self.assertEqual((self.home().hosts_free, self.attention()), (0, []))
+        lock.begin -= timedelta(hours=5)
+        lock.save()
+        self.assertEqual(self.attention(), [('warning', 'Host lock', 'Mine')])
+
+    def test_projects(self):
+        self.run_job(errors=1)
+        other = ProjectModel.objects.create(name='Other project', nav_prio=2)
+        self.assertEqual(self.home(other.id).attention_count, 0)
+        self.assertEqual(self.home(0).attention_count, 1)
 
 
 class GrafanaTest(PTTestCase):
