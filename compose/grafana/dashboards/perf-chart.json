@@ -1424,7 +1424,7 @@
     {
       "id": 14,
       "type": "row",
-      "title": "Disk",
+      "title": "Test Client",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -1441,8 +1441,8 @@
         "uid": "victoriametrics"
       },
       "type": "xychart",
-      "title": "Disk requests: server",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test. Time waiting: share of the time when some process waited for the disk",
+      "title": "CPU: client, cores",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
       "targets": [
         {
           "refId": "A",
@@ -1450,7 +1450,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: server\"}[60d] offset -30d)",
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"CPU: client\"}[60d] offset -30d)",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1489,7 +1489,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "iops",
+          "unit": "short",
           "min": 0,
           "custom": {
             "show": "points+lines",
@@ -1520,7 +1520,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "time waiting"
+              "options": "% of all CPUs"
             },
             "properties": [
               {
@@ -1571,8 +1571,8 @@
         "uid": "victoriametrics"
       },
       "type": "xychart",
-      "title": "Disk requests: database",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test. Time waiting: share of the time when some process waited for the disk",
+      "title": "Memory: client",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. The limit is the memory limit of the container, or the memory of the Docker host if it has none",
       "targets": [
         {
           "refId": "A",
@@ -1580,7 +1580,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: database\"}[60d] offset -30d)",
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Memory: client\"}[60d] offset -30d)",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1619,7 +1619,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "iops",
+          "unit": "bytes",
           "min": 0,
           "custom": {
             "show": "points+lines",
@@ -1650,7 +1650,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "time waiting"
+              "options": "used, % of the limit"
             },
             "properties": [
               {
@@ -1696,266 +1696,6 @@
     },
     {
       "id": 17,
-      "datasource": {
-        "type": "prometheus",
-        "uid": "victoriametrics"
-      },
-      "type": "xychart",
-      "title": "Disk requests: client",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test. Time waiting: share of the time when some process waited for the disk",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "victoriametrics"
-          },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: client\"}[60d] offset -30d)",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "groupingToMatrix",
-          "options": {
-            "rowField": "size",
-            "columnField": "series",
-            "valueField": "Value"
-          }
-        },
-        {
-          "id": "convertFieldType",
-          "options": {
-            "conversions": [
-              {
-                "targetField": "size\\series",
-                "destinationType": "number"
-              }
-            ]
-          }
-        },
-        {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "size\\series"
-              }
-            ]
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "iops",
-          "min": 0,
-          "custom": {
-            "show": "points+lines",
-            "lineWidth": 2,
-            "pointSize": {
-              "fixed": 5
-            },
-            "axisLabel": " "
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "size\\series"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "displayName",
-                "value": "size of the data"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "time waiting"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percentunit"
-              },
-              {
-                "id": "custom.axisPlacement",
-                "value": "right"
-              },
-              {
-                "id": "custom.lineStyle",
-                "value": {
-                  "fill": "dash",
-                  "dash": [
-                    6,
-                    4
-                  ]
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "mapping": "auto",
-        "series": [],
-        "tooltip": {
-          "mode": "single"
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 25,
-        "w": 6,
-        "h": 7
-      }
-    },
-    {
-      "id": 18,
-      "datasource": {
-        "type": "prometheus",
-        "uid": "victoriametrics"
-      },
-      "type": "xychart",
-      "title": "Disk requests: PerfTracker, all containers",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test. Time waiting: share of the time when some process waited for the disk",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "victoriametrics"
-          },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: PerfTracker, all containers\"}[60d] offset -30d)",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "groupingToMatrix",
-          "options": {
-            "rowField": "size",
-            "columnField": "series",
-            "valueField": "Value"
-          }
-        },
-        {
-          "id": "convertFieldType",
-          "options": {
-            "conversions": [
-              {
-                "targetField": "size\\series",
-                "destinationType": "number"
-              }
-            ]
-          }
-        },
-        {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "size\\series"
-              }
-            ]
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "iops",
-          "min": 0,
-          "custom": {
-            "show": "points+lines",
-            "lineWidth": 2,
-            "pointSize": {
-              "fixed": 5
-            },
-            "axisLabel": " "
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "size\\series"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "displayName",
-                "value": "size of the data"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "time waiting"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "percentunit"
-              },
-              {
-                "id": "custom.axisPlacement",
-                "value": "right"
-              },
-              {
-                "id": "custom.lineStyle",
-                "value": {
-                  "fill": "dash",
-                  "dash": [
-                    6,
-                    4
-                  ]
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "mapping": "auto",
-        "series": [],
-        "tooltip": {
-          "mode": "single"
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "gridPos": {
-        "x": 18,
-        "y": 25,
-        "w": 6,
-        "h": 7
-      }
-    },
-    {
-      "id": 19,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2052,131 +1792,14 @@
         }
       },
       "gridPos": {
-        "x": 0,
-        "y": 32,
+        "x": 12,
+        "y": 25,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 20,
-      "datasource": {
-        "type": "prometheus",
-        "uid": "victoriametrics"
-      },
-      "type": "xychart",
-      "title": "Disk traffic: PerfTracker, all containers",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "victoriametrics"
-          },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk traffic: PerfTracker, all containers\"}[60d] offset -30d)",
-          "instant": true,
-          "range": false,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "groupingToMatrix",
-          "options": {
-            "rowField": "size",
-            "columnField": "series",
-            "valueField": "Value"
-          }
-        },
-        {
-          "id": "convertFieldType",
-          "options": {
-            "conversions": [
-              {
-                "targetField": "size\\series",
-                "destinationType": "number"
-              }
-            ]
-          }
-        },
-        {
-          "id": "sortBy",
-          "options": {
-            "sort": [
-              {
-                "field": "size\\series"
-              }
-            ]
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps",
-          "min": 0,
-          "custom": {
-            "show": "points+lines",
-            "lineWidth": 2,
-            "pointSize": {
-              "fixed": 5
-            },
-            "axisLabel": " "
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "size\\series"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "displayName",
-                "value": "size of the data"
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "mapping": "auto",
-        "series": [],
-        "tooltip": {
-          "mode": "single"
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 32,
-        "w": 6,
-        "h": 7
-      }
-    },
-    {
-      "id": 21,
-      "type": "row",
-      "title": "Network",
-      "collapsed": false,
-      "panels": [],
-      "gridPos": {
-        "x": 0,
-        "y": 39,
-        "w": 24,
-        "h": 1
-      }
-    },
-    {
-      "id": 22,
+      "id": 18,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2299,8 +1922,385 @@
         }
       },
       "gridPos": {
+        "x": 18,
+        "y": 25,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "PerfTracker",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 32,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 20,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "xychart",
+      "title": "CPU: PerfTracker, all containers, cores",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"CPU: PerfTracker, all containers\"}[60d] offset -30d)",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "size",
+            "columnField": "series",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "size\\series",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "size\\series"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "show": "points+lines",
+            "lineWidth": 2,
+            "pointSize": {
+              "fixed": 5
+            },
+            "axisLabel": " "
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size\\series"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "displayName",
+                "value": "size of the data"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "% of all CPUs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "auto",
+        "series": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 21,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "xychart",
+      "title": "Memory: PerfTracker, all containers",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. The limit is the memory limit of the container, or the memory of the Docker host if it has none",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Memory: PerfTracker, all containers\"}[60d] offset -30d)",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "size",
+            "columnField": "series",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "size\\series",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "size\\series"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "show": "points+lines",
+            "lineWidth": 2,
+            "pointSize": {
+              "fixed": 5
+            },
+            "axisLabel": " "
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size\\series"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "displayName",
+                "value": "size of the data"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "used, % of the limit"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "auto",
+        "series": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 33,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 22,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "xychart",
+      "title": "Disk traffic: PerfTracker, all containers",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk traffic: PerfTracker, all containers\"}[60d] offset -30d)",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "size",
+            "columnField": "series",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "size\\series",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "size\\series"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "show": "points+lines",
+            "lineWidth": 2,
+            "pointSize": {
+              "fixed": 5
+            },
+            "axisLabel": " "
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size\\series"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "displayName",
+                "value": "size of the data"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "auto",
+        "series": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 33,
         "w": 6,
         "h": 7
       }
@@ -2429,8 +2429,8 @@
         }
       },
       "gridPos": {
-        "x": 6,
-        "y": 40,
+        "x": 18,
+        "y": 33,
         "w": 6,
         "h": 7
       }
@@ -2438,18 +2438,551 @@
     {
       "id": 24,
       "type": "row",
-      "title": "PostgreSQL",
+      "title": "Host",
       "collapsed": false,
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 40,
         "w": 24,
         "h": 1
       }
     },
     {
       "id": 25,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "xychart",
+      "title": "CPU: host, cores",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. The whole computer that runs the test.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"CPU: host\"}[60d] offset -30d)",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "size",
+            "columnField": "series",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "size\\series",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "size\\series"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "show": "points+lines",
+            "lineWidth": 2,
+            "pointSize": {
+              "fixed": 5
+            },
+            "axisLabel": " "
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size\\series"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "displayName",
+                "value": "size of the data"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "% of all CPUs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "auto",
+        "series": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 26,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "xychart",
+      "title": "Memory: host",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. The whole computer that runs the test.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Memory: host\"}[60d] offset -30d)",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "size",
+            "columnField": "series",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "size\\series",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "size\\series"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "show": "points+lines",
+            "lineWidth": 2,
+            "pointSize": {
+              "fixed": 5
+            },
+            "axisLabel": " "
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size\\series"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "displayName",
+                "value": "size of the data"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "used, % of all"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "auto",
+        "series": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 41,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 27,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "xychart",
+      "title": "Disk traffic: host",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. The whole computer that runs the test.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk traffic: host\"}[60d] offset -30d)",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "size",
+            "columnField": "series",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "size\\series",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "size\\series"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "show": "points+lines",
+            "lineWidth": 2,
+            "pointSize": {
+              "fixed": 5
+            },
+            "axisLabel": " "
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size\\series"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "displayName",
+                "value": "size of the data"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "space used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "auto",
+        "series": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 41,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 28,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "xychart",
+      "title": "Disk requests: host",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. The whole computer that runs the test. At the same time: average number of requests that wait or run",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: host\"}[60d] offset -30d)",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "size",
+            "columnField": "series",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "size\\series",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "size\\series"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "iops",
+          "min": 0,
+          "custom": {
+            "show": "points+lines",
+            "lineWidth": 2,
+            "pointSize": {
+              "fixed": 5
+            },
+            "axisLabel": " "
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size\\series"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "displayName",
+                "value": "size of the data"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "at the same time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "auto",
+        "series": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 41,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 29,
+      "type": "row",
+      "title": "PostgreSQL",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 30,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2547,13 +3080,13 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 49,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 26,
+      "id": 31,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2651,13 +3184,13 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 48,
+        "y": 49,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 27,
+      "id": 32,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2755,13 +3288,13 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 48,
+        "y": 49,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 28,
+      "id": 33,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2885,13 +3418,13 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 48,
+        "y": 49,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 29,
+      "id": 34,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2989,13 +3522,13 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 56,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 30,
+      "id": 35,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3093,13 +3626,13 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 55,
+        "y": 56,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 31,
+      "id": 36,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3197,13 +3730,13 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 55,
+        "y": 56,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 32,
+      "id": 37,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3327,13 +3860,13 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 55,
+        "y": 56,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 33,
+      "id": 38,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3431,13 +3964,13 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 62,
+        "y": 63,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 34,
+      "id": 39,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3535,13 +4068,13 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 62,
+        "y": 63,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 35,
+      "id": 40,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3639,13 +4172,13 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 62,
+        "y": 63,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 36,
+      "id": 41,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3743,33 +4276,33 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 62,
+        "y": 63,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 37,
+      "id": 42,
       "type": "row",
-      "title": "CPU and memory of the client and PerfTracker",
+      "title": "Disk requests of the containers",
       "collapsed": false,
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 70,
         "w": 24,
         "h": 1
       }
     },
     {
-      "id": 38,
+      "id": 43,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
       },
       "type": "xychart",
-      "title": "CPU: client, cores",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
+      "title": "Disk requests: client",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Time waiting: share of the time when some process waited for the disk",
       "targets": [
         {
           "refId": "A",
@@ -3777,7 +4310,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"CPU: client\"}[60d] offset -30d)",
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: client\"}[60d] offset -30d)",
           "instant": true,
           "range": false,
           "format": "table"
@@ -3816,7 +4349,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "iops",
           "min": 0,
           "custom": {
             "show": "points+lines",
@@ -3847,7 +4380,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "% of all CPUs"
+              "options": "time waiting"
             },
             "properties": [
               {
@@ -3886,20 +4419,20 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 70,
+        "y": 71,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 39,
+      "id": 44,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
       },
       "type": "xychart",
-      "title": "CPU: PerfTracker, all containers, cores",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
+      "title": "Disk requests: server",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Time waiting: share of the time when some process waited for the disk",
       "targets": [
         {
           "refId": "A",
@@ -3907,7 +4440,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"CPU: PerfTracker, all containers\"}[60d] offset -30d)",
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: server\"}[60d] offset -30d)",
           "instant": true,
           "range": false,
           "format": "table"
@@ -3946,7 +4479,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "iops",
           "min": 0,
           "custom": {
             "show": "points+lines",
@@ -3977,7 +4510,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "% of all CPUs"
+              "options": "time waiting"
             },
             "properties": [
               {
@@ -4016,20 +4549,20 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 70,
+        "y": 71,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 40,
+      "id": 45,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
       },
       "type": "xychart",
-      "title": "Memory: client",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test. The limit is the memory limit of the container, or the memory of the Docker host if it has none",
+      "title": "Disk requests: database",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Time waiting: share of the time when some process waited for the disk",
       "targets": [
         {
           "refId": "A",
@@ -4037,7 +4570,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Memory: client\"}[60d] offset -30d)",
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: database\"}[60d] offset -30d)",
           "instant": true,
           "range": false,
           "format": "table"
@@ -4076,7 +4609,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes",
+          "unit": "iops",
           "min": 0,
           "custom": {
             "show": "points+lines",
@@ -4107,7 +4640,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "used, % of the limit"
+              "options": "time waiting"
             },
             "properties": [
               {
@@ -4146,20 +4679,20 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 70,
+        "y": 71,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 41,
+      "id": 46,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
       },
       "type": "xychart",
-      "title": "Memory: PerfTracker, all containers",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test. The limit is the memory limit of the container, or the memory of the Docker host if it has none",
+      "title": "Disk requests: PerfTracker, all containers",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Time waiting: share of the time when some process waited for the disk",
       "targets": [
         {
           "refId": "A",
@@ -4167,7 +4700,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Memory: PerfTracker, all containers\"}[60d] offset -30d)",
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Disk requests: PerfTracker, all containers\"}[60d] offset -30d)",
           "instant": true,
           "range": false,
           "format": "table"
@@ -4206,7 +4739,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes",
+          "unit": "iops",
           "min": 0,
           "custom": {
             "show": "points+lines",
@@ -4237,7 +4770,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "used, % of the limit"
+              "options": "time waiting"
             },
             "properties": [
               {
@@ -4276,7 +4809,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 70,
+        "y": 71,
         "w": 6,
         "h": 7
       }
