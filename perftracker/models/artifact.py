@@ -153,6 +153,16 @@ class ArtifactMetaModel(models.Model):
 
         return pt_rest_ok(message="Artifact has been deleted, uuid: %s" % self.uuid)
 
+    def pt_open(self):
+        """The file, decompressed while it is read"""
+        p = self._pt_gen_file_path()
+        return bz2.BZ2File(p, 'rb') if self.compression else open(p, 'rb')
+
+    def pt_read(self, max_size=-1):
+        """The content of the file, decompressed"""
+        with self.pt_open() as f:
+            return f.read(max_size)
+
     def pt_get_http_content(self):
         p = self._pt_gen_file_path()
         if not p or not os.path.exists(p):
@@ -162,12 +172,7 @@ class ArtifactMetaModel(models.Model):
                 return pt_rest_err(http.client.NOT_FOUND, "Can't find artifact file for UUID %s" % self.uuid, uuid=self.uuid)
 
         try:
-            if self.compression:
-                f = bz2.BZ2File(p, 'rb')
-            else:
-                f = open(p, 'rb')
-            content = f.read()
-            f.close()
+            content = self.pt_read()
         except IOError:
             return pt_rest_err(http.client.INTERNAL_SERVER_ERROR, "Internal error, can't read artifact for UUID %s" % self.uuid)
 

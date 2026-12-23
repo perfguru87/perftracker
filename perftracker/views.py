@@ -28,6 +28,7 @@ from perftracker.models.comparison import ComparisonModel, ComparisonSimpleSeria
     PTComparisonServSideView
 from perftracker.models.comparison import PTCmpTableType, PTCmpChartType
 from perftracker.models.hw_farm_node import HwFarmNodeModel, HwFarmNodeSimpleSerializer, HwFarmNodeNestedSerializer
+from perftracker.models.env_node import EnvNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockSimpleSerializer, HwFarmNodeLockNestedSerializer, \
     HwFarmNodesLocksTimeline, pt_locks_timeline
@@ -42,6 +43,8 @@ from perftracker.models.test_group import TestGroupModel, TestGroupSerializer
 from perftracker.models.train_data import TrainDataModel, CHART_FUNCTION_TYPE, \
     CHART_OUTLIERS, CHART_DEVIATION, CHART_ANOMALY, CHART_IS_OK
 from perftracker.rest import pt_rest_ok, pt_rest_err, pt_rest_not_found, pt_rest_method_not_allowed, pt_rest_bad_req
+from perftracker.results import pt_get_jobs, pt_history, pt_results
+from perftracker.server_log import pt_add_log_errors
 from perftracker_django.settings import DEV_MODE
 
 logger = logging.getLogger(__name__)
@@ -471,6 +474,27 @@ def pt_job_all_json(request, api_ver, project_id):
             if search:
                 qs = qs.filter(Q(title__icontains=search) | Q(suite_ver__icontains=search))
 
+            # The search of the new skin: all words must be in the job
+            for word in self.request.GET.get('q', '').replace('\0', '').split()[:10]:
+                nodes = EnvNodeModel.objects.filter(Q(name__icontains=word) | Q(params__icontains=word), parent=None)
+                condition = Q(title__icontains=word) | Q(suite_name__icontains=word) | Q(suite_ver__icontains=word) \
+                    | Q(product_name__icontains=word) | Q(product_ver__icontains=word) | Q(id__in=nodes.values('job'))
+                number = word.lstrip('#')
+                if number.isdecimal() and len(number) < 10:
+                    condition |= Q(id=int(number))
+                qs = qs.filter(condition)
+
+            # The selectors of jobs and the page of a host of the new skin
+            if 'host' in self.request.GET:
+                nodes = EnvNodeModel.objects.filter(hw_node__in=_pt_get_ids(self.request, 'host', 1))
+                qs = qs.filter(id__in=nodes.values('job'))
+            if 'ids' in self.request.GET:
+                qs = qs.filter(id__in=_pt_get_ids(self.request, 'ids', 50))
+            if 'suite' in self.request.GET:
+                qs = qs.filter(suite_name=self.request.GET['suite'].replace('\0', ''))
+            if self.request.GET.get('with_tests'):
+                qs = qs.filter(tests_total__gt=0)
+
             if int(project_id) != 0:
                 qs = qs.filter(Q(project_id=project_id))
 
@@ -492,7 +516,9 @@ def pt_job_all_json(request, api_ver, project_id):
             return qs
 
         def prepare_results(self, qs):
-            return JobSimpleSerializer(qs, many=True).data
+            jobs = list(qs)
+            rows = JobSimpleSerializer(jobs, many=True).data
+            return pt_add_log_errors(jobs, rows) if self.request.GET.get('with_logs') else rows
 
     if request.method == 'POST':
         return _pt_upload_job_json(request.body.decode('utf-8'))
@@ -553,7 +579,10 @@ def pt_job_status_json(request, api_ver, project_id):
     if int(project_id):
         jobs = jobs.filter(project_id=project_id)
     newest = jobs.order_by('-id').values_list('id', flat=True).first()
-    return pt_rest_ok(newest=newest or 0, jobs=JobStatusSerializer(jobs.filter(id__in=ids), many=True).data)
+    jobs = list(JobModel.objects.filter(deleted=False, id__in=ids))  # a comparison can have jobs of several projects
+    return pt_rest_ok(newest=newest or 0, jobs=pt_add_log_errors(jobs, JobStatusSerializer(jobs, many=True).data))
+
+
 
 
 @csrf_exempt
@@ -601,7 +630,8 @@ def pt_job_id_json(request, api_ver, project_id, job_id):
             return HttpResponse("OK")
 
         elif request.method == 'GET':
-            return JsonResponse(JobNestedSerializer(job).data, safe=False)
+            data, = pt_add_log_errors([job], [JobNestedSerializer(job).data])
+            return JsonResponse(data, safe=False)
 
         elif request.method == 'DELETE':
             job.deleted = True
@@ -627,6 +657,20 @@ def _pt_get_ids(request, key, max_count):
         return [int(i) for i in request.GET.get(key, '').split(',') if i][:max_count]
     except ValueError:
         raise SuspiciousOperation("'%s' must be a list of numbers" % key)
+
+
+def pt_results_json(request, api_ver, project_id):
+    """All results of the jobs ?jobs=1,2,3 side by side. ?comparison=1 is for the links to Grafana"""
+    jobs = pt_get_jobs(0, _pt_get_ids(request, 'jobs', 50))  # a comparison can have jobs of several projects
+    cmp = ComparisonModel.objects.filter(pk__in=_pt_get_ids(request, 'comparison', 1)).first()
+    # Grafana knows only the saved jobs, see pt_comparison_metrics(). The user can look at other ones before saving
+    saved = cmp and [job.id for job in cmp.pt_get_jobs()] == [job.id for job in jobs]
+    return pt_rest_ok(pt_results(jobs, cmp.id if saved else 0, with_logs=True))
+
+
+def pt_history_json(request, api_ver, project_id):
+    """The scores of the same tests as ?tests=1,2,3 in the latest jobs, and in ?jobs=1,2"""
+    return pt_rest_ok(pt_history(project_id, _pt_get_ids(request, 'tests', 50), _pt_get_ids(request, 'jobs', 50)))
 
 
 @csrf_exempt

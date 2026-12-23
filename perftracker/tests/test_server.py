@@ -1,4 +1,6 @@
+import bz2
 import json
+import tempfile
 import threading
 import uuid
 from datetime import timedelta
@@ -8,10 +10,11 @@ from urllib.parse import parse_qsl, urlsplit
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import connection, transaction
-from django.test import Client, TestCase, TransactionTestCase
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from perftracker.models.comparison import PTCmpChartType
+from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaModel
+from perftracker.models.comparison import ComparisonModel, PTCmpChartType
 from perftracker.models.hw_farm_node import HwFarmNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.job import JobModel, pt_lock_job_uuid
@@ -368,6 +371,24 @@ class JobStatusTest(PTTestCase):
         plan = [{'tag': 'Reads', 'group': 'disk', 'categories': ['0 events', '50 events']}]
         self.assertEqual(run([0], planned_tests=plan), [0, 50])
 
+    def test_x_axis_of_a_comparison(self):
+        """The running job has not come to the test that is compared, but this test is in its plan"""
+        self.upload(uuid=str(uuid.uuid1()), tests=[
+            {'tag': 'Reads', 'group': 'disk', 'scores': [1], 'category': '%d events' % n} for n in (0, 10)])
+        ended = JobModel.objects.get()
+        self.heartbeat()
+        plan = [{'tag': tag, 'group': 'disk', 'categories': ['0 events', '50 events']} for tag in ('Writes', 'Reads')]
+        self.upload(uuid=self.uuid, planned_tests=plan, tests=[
+            {'tag': 'Writes', 'group': 'disk', 'scores': [1], 'category': '0 events'}])
+
+        def x_axis():
+            url = '%s/results/?jobs=%d,%d' % (self.api, ended.id, JobModel.objects.get(uuid=self.uuid).id)
+            return {g['title']: g['numbers'] for g in self.client.get(url).json()['groups']}
+
+        self.assertEqual(x_axis(), {'Reads': [0, 10, 50], 'Writes': [0, 50]})
+        self.heartbeat(status='CANCELLED')
+        self.assertEqual(x_axis(), {'Reads': [0, 10], 'Writes': [0]})
+
     def test_planned_bars(self):
         self.heartbeat()
         section = self.chart(['small'], ['small', 'medium', 'large'])
@@ -654,6 +675,58 @@ class NewSkinApiTest(PTTestCase):
         self.assertEqual(page.status_code, 200)
         return page.json()
 
+    def test_results(self):
+        jobs = [self.run_job(10), self.run_job(20, errors=2)]
+        results = self.client.get('%s/results/?jobs=%d,%d' % (self.api, jobs[0].id, jobs[1].id)).json()
+        self.assertEqual([job['id'] for job in results['jobs']], [job.id for job in jobs])
+        group, = results['groups']
+        self.assertEqual(len(group['x']), 2)
+        self.assertEqual([flavour['tag'] for flavour in group['flavours']], ['write, 1 workers', 'write, 8 workers'])
+        first, second = [cells[0] for cells in group['flavours'][1]['cells']]
+        self.assertEqual((first[1], second[1], second[3]), (80, 160, 2))
+
+    def test_grafana_links(self):
+        for run in ('r1', 'r2', ''):
+            link = {'Grafana chart': 'http://grafana/d/perf-chart?var-run=%s&var-chart=a%%2Fb' % run} if run else {}
+            self.upload(tests=[{'tag': 'read', 'group': 'disk', 'scores': [1], 'links': link}],
+                        links={'Grafana': 'http://grafana/d/perf-run?var-run=%s' % run} if run else {})
+        jobs = list(JobModel.objects.order_by('id').values_list('id', flat=True))
+        self.send('post', '/comparison/', {'title': 'My comparison', 'jobs': jobs[:2]})
+        cmp_id = ComparisonModel.objects.get().id
+
+        def links(ids, comparison=''):
+            url = '%s/results/?jobs=%s%s' % (self.api, ','.join(map(str, ids)), comparison)
+            urls = self.client.get(url).json()['groups'][0]['flavours'][0]['grafana']
+            return [dict(parse_qsl(urlsplit(url).query)) for url in urls]
+
+        saved = {'var-chart': 'a/b', 'var-comparison': 'comparison-%d|r1|r2' % cmp_id}
+        self.assertEqual(links(jobs[:2], '&comparison=%d' % cmp_id), [dict(saved, **{'var-run': run}) for run in ('r1', 'r2')])
+        # The filter of Grafana does not have the jobs that are not saved yet
+        plain = [{'var-chart': 'a/b', 'var-run': run} for run in ('r1', 'r2')] + [{}]
+        self.assertEqual(links(jobs, '&comparison=%d' % cmp_id), plain)
+        self.assertEqual(links(jobs), plain)
+
+    def test_history(self):
+        jobs = [self.run_job(score) for score in (10, 20, 30)]
+        test = jobs[0].tests.get(tag='write, 8 workers', category='0 events')
+        history = self.client.get('%s/history/?tests=%d' % (self.api, test.id)).json()
+        self.assertEqual([job['id'] for job in history['jobs']], [job.id for job in jobs])
+        self.assertEqual(history['tags']['write, 8 workers']['0 events'], [80, 160, 240])
+
+    def test_history_without_failed_results(self):
+        self.upload(tests=[{'tag': 'read', 'group': 'disk', 'scores': [100]}])
+        self.upload(tests=[{'tag': 'read', 'group': 'disk', 'scores': [5], 'status': 'FAILED'}])
+        test = JobModel.objects.order_by('id')[0].tests.get()
+        history = self.client.get('%s/history/?tests=%d' % (self.api, test.id)).json()
+        self.assertEqual(history['tags']['read'][''], [100, None])
+
+    def test_jobs_of_other_projects(self):
+        job = self.run_job(10)
+        other = ProjectModel.objects.create(name='Other project', nav_prio=2)
+        api = '/api/v1.0/%d' % other.id
+        self.assertEqual([j['id'] for j in self.client.get('%s/results/?jobs=%d' % (api, job.id)).json()['jobs']], [job.id])
+        self.assertEqual([j['id'] for j in self.client.get('%s/job/status/?ids=%d' % (api, job.id)).json()['jobs']], [job.id])
+
     def test_remove_tests_keeps_the_others(self):
         job = self.run_job(10)
         one, two = [{'job': job.id, 'group': 'disk', 'tag': 'write, %d workers' % n} for n in (1, 8)]
@@ -666,6 +739,11 @@ class NewSkinApiTest(PTTestCase):
         for data in ({'links': ['http://a/\0']}, {'tests': [{'job': job.id, 'tag': 'a\0'}]}):
             with self.subTest(data=data):
                 self.assertEqual(self.problem(**data).status_code, 400)
+
+    def test_bad_ids(self):
+        for path in ('/results/?jobs=x', '/history/?tests=x', '/problem/?page=x'):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(self.api + path).status_code, 400)
 
     def test_problem(self):
         job = self.run_job(10)
@@ -703,6 +781,22 @@ class NewSkinApiTest(PTTestCase):
             with self.subTest(query=query):
                 self.assertEqual([p['title'] for p in self.problems(query)['problems']], ['Problem %d' % n for n in titles])
 
+    def test_job_search(self):
+        self.run_job(10, title='Audit quick')
+        self.run_job(10, title='Audit full')
+        found = self.client.get(self.api + '/job/?q=audit+full').json()
+        found = found if isinstance(found, list) else found['data']
+        self.assertEqual(len(found), 1)
+
+    def test_job_selector(self):
+        jobs = [self.run_job(10, title='Job %d' % n) for n in range(3)]
+        JobModel.objects.filter(id=jobs[1].id).update(suite_name='other')
+        self.upload(job_title='Empty', tests=[])
+        for query, titles in (('with_tests=1', ['Job 0', 'Job 1', 'Job 2']), ('suite=other', ['Job 1']),
+                              ('ids=%d,%d' % (jobs[0].id, jobs[2].id), ['Job 0', 'Job 2']), ('host=1', [])):
+            with self.subTest(query=query):
+                self.assertEqual(sorted(job['title'] for job in self.client.get(self.api + '/job/?' + query).json()['data']), titles)
+
     def test_locks_timeline(self):
         other = ProjectModel.objects.create(name='Other project', nav_prio=2)
         nodes = [HwFarmNodeModel.objects.create(name=name, hostname=name) for name in ('s1', 's2')]
@@ -730,3 +824,66 @@ class NewSkinApiTest(PTTestCase):
         self.assertEqual(ProjectModel.objects.get().id, 1)
         self.assertEqual(ProjectModel.objects.create(name='Second', nav_prio=2).id, 2)
 
+class ServerLogTest(PTTestCase):
+    LOG = '\n'.join((
+        '2024-04-30T09:59:59.9Z ERROR before the job',
+        '2024-04-30T10:00:10Z ERROR first test',
+        '\x1b[31m2024-04-30 12:00:11,500+02:00 [error]\x1b[0m first test, another time zone',
+        '2024-04-30 10:00:12 FATAL no time zone, it is UTC',
+        '2024-04-30T10:00:13Z WARN not an error, though it has the word ERROR',
+        '2024-04-30T10:30:00Z ERROR between the tests',
+        '2024-13-45T10:30:00Z ERROR wrong time',
+        'ERROR no time',
+    ))
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings = override_settings(ARTIFACTS_STORAGE_DIR=folder.name)
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.upload(tests=[
+            {'tag': tag, 'group': 'disk', 'scores': [1], 'begin': '2024-04-30T10:%02d:00+00:00' % minute,
+             'end': '2024-04-30T10:%02d:59+00:00' % minute} for tag, minute in (('first', 0), ('second', 5))])
+        self.job = JobModel.objects.latest('id')
+
+    def attach(self, text, filename='server.log', compression=True):
+        data = text.encode()
+        artifact = ArtifactMetaModel(uuid=uuid.uuid1(), filename=filename, mime='text/plain', compression=compression,
+                                     expires_dt=timezone.now())
+        self.assertIsNone(artifact._pt_save_file(bz2.compress(data) if compression else data))
+        artifact.save()
+        ArtifactLinkModel.objects.create(artifact=artifact, linked_uuid=self.job.uuid)
+        return artifact
+
+    def counts(self):
+        """The errors of the job in the list, in the status, and of its two tests"""
+        row, = self.client.get(self.api + '/job/?with_logs=1&start=0&length=10').json()['data']
+        status, = self.client.get('%s/job/status/?ids=%d' % (self.api, self.job.id)).json()['jobs']
+        groups = self.client.get('%s/results/?jobs=%d' % (self.api, self.job.id)).json()['groups']
+        job = self.client.get('%s/job/%d' % (self.api, self.job.id)).json()
+        self.assertEqual(job['log_errors'], row['log_errors'])
+        return [row['log_errors'], status['log_errors']] + [g['flavours'][0]['cells'][0][0][5] for g in groups]
+
+    def test_no_log(self):
+        self.assertEqual(self.counts(), [None] * 4)
+        self.assertNotIn('log_errors', self.client.get(self.api + '/job/?start=0&length=10').json()['data'][0])
+
+    def test_count(self):
+        for compression in (True, False):
+            with self.subTest(compression=compression):
+                artifact = self.attach(self.LOG, compression=compression)
+                self.assertEqual(self.counts(), [4, 4, 3, 0])
+                artifact.delete()
+
+    def test_two_logs(self):
+        self.attach(self.LOG)
+        self.attach('2024-04-30T10:05:01Z ERROR second test', 'other.log')
+        self.assertEqual(self.counts(), [5, 5, 3, 1])
+
+    def test_broken_file(self):
+        artifact = self.attach('not bz2', compression=False)
+        ArtifactMetaModel.objects.filter(id=artifact.id).update(compression=True)
+        self.assertEqual(self.counts(), [None] * 4)

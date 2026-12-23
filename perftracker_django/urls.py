@@ -68,6 +68,8 @@ urlpatterns = [
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/artifact/(?P<uuid>[0-9a-fA-F-]+)$', views.pt_artifact_meta_id_json),
     re_path(r'^api/v\d+.\d+/(?P<project_id>\d+)/artifact_content/(?P<uuid>[0-9a-fA-F-]+)$', views.pt_artifact_content_id),
 
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/results/$', views.pt_results_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/history/$', views.pt_history_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/problem/$', views.pt_problem_all_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/problem/(?P<problem_id>\d+)$', views.pt_problem_id_json),
 
