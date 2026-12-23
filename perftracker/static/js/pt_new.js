@@ -114,7 +114,7 @@ function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; c
 
 /* ================= Results ================= */
 const LET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const letter = q => LET[q] || '#', col = q => `var(--c${Math.min(q, 5) + 1})`;
+const letter = q => LET[q] || '#', col = q => `var(--j${Math.min(q, 5) + 1})`;
 const isCmp = () => B.page === 'comparison';
 function model(r, base) {
   const G = r.groups.map((g, id) => ({id, title: g.title, grp: g.group, metric: g.metrics, less: g.less_better, unit: g.x_unit, x: g.x, num: g.numbers, n: g.x.length, z: Math.min(5, g.x.length),
@@ -215,7 +215,7 @@ async function loadProblems() {
 }
 
 /* ================= Charts ================= */
-const flCol = (g, k) => g.fl.length <= 5 ? col(k) : `color-mix(in oklab, var(--c3) ${Math.round(25 + 75 * k / (g.fl.length - 1))}%, #fff)`;
+const flCol = (g, k) => g.fl.length <= 5 ? `var(--c${k + 1})` : `color-mix(in oklab, var(--c3) ${Math.round(25 + 75 * k / (g.fl.length - 1))}%, #fff)`;
 const wkOn = () => B.page === 'job' && S.wk && S.tab === 'prev' && wkCan(), wkCan = () => D.base < 0 && D.G.some(g => g.fl.length > 2);
 const multi = g => wkOn() && g.fl.length > 1;
 // The curves of a chart. k is 'all' when the flavours are on the same chart
@@ -276,7 +276,7 @@ function drawLines(g, k, w, h, card) {
   marks.forEach(([x, t], n) => { if (n && n !== last && (x < free || marks[last][0] - x < wide - .01)) return; free = x + wide - .01; axis += `<text x="${x}" y="${h - 4}" text-anchor="${n === 0 ? 'start' : n === last ? 'end' : 'middle'}">${esc(t)}</text>`; });
   const ends = [];
   ss.forEach((x, n) => {
-    const p = V[n].map((v, i) => v === null ? ran(x.q, x.k, i) : [xs[i], y(v)]); s += path(p, 'sr' + (x.ds ? ' ds' : ''), 'stroke:' + x.c);
+    const p = V[n].map((v, i) => v === null ? ran(x.q, x.k, i) : [xs[i], y(v)]); s += path(p, 'sr' + (isCmp() ? ' cj' : '') + (x.ds ? ' ds' : ''), 'stroke:' + x.c);
     p.forEach((o, i) => { if (o && (zb - za < 20 || (!p[i - 1] && !p[i + 1]) || (sel && i === S.i))) s += `<circle class="pt" cx="${o[0]}" cy="${o[1]}" r="4" style="fill:${x.c}"/>`; });
     const f = g.x.map((_, i) => { const r = R(x.q, g, x.k, i); return r && r.f ? i : -1; }).filter(i => i >= 0);
     f.forEach(i => { s += `<text x="${xs[i]}" y="${top + ih - 3 - n * 11}" text-anchor="middle" style="fill:var(--wo);font-weight:700">✕${esc(x.end)}</text>`; });

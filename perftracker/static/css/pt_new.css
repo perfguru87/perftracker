@@ -4,7 +4,10 @@
   --ac: #1767ab;                                    /* links, selection, the job of the page */
   --wo: #b8291e; --be: #17713a; --no: #855200;      /* worse, better, attention: always with a sign or a word */
   --bs: #6d7982;                                    /* the baseline and the history */
-  /* A reddish, B greenish, C bluish, D violetish, E amber. Checked for colour blindness, F and the next ones are gray */
+  /* The compared jobs: A blue, B apricot, C green, D rose, E violet, F and the next ones are gray. Any two of them differ in
+     normal vision and in protanopia, deuteranopia and tritanopia (OKLab distance 11.8 or more, A and B 26), also by lightness */
+  --j1: #4f8fda; --j2: #f2a23f; --j3: #086f48; --j4: #ca5e95; --j5: #7042a1; --j6: #59656e;
+  /* The lines of a chart of one job, e.g. the numbers of workers */
   --c1: #e5533d; --c2: #0f9d74; --c3: #1f5fc4; --c4: #a97be8; --c5: #c27a00; --c6: #59656e;
   --r: 5px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -225,6 +228,7 @@ button:disabled {cursor: default; opacity: .5}
 .ch .gl {stroke: var(--ln)}
 .ch .zl {stroke: var(--ln); stroke-dasharray: 2 3}
 .ch .sr {fill: none; stroke-width: 2; stroke-linejoin: round}
+.ch .cj {stroke-width: 2.75}                       /* the compared jobs: the light colours need a thicker line */
 .ch .ds {stroke-dasharray: 5 4}
 .ch .bd {fill: color-mix(in srgb, var(--mu) 17%, transparent)}
 .ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent); stroke: var(--ac)}
