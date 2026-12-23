@@ -232,7 +232,8 @@ button:disabled {cursor: default; opacity: .5}
 .ch .cj {stroke-width: 2.75}                       /* the compared jobs: the light colours need a thicker line */
 .ch .ds {stroke-dasharray: 5 4}
 .ch .bd {fill: color-mix(in srgb, var(--mu) 17%, transparent)}
-.ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent); stroke: var(--ac)}
+.ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent)}
+.ch .zb {stroke: color-mix(in srgb, var(--ac) 28%, var(--pn))}   /* the left and the right side of the selected zone */
 .ch .xh, .ch .cu {stroke: var(--mu)}
 .ch .xh {opacity: 0}
 .ch .pt {stroke: var(--pn); stroke-width: 2}
@@ -296,7 +297,7 @@ details > summary {cursor: pointer}
 .tls {margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px}
 .tls .ic {display: grid; place-items: center; padding: 4px}
 .ch {user-select: none; -webkit-user-select: none}
-.ch .zr {fill: color-mix(in srgb, var(--ac) 18%, transparent); stroke: var(--ac); opacity: 0; pointer-events: none}
+.ch .zr {fill: color-mix(in srgb, var(--ac) 18%, transparent); opacity: 0; pointer-events: none}
 .ov.full .dlg {width: min(1400px, 100%); height: min(820px, calc(100vh - 64px)); display: flex; flex-direction: column}
 .ov.full .ch {flex: 1 1 auto; min-height: 200px}
 

@@ -265,7 +265,7 @@ function drawLines(g, k, w, h, card) {
   if (ref) s += band(xs, ref.map((v, i) => v === null ? ran(D.base, +k, i) : v), y);
   for (let z = 1; z < g.z; z++) s += `<line class="zl" x1="${edge(z)}" x2="${edge(z)}" y1="${top}" y2="${top + ih}"/>`;
   const sel = !card && (isCmp() || S.d || S.open);
-  if (S.z !== null && S.z < g.z && sel) s += `<rect class="zs" x="${edge(S.z)}" width="${edge(S.z + 1) - edge(S.z)}" y="${top}" height="${ih}"/>`;
+  if (S.z !== null && S.z < g.z && sel) s += `<rect class="zs" x="${edge(S.z)}" width="${edge(S.z + 1) - edge(S.z)}" y="${top}" height="${ih}"/>` + [S.z, S.z + 1].map(z => `<line class="zb" x1="${edge(z)}" x2="${edge(z)}" y1="${top}" y2="${top + ih}"/>`).join('');
   else if (sel || (card && S.d && S.g === g.id && (k === 'all' || +k === S.k))) s += `<line class="cu" x1="${xs[S.i]}" x2="${xs[S.i]}" y1="${top}" y2="${top + ih}"/>`;
   const count = Math.min(lines, zb - za + 1), ticks = count > 1 ? range(0, count - 1).map(n => Math.round(za + n * (zb - za) / (count - 1))) : [za];
   const marks = ticks.map(i => [xs[i], clip(xl(g, i), 18)]), right = w - rr - 6;
