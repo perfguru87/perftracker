@@ -132,6 +132,11 @@ A running client also sends its new results, so they are visible before the uplo
 tests by `uuid`: it adds the new ones, updates the known ones, and keeps the rest. Only an upload changes everything else and
 removes tests.
 
+While a job is running, its charts show the X axis of the whole run, with the points that are ready. PerfTracker takes it from
+the last completed job with the same `suite_name` and `cmdline`. To have it in the first run too, add the plan to the JSON of
+the job: `"planned_tests": [{"tag": "Reads", "group": "Disk", "categories": ["1 thread", "2 threads"]}]`,
+or call `suite.planTests()` of perftrackerlib. When the job ends, its charts show only what was really tested.
+
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
 

@@ -305,6 +305,90 @@ class JobStatusTest(PTTestCase):
         job = JobModel.objects.get()
         self.assertEqual((job.title, job.status), ('New title', 'COMPLETED'))
 
+    def chart(self, tests, planned, tag='Reads', **kwargs):
+        """Uploads the results and returns the section of the page"""
+        def categories(numbers):
+            return ['%s events' % n for n in numbers]
+
+        response = self.upload(uuid=self.uuid, tests=[
+            {'tag': tag, 'group': 'disk', 'scores': [n + 1], 'category': c} for n, c in enumerate(categories(tests))],
+            planned_tests=[{'tag': 'Reads', 'group': 'disk', 'categories': categories(planned)},
+                           {'tag': 'Not started', 'group': 'cpu', 'categories': categories(planned)}], **kwargs)
+        self.assertEqual(response.status_code, 200)
+        return self.section()
+
+    def section(self):
+        page = self.client.get('%s/job/%d' % (self.url, JobModel.objects.get().id))
+        group, = page.context['cmp_view'].groups.values()
+        section, = group.sections.values()
+        return section
+
+    def test_planned_x_axis(self):
+        self.heartbeat()
+        plan = [0, 2000, 4000, 6000, 10000]
+        section = self.chart([0], plan)
+        self.assertEqual((section.chart_type, section.x_axis_type, section.x_axis_name),
+                         (PTCmpChartType.XYLINE, 'value', 'events'))
+        self.assertEqual(section.x_axis_categories, plan)
+        self.assertEqual(section.series[0].data, [[0, 1]])
+        self.assertEqual(len(section.table_data), 1)
+
+        # A test out of the plan
+        self.assertEqual(self.chart([0, 3000], plan).x_axis_categories, [0, 2000, 3000, 4000, 6000, 10000])
+        self.assertEqual(self.chart([0], plan, tag='Writes').x_axis_categories, [0])
+
+        self.chart([0], plan)
+        self.silence(1000)
+        self.assertEqual(self.section().x_axis_categories, plan)  # it can come back
+        self.heartbeat(status='CANCELLED')
+        section = self.section()
+        self.assertEqual((section.chart_type, section.x_axis_categories), (PTCmpChartType.BAR, [0]))
+
+    def test_x_axis_of_the_previous_run(self):
+        def run(numbers, status='RUNNING', **kwargs):
+            self.uuid = str(uuid.uuid1())
+            self.heartbeat(status=status)
+            tests = [{'tag': 'Reads', 'group': 'disk', 'scores': [1], 'category': '%d events' % n} for n in numbers]
+            self.upload(uuid=self.uuid, tests=tests, **{'suite_name': 's', 'cmdline': 'suite.py --quick', **kwargs})
+            page = self.client.get('%s/job/%d' % (self.url, JobModel.objects.get(uuid=self.uuid).id))
+            group, = page.context['cmp_view'].groups.values()
+            section, = group.sections.values()
+            return section.x_axis_categories
+
+        sizes = [0, 10, 20, 30, 40]
+        self.assertEqual(run([0]), [0])  # the first run
+        run(sizes, 'COMPLETED')
+        run([0, 10], 'CANCELLED')
+        self.assertEqual(run([0]), sizes)
+        self.assertEqual(run([0], 'COMPLETED', suite_name='ended'), [0])
+        self.assertEqual(run([0, 5]), [0, 5])  # the previous run was different
+        self.assertEqual(run([0], cmdline='suite.py'), [0])
+        self.assertEqual(run([0], cmdline=''), [0])
+        self.assertEqual(run([0], suite_name='other'), [0])
+        plan = [{'tag': 'Reads', 'group': 'disk', 'categories': ['0 events', '50 events']}]
+        self.assertEqual(run([0], planned_tests=plan), [0, 50])
+
+    def test_planned_bars(self):
+        self.heartbeat()
+        section = self.chart(['small'], ['small', 'medium', 'large'])
+        self.assertEqual((section.chart_type, section.x_axis_categories),
+                         (PTCmpChartType.BAR, ['small', 'medium', 'large']))
+        self.assertEqual(section.series[0].data, [1])
+
+    def test_planned_tests_of_appended_job(self):
+        self.heartbeat()
+        self.chart([0], [0, 1])
+        self.upload(uuid=self.uuid, append=True, tests=[])  # like the dialog 'Edit'
+        self.assertEqual(self.section().x_axis_categories, [0, 1])
+        self.upload(uuid=self.uuid)
+        self.assertEqual(JobModel.objects.get().planned_tests, [])
+
+    def test_bad_planned_tests(self):
+        for bad in ('x', {'a': 1}, [1], [{'categories': []}], [{'tag': 't'}], [{'tag': 't', 'categories': [1]}],
+                    [{'tag': 't', 'group': 1, 'categories': []}]):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.upload(planned_tests=bad).status_code, 400)
+
     def test_client_without_heartbeats(self):
         self.upload()
         self.assertEqual((self.status()['name'], self.status()['heartbeat_age']), ('COMPLETED', None))

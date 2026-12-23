@@ -405,6 +405,7 @@ class PTComparisonServSideSectView:
         self.chart_trend_line = False
         self.table_type = cmp_obj.tables_type
         self.tests_categories = []
+        self.planned_categories = []  # of the running jobs, with and without results
         self.x_axis_categories = []
         self.test_cat_to_axis_cat_seqnum = []
         self.x_axis_name = ''
@@ -483,7 +484,7 @@ class PTComparisonServSideSectView:
             return
 
         self.chart_type = PTCmpChartType.BAR
-        if len(self.tests) <= 3:
+        if len(self.x_axis_categories) <= 3:
             return
 
         int_ar = []
@@ -491,7 +492,7 @@ class PTComparisonServSideSectView:
             try:
                int_ar.append(float(c))
             except ValueError:
-               if len(self.tests) > 10:
+               if len(self.x_axis_categories) > 10:
                   self.x_axis_rotate = 45
                return
         self.x_axis_type = 'value'
@@ -500,7 +501,10 @@ class PTComparisonServSideSectView:
     def pt_init_chart_and_table(self):
         if not self.same_tag:
             self.grafana_url = ""  # several charts in one section
-        self.x_axis_name, self.x_axis_categories, self.test_cat_to_axis_cat_seqnum = pt_cut_common_sfx(self.tests_categories)
+        categories = self.tests_categories
+        if self.planned_categories:
+            categories = list(OrderedDict.fromkeys(self.planned_categories + self.tests_categories))
+        self.x_axis_name, self.x_axis_categories, self.test_cat_to_axis_cat_seqnum = pt_cut_common_sfx(categories)
 
         self._pt_init_chart_type()
 
@@ -580,6 +584,14 @@ class PTComparisonServSideView:
                 tests = tests.filter(group__in=groups)
             for t in tests.order_by('seq_num'):
                 self.pt_add_test(job, i, t)
+
+        # The charts of running jobs have the X axis of the whole run from the beginning
+        for i, job in enumerate(self.job_objs):
+            for group_tag, group in self.groups.items():
+                for tag, section in group.sections.items():
+                    if tag:
+                        tested = [t.category for t in section.series[i].tests]
+                        section.planned_categories += job.pt_get_planned_categories(group_tag, tag, tested)
 
         for g in self.groups.values():
             g.pt_init_chart_and_table()
