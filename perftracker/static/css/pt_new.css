@@ -59,7 +59,8 @@ button:disabled {cursor: default; opacity: .5}
 .lnk:hover, .nm:hover {text-decoration: underline}
 .ic {background: none; border: 0; color: var(--mu); padding: 2px 6px; border-radius: 4px}
 .ic:hover {color: var(--ink); background: color-mix(in srgb, var(--mu) 14%, transparent)}
-.seg {display: inline-flex}
+.seg {display: inline-flex; max-width: 100%; overflow-x: auto}
+.seg .b {flex: none}
 .seg .b {border-radius: 0; margin-left: -1px}
 .seg .b:first-child {border-radius: var(--r) 0 0 var(--r); margin: 0}
 .seg .b:last-child {border-radius: 0 var(--r) var(--r) 0}

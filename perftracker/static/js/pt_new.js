@@ -406,13 +406,19 @@ function cell(q, g, k, i, ref, best, c0) {
   return `<td ${best ? `class="bst" style="--c:${c0 || col(q)}"` : ''}><button class="rv ${cur(q, g, k, i) ? 'on' : ''}" data-a="det" data-x="${q}.${g.id}.${k}.${i}">${r.v === null ? `<b class="${r.f ? 'c-w' : 'mu'}">${r.f ? 'failed' : 'no result'}</b>` : `${bad(r) ? `<span class="er" title="${plural(r.e, 'error')}">!</span> ` : ''}${best ? `<b>${fmt(r.v)}</b>` : fmt(r.v)}${isCmp() ? ` <small class="${cls}">${c === null ? '' : pct(c)}</small>` : ''}`}</button></td>`;
 }
 const scope = g => S.sc || (g.n <= 10 ? 'all' : 'pt');
+// All points, one of the 5 parts of the X axis (the same as above the charts), or one point
+function parts(g, sc, z) {
+  const k = g.num && g.num[g.n - 1] >= 10000 && g.num.every(v => v % 1000 === 0), name = q => { const [a, b] = zr(g, q); return k && a < b ? `${num(g.num[a] / 1000)}–${num(g.num[b] / 1000)}K` : clip(zl(g, q), 18); };
+  const one = (a, x, t, on, title) => `<button class="b sml" data-a="${a}" data-x="${x}" aria-pressed="${on}" title="${esc(title)}">${esc(t)}</button>`;
+  return `<span class="seg">${one('sc', 'all', `All ${g.n}`, sc === 'all', `All ${g.n} points`)}${g.n > 5 ? Z(g).map(q => one('part', q, name(q), sc === 'zone' && q === z, zl(g, q) + unit(g))).join('') : ''}</span><span class="seg">${one('sc', 'pt', `Point ${xl(g, S.i)}`, sc === 'pt', 'Only the point that is selected on the charts')}</span>`;
+}
 function results(g, narrow) {                                      // all flavours and all jobs
   const js = all(), z = S.z === null || S.z >= g.z ? zoneOf(g, S.i) : S.z, sc = scope(g), is = sc === 'zone' ? range(...zr(g, z)) : sc === 'all' ? range(0, g.n - 1) : [S.i], many = is.length > 1 && g.fl.length > 1;
   const tr = (k, i) => {
     const v = js.map(q => val(q, g, k, i)), ok = v.filter(x => x !== null), top = ok.length > 1 ? (g.less ? Math.min(...ok) : Math.max(...ok)) : null, ref = D.base >= 0 ? val(D.base, g, k, i) : top;
     return `<tr class="${S.k === k && S.i === i ? 'on' : ''}">${many ? '' : `<td class="nw">${esc(fname(g, k))}</td>`}${g.n > 1 ? `<td class="num">${esc(xl(g, i))}</td>` : ''}${js.map(q => cell(q, g, k, i, q === D.base ? null : ref, D.base < 0 && top !== null && v[q] === top)).join('')}</tr>`; };
   const cols = js.length + (g.n > 1 ? 1 : 0) + (many ? 0 : 1);
-  return `<div class="bar" style="margin:14px 0 8px"><h3>Results</h3>${g.n > 1 ? seg('sc', [['all', `All ${g.n} points`], ['zone', `Zone ${esc(zl(g, z))}`], ['pt', `Point ${esc(xl(g, S.i))}`]].filter(x => g.n > 5 || x[0] !== 'zone'), sc) : ''}<span class="mu sm">${metric(g)}. Click a result to see the test</span></div>
+  return `<div class="bar" style="margin:14px 0 8px"><h3>Results</h3>${g.n > 1 ? parts(g, sc, z) : ''}<span class="mu sm">${metric(g)}. Click a result to see the test</span></div>
    <div class="pn tw"><table><thead><tr>${many ? '' : '<th></th>'}${g.n > 1 ? `<th class="num">${esc(cap(g.unit))}</th>` : ''}${js.map(q => `<th class="num" title="${esc(label(q))}">${J(q, narrow ? '#' + D.jobs[q].id : undefined)}</th>`).join('')}</tr></thead><tbody>${g.fl.map((_, k) => (many ? `<tr class="fh"><td colspan="${cols}"><span class="bar">${esc(fname(g, k))} ${probsOf(g, k).map(p => probChip(p)).join('')}</span></td></tr>` : '') + is.map(i => tr(k, i)).join('')).join('')}</tbody></table></div>`;
 }
 function groupPanel() {                                    // the job page: the results of one test
@@ -887,6 +893,7 @@ const ACT = {
   json: x => { S.json = x === '1'; render(); },
   fl: x => { S.k = +x; render(); },
   sc: x => { S.sc = x; render(); },
+  part: x => { const g = D.G[S.g], [a, b] = zr(g, +x), has = i => g.fl.some((_, k) => all().some(q => val(q, g, k, i) !== null)); S.z = +x; S.sc = 'zone'; if (S.i < a || S.i > b) S.i = range(a, b).reverse().find(has) ?? b; render(); },
   zone: x => { const [g, z] = x.split('.').map(Number); if (S.g !== g) openG(g); if (S.z === z) { S.z = null; S.sc = ''; } else { S.z = z; S.i = zr(D.G[g], z)[1]; if (D.G[g].n > 5) S.sc = 'zone'; } render(); },
   copy: x => { const g = D && D.G[S.g], t = x === 'jcmd' ? null : test(S.q, g, S.k, S.i); copy(x === 'jcmd' ? META.cmdline : x === 'json' ? JSON.stringify(t, null, 2) : [t.binary, t.cmdline].filter(Boolean).join(' ') || D.jobs[S.q].cmdline); },
   // job
