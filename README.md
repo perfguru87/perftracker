@@ -138,7 +138,9 @@ make stop       # stop the stack, the data is kept
 make status     # show state of the containers
 make logs       # follow logs of the perftracker server
 make urls       # print URLs of the running stack
-make test       # run the tests in docker, does not affect the running stack
+make test       # run all tests in docker, does not affect the running stack
+make test-server  # only the tests of the server and the REST API
+make test-ui      # only the tests of the pages of the new skin
 ```
 
 ### What is inside

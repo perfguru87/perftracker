@@ -1,10 +1,10 @@
-# Runs the tests of every pull request, and of what gets to master
+# Runs the tests of every pull request, and of every push, also in the forks
 name: test
 
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: ['**']  # not the tags, release.yml tests them
 
 permissions:
   contents: read
@@ -15,9 +15,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  server:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - run: make test
+      - run: make test-server
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-ui

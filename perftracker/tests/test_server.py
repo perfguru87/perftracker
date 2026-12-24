@@ -1129,6 +1129,24 @@ class ServerLogTest(PTTestCase):
         self.attach('2024-04-30T10:05:01Z ERROR second test', 'other.log')
         self.assertEqual(self.counts(), [5, 5, 3, 1])
 
+    def test_log_of_tests(self):
+        """The view 'Test log' of the page of a job. tests/ui/page.js has the same fields"""
+        def log():
+            return self.client.get('%s/job/%d/log/' % (self.api, self.job.id)).json()['tests']
+
+        self.assertEqual([t['log_errors'] for t in log()], [None, None])
+        self.attach(self.LOG)
+        self.assertEqual([(t['tag'], t['log_errors']) for t in log()], [('second', 0), ('first', 3)])
+
+        self.upload(tests=[{'tag': 'broken', 'group': 'disk', 'category': '1 thread', 'metrics': 'MB/s', 'scores': [0], 'errors': 2,
+                            'status': 'FAILED', 'begin': '2024-04-30T10:00:00+00:00', 'end': '2024-04-30T10:00:30+00:00'}])
+        self.job = JobModel.objects.latest('id')
+        test, = log()
+        self.assertEqual(test.pop('id'), TestModel.objects.get(job=self.job).id)
+        self.assertEqual(test, {
+            'tag': 'broken', 'group': 'disk', 'category': '1 thread', 'metrics': 'MB/s', 'score': None, 'status': 'FAILED', 'errors': 2,
+            'log_errors': None, 'begin': '2024-04-30T10:00:00Z', 'end': '2024-04-30T10:00:30Z'})
+
     def test_broken_file(self):
         artifact = self.attach('not bz2', compression=False)
         ArtifactMetaModel.objects.filter(id=artifact.id).update(compression=True)
