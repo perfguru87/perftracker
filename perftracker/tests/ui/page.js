@@ -31,10 +31,13 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE} = {}
 const settle = () => new Promise(r => setTimeout(r, 20));
 
 export async function openJob(t, job, {hash = '', baseline} = {}) {
-  const errors = [], jobs = baseline ? [baseline, job] : [job];
+  const errors = [], asked = [], jobs = baseline ? [baseline, job] : [job];
   const answer = path => {
     if (path === `/job/${job.meta.id}`) return job.meta;
     if (path === `/job/${job.meta.id}/log/`) return {tests: [...job.tests].reverse()};
+    const one = path.match(/^\/job\/(\d+)\/group\/0\/test\/(\d+)$/), found = one && jobs.find(j => j.meta.id === +one[1]);
+    if (found) { asked.push(path); const t = found.tests[+one[2] - 1]; return {...t, description: `About ${t.tag}`, binary: 'k6', cmdline: `run ${t.id}`, scores: [t.score], deviations: [0], attribs: {}, links: {}}; }
+    if (path.startsWith('/history/')) { asked.push(path); return {jobs: [], tags: {}}; }
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
       ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))}))};
     if (path.startsWith('/problem/')) return {problems: []};
@@ -59,7 +62,7 @@ export async function openJob(t, job, {hash = '', baseline} = {}) {
 
   const d = window.document, text = e => e.textContent.replace(/\s+/g, ' ').trim(), texts = q => [...d.querySelectorAll(q)].map(text);
   const page = {
-    d, errors, text, texts,
+    d, errors, text, texts, asked,                          // asked: the requests for the details of the tests and the history
     async click(q) { const e = d.querySelector(q); if (!e) throw new Error(`No ${q} on the page`); e.click(); await settle(); },
     view: x => page.click(`[data-a=tab][data-x=${x}]`),
     filter: x => page.click(`[data-a=jf][data-x=${x}]`),

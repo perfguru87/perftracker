@@ -652,6 +652,23 @@ class HostTest(PTTestCase):
         self.assertEqual((node['disk_iops'], node['disk_mbps']), (None, None))
         self.assertEqual(self.upload(env_nodes=[{**limited, 'uuid': str(uuid.uuid1()), 'disk_iops': 'fast'}]).status_code, 400)
 
+    def test_software_and_files_of_nodes(self):
+        database = {'name': 'db', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker container', 'software': {'PostgreSQL': '18.7'}}
+        host = {'name': 'mac', 'uuid': str(uuid.uuid1()), 'node_type': 'Host', 'children': [database]}
+        self.assertContains(self.upload(env_nodes=[host]), 'created')
+        config = ArtifactMetaModel.objects.create(uuid=uuid.uuid1(), filename='postgresql.conf', description='Settings',
+                                                  expires_dt=timezone.now(), size=7)
+        ArtifactLinkModel.objects.create(artifact=config, linked_uuid=database['uuid'])
+        node, = self.client.get('%s/job/%d' % (self.api, JobModel.objects.get().id)).json()['env_node']
+        self.assertEqual((node['software'], node['files']), ({}, []))
+        child, = node['children']
+        self.assertEqual(child['software'], {'PostgreSQL': '18.7'})
+        self.assertEqual([(f['uuid'], f['filename'], f['description']) for f in child['files']],
+                         [(str(config.uuid), 'postgresql.conf', 'Settings')])
+        for software in ('PostgreSQL 18', {'PostgreSQL': {'major': 18}}, {'x' * 129: '1'}):
+            bad = {**database, 'uuid': str(uuid.uuid1()), 'software': software}
+            self.assertEqual(self.upload(env_nodes=[bad]).status_code, 400, software)
+
     def test_job_with_unknown_host(self):
         for hw_uuid in (self.HW_UUID, 'not a uuid'):
             host = {'name': 'mac', 'uuid': str(uuid.uuid1()), 'node_type': 'Host', 'hw_uuid': hw_uuid}

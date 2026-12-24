@@ -6,7 +6,10 @@ from django.db import models
 from rest_framework import serializers
 from django.conf import settings
 
+from perftracker.models.artifact import ArtifactLinkModel
 from perftracker.models.hw_farm_node import HwFarmNodeModel
+
+MAX_SOFTWARE = 32   # names of installed software of one node
 
 
 class HwChassisModel(models.Model):
@@ -108,6 +111,7 @@ class EnvNodeModel(models.Model):
     disk_mbps  = models.IntegerField(help_text="Limit of disk throughput in MB/sec, empty: no limit", null=True, blank=True)
 
     links      = models.CharField(max_length=512, help_text="{'grafana': 'http://192.168.100.1/grafana'}", blank=True)
+    software   = models.JSONField(help_text='Installed software and its versions: {"PostgreSQL": "18.7"}', default=dict, blank=True)
 
     parent     = models.ForeignKey('self', blank=True, null=True, on_delete=models.CASCADE, related_name='children')
     hw_chassis = models.ForeignKey(HwChassisModel, blank=True, null=True, on_delete=models.CASCADE, default=None)
@@ -165,6 +169,12 @@ class EnvNodeModel(models.Model):
 
 
 class EnvNodeUploadSerializer(serializers.ModelSerializer):
+    software = serializers.DictField(child=serializers.CharField(max_length=128, allow_blank=True), required=False)
+
+    def validate_software(self, software):
+        if len(software) > MAX_SOFTWARE or any(len(name) > 128 for name in software):
+            raise serializers.ValidationError("at most %d names of at most 128 characters" % MAX_SOFTWARE)
+        return software
 
     def __init__(self, *args, job=None, **kwargs):
         super(EnvNodeUploadSerializer, self).__init__(*args, **kwargs)
@@ -195,7 +205,7 @@ class EnvNodeUploadSerializer(serializers.ModelSerializer):
         model = EnvNodeModel
         fields = ('name', 'uuid', 'version', 'node_type', 'ip', 'hostname', 'params',
                   'cpus', 'cpus_topology', 'ram_mb', 'disk_gb', 'disk_iops', 'disk_mbps',
-                  'links', 'parent', 'job', 'hw_chassis', 'hw_node')
+                  'links', 'software', 'parent', 'job', 'hw_chassis', 'hw_node')
 
 
 class EnvNodeSimpleSerializer(serializers.ModelSerializer):
@@ -214,9 +224,16 @@ class EnvNodeNestedSerializer(serializers.ModelSerializer):
     children = RecursiveField(many=True)
     node_type = EnvNodeTypeSerializer()
     hw_chassis = HwChassisSerializer()
+    files = serializers.SerializerMethodField()
+
+    def get_files(self, node):
+        """The files of the node, for example the configuration of its database. A suite links them to the uuid of the node"""
+        links = ArtifactLinkModel.objects.filter(linked_uuid=node.uuid, deleted=False, artifact__deleted=False)
+        return [{'uuid': a.uuid, 'filename': a.filename, 'description': a.description, 'size': a.size}
+                for a in (link.artifact for link in links.select_related('artifact').order_by('id'))]
 
     class Meta:
         model = EnvNodeModel
         fields = ('name', 'display_name', 'id', 'uuid', 'version', 'node_type', 'ip', 'hostname', 'params',
                   'cpus', 'cpus_topology', 'ram_mb', 'disk_gb', 'disk_iops', 'disk_mbps',
-                  'links', 'parent', 'job', 'hw_chassis', 'hw_node', 'children')
+                  'links', 'software', 'files', 'parent', 'job', 'hw_chassis', 'hw_node', 'children')

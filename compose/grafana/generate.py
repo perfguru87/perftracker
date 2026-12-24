@@ -1,14 +1,16 @@
-"""Writes the dashboards of performance tests, `dashboards/perf-chart.json` and `dashboards/perf-run.json`:
+"""Writes the dashboards of performance tests, `dashboards/perf-chart.json`, `perf-run.json` and `perf-env.json`:
 
     perf-chart   one chart of PerfTracker. The X-axis is the size of the data
     perf-run     the whole run over time, with a marker for each step
+    perf-env     only the environment over time: the load of the client, the server and the database, and the used
+                 part of their limits on the right axis. It shows which of them is saturated
 
 Do not edit these files by hand. Change this script and run it:
 
-    python3 -m venv .venv && .venv/bin/pip install 'perftrackerlib~=0.4.0'
+    python3 -m venv .venv && .venv/bin/pip install 'perftrackerlib~=0.7.0'
     .venv/bin/python compose/grafana/generate.py
 
-Both dashboards have the same charts of the containers, the host and PostgreSQL. Their list is in perftrackerlib
+The first two dashboards have the same charts of the containers, the host and PostgreSQL. Their list is in perftrackerlib
 (`metrics/usage.py`), because the test suites need it too: they send the data of `perf-chart`, and it finds them by the titles
 of the charts. The server does not need this script and this version of perftrackerlib.
 """
@@ -16,8 +18,8 @@ of the charts. The server does not need this script and this version of perftrac
 import json
 from pathlib import Path
 
-from perftrackerlib.metrics.run import CHART_DASHBOARD, RUN_DASHBOARD
-from perftrackerlib.metrics.usage import ROWS, Chart, Expressions, charts
+from perftrackerlib.metrics.run import CHART_DASHBOARD, ENV_DASHBOARD, RUN_DASHBOARD
+from perftrackerlib.metrics.usage import CONTAINERS, ROWS, Chart, Expressions, charts
 
 SOURCE = {"type": "prometheus", "uid": "victoriametrics"}
 RUN = 'run="$run"'
@@ -243,7 +245,115 @@ def run_dashboard() -> dict:
     return board.json
 
 
+# The nodes of the environment dashboard, in the order of its columns
+ENV_NODES = {"client": "Client", "server": "Server", "database": "Database"}
+USED = "% of the limit"
+
+
+def env_dashboard() -> dict:
+    """A column for each node, a row for each resource. The left axis is the load, the right one its part of the limit.
+
+    The suite sends the limits of its nodes as `perf_limit`, see ptRunMetrics. A node without a limit of the CPU or the
+    memory is compared with the whole Docker host, and a disk without a limit has no line on the right axis.
+    """
+    e = Expressions("$run", "$__interval")
+    cores = f"count(count(node_cpu_seconds_total{{{RUN}}}) by (cpu))"
+    host_memory = e.gauge("node_memory_MemTotal_bytes")
+
+    def limit(part: str, resource: str) -> str:
+        node = CONTAINERS[part].replace("name=~", "node=~", 1)
+        return f"max({whole_run('perf_limit', f'{RUN},{node},resource=\"{resource}\"')})"
+
+    def greater(first: str, second: str) -> str:
+        return f"(({first} >= {second}) or {second})"
+
+    def used(part: str) -> dict:
+        """The used part of each limit of a node: {resource: expression}."""
+        name = CONTAINERS[part]
+        memory_limit = e.gauge("container_spec_memory_limit_bytes", name)
+        requests = greater(e.disk_rate("container_fs_reads_total", name), e.disk_rate("container_fs_writes_total", name))
+        traffic = greater(e.disk_rate("container_fs_reads_bytes_total", name),
+                          e.disk_rate("container_fs_writes_bytes_total", name))
+        return {
+            "CPU": f'{e.rate("container_cpu_usage_seconds_total", name)} / ({limit(part, "cpu")} or {cores})',
+            "memory": f'{e.gauge("container_memory_working_set_bytes", name)} / '
+                      f'({limit(part, "memory")} or ({memory_limit} > 0) or {host_memory})',
+            "disk requests": f'{requests} / {limit(part, "disk_iops")}',
+            "disk traffic": f'{traffic} / {limit(part, "disk_bps")}',
+        }
+
+    def percent(name: str) -> dict:
+        axis = right_axis(name, "percentunit")
+        axis["properties"] += [{"id": "custom.axisSoftMax", "value": 1}, {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]
+        return axis
+
+    markers = {
+        "name": "Steps", "enable": True, "iconColor": "rgba(130, 140, 255, 0.35)", "datasource": SOURCE,
+        "expr": f"last_over_time(perf_step{{{RUN}}}[$__interval])", "step": "5s", "useValueForTime": "on",
+        "titleFormat": "Start: {{step}}", "textFormat": "size of the data: {{size}}",
+    }
+    board = Dashboard(
+        # A whole run has thousands of steps, their markers would hide the lines. Turn them on for a short time range
+        ENV_DASHBOARD, "Performance: environment", run_variables(), annotations={"list": [{**markers, "enable": False}]},
+        links=[{"type": "link", "title": "Whole run", "icon": "dashboard", "keepTime": True,
+                "url": f"/grafana/d/{RUN_DASHBOARD}?var-run=$run&${{comparison:queryparam}}"}],
+    )
+    summary = over_time(
+        "Saturation: the used part of the limits of each node",
+        [(f"{title}: {resource}", expression) for part, title in ENV_NODES.items()
+         for resource, expression in used(part).items()],
+        "percentunit", description="100% means that the node can't do more: the client limits the load, or the server or "
+        "the database limits the result. A node without a limit of the CPU or the memory is compared with the whole "
+        "Docker host. A disk without a limit has no line.")
+    summary["fieldConfig"]["defaults"]["custom"]["axisSoftMax"] = 1
+    summary["options"]["legend"] = {"displayMode": "table", "placement": "right", "calcs": ["max", "mean"]}
+    board.add(summary, 24, 9, STICKY)
+
+    def panels(part: str) -> list:
+        name, part_of = CONTAINERS[part], used(part)
+        waiting = "time waiting for the disk"
+        return [
+            ("CPU, cores", "short", [
+                ("user", e.rate("container_cpu_user_seconds_total", name)),
+                ("system", e.rate("container_cpu_system_seconds_total", name)), (USED, part_of["CPU"])],
+             [percent(USED)], "The limit is the CPU limit of the container, or all CPUs of the Docker host if it has none"),
+            ("Memory", "bytes", [
+                ("used", e.gauge("container_memory_working_set_bytes", name)),
+                ("file cache", e.gauge("container_memory_cache", name)), (USED, part_of["memory"])],
+             [percent(USED)], "The limit is the memory limit of the container, or the memory of the Docker host if it has none"),
+            ("Disk requests", "iops", [
+                ("reads", e.disk_rate("container_fs_reads_total", name)),
+                ("writes", e.disk_rate("container_fs_writes_total", name)), (USED, part_of["disk requests"]),
+                (waiting, e.rate("container_pressure_io_waiting_seconds_total", name))],
+             [percent(USED), right_axis(waiting, "percentunit")],
+             "The limit is for reads and for writes each, the line shows the greater of them. No line: the disk has no "
+             "limit. Time waiting: share of the time when some process waited for the disk"),
+            ("Disk traffic", "Bps", [
+                ("read", e.disk_rate("container_fs_reads_bytes_total", name)),
+                ("written", e.disk_rate("container_fs_writes_bytes_total", name)), (USED, part_of["disk traffic"])],
+             [percent(USED)], "The limit is for reads and for writes each, the line shows the greater of them. No line: "
+             "the disk has no limit"),
+            ("Network", "Bps", [
+                ("received", e.rate("container_network_receive_bytes_total", name)),
+                ("sent", e.rate("container_network_transmit_bytes_total", name))], [], ""),
+        ]
+
+    columns = [panels(part) for part in ENV_NODES]
+    for row in zip(*columns):
+        for title, (resource, unit, targets, overrides, about) in zip(ENV_NODES.values(), row):
+            board.add(over_time(f"{title}: {resource}", targets, unit, overrides, description=about), 8)
+    board.row("Host")
+    for chart in charts(e):
+        if chart.row == "Host":
+            unit = "short" if chart.unit == "cores" else chart.unit
+            title = f"{chart.title}, cores" if chart.unit == "cores" else chart.title
+            board.add(over_time(title, [(series.name, series.expression) for series in chart.series], unit,
+                                usage_overrides(chart), description=chart.help))
+    return board.json
+
+
 if __name__ == "__main__":
     folder = Path(__file__).resolve().parent / "dashboards"
-    for name, dashboard in ((CHART_DASHBOARD, chart_dashboard()), (RUN_DASHBOARD, run_dashboard())):
+    for name, dashboard in ((CHART_DASHBOARD, chart_dashboard()), (RUN_DASHBOARD, run_dashboard()),
+                            (ENV_DASHBOARD, env_dashboard())):
         (folder / f"{name}.json").write_text(json.dumps(dashboard, indent=2) + "\n")
