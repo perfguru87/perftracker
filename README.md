@@ -164,6 +164,7 @@ Django settings (LDAP, etc) are in `compose/perftracker/settings_local.py`, run 
 after changing them.
 
 Grafana reloads the dashboards in `compose/grafana/dashboards` in about 15 seconds after a change.
+`perf-chart.json` and `perf-run.json` are generated: change `compose/grafana/generate.py` and run it, see its first lines.
 
 If a test has a link with the name `Grafana chart`, e.g. `http://localhost:8032/grafana/d/perf-chart?var-run=5cc0b364&var-chart=Reads`,
 its chart on the comparison page gets a Grafana icon. The dashboard shows one job (`var-run`), and PerfTracker
