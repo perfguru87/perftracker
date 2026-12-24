@@ -21,5 +21,9 @@ def pt_rest_not_found(message=None, **kwargs):
     return pt_rest_err(http.client.NOT_FOUND, message=message, **kwargs)
 
 
+def pt_rest_login_required():
+    return pt_rest_err(http.client.UNAUTHORIZED, message='Sign in to change or delete it')
+
+
 def pt_rest_method_not_allowed(request, **kwargs):
     return pt_rest_err(http.client.METHOD_NOT_ALLOWED, message='Method %s is not allowed' % request.method, **kwargs)

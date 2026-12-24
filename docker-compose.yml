@@ -104,9 +104,9 @@ services:
     container_name: perftracker_nginx
     restart: unless-stopped
     ports:
-      # Without HTTP_BIND they are published on all interfaces
-      - "${HTTP_BIND:+${HTTP_BIND}:}${HTTP_PORT:-8033}:80"
-      - "${HTTP_BIND:+${HTTP_BIND}:}${GRAFANA_PORT:-8032}:3000"
+      # Without HTTP_BIND they are available from this host only
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8033}:80"
+      - "${HTTP_BIND:-127.0.0.1}:${GRAFANA_PORT:-8032}:3000"
     volumes:
       - ./compose/nginx:/etc/nginx/conf.d:ro
       - static:/usr/src/app/static:ro

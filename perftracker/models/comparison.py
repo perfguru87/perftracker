@@ -207,8 +207,8 @@ class ComparisonBaseSerializer(serializers.ModelSerializer):
         visited = set()
         for job in cmp.pt_get_jobs():
             #for obj in EnvNodeModel.objects.filter(job=job.id, parent=None).all():
-            for obj in job.env_nodes.all().only("job_id", "parent", "name"):
-                if obj.parent is not None or obj.name in visited:
+            for obj in job.env_nodes.all():  # not only(): the list of comparisons has already loaded them
+                if obj.parent_id is not None or obj.name in visited:
                     continue
                 visited.add(obj.name)
                 objs.append(obj)

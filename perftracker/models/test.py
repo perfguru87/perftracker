@@ -89,14 +89,16 @@ class TestModel(models.Model):
         self.status = j.get_str('status', "SUCCESS")
 
         if self.pt_status_is_failed():
-            scores = j.get_list('scores', defval=[])
+            scores = j.get_numbers('scores')
         else:
             score = j.get_float('score', defval=None)
             if score is None:
-                scores = j.get_list('scores', require=True)
+                scores = j.get_numbers('scores', require=True)
             else:
+                if not abs(score) <= 1e100:  # NaN too
+                    raise SuspiciousOperation("%s: 'score' must be a number" % self.tag)
                 scores = [score]
-        deviations = j.get_list('deviations')
+        deviations = j.get_numbers('deviations')
 
         self.scores = str(scores)
         self.deviations = str(deviations) if deviations else str([0] * len(scores))
@@ -106,8 +108,8 @@ class TestModel(models.Model):
         self.links = json.dumps(j.get_dict('links'))
         self.attribs = json.dumps(j.get_dict('attribs'))
         self.less_better = j.get_bool('less_better')
-        self.begin = j.get_datetime('begin')
-        self.end = j.get_datetime('end')
+        self.begin = j.get_datetime_tz('begin')
+        self.end = j.get_datetime_tz('end')
         self.loops = j.get_int('loops')
         if self.status not in TEST_STATUSES:
             raise SuspiciousOperation("invalid 'status' value '%s', must be one of: %s" % (self.status, str(TEST_STATUSES)))
@@ -150,11 +152,6 @@ class TestModel(models.Model):
         self.avg_plusmin = int(round(100 * abs(self.avg_dev / self.avg_score))) if self.avg_score else 0
         self.min_plusmin = int(round(100 * abs(self.min_dev / self.min_score))) if self.min_score else 0
         self.max_plusmin = int(round(100 * abs(self.max_dev / self.max_score))) if self.max_score else 0
-
-        if self.begin and (self.begin.tzinfo is None or self.begin.tzinfo.utcoffset(self.begin) is None):
-            raise SuspiciousOperation("'begin' datetime object must include timezone: %s" % str(self.begin))
-        if self.end and (self.end.tzinfo is None or self.end.tzinfo.utcoffset(self.end) is None):
-            raise SuspiciousOperation("'end' datetime object must include timezone: %s" % str(self.end))
 
     def pt_save(self):
         try:

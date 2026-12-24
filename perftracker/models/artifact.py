@@ -8,7 +8,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import SuspiciousOperation
 from django.db import models, transaction
-from django.http import HttpResponse
+from django.http import StreamingHttpResponse
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from rest_framework import serializers
@@ -17,6 +17,31 @@ from perftracker.helpers import PTJson, pt_is_valid_uuid
 from perftracker.rest import pt_rest_err, pt_rest_bad_req, pt_rest_ok
 
 # Artifact is a file (tgz, txt, log, html, etc) which can be linked (many to many) to some object (Test, Job, Regression, Host, etc)
+
+CHUNK_SIZE = 256 << 10
+MAX_UNPACKED_SIZE = 1 << 30  # the ARTIFACTS_MAX_UNPACKED_SIZE setting changes it
+
+
+class _Chunks:
+    """Reads a file by parts: a small compressed one can have gigabytes inside"""
+    def __init__(self, f, max_size):
+        self.f = f
+        self.left = max_size
+        self.first = f.read(CHUNK_SIZE)  # a broken file must fail before the response begins
+
+    def __iter__(self):
+        chunk = self.first
+        while chunk:
+            self.left -= len(chunk)
+            if self.left < 0:
+                # The status is already sent. The connection is closed, so the browser reports a failed download
+                raise OSError("the artifact is too big, see ARTIFACTS_MAX_UNPACKED_SIZE")
+            yield chunk
+            chunk = self.f.read(CHUNK_SIZE)
+
+    def close(self):
+        self.f.close()
+
 
 class ArtifactMetaModel(models.Model):
     uuid        = models.UUIDField(editable=False, help_text="Artifact file uuid", db_index=True)
@@ -163,11 +188,6 @@ class ArtifactMetaModel(models.Model):
         p = self._pt_gen_file_path()
         return bz2.BZ2File(p, 'rb') if self.compression else open(p, 'rb')
 
-    def pt_read(self, max_size=-1):
-        """The content of the file, decompressed"""
-        with self.pt_open() as f:
-            return f.read(max_size)
-
     def pt_get_http_content(self):
         p = self._pt_gen_file_path()
         if not p or not os.path.exists(p):
@@ -176,12 +196,19 @@ class ArtifactMetaModel(models.Model):
             else:
                 return pt_rest_err(http.client.NOT_FOUND, "Can't find artifact file for UUID %s" % self.uuid, uuid=self.uuid)
 
+        f = None
         try:
-            content = self.pt_read()
-        except IOError:
+            f = self.pt_open()
+            size = None if self.compression else os.fstat(f.fileno()).st_size
+            chunks = _Chunks(f, getattr(settings, 'ARTIFACTS_MAX_UNPACKED_SIZE', MAX_UNPACKED_SIZE) if self.compression else size)
+        except (OSError, EOFError):
+            if f:
+                f.close()
             return pt_rest_err(http.client.INTERNAL_SERVER_ERROR, "Internal error, can't read artifact for UUID %s" % self.uuid)
 
-        resp = HttpResponse(content, content_type=self.mime)
+        resp = StreamingHttpResponse(chunks, content_type=self.mime)
+        if size is not None:
+            resp['Content-Length'] = size
         resp['Content-Disposition'] = 'inline' if self.inline else content_disposition_header(True, self.filename)
         resp['X-Content-Type-Options'] = 'nosniff'
         if self.mime != 'application/pdf':  # browsers do not show PDF in a sandbox

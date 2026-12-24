@@ -179,9 +179,10 @@ main() {
     echo "  PerfTracker UI   http://$(address 80)/"
     echo "  Admin panel      http://$(address 80)/admin/  (admin, PERFTRACKER_ADMIN_PASSWORD in $dir/.env)"
     echo "  Grafana          http://$(address 3000)/  (admin, GRAFANA_ADMIN_PASSWORD in $dir/.env)"
-    if grep -q '^HTTP_BIND=127\.0\.0\.1$' .env; then
+    bind=$(sed -n 's/^HTTP_BIND=//p' .env | tail -n 1)
+    if [ "${bind:-127.0.0.1}" = 127.0.0.1 ]; then
         echo
-        echo "It is available from this host only. The REST API has no authentication, so open it to a trusted"
+        echo "It is available from this host only. Uploads need no login, so open it to a trusted"
         echo "network only: set HTTP_BIND=0.0.0.0 in $dir/.env and run 'docker compose up -d' there"
     fi
 }

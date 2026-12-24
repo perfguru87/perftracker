@@ -186,8 +186,8 @@ class JobModel(models.Model):
         if 'planned_tests' in json_data or not append:
             self.planned_tests = self._pt_parse_planned_tests(json_data.get('planned_tests'))
 
-        env_nodes_json = j.get_list('env_nodes')
-        tests_json = j.get_list('tests')
+        env_nodes_json = j.get_objects('env_nodes')
+        tests_json = j.get_objects('tests')
 
         key2test = {}
         tests_to_delete = {}
@@ -234,6 +234,8 @@ class JobModel(models.Model):
             self.links = json.dumps({})
         elif isinstance(links, dict):
             self.links = json.dumps(links)
+        elif not isinstance(links, str):
+            raise SuspiciousOperation("job json: 'links' must be an object: {'link name': 'link url'}")
         elif not links.startswith("{"):
             self.links = json.dumps({links: links})
         else:
@@ -241,8 +243,10 @@ class JobModel(models.Model):
 
         self.upload = now
 
-        begin = j.get_datetime('begin', now)
-        end = j.get_datetime('end', now)
+        begin = j.get_datetime_tz('begin', now)
+        end = j.get_datetime_tz('end', now)
+        if begin is None or end is None:
+            raise SuspiciousOperation("job json: 'begin' and 'end' must be datetimes like 2024-04-30T10:00:00+00:00")
 
         for name, count in self._pt_count_tests([]).items():
             setattr(self, name, count)
@@ -263,10 +267,6 @@ class JobModel(models.Model):
             self.end = end
 
 
-        if self.begin and (self.begin.tzinfo is None or self.begin.tzinfo.utcoffset(self.begin) is None):
-            raise SuspiciousOperation("'begin' datetime object must include timezone: %s" % str(self.begin))
-        if self.end and (self.end.tzinfo is None or self.end.tzinfo.utcoffset(self.end) is None):
-            raise SuspiciousOperation("'end' datetime object must include timezone: %s" % str(self.end))
 
         if self._state.adding:
             self.save()  # the tests need its id
@@ -593,15 +593,15 @@ class JobBaseSerializer(serializers.ModelSerializer):
         return job.pt_get_status()
 
     def get_is_linked(self, job):
-        return job.regression_linked is not None
+        return job.regression_linked_id is not None
 
     def get_project(self, job):
         return ProjectSerializer(job.project).data
 
     def get_env_node(self, job):
-        # this function is required to apply 'parent=None' filter because env_node children will be
-        # populated by the EnvNodeNestedSerializer
-        objs = EnvNodeModel.objects.filter(job=job.id, parent=None).all()
+        # this function is required to skip the children because they will be populated by the EnvNodeNestedSerializer.
+        # Not filter(): it would ignore the nodes that the lists of jobs load with one query
+        objs = [node for node in job.env_nodes.all() if node.parent_id is None]
         if isinstance(self, JobSimpleSerializer):
             return EnvNodeSimpleSerializer(objs, many=True).data
         else:

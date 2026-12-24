@@ -39,8 +39,8 @@ class PTHwFarmNodeLockForm(ModelForm):
 class PTJobUploadForm(forms.Form):
     def validate_json_ext(value):
         if not value.name.endswith('.json'):
-            raise ValidationError(u'Only *.json file can be uploaded')
+            raise forms.ValidationError(u'Only *.json file can be uploaded')
 
     content_type = "text/plain"
     job_title = forms.CharField(max_length=256, label='Tests run title', required=False)
-    job_file = forms.FileField(label='perftracker job results (*.json)', validators=[validate_json_ext], required=False)
+    job_file = forms.FileField(label='perftracker job results (*.json)', validators=[validate_json_ext])

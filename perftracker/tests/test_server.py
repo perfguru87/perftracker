@@ -1,3 +1,4 @@
+import base64
 import bz2
 import io
 import json
@@ -16,6 +17,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaModel
@@ -24,6 +26,7 @@ from perftracker.models.hw_farm_node import HwFarmNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.job import JobModel, pt_lock_job_uuid
 from perftracker.models.test import TestModel
+from perftracker.models.problem import ProblemModel
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel
 from perftracker.models.test_group import TestGroupModel
@@ -710,6 +713,10 @@ class SkinTest(PTTestCase):
 
 
 class NewSkinApiTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        self.login()
+
     def send(self, method, path, data, content_type='application/json'):
         return getattr(self.client, method)(self.api + path, json.dumps(data), content_type=content_type)
 
@@ -955,7 +962,6 @@ class NewSkinApiTest(PTTestCase):
         nodes = [HwFarmNodeModel.objects.create(name=name, hostname=name) for name in ('s1', 's2')]
         nodes[0].projects.add(self.project)
         nodes[1].projects.add(other)
-        self.login()
         now = timezone.now()
         self.send('post', '/hw_lock/', {'title': 'Mine', 'planned_dur_hrs': 5, 'hw_nodes': [n.id for n in nodes],
                                         'lock_type': {'name': 'x'}})
@@ -1142,6 +1148,7 @@ class SecurityTest(PTTestCase):
 class ArtifactTest(PTTestCase):
     def setUp(self):
         super().setUp()
+        self.login()
         storage = tempfile.TemporaryDirectory()
         self.addCleanup(storage.cleanup)
         settings = override_settings(ARTIFACTS_STORAGE_DIR=storage.name)
@@ -1155,6 +1162,36 @@ class ArtifactTest(PTTestCase):
 
     def get(self):
         return self.client.get('%s/artifact_content/%s' % (self.url, self.uuid))
+
+    def content(self):
+        return b''.join(self.get().streaming_content)
+
+    def test_unpack(self):
+        data = b'0' * 3000000
+        packed = bz2.compress(data)
+        self.send('a.log', packed, compression='True')
+        self.assertEqual(self.content(), data)
+        self.assertGreater(len(list(self.get().streaming_content)), 5)  # it is not in the memory as a whole
+        with override_settings(ARTIFACTS_MAX_UNPACKED_SIZE=1000000), self.assertRaises(OSError):
+            self.content()
+        self.send('a.log', b'not packed', compression='True')
+        self.assertEqual(self.get().status_code, 500)
+        self.send('a.log', packed, compression='False')
+        self.assertEqual((self.get()['Content-Length'], self.content()), (str(len(packed)), packed))
+
+    def test_list(self):
+        self.send('free.txt')
+        self.upload()
+        for name, linked in (('job.txt', JobModel.objects.get().uuid), ('test.txt', TestModel.objects.get().uuid)):
+            self.uuid = str(uuid.uuid1())
+            self.send(name, linked_uuids=json.dumps([str(linked)]))
+        other = ProjectModel.objects.create(name='Other project', nav_prio=2)
+        for project_id, names in ((self.project.id, ['test.txt', 'job.txt']), (other.id, []), (0, ['test.txt', 'job.txt', 'free.txt'])):
+            response = self.client.get('/api/v1.0/%d/artifact/' % project_id)
+            self.assertEqual([a['filename'] for a in response.json()], names)
+        self.assertEqual(self.client.get(self.api + '/artifact/?start=-1').status_code, 400)
+        self.assertEqual(self.client.delete(self.api + '/artifact/').status_code, 405)
+        self.assertEqual(self.client.patch('%s/artifact/%s' % (self.api, self.uuid), 'x', content_type='application/json').status_code, 400)
 
     def test_page_is_in_a_sandbox(self):
         self.assertEqual(self.send('report.html', b'<script></script>', inline='true').status_code, 200)
@@ -1176,21 +1213,25 @@ class ArtifactTest(PTTestCase):
         self.assertEqual(self.send('a.txt', linked_uuids='["bad"]').status_code, 400)
         self.assertEqual(ArtifactMetaModel.objects.count(), 0)
         self.assertEqual(self.send('a.txt').status_code, 200)
-        self.assertEqual(self.get().content, b'text')
+        self.assertEqual(self.content(), b'text')
 
     def test_replace_and_restore(self):
         self.send('a.txt')
         self.send('a.txt', b'new text')
-        self.assertEqual(self.get().content, b'new text')
+        self.assertEqual(self.content(), b'new text')
         self.client.delete('%s/artifact/%s' % (self.api, self.uuid))
         self.assertEqual(self.get().status_code, 410)
         self.assertEqual(self.send('a.txt', b'again').status_code, 200)
-        self.assertEqual(self.get().content, b'again')
+        self.assertEqual(self.content(), b'again')
         artifact = ArtifactMetaModel.objects.get()
         self.assertEqual((artifact.size, artifact.deleted, artifact.deleted_dt), (5, False, None))
 
 
 class KeepDataTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        self.login()
+
     def job(self, **kwargs):
         response = self.upload(**kwargs)
         self.assertEqual(response.status_code, 200, response.content)
@@ -1277,6 +1318,7 @@ class KeepDataTest(PTTestCase):
 class ComparisonTest(PTTestCase):
     def setUp(self):
         super().setUp()
+        self.login()
         for _ in range(2):
             self.upload(tests=[{'tag': 'Reads', 'group': 'disk', 'category': str(n), 'scores': [n]} for n in (1, 2, 4, 8)])
         self.jobs = list(JobModel.objects.order_by('id').values_list('id', flat=True))
@@ -1366,3 +1408,139 @@ class TestGroupTest(TransactionTestCase):
         executor = MigrationExecutor(connection)
         executor.migrate(executor.loader.graph.leaf_nodes())
         self.assertEqual(sorted(TestGroupModel.objects.values_list('tag', 'title')), [('a', 'Edited'), ('b', 'b')])
+
+
+class LoginTest(PTTestCase):
+    SECRET = 'MySecretPassword'
+
+    def sign_in(self, password, **kwargs):
+        data = {'action': 'login', 'encoded_email': base64.b64encode(b'admin').decode(),
+                'encoded_password': base64.b64encode(password.encode()).decode(), **kwargs}
+        return self.client.post('/api/v1.0/auth', json.dumps(data), content_type='application/json')
+
+    def test_wrong_password(self):
+        User.objects.create_superuser('admin', 'admin@example.com', 'x')
+        with self.assertLogs('django.request', 'DEBUG') as logs:
+            self.assertEqual(self.sign_in(self.SECRET).status_code, 401)
+            page = self.client.post('/admin/login/', {'username': 'admin', 'password': self.SECRET})
+            self.assertEqual(page.status_code, 200)
+            self.client.cookies['sessionid'] = 'MySession'
+            self.assertEqual(self.client.get('/api/v1.0/1/job/status/?ids=x').status_code, 400)
+        text = '\n'.join(logs.output)
+        self.assertIn('401', text)
+        for secret in (self.SECRET, base64.b64encode(self.SECRET.encode()).decode(), 'MySession'):
+            self.assertNotIn(secret, text)
+        self.assertEqual(self.sign_in('x').json(), {'is_authenticated': True, 'username': 'admin'})
+
+    def test_bad_requests(self):
+        for body in ('{}', '[]', '1', '{"action": "login"}', b'\xff'):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.post('/api/v1.0/auth', body, content_type='application/json').status_code, 400)
+        self.assertEqual(self.sign_in('x', encoded_password='a').status_code, 400)
+
+    def test_edits_need_a_login(self):
+        self.upload()
+        job = JobModel.objects.get()
+        comparison = ComparisonModel.objects.create(project=self.project, title='x')
+        problem = ProblemModel.objects.create(project=self.project, title='x')
+        paths = [('/job/%d' % job.id, ('patch', 'put', 'delete')), ('/comparison/%d' % comparison.id, ('patch', 'put', 'delete')),
+                 ('/problem/%d' % problem.id, ('patch',)), ('/artifact/%s' % uuid.uuid1(), ('patch', 'delete')),
+                 ('/comparison/%d/group/0/section/0/properties' % comparison.id, ('put',))]
+        for path, methods in paths:
+            for method in methods:
+                with self.subTest(path=path, method=method):
+                    response = getattr(self.client, method)(self.api + path, '{"deleted": true}', content_type='application/json')
+                    self.assertEqual(response.status_code, 401)
+                    self.assertIn('Sign in', response.json()['message'])
+        self.assertFalse(JobModel.objects.get().deleted or ComparisonModel.objects.get().deleted)
+        self.assertEqual(self.upload(uuid=str(job.uuid)).status_code, 200)  # a client has no login
+
+        self.login()
+        self.assertEqual(self.client.delete('%s/job/%d' % (self.api, job.id)).status_code, 200)
+        self.assertTrue(JobModel.objects.get().deleted)
+
+
+class BadRequestTest(PTTestCase):
+    def test_uploads(self):
+        def a_test(**kwargs):
+            return {'tests': [{'tag': 'a', 'group': 'g', 'scores': [1], **kwargs}]}
+
+        url = self.api + '/job/'
+        for body in ('[]', '1', '{"uuid": 5}', '{"uuid": "%s"}' % uuid.uuid1()):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.post(url, body, content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post(url, b'\xff\xfe', content_type='application/json').status_code, 415)
+        inf, nan = float('inf'), float('nan')
+        for data in ({'begin': '2024-04-30T10:00:00'}, {'end': '2024-04-30T10:00:00'}, {'begin': 'yesterday'}, {'links': [1]},
+                     {'tests': ['x']}, {'tests': {'a': 1}}, {'env_nodes': ['x']}, a_test(scores=['a']), a_test(scores=[None]),
+                     a_test(scores=[nan]), a_test(scores=[inf]), a_test(score=nan), a_test(scores=5), a_test(deviations=['a']),
+                     a_test(status='FAILED', scores=[nan]), a_test(begin='2024-04-30T10:00:00', end='2024-04-30T10:00:00+00:00'),
+                     a_test(duration_sec=inf), a_test(loops=inf), a_test(seq_num='x'), a_test(scores=[1e-300], deviations=[1e99])):
+            with self.subTest(data=data):
+                response = self.upload(**data)
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertTrue(response.content)
+        self.assertEqual(JobModel.objects.count(), 0)
+        self.assertEqual(self.upload(**a_test(scores=[1, 2.5], begin=None, end='')).status_code, 200)
+
+    def test_upload_form(self):
+        for data in ({}, {'job_file': SimpleUploadedFile('a.txt', b'{}')}, {'job_file': SimpleUploadedFile('a.json', b'\xff')}):
+            with self.subTest(data=data):
+                page = self.client.post(self.url + '/job/', {'job_title': '', **data}, follow=True)
+                self.assertEqual(page.status_code, 200)
+                self.assertEqual([m.level_tag for m in page.context['messages']], ['error'])
+
+    def test_not_found(self):
+        self.login()
+        path = self.api + '/comparison/999/group/0/test/'
+        for url in (path, path + '1', '%s/artifact_content/%s' % (self.url, uuid.uuid1())):
+            with self.subTest(url=url), override_settings(ARTIFACTS_STORAGE_DIR='/nowhere'):
+                self.assertEqual(self.client.get(url).status_code, 404)
+        response = self.client.patch(self.api + '/job/999', '{"job_id": 999, "link": true}', content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.client.get('/redirect/').status_code, 200)
+
+    def test_search_of_locks(self):
+        for title, owner in (('Nightly run', 'Jenkins'), ('Repair', 'Bob')):
+            HwFarmNodeLockModel.objects.create(title=title, owner=owner)
+        for text, title in (('night', 'Nightly run'), ('bob', 'Repair')):
+            rows = self.client.get(self.api + '/hw_lock/', {'search[value]': text}).json()['data']
+            self.assertEqual([row['title'] for row in rows], [title])
+
+
+class ListsTest(PTTestCase):
+    def add_jobs(self, *names):
+        for name in names:
+            child = {'name': 'child', 'uuid': str(uuid.uuid1())}
+            self.assertEqual(self.upload(job_title=name, env_nodes=[
+                {'name': name, 'uuid': str(uuid.uuid1()), 'children': [child]}]).status_code, 200)
+
+    def rows(self, path, **params):
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(self.api + path, {'length': 100, **params})
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()['data'], len(queries)
+
+    def test_sort_by_env(self):
+        self.add_jobs('b', 'c', 'a')
+        for direction, names in (('asc', 'abc'), ('desc', 'cba')):
+            rows, _ = self.rows('/job/', **{'order[0][column]': 5, 'order[0][dir]': direction})
+            self.assertEqual([[e['name'] for e in row['env_node']] for row in rows], [[name] for name in names])
+
+    def test_number_of_queries(self):
+        counts = []
+        for names in ('ab', 'cdefgh'):
+            self.add_jobs(*names)
+            ids = list(JobModel.objects.order_by('id').values_list('id', flat=True))
+            for first in ids:
+                self.client.post(self.api + '/comparison/', json.dumps({'title': 'x', 'jobs': [first, ids[0]][:1 + (first != ids[0])]}),
+                                 content_type='application/json')
+            counts.append((self.rows('/job/')[1], self.rows('/comparison/')[1]))
+        self.assertEqual(counts[0], counts[1])
+
+    def test_pages_of_comparisons(self):
+        for title in 'abc':
+            ComparisonModel.objects.create(project=self.project, title=title)
+        params = {'order[0][column]': 1, 'order[0][dir]': 'asc'}
+        self.assertEqual([c['title'] for c in self.rows('/comparison/', start=1, length=1, **params)[0]], ['b'])
+        self.assertEqual(len(self.client.get(self.api + '/comparison/').json()['data']), 3)

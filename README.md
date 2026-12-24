@@ -75,8 +75,9 @@ All of them, except for the demo, start the same stack:
 The first start creates the `.env` file with random passwords. The ports and the other settings are described in the
 same file, run `docker compose up -d` after changing them.
 
-**A new installation is available from its own host only**, because the REST API has no authentication. To open it to a
-trusted network set `HTTP_BIND=0.0.0.0` in `.env`.
+**A new installation is available from its own host only**, because anybody who can reach it can read
+everything and upload results without a login. To open it to a trusted network set `HTTP_BIND=0.0.0.0` in `.env`.
+An installation without `HTTP_BIND` in its `.env` was open to the network before 0.5.0, now it is not.
 
 ### Installer
 
@@ -244,8 +245,11 @@ a deleted job or comparison.
 - The stack serves plain HTTP. Terminate TLS in front of it and set `CSRF_TRUSTED_ORIGINS=https://your.host` in
   `.env`, otherwise the admin panel login is rejected
 - Set `ALLOWED_HOSTS` to the real host name(s)
-- The REST API does not require authentication: anybody who can reach the server can upload, view, change and delete jobs,
-  comparisons and problems. So do not expose the server to the internet
+- Editing and deleting of jobs, comparisons, problems and artifacts needs a login. Everything else does not: anybody who can
+  reach the server can view the results, upload new ones, also over an existing job or artifact if they know its uuid, and
+  create comparisons and problems. So do not expose the server to the internet
+- A script signs in with `POST /api/v1.0/auth` and `{"action": "login", "encoded_email": "<base64>", "encoded_password": "<base64>"}`,
+  then sends the cookies of the answer
 
 ### Upgrading from the previous docker-compose.yml
 
@@ -410,6 +414,10 @@ HTML artifacts open in a browser sandbox: their scripts work, but have no access
 To enable artifacts management add to the settings_local.py:
 
  ARTIFACTS_STORAGE_DIR = '/var/perftracker/pt-artifact'
+
+A compressed artifact is unpacked when somebody opens it. The download stops at 1 GB, to change the limit (in bytes) set:
+
+ ARTIFACTS_MAX_UNPACKED_SIZE = 1073741824
 
 Tune the max allowed upload file size in the settings_local.py:
 

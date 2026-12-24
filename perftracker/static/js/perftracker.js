@@ -106,6 +106,12 @@ function pt_escape_data(data, key)
     return ret;
 }
 
+// What the server says about a failed request, e.g. that the user must sign in
+function pt_error_text(xhr, error)
+{
+    return xhr.responseJSON && xhr.responseJSON.message || error;
+}
+
 // The 'ajax' option of a DataTable, which shows its data as HTML
 function pt_table_ajax(url)
 {
@@ -416,7 +422,7 @@ function pt_ajax_job_delete(job_id)
             window.location.reload();
         },
         error: function(data, status, error) {
-            alert("can't delete job #" + job_id + ", " + error);
+            alert("can't delete job #" + job_id + ", " + pt_error_text(data, error));
         }
     });
     return false;
@@ -499,7 +505,7 @@ function pt_ajax_comparison_delete(comparison_id)
             window.location.reload();
         },
         error: function(data, status, error) {
-            alert("can't delete comparison #" + comparison_id + ", " + error);
+            alert("can't delete comparison #" + comparison_id + ", " + pt_error_text(data, error));
         }
     });
     return false;
