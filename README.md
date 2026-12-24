@@ -247,6 +247,8 @@ a deleted job or comparison.
 - The stack serves plain HTTP. Terminate TLS in front of it and set `CSRF_TRUSTED_ORIGINS=https://your.host` in
   `.env`, otherwise the admin panel login is rejected
 - Set `ALLOWED_HOSTS` to the real host name(s)
+- The `perftracker` container gets at most 1 CPU and 2 GB of memory, so that it does not disturb tests on the same computer.
+  For a server with many users set `PERFTRACKER_CPUS`, `PERFTRACKER_MEMORY` and `GUNICORN_WORKERS` in `.env`
 - Editing and deleting of jobs, comparisons, problems and artifacts needs a login. Everything else does not: anybody who can
   reach the server can view the results, upload new ones, also over an existing job or artifact if they know its uuid, and
   create comparisons and problems. So do not expose the server to the internet
