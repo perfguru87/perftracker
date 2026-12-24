@@ -225,6 +225,16 @@ class EnvNodeNestedSerializer(serializers.ModelSerializer):
     node_type = EnvNodeTypeSerializer()
     hw_chassis = HwChassisSerializer()
     files = serializers.SerializerMethodField()
+    host = serializers.SerializerMethodField()
+
+    def get_host(self, node):
+        """The registered host of the node. A suite can report only the virtual machine of Docker as its node, and
+        the page still shows the computer above it"""
+        host = node.hw_node
+        if not host:
+            return None
+        return {key: getattr(host, key) for key in ('id', 'name', 'hostname', 'ip', 'os', 'vendor', 'model', 'cpus_count',
+                                                    'cpu_info', 'ram_gb', 'ram_info', 'storage_tb', 'storage_info')}
 
     def get_files(self, node):
         """The files of the node, for example the configuration of its database. A suite links them to the uuid of the node"""
@@ -236,4 +246,4 @@ class EnvNodeNestedSerializer(serializers.ModelSerializer):
         model = EnvNodeModel
         fields = ('name', 'display_name', 'id', 'uuid', 'version', 'node_type', 'ip', 'hostname', 'params',
                   'cpus', 'cpus_topology', 'ram_mb', 'disk_gb', 'disk_iops', 'disk_mbps',
-                  'links', 'software', 'files', 'parent', 'job', 'hw_chassis', 'hw_node', 'children')
+                  'links', 'software', 'files', 'parent', 'job', 'hw_chassis', 'hw_node', 'host', 'children')

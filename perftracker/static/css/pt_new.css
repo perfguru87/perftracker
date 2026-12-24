@@ -149,7 +149,9 @@ button:disabled {cursor: default; opacity: .5}
 .jinfo .t {color: var(--mu); font-size: 12.5px; display: block; font-weight: 600; margin-bottom: 3px}
 .jinfo .cmdl {margin: 3px 0 0; align-items: flex-start}
 .jinfo .cmdl code {white-space: pre-wrap; max-height: 8em; overflow: auto}
-.jinfo .node + .node {margin-top: 8px}
+.jinfo .node + .node, .jinfo .node .kids {margin-top: 8px}
+.jinfo .node .kids {margin-left: 5px; padding-left: 12px; border-left: 2px solid var(--ln)}
+.jinfo .node > .kv {width: 100%}
 /* the cards of the job: a colored top edge, a small label and a big value */
 /* The cards at the top of a job: four small ones, and the environment in a third of the width */
 .jc.cards {grid-template-columns: repeat(4, minmax(0, 1fr))}
@@ -169,7 +171,6 @@ button:disabled {cursor: default; opacity: .5}
 .envt td {padding: 0 10px 0 0; vertical-align: top; border: 0}
 .envt td:last-child {color: var(--mu); padding-right: 0; overflow-wrap: anywhere}
 .envt .trl {font-family: var(--mono); color: var(--mu); margin-right: 4px}
-.jinfo .envt {margin-bottom: 10px}
 .jc .sub {display: block; font-weight: 400; font-size: 12.5px}
 .jc > div {padding: var(--cp); min-width: 0; overflow-wrap: anywhere}
 .jc .t {color: var(--mu); font-size: 12.5px; display: block}

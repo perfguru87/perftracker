@@ -638,6 +638,10 @@ class HostTest(PTTestCase):
         node, = self.client.get('%s/job/%d' % (self.api, job.id)).json()['env_node']
         self.assertEqual(node['hw_node'], host_id)
         self.assertIsNone(node['children'][0]['hw_node'])
+        # The page shows this host above a virtual machine that a suite reports without it
+        self.assertEqual((node['host']['id'], node['host']['name']), (host_id, HwFarmNodeModel.objects.get().name))
+        self.assertLessEqual({'hostname', 'os', 'cpus_count', 'cpu_info', 'ram_gb', 'storage_tb'}, set(node['host']))
+        self.assertIsNone(node['children'][0]['host'])
         page = self.client.get('%s/hw_farm/%d' % (self.url, host_id))
         self.assertContains(page, '/job/%d' % job.id)
 

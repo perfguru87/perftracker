@@ -143,6 +143,8 @@ const node = (name, type, more = {}) => ({name, display_name: name, node_type: {
 const HOST = {cpus: 8, cpus_topology: 'Apple M5 Pro', ram_mb: 15957, params: 'profile=small'};
 const withNodes = (...children) => { const job = makeJob(); job.meta.env_node = [node('vm', 'Docker VM', {...HOST, children})]; return job; };
 const environment = p => p.texts('.envc tr');
+// The title and the lines of each node of Job details, without the nodes inside of it
+const details = p => [...p.d.querySelectorAll('.jinfo .node')].map(n => `${p.text(n.querySelector('b'))}: ${p.text(n.querySelector('.kv'))}`);
 
 check('the Environment card and the job details have a link to the environment in Grafana', async open => {
   const hrefs = p => [...p.d.querySelectorAll('.envc .t a, .jinfo a')].filter(a => /perf-env/.test(a.href)).map(a => a.href);
@@ -168,14 +170,16 @@ check('the Environment card has a line for each node, with its limits', async op
   assert.deepEqual(environment(p), ['VMApple M5 Pro, 8 CPU, 15.6 GB RAM, IO unlim', '├─ServerDocker, 4 CPU, 16 GB RAM, IO 6000 iops, 145 MB/sec',
     '├─DatabaseDocker, PostgreSQL 18.7, 2 CPU, 8 GB RAM, IO 3600 iops, unlim MB/sec', '├─ClientVM, unlim CPU, 2 GB RAM, IO unlim', '└─RedisComponent']);
   await p.click('.envc [data-a=jd]');
-  assert.equal(p.texts('.jinfo .envt tr').length, 5);
-  const nodes = p.texts('.jinfo .node');
-  assert.equal(nodes[0], 'vmTypeDocker VMCPU8 Apple M5 ProRAM15.6 GB');   // its parameters are in the section Parameters, it has no limits of the disk
-  assert.equal(nodes[1], 'perf_serverTypeDocker containerCPU4RAM16 GBIO6000 iops, 145 MB/secParametersbuild: release');
-  assert.equal(nodes[2], 'perf_databaseTypeDocker containerSoftwarePostgreSQL 18.7CPU2RAM8 GBIO3600 iops, unlim MB/secFilespostgresql.conf Settings');
+  // Job details have the nodes once, not the tree of the card again. The title is what a node is, its name is a line
+  assert.equal(p.d.querySelector('.jinfo .envt'), null);
+  assert.equal(p.d.querySelectorAll('.jinfo .node > .kids > .node').length, 4);
+  const nodes = details(p);
+  assert.equal(nodes[0], 'VM: NamevmTypeDocker VMCPU8 Apple M5 ProRAM15.6 GB');   // its parameters are in the section Parameters, it has no limits of the disk
+  assert.equal(nodes[1], 'Server: Nameperf_serverTypeDocker containerCPU4RAM16 GBIO6000 iops, 145 MB/secParametersbuild: release');
+  assert.equal(nodes[2], 'Database: Nameperf_databaseTypeDocker containerSoftwarePostgreSQL 18.7CPU2RAM8 GBIO3600 iops, unlim MB/secFilespostgresql.conf Settings');
   assert.equal(p.d.querySelector('.jinfo .node a[download]').getAttribute('href'), '/1/artifact_content/f1');
-  assert.equal(nodes[3], 'perf_clientTypeKVM VMRAM2 GB');
-  assert.equal(nodes[4], 'perf_redisTypeComponent');
+  assert.equal(nodes[3], 'Client: Nameperf_clientTypeKVM VMRAM2 GB');
+  assert.equal(nodes[4], 'Redis: Nameperf_redisTypeComponent');
 });
 
 check('the environment can be a host, a host with containers, or a host with a virtual machine and containers', async open => {
@@ -191,13 +195,29 @@ check('the environment can be a host, a host with containers, or a host with a v
   assert.deepEqual(environment(await open(job)), ['mac1Host, Apple M5 Pro, 18 CPU, 64 GB RAM', 'mac2Host, Apple M5 Pro, 18 CPU, 64 GB RAM', '└─dbDocker, 2 CPU, 8 GB RAM, IO unlim']);
 });
 
+check('a virtual machine of a registered host is shown inside of this host', async open => {
+  // An older suite reports only the machine of Docker, and the server knows its host from Test Infrastructure
+  const job = withNodes(node('perf_server', 'Docker container', {cpus: 2, ram_mb: 8192}), node('perf_client', 'Docker container'));
+  Object.assign(job.meta.env_node[0], {name: 'colima on mac', display_name: 'colima on mac', hw_node: 7, version: 'Ubuntu 24.04', host: {id: 7, name: 'mac', hostname: 'mac.local', ip: '', os: 'macOS 26.5',
+    vendor: 'Apple Inc.', model: 'Mac17,8', cpus_count: 18, cpu_info: 'Apple M5 Pro', ram_gb: 64, ram_info: '', storage_tb: 0.99, storage_info: ''}});
+  const p = await open(job);
+  assert.deepEqual(environment(p), ['HostApple M5 Pro, 18 CPU, 64 GB RAM, 990 GB disk', '└─VMApple M5 Pro, 8 CPU, 15.6 GB RAM, IO unlim', '├─ServerDocker, 2 CPU, 8 GB RAM, IO unlim', '└─ClientDocker, no limits']);
+  assert.equal(p.d.querySelector('.envc a[href="/1/hw_farm/7"]').textContent, 'Host');
+  await p.click('.envc [data-a=jd]');
+  const nodes = details(p);
+  assert.equal(nodes[0], 'Host: NamemacTypeHostHostname, IPmac.localSystemmacOS 26.5CPU18 Apple M5 ProRAM64 GBDisk990 GBHardwareApple Inc. Mac17,8');
+  assert.equal(nodes[1], 'VM: Namecolima on macTypeDocker VMSystemUbuntu 24.04CPU8 Apple M5 ProRAM15.6 GB');
+  assert.equal(p.d.querySelectorAll('.jinfo a[href="/1/hw_farm/7"]').length, 1);   // the link to the host is on the host only
+  assert.equal(p.d.querySelectorAll('.jinfo .node > .kids > .node > .kids > .node').length, 2);
+});
+
 check('a job of a server without the limits of the disk and the software looks the same', async open => {
   const old = ({disk_iops, disk_mbps, ...e}) => e, job = withNodes(old(node('server', 'Docker container', {cpus: 2, ram_mb: 8192})));
   job.meta.env_node = job.meta.env_node.map(old);
   const p = await open(job);
   assert.deepEqual(environment(p), ['VMApple M5 Pro, 8 CPU, 15.6 GB RAM, IO unlim', '└─serverDocker, 2 CPU, 8 GB RAM, IO unlim']);
   await p.click('[data-a=jd]');
-  assert.equal(p.texts('.jinfo .node')[1], 'serverTypeDocker containerCPU2RAM8 GB');
+  assert.equal(details(p)[1], 'server: NameserverTypeDocker containerCPU2RAM8 GB');
   assert.equal(p.d.querySelector('.envc'), p.d.querySelector('.jc.cards > div:last-child'));
   assert.equal((await open(makeJob())).d.querySelector('.envc'), null);   // no nodes, no card
 });
