@@ -6,6 +6,11 @@ from rest_framework import serializers
 from django.utils.dateparse import parse_datetime
 
 
+def pt_storable(text):
+    """PostgreSQL can't store NUL characters and halves of surrogate pairs, which a JSON can have"""
+    return text.replace('\0', '').encode('utf-8', 'replace').decode('utf-8')
+
+
 class PTDurationField(serializers.DurationField):
     def to_representation(self, value):
         return int(round(value.total_seconds()))

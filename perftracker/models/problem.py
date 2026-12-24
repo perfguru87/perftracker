@@ -5,6 +5,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from rest_framework import serializers
 
+from perftracker.helpers import pt_storable
 from perftracker.models.job import JobModel
 from perftracker.models.project import ProjectModel
 from perftracker.models.test_group import TEST_GROUP_TAG_LENGTH
@@ -57,8 +58,8 @@ class ProblemModel(models.Model):
         if len(links) > LINKS_MAX:
             raise SuspiciousOperation("a problem can have up to %d links" % LINKS_MAX)
         for link in links:
-            if '\0' in link:
-                raise SuspiciousOperation("a link can't have NUL characters")
+            if link != pt_storable(link):
+                raise SuspiciousOperation("a link has characters that can't be stored")
             try:
                 url = urlsplit(link)
                 valid = url.scheme in ('http', 'https') and url.netloc
@@ -76,11 +77,16 @@ class ProblemModel(models.Model):
         keys = {(t['job'], t.get('group', ''), t['tag']) for t in tests}
         if any('\0' in group + tag for _, group, tag in keys):
             raise SuspiciousOperation("the tag or the group of a test can't have NUL characters")
-        ids = {job for job, _, _ in keys}
-        if JobModel.objects.filter(id__in=ids, project=self.project).count() != len(ids):
-            raise SuspiciousOperation("some of the jobs don't exist in the project")
         if any(len(tag) > 512 or len(group) > TEST_GROUP_TAG_LENGTH for _, group, tag in keys):
             raise SuspiciousOperation("the tag or the group of a test is too long")
+        return keys
+
+    def _pt_get_new_tests(self, tests):
+        """The jobs can be of any projects, like the jobs of a comparison"""
+        keys = self._pt_get_tests(tests)
+        ids = {job for job, _, _ in keys}
+        if JobModel.objects.filter(id__in=ids).count() != len(ids):
+            raise SuspiciousOperation("some of the jobs don't exist")
         return keys
 
     def pt_update(self, json_data):
@@ -90,6 +96,12 @@ class ProblemModel(models.Model):
         """
         if not isinstance(json_data, dict):
             raise SuspiciousOperation("a json object is expected")
+        with transaction.atomic():
+            if self.pk:  # save() writes all fields, so it must not have old values of the others
+                self.refresh_from_db(from_queryset=ProblemModel.objects.select_for_update())
+            self._pt_update_fields(json_data)
+
+    def _pt_update_fields(self, json_data):
         if 'kind' in json_data:
             self.kind = self._pt_get_choice(json_data, 'kind', PROBLEM_KINDS)
         if 'status' in json_data:
@@ -102,23 +114,22 @@ class ProblemModel(models.Model):
             self.description = self._pt_get_text(json_data, 'description', DESCRIPTION_MAX)
         if 'links' in json_data:
             self.links = self._pt_get_links(json_data['links'])
-        replace = self._pt_get_tests(json_data['tests']) if 'tests' in json_data else None
-        add = self._pt_get_tests(json_data['add_tests']) if 'add_tests' in json_data else set()
+        replace = self._pt_get_new_tests(json_data['tests']) if 'tests' in json_data else None
+        add = self._pt_get_new_tests(json_data['add_tests']) if 'add_tests' in json_data else set()
         remove = self._pt_get_tests(json_data['remove_tests']) if 'remove_tests' in json_data else set()
 
-        with transaction.atomic():
-            self.save()
-            if replace is not None:
-                for test in self.tests.all():
-                    key = (test.job_id, test.group, test.tag)
-                    if key in replace:
-                        replace.remove(key)
-                    else:
-                        test.delete()
-            for job, group, tag in remove:
-                self.tests.filter(job_id=job, group=group, tag=tag).delete()
-            for job, group, tag in (replace or set()) | add:
-                ProblemTestModel.objects.get_or_create(problem=self, job_id=job, group=group, tag=tag)
+        self.save()
+        if replace is not None:
+            for test in self.tests.all():
+                key = (test.job_id, test.group, test.tag)
+                if key in replace:
+                    replace.remove(key)
+                else:
+                    test.delete()
+        for job, group, tag in remove:
+            self.tests.filter(job_id=job, group=group, tag=tag).delete()
+        for job, group, tag in (replace or set()) | add:
+            ProblemTestModel.objects.get_or_create(problem=self, job_id=job, group=group, tag=tag)
 
     def __str__(self):
         return "#%d, %s" % (self.id or 0, self.title)

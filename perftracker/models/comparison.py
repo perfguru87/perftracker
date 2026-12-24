@@ -161,7 +161,8 @@ class ComparisonModel(models.Model):
         self.pt_validate_json(data)
         if not isinstance(data['title'], str) or '\0' in data['title'] or not 0 < len(data['title'].strip()) <= 512:
             raise SuspiciousOperation("Comparison title must have 1 to 512 characters")
-        if not data['jobs'] or not all(type(j) is int for j in data['jobs']):
+        # The jobs of an old comparison can be gone from the database, it can still be renamed or deleted
+        if ('jobs' in json_data and not data['jobs']) or not all(type(j) is int for j in data['jobs']):
             raise SuspiciousOperation("Comparison jobs must be a list of numbers: 'jobs': [1, 3, ...] ")
         deleted = json_data.get('deleted', self.deleted)
         if not isinstance(deleted, bool):

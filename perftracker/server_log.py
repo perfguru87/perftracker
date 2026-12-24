@@ -9,20 +9,21 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 
-from perftracker.models.artifact import ArtifactLinkModel
+from perftracker.models.artifact import ArtifactLinkModel, ArtifactLogErrorsModel, ArtifactMetaModel
 
 MAX_LOGS = 3                    # of a job
 MAX_FILE_SIZE = 1000 * 1000     # as it is stored, usually compressed
 MAX_TEXT_SIZE = 16 << 20
 MAX_LINE_SIZE = 64 << 10
 MAX_JOBS = 200
-CACHE_TIME = 24 * 3600
+LOGS = (Q(mime__startswith='text/plain') | Q(filename__iendswith='.log')) & Q(size__lt=MAX_FILE_SIZE)
 
 COLOR_RE = re.compile(r'\x1b\[[0-9;]*m')
 LEVEL_RE = re.compile(r'\b(FATAL|CRITICAL|PANIC|ERROR|WARNING|WARN)\b', re.IGNORECASE)
+ERROR_RE = re.compile(rb'FATAL|CRITICAL|PANIC|ERROR|\x1b', re.IGNORECASE)  # a quick check, colors can split a word
 TIME_RE = re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?', re.ASCII)
 
 
@@ -37,7 +38,8 @@ def _lines(f):
         if not line:
             return
         size += len(line)
-        yield line.decode('utf-8', 'replace')
+        if ERROR_RE.search(line):
+            yield line.decode('utf-8', 'replace')
 
 
 def pt_error_times(lines):
@@ -60,26 +62,39 @@ def pt_error_times(lines):
 
 
 def _artifact_error_times(artifact):
-    key = 'pt_log_errors_%s_%s_%s' % (artifact.uuid, artifact.size, _ms(artifact.uploaded_dt))
-    times = cache.get(key)
-    if times is None:
-        try:
-            with artifact.pt_open() as f:
-                times = pt_error_times(_lines(f))
-        except (OSError, EOFError):     # no file, or it is not what it should be
-            return None
-        cache.set(key, times, CACHE_TIME)
+    saved = getattr(artifact, 'log_errors', None)
+    if saved and saved.uploaded_dt == artifact.uploaded_dt:
+        return array('q', bytes(saved.times))
+    try:
+        with artifact.pt_open() as f:
+            times = pt_error_times(_lines(f))
+    except (OSError, EOFError):     # no file, or it is not what it should be
+        return None
+    try:
+        with transaction.atomic():
+            ArtifactLogErrorsModel.objects.update_or_create(
+                artifact=artifact, defaults={'uploaded_dt': artifact.uploaded_dt, 'times': times.tobytes()})
+    except IntegrityError:          # the artifact has been deleted
+        pass
     return times
+
+
+def pt_parse_server_log(artifact):
+    """Called after an upload, so that the pages do not wait for it"""
+    if ArtifactMetaModel.objects.filter(LOGS, id=artifact.id).exists():
+        _artifact_error_times(artifact)
 
 
 class PTServerLogErrors:
     """Counts the errors of many jobs with one query"""
     def __init__(self, jobs):
         self.times = defaultdict(list)
+        if not ArtifactMetaModel.pt_artifacts_enabled():
+            return
         uuids = [job.uuid for job in jobs[:MAX_JOBS]]
-        links = ArtifactLinkModel.objects.filter(linked_uuid__in=uuids, deleted=False, artifact__deleted=False) \
-            .filter(Q(artifact__mime__startswith='text/plain') | Q(artifact__filename__iendswith='.log')) \
-            .filter(artifact__size__lt=MAX_FILE_SIZE).select_related('artifact').order_by('id')
+        links = ArtifactLinkModel.objects.filter(
+            linked_uuid__in=uuids, deleted=False, artifact__in=ArtifactMetaModel.objects.filter(LOGS, deleted=False)) \
+            .select_related('artifact__log_errors').order_by('id')
         logs = defaultdict(list)
         for link in links:
             logs[link.linked_uuid].append(link.artifact)

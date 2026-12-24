@@ -9,6 +9,7 @@ import uuid
 import zipfile
 from datetime import timedelta
 from unittest import skipUnless
+from unittest.mock import patch
 from urllib.parse import parse_qsl, urlsplit
 
 from django.contrib.auth.models import User
@@ -20,7 +21,7 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaModel
+from perftracker.models.artifact import ArtifactLinkModel, ArtifactLogErrorsModel, ArtifactMetaModel
 from perftracker.models.comparison import ComparisonModel, PTCmpChartType, PTComparisonServSideView
 from perftracker.models.hw_farm_node import HwFarmNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
@@ -827,15 +828,43 @@ class NewSkinApiTest(PTTestCase):
         problem = self.send('patch', path, {'status': 'closed', 'tests': [more]}).json()
         self.assertEqual((problem['status'], problem['title'], problem['tests']), ('closed', 'Slow disk', [more]))
 
-    def test_bad_problem(self):
+    def test_problem_of_two_projects(self):
         other = ProjectModel.objects.create(name='Other project', nav_prio=2)
-        self.client.post('/api/v1.0/%d/job/' % other.id, json.dumps({
-            'uuid': str(uuid.uuid1()), 'project_name': other.name, 'job_title': 'Other', 'begin': '2024-04-30T10:00:00+00:00',
-            'end': '2024-04-30T11:00:00+00:00', 'tests': []}), content_type='application/json')
-        job = JobModel.objects.get()
+        jobs = [self.run_job(10), self.run_job(20)]
+        JobModel.objects.filter(id=jobs[1].id).update(project=other)
+        tests = [{'job': job.id, 'group': 'disk', 'tag': 'write, 1 workers'} for job in reversed(jobs)]
+        problem = self.problem(tests=tests).json()
+        self.assertEqual(problem['tests'], tests)
+        # Each job shows it, but the list of the other project does not
+        for api in (self.api, '/api/v1.0/%d' % other.id):
+            found = self.client.get('%s/problem/?jobs=%d' % (api, jobs[1].id)).json()['problems']
+            self.assertEqual([p['id'] for p in found], [problem['id']])
+        self.assertEqual(self.client.get('/api/v1.0/%d/problem/' % other.id).json()['counts']['all'], 0)
+        # The page attaches a test to a problem of any project so
+        response = self.client.patch('/api/v1.0/0/problem/%d' % problem['id'], json.dumps({'remove_tests': tests[:1]}),
+                                     content_type='application/json')
+        self.assertEqual(response.json()['tests'], tests[1:])
+
+    def test_problem_keeps_changes_of_others(self):
+        problem = ProblemModel.objects.create(project=self.project, title='Old')
+        ProblemModel.objects.get(id=problem.id).pt_update({'title': 'New', 'status': 'closed'})
+        problem.pt_update({'links': ['http://a/']})  # it was read before that change
+        problem = ProblemModel.objects.get(id=problem.id)
+        self.assertEqual((problem.title, problem.status, problem.links), ('New', 'closed', ['http://a/']))
+
+    def test_surrogates(self):
+        self.assertEqual(self.problem(links=['http://a/\ud800']).status_code, 400)
+        self.assertEqual(self.problem(title='a\ud800').status_code, 400)
+        path = '/job/%s/heartbeat' % uuid.uuid1()
+        response = self.send('post', path, {'session': str(uuid.uuid4()), 'title': 'My \ud800job', 'current_test': {'tag': 'read\udfff\0'}})
+        self.assertEqual(response.status_code, 200, response.content)
+        job = JobModel.objects.get(id=response.json()['id'])
+        self.assertEqual((job.title, job.current_test['tag']), ('My ?job', 'read?'))
+
+    def test_bad_problem(self):
         for data in ({'title': ' '}, {'title': 1}, {'title': 'x' * 513}, {'kind': 'x'}, {'status': 'x'}, {'links': 'x'},
                      {'links': ['javascript:alert(1)']}, {'links': ['https://a.b/%d' % i for i in range(21)]},
-                     {'tests': [{'job': job.id, 'tag': 'x'}]}, {'tests': [{'job': 0, 'tag': 'x'}]}, {'tests': [1]}):
+                     {'tests': [{'job': 0, 'tag': 'x'}]}, {'tests': [1]}):
             with self.subTest(data=data):
                 self.assertEqual(self.problem(**data).status_code, 400)
         self.assertEqual(self.send('post', '/problem/', {'title': 'x'}, 'text/plain').status_code, 400)
@@ -1105,6 +1134,28 @@ class ServerLogTest(PTTestCase):
         ArtifactMetaModel.objects.filter(id=artifact.id).update(compression=True)
         self.assertEqual(self.counts(), [None] * 4)
 
+    def test_disabled_storage(self):
+        self.attach(self.LOG)
+        with override_settings(ARTIFACTS_STORAGE_DIR=None):
+            self.assertEqual(self.counts(), [None] * 4)
+
+    def send_log(self, artifact_uuid, text, filename='server.log'):
+        data = {'filename': filename, 'linked_uuids': json.dumps([str(self.job.uuid)]),
+                'file': SimpleUploadedFile(filename, text.encode())}
+        response = self.client.post('%s/artifact/%s' % (self.api, artifact_uuid), data)
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_log_is_read_once(self):
+        artifact_uuid = uuid.uuid1()
+        self.send_log(artifact_uuid, self.LOG)
+        self.assertEqual(ArtifactLogErrorsModel.objects.count(), 1)  # before anybody opens a page
+        with patch.object(ArtifactMetaModel, 'pt_open', side_effect=AssertionError('the log is read again')):
+            self.assertEqual(self.counts(), [4, 4, 3, 0])
+        self.send_log(artifact_uuid, '2024-04-30T10:05:01Z ERROR second test')
+        self.assertEqual(self.counts(), [1, 1, 0, 1])
+        self.send_log(uuid.uuid1(), 'ERROR', 'image.png')
+        self.assertEqual(ArtifactLogErrorsModel.objects.count(), 1)
+
 
 class SecurityTest(PTTestCase):
     SCRIPT = '</script><script>alert(1)</script>'
@@ -1350,6 +1401,18 @@ class ComparisonTest(PTTestCase):
                 self.assertEqual(self.compare(jobs=jobs).status_code, 400)
         response = self.client.post(self.api + '/comparison/', 'not json', content_type='application/json')
         self.assertEqual(response.status_code, 400)
+
+    def test_jobs_are_gone(self):
+        path = '%s/comparison/%d' % (self.api, self.compare(baseline=self.jobs[0]).json()['id'])
+
+        def edit(**data):
+            return self.client.patch(path, json.dumps(data), content_type='application/json').status_code
+
+        JobModel.objects.all().delete()
+        self.assertEqual((edit(jobs=[]), edit(title='New'), edit(deleted=True)), (400, 200, 200))
+        comparison = ComparisonModel.objects.get()
+        self.assertEqual((comparison.title, comparison.deleted), ('New', True))
+        self.assertEqual((edit(deleted=False), ComparisonModel.objects.get().deleted), (200, False))
 
     def test_labels_of_two_comparisons(self):
         urls = []

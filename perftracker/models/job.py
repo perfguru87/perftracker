@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from rest_framework import serializers
 
-from perftracker.helpers import PTDurationField, PTJson
+from perftracker.helpers import PTDurationField, PTJson, pt_storable
 from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaSerializer, ArtifactMetaModel
 from perftracker.models.env_node import EnvNodeModel, EnvNodeUploadSerializer, EnvNodeSimpleSerializer, \
     EnvNodeNestedSerializer
@@ -436,8 +436,7 @@ class JobModel(models.Model):
         ret = {}
         for key, max_length in CURRENT_TEST_FIELDS:
             value = data.get(key)
-            # PostgreSQL can't store NUL characters in JSON
-            ret[key] = str(value).replace('\0', '')[:max_length] if value is not None else ''
+            ret[key] = pt_storable(str(value))[:max_length] if value is not None else ''
         if not ret['tag']:
             raise SuspiciousOperation("heartbeat json: 'current_test' has no 'tag'")
         begin = PTJson(data, obj_name="current_test json", exception_type=SuspiciousOperation).get_datetime('begin')
@@ -461,7 +460,7 @@ class JobModel(models.Model):
             return val
 
         def _get_text(key):
-            text = j.get_str(key).replace('\0', '')
+            text = pt_storable(j.get_str(key))
             return text[:JobModel._meta.get_field(key).max_length]
 
         status = j.get_str('status', JOB_RUNNING)

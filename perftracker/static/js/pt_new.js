@@ -1006,7 +1006,8 @@ const ACT = {
   dsave: () => { const d = S.dlg; busy(d, async () => {
     const g = D.G[d.g], js = D.jobs.length > 1 ? others() : all(), tests = d.ks.flatMap(k => js.filter(q => g.x.some((_, i) => R(q, g, k, i))).map(q => ({job: D.jobs[q].id, group: g.grp, tag: g.fl[k].tag})));
     if (!tests.length) throw new Error('Select at least one test'); if (d.mode === 'old' && !d.pick) throw new Error('Select a problem');
-    const r = root(D.jobs[mine()].project) + '/problem/', p = d.mode === 'old' ? await api(r + d.pick, 'PATCH', {add_tests: tests}) : await api(r, 'POST', {kind: d.kind, title: d.title, description: d.description, links: linksOf(d.links), tests});
+    // A comparison can have jobs of other projects, its problems are in its own one. 0 is any project
+    const p = d.mode === 'old' ? await api(`${root(0)}/problem/${d.pick}`, 'PATCH', {add_tests: tests}) : await api(root(isCmp() && B.project || D.jobs[mine()].project) + '/problem/', 'POST', {kind: d.kind, title: d.title, description: d.description, links: linksOf(d.links), tests});
     S.dlg = null; toast(d.mode === 'old' ? `Attached to #${p.id}` : `Problem #${p.id} is created`); loadProblems(); }); },
   pst: x => { if (!leave()) return; S.status = x; S.page = 1; reload(); },
   popen: x => { if (S.p === x || !leave()) return; S.p = x; loadForm(); }, pnew: () => { if (!leave()) return; S.p = 'new'; loadForm(); }, pclose: () => { if (!leave()) return; S.p = ''; S.form = null; render(); },
@@ -1026,7 +1027,7 @@ const swallow = () => { skip = true; setTimeout(() => { skip = false; }, 50); };
 document.addEventListener('click', ev => {
   if (skip) { skip = false; return; }
   if (S.pk && !(ev.target.closest && ev.target.closest('.pk'))) { S.pk = null; app.querySelectorAll('.pop').forEach(e => e.remove()); }
-  if (ev.target.dataset.out) return downOut ? ACT.cancel() : undefined;  // not the end of a selection of a text if (!app.contains(ev.target)) return;
+  if (ev.target.dataset.out) return downOut ? ACT.cancel() : undefined;  // not the end of a selection of a text
   const c = ev.target.closest('.ch'); if (c && c._x && c.dataset.ch === 'ln') return choose(c, near(c, ev.clientX), ev.clientY - c.getBoundingClientRect().top);
   if (ev.target.closest('a,label,summary,select,textarea,input')) return;
   const e = ev.target.closest('[data-a]'); if (e) return e.disabled ? undefined : ACT[e.dataset.a](e.dataset.x);
@@ -1114,7 +1115,7 @@ document.addEventListener('keydown', ev => {
   if (key === 'Escape') { if (S.p) ACT.pclose(); else if (S.h) ACT.hclose(); else if (S.d || S.jt || S.cur) ACT.dclose(); else if (S.open) ACT.l1x(); else if (S.jd) ACT.jd(); return; }
   if (isCmp() && D && (key === 'j' || key === 'k')) { const l = shown(), i = l.findIndex(g => g.id === S.g), g = l[Math.max(0, Math.min(l.length - 1, i + (key === 'j' ? 1 : -1)))]; if (g) { ACT.grp(g.id); const e = app.querySelector('.gi.on,.mi.on'); if (e) e.scrollIntoView({block: 'nearest'}); } }
 });
-addEventListener('hashchange', () => { if (B.page === 'problems') { if (!leave()) return history.replaceState(null, '', address()); S.form = null; } load(); reload(); });
+addEventListener('hashchange', () => { if (B.page === 'problems') { if (!leave()) return window.history.replaceState(null, '', address()); S.form = null; } load(); reload(); });
 addEventListener('beforeunload', ev => { if (S.form && S.form.dirty && (S.form.id || S.form.title)) ev.preventDefault(); });
 // The running and the silent jobs: the status every 5 seconds, and the results when there are new ones
 let following = false, beat = 0;

@@ -223,6 +223,13 @@ class ArtifactLinkModel(models.Model):
     deleted     = models.BooleanField(help_text="Artifact link is deleted", db_index=True, default=False, blank=True)
 
 
+class ArtifactLogErrorsModel(models.Model):
+    """The times of the errors in a server log, so that a log is read only once. See server_log.py"""
+    artifact    = models.OneToOneField(ArtifactMetaModel, primary_key=True, related_name='log_errors', on_delete=models.CASCADE)
+    uploaded_dt = models.DateTimeField(help_text="The artifact was uploaded at this time, another time means another file")
+    times       = models.BinaryField(help_text="Sorted times of the lines with errors, 64-bit numbers of milliseconds")
+
+
 class ArtifactLinkSerializer(serializers.ModelSerializer):
 
     class Meta:

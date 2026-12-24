@@ -48,7 +48,7 @@ from perftracker.models.train_data import TrainDataModel, CHART_FUNCTION_TYPE, \
 from perftracker.rest import pt_rest_ok, pt_rest_err, pt_rest_not_found, pt_rest_method_not_allowed, pt_rest_bad_req, \
     pt_rest_login_required
 from perftracker.results import pt_get_jobs, pt_history, pt_results, pt_test_log
-from perftracker.server_log import pt_add_log_errors
+from perftracker.server_log import pt_add_log_errors, pt_parse_server_log
 from perftracker.skin import SKINS, SKIN_NEW, pt_get_skin, pt_save_skin
 from perftracker_django.settings import DEV_MODE
 
@@ -795,10 +795,10 @@ def pt_problem_all_json(request, api_ver, project_id):
         return pt_rest_method_not_allowed(request)
 
     problems = ProblemModel.objects.all()
-    if project_id:
-        problems = problems.filter(project_id=project_id)
-    if 'jobs' in request.GET:
+    if 'jobs' in request.GET:  # a problem of any project can have their tests
         problems = problems.filter(tests__job__in=_pt_get_ids(request, 'jobs', 50)).distinct()
+    elif project_id:
+        problems = problems.filter(project_id=project_id)
     kind = request.GET.get('kind', '')
     if kind in dict(PROBLEM_KINDS):
         problems = problems.filter(kind=kind)
@@ -1411,7 +1411,10 @@ def pt_artifact_meta_id_json(request, api_ver, project_id, uuid):
     if request.method == "POST":
         if artifact is None:
             artifact = ArtifactMetaModel(uuid=uuid)
-        return artifact.pt_update(request.POST, request.FILES)
+        response = artifact.pt_update(request.POST, request.FILES)
+        if response.status_code == http.client.OK:
+            pt_parse_server_log(artifact)
+        return response
 
     if artifact is None:
         return pt_rest_not_found("Artifact with UUID %s is not found" % uuid)
