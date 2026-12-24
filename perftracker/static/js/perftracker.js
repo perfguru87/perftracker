@@ -77,7 +77,48 @@ var PT_JOB_STATUSES = {
 
 function pt_escape(text)
 {
-    return $('<i>').text(text).html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    if (text === null || text === undefined)
+        return '';
+    var entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
+    return String(text).replace(/[&<>"']/g, c => entities[c]);
+}
+
+function pt_unescape(html)
+{
+    var chars = {'&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'"};
+    return String(html).replace(/&(amp|lt|gt|quot|#39);/g, s => chars[s]);
+}
+
+/*
+ * Escapes all texts of an API response. Everybody can upload results, so nothing from there can be shown as HTML.
+ * The functions that draw the links, the attributes and the status of a job escape them on their own
+ */
+function pt_escape_data(data, key)
+{
+    if (typeof data === 'string')
+        return key === 'links' || key === 'attribs' ? data : pt_escape(data);
+    if (Array.isArray(data))
+        return data.map(item => pt_escape_data(item));
+    if (data === null || typeof data !== 'object' || key === 'status')
+        return data;
+    var ret = {};
+    Object.keys(data).forEach(k => { ret[k] = pt_escape_data(data[k], k); });
+    return ret;
+}
+
+// The 'ajax' option of a DataTable, which shows its data as HTML
+function pt_table_ajax(url)
+{
+    return {url: url, dataSrc: response => pt_escape_data(response.data)};
+}
+
+// Returns HTML. An address like 'javascript:...' is shown as a text
+function pt_draw_link(url, title)
+{
+    url = String(url);
+    if (!/^\s*https?:/i.test(url) && /^[^\/?#]*:/.test(url))
+        return "{0}: {1}".ptFormat(pt_escape(title), pt_escape(url));
+    return "<a href='{0}'>{1}</a>".ptFormat(pt_escape(url), pt_escape(title));
 }
 
 function pt_job_is_active(status)
@@ -156,15 +197,12 @@ function pt_date2ISOstr(date) {
     return dateCopy.toISOString().replace('Z', '');
 }
 
-function pt_getHoursBeforeDate(date) {
-    const now = new Date();
-    return Math.round(Math.abs(date - now) / (60 * 60 * 1000));
+function pt_getHoursBetween(begin, end) {
+    return Math.round((end - begin) / (60 * 60 * 1000));
 }
 
 function pt_getDeadlineByDuration(dateFrom, duration) {
-    const deadline = new Date(dateFrom);
-    deadline.setHours(deadline.getHours() + duration);
-    return deadline;
+    return new Date(new Date(dateFrom).getTime() + duration * 60 * 60 * 1000);
 }
 
 function pt_env_node_draw(j, parent_id)
@@ -243,7 +281,7 @@ function pt_draw_attribs(attribs)
     for(var title in j) {
         if (ret)
             ret += "; ";
-        ret += "{0}: {1}".ptFormat(title, j[title]);
+        ret += "{0}: {1}".ptFormat(pt_escape(title), pt_escape(j[title]));
     }
     return ret;
 }
@@ -255,7 +293,7 @@ function pt_draw_links(links)
     for(var title in j) {
         if (ret)
             ret += " | ";
-        ret += "<a href='{0}'>{1}</a>".ptFormat(j[title], title);
+        ret += pt_draw_link(j[title], title);
     }
     return ret;
 }
@@ -274,6 +312,7 @@ function pt_draw_job_menu(id, deleted)
 
 function pt_draw_job_details(d, err_msg, show_menu = true)
 {
+    d = pt_escape_data(d);
     var s = '';
     var env_node = d.env_node;
     var vms = d.vms;
@@ -283,7 +322,7 @@ function pt_draw_job_details(d, err_msg, show_menu = true)
 
     if (err_msg) {
         s += "<div class='row'><div class='col-md-12'>";
-        s += pt_draw_ajax_error(ptFormat(err_msg));
+        s += pt_draw_ajax_error(pt_escape(err_msg));
         s += "</div></div>";
         return s;
     }
@@ -397,6 +436,7 @@ function pt_draw_comparison_menu(project_id, id, deleted)
 
 function pt_draw_comparison_details(d, err_msg)
 {
+    d = pt_escape_data(d);
     var s = '';
     var env_node = d.env_node;
     var vms = d.vms;
@@ -406,7 +446,7 @@ function pt_draw_comparison_details(d, err_msg)
 
     if (err_msg) {
         s += "<div class='row'><div class='col-md-12'>";
-        s += pt_draw_ajax_error(ptFormat(err_msg));
+        s += pt_draw_ajax_error(pt_escape(err_msg));
         s += "</div></div>";
         return s;
     }
@@ -473,13 +513,14 @@ function pt_draw_regression_menu(d)
 
 function pt_draw_regression_details(d, err_msg)
 {
+    d = pt_escape_data(d);
     var s = '';
 
     s += "<div class='pt_slider' id='regression_details_slider_{0}'>".ptFormat(d.id)
 
     if (err_msg) {
         s += "<div class='row'><div class='col-md-12'>";
-        s += pt_draw_ajax_error(ptFormat(err_msg));
+        s += pt_draw_ajax_error(pt_escape(err_msg));
         s += "</div></div>";
         return s;
     }
@@ -523,6 +564,8 @@ function pt_draw_regression_details(d, err_msg)
 
 function pt_draw_hw_farm_node_details(d, err_msg)
 {
+    var dashboard = d.dashboard;
+    d = pt_escape_data(d);
     var s = '';
     var env_node = d.env_node;
     var vms = d.vms;
@@ -532,7 +575,7 @@ function pt_draw_hw_farm_node_details(d, err_msg)
 
     if (err_msg) {
         s += "<div class='row'><div class='col-md-12'>";
-        s += pt_draw_ajax_error(ptFormat(err_msg));
+        s += pt_draw_ajax_error(pt_escape(err_msg));
         s += "</div></div>";
         return s;
     }
@@ -556,7 +599,7 @@ function pt_draw_hw_farm_node_details(d, err_msg)
     if (d.network_gbs || d.network_info)
         s += "<tr><td>Network</td><td>{0} {1}</td></tr>".ptFormat(d.network_gbs ? d.network_gbs + " Gb/s" : "", d.network_info);
     if (d.dashboard)
-        s += "<tr><td>Dashboard</td><td><a href='{0}'>Link</a></td></tr>".ptFormat(d.dashboard);
+        s += "<tr><td>Dashboard</td><td>{0}</td></tr>".ptFormat(pt_draw_link(dashboard, "Link"));
     if (d.inv_id)
         s += "<tr><td>Inventory ID</td><td>{0}</td></tr>".ptFormat(d.inv_id);
     if (d.phys_location)
@@ -620,7 +663,7 @@ function pt_gen_comparison_title(job_ids, job_titles)
 
     if (!!job_titles.reduce(function(a, b){ return (a === b) ? a : NaN; })) {
         /* all equal */
-        titles = [];
+        var titles = [];
         for (var i = 0; i < job_titles.length; i++)
             titles.push(job_titles[i] + " #" + job_ids[i]);
         job_titles = titles;
@@ -636,7 +679,7 @@ function pt_gen_comparison_title(job_ids, job_titles)
 
     title += ": ";
 
-    for (var i = 0; i < titles.length; i++) {
+    for (var i = 0; i < job_titles.length; i++) {
         if (i)
             title += " vs ";
         title += job_titles[i].substring(len, job_titles[i].length);
@@ -683,9 +726,9 @@ function pt_configure_chart(element, chart_type, has_failures, x_categories, x_n
                 var s = params.seriesName + "<br>";
                 if (is_xy) {
                     if (params.data.errors)
-                        s += params.data.value[0] + " : " + params.data.value[1] + "<br>" + params.data.errors;
+                        s += pt_escape(params.data.value[0]) + " : " + params.data.value[1] + "<br>" + params.data.errors;
                     else
-                        s += params.data[0] + " : " + params.data[1];
+                        s += pt_escape(params.data[0]) + " : " + params.data[1];
                 } else {
                     if (params.data.errors)
                         s += params.data.value + "<br>" + params.data.errors;
@@ -736,7 +779,7 @@ function pt_configure_chart(element, chart_type, has_failures, x_categories, x_n
                         $('.pt_modal_chart').fadeIn();
                         $('.pt_modal_close_btn').on('click', function() { $('.pt_modal_chart').fadeOut(); });
                         $('#pt_modal_content').empty();
-                        $(".pt_modal_chart_title").html($("#" + element).prev("h4:first").text());
+                        $(".pt_modal_chart_title").text($("#" + element).prev("h4:first").text());
                         $('#pt_modal_content').append("<div id='pt_modal_content_chart' style='min-height: 100%; height: 100%;'></div>");
                         pt_configure_chart("pt_modal_content_chart", chart_type, has_failures, x_categories, x_name, x_type, x_rotate, y_name, series);
                     }
@@ -909,7 +952,7 @@ function pt_cmp_configure_table(container, table_id, job_titles, pageable, data,
     var tableOpts = {
         "lengthMenu": pt_cmp_table_config.lengthMenu,
         "bFilter": false,
-        "data": data,
+        "data": pt_escape_data(data),
         "order": [[ 2, "asc" ]],
         "columnDefs": pt_cmp_table_config.columnDefs
     };
@@ -1064,6 +1107,7 @@ function test_errors2str(data) {
 
 function pt_job_test_details_draw(d, err_msg)
 {
+    d = pt_escape_data(d);
     var s = '';
     var env_node = d.env_node;
     var vms = d.vms;
@@ -1129,6 +1173,7 @@ function pt_cmp_test_details_draw_row(title, ar, func) {
 }
 
 function pt_cmp_test_details_draw(ar, err_msg) {
+    ar = pt_escape_data(ar);
     var s = '';
     var d = ar[0];
     var env_node = d.env_node;

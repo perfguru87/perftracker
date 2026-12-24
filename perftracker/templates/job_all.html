@@ -225,7 +225,7 @@ $(document).ready(function() {
         "processing": true,
         "serverSide": true,
         "lengthMenu": [[50, 200, 1000, -1], [50, 200, 1000, "All"]],
-        "ajax": "/api/v{{ api_ver }}/{{ project.id }}/job/",
+        "ajax": pt_table_ajax("/api/v{{ api_ver }}/{{ project.id }}/job/"),
         "order": [[ 3, "desc" ]],
         "columns": [
             {
@@ -476,7 +476,7 @@ $(document).ready(function() {
                 $("#" + $(this).data("for-id")).click()
             })
 
-            jobs_in_comparison[id] = title;
+            jobs_in_comparison[id] = pt_unescape(title);
         }
 
         pt_comparison_enable_disable_buttons(Object.keys(jobs_in_comparison).length > 0);
@@ -647,7 +647,7 @@ $(document).ready(function() {
                     id = this['id']
                     jobs_in_comparison[id] = this['title'];
                     $("#pt_jobs_to_compare").append(
-                        "<li id='pt_job_selector_{0}'>#{0}, {1}<input type='hidden' name='job_{0}' value='{0}'>".ptFormat(id, this['title']) +
+                        "<li id='pt_job_selector_{0}'>#{0}, {1}<input type='hidden' name='job_{0}' value='{0}'>".ptFormat(id, pt_escape(this['title'])) +
                         "<span data-for-id='pt_cmp_toggle_{0}' style='float: right;' class='glyphicon glyphicon-remove'></span></li>".ptFormat(id));
 
                     $("#pt_job_selector_{0} span".ptFormat(id)).on('click', function() {

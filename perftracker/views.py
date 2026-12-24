@@ -242,11 +242,6 @@ def pt_comparison_section_properties(request, api_ver, project_id, cmp_id, group
 
     elif request.method == 'PUT':
         try:
-            record = TrainDataModel.objects.get(section_id=section_id)
-        except TrainDataModel.DoesNotExist:
-            record = None
-
-        try:
             data = json.loads(request.body.decode("utf-8"))
         except json.JSONDecodeError:
             return HttpResponseBadRequest("Wrong json")
@@ -254,9 +249,6 @@ def pt_comparison_section_properties(request, api_ver, project_id, cmp_id, group
         data = data[str(section_id)]
         TrainDataModel.pt_validate_json(data)
         formatted_data, fails, less_better = TrainDataModel.pt_format_data(data)
-
-        if record is not None:
-            record.delete()
 
         def get_type_or_none(types, json_data, type_name):
             return ComparisonModel._pt_get_type(types, json_data, type_name, not_found_rv=None)
@@ -273,7 +265,9 @@ def pt_comparison_section_properties(request, api_ver, project_id, cmp_id, group
             anomaly=get_type_or_none(CHART_ANOMALY, data, 'anomaly'),
             chart_is_ok=get_type_or_none(CHART_IS_OK, data, 'chart_is_ok'),
         )
-        record.save()
+        with transaction.atomic():
+            TrainDataModel.objects.filter(job_id=job_id, section_id=section_id).delete()
+            record.save()
         return JsonResponse({}, safe=False)
 
 
@@ -381,20 +375,17 @@ def _pt_upload_job_json(data, job_title=None, project_name=None):
 
     new = False
     try:
-        job = JobModel.objects.filter(uuid=uuid).first()
-        if job:
+        # A failed upload must not leave a part of its changes
+        with transaction.atomic():
+            # A heartbeat can create the same job at the same time
+            pt_lock_job_uuid(uuid)
+            job = JobModel.objects.filter(uuid=uuid).first()
+            if not job:
+                new = True
+                title = j['job_title'] if 'job_title' in j else j['title']
+                job = JobModel(title=title, uuid=uuid)
             job.pt_update(j)
-        else:
-            with transaction.atomic():
-                # A heartbeat can create the same job at the same time
-                pt_lock_job_uuid(uuid)
-                job = JobModel.objects.filter(uuid=uuid).first()
-                if not job:
-                    new = True
-                    title = j['job_title'] if 'job_title' in j else j['title']
-                    job = JobModel(title=title, uuid=uuid)
-                job.pt_update(j)
-    except (SuspiciousOperation, ValidationError) as e:
+    except (SuspiciousOperation, ValidationError, DataError) as e:
         return HttpResponse(str(e), status = http.client.BAD_REQUEST)
 
     return HttpResponse("OK, job %d has been %s" % (job.id, "created" if new else ("appended" if append else "updated")))
@@ -706,7 +697,13 @@ def pt_job_id_json(request, api_ver, project_id, job_id):
             except ValueError as ve:
                 return HttpResponseBadRequest("unable to parse JSON data. Error : {0}".format(ve))
 
-            job.pt_update(body)
+            try:
+                with transaction.atomic():
+                    pt_lock_job_uuid(job.uuid)
+                    job.refresh_from_db()
+                    job.pt_update(body)
+            except (SuspiciousOperation, ValidationError, DataError) as e:
+                return HttpResponseBadRequest(str(e))
             messages.success(request, "job #%s was successfully updated" % str(job_id))
             return HttpResponse("OK")
 
@@ -941,7 +938,10 @@ def pt_comparison_all_json(request, api_ver, project_id):
 
     if request.method == "POST":
         body_unicode = request.body.decode('utf-8')
-        body = json.loads(body_unicode)
+        try:
+            body = json.loads(body_unicode)
+        except ValueError as ve:
+            return HttpResponseBadRequest("unable to parse JSON data. Error : {0}".format(ve))
 
         try:
             ComparisonModel.pt_validate_json(body)
@@ -1212,6 +1212,9 @@ def pt_hwfarm_node_all_json(request, api_ver, project_id):
                 _filter = self.request.GET.get(u'filter[%d][column]' % f, None)
                 if not _filter:
                     break
+                # Not any field: a filter by a hidden one, e.g. a password, tells its value
+                if _filter not in HwFarmNodeSimpleSerializer.Meta.fields:
+                    raise SuspiciousOperation("unknown filter: '%s'" % _filter)
                 value = self.request.GET.get(u'filter[%d][value]' % f, None)
                 if not value:
                     value = None

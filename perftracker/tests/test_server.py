@@ -12,18 +12,22 @@ from urllib.parse import parse_qsl, urlsplit
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection, transaction
+from django.db.migrations.executor import MigrationExecutor
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaModel
-from perftracker.models.comparison import ComparisonModel, PTCmpChartType
+from perftracker.models.comparison import ComparisonModel, PTCmpChartType, PTComparisonServSideView
 from perftracker.models.hw_farm_node import HwFarmNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
 from perftracker.models.job import JobModel, pt_lock_job_uuid
 from perftracker.models.test import TestModel
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel
+from perftracker.models.test_group import TestGroupModel
+from perftracker.models.train_data import TrainDataModel
 
 
 class PTTestCase(TestCase):
@@ -1094,3 +1098,271 @@ class ServerLogTest(PTTestCase):
         artifact = self.attach('not bz2', compression=False)
         ArtifactMetaModel.objects.filter(id=artifact.id).update(compression=True)
         self.assertEqual(self.counts(), [None] * 4)
+
+
+class SecurityTest(PTTestCase):
+    SCRIPT = '</script><script>alert(1)</script>'
+
+    def test_filter_does_not_tell_the_passwords(self):
+        host = HwFarmNodeModel.objects.create(name='s1', hostname='s1', ssh_passwd='secret')
+        host.projects.add(self.project)
+
+        def hosts(column, value):
+            return self.client.get(self.api + '/hw_farm/', {'filter[0][column]': column, 'filter[0][value]': value})
+
+        for column in ('ssh_passwd', 'ssh_passwd__startswith', 'ipmi_passwd', 'locked_by__owner', 'nothing'):
+            with self.subTest(column=column):
+                self.assertEqual(hosts(column, 's').status_code, 400)
+        self.assertEqual(len(hosts('locked_by', '').json()['data']), 1)  # the dialog that locks the hosts
+
+    def test_texts_of_a_job_are_not_scripts(self):
+        for day in (1, 2):
+            self.upload(regression_tag='r', product_ver=self.SCRIPT, job_title=self.SCRIPT, end='2024-05-0%dT10:00:00+00:00' % day,
+                        tests=[{'tag': self.SCRIPT, 'group': self.SCRIPT, 'metrics': self.SCRIPT, 'scores': [1]}])
+        job, regression = JobModel.objects.latest('id'), RegressionModel.objects.get()
+        for page in ('regression/%d' % regression.id, 'job/%d' % job.id, 'regression/', 'job/'):
+            with self.subTest(page=page):
+                self.assertNotContains(self.client.get('%s/%s' % (self.url, page)), self.SCRIPT)
+
+    def test_messages_are_not_scripts(self):
+        job = SimpleUploadedFile('job.json', json.dumps({'uuid': self.SCRIPT}).encode())
+        page = self.client.post(self.url + '/job/', {'job_file': job, 'job_title': ''}, follow=True)
+        self.assertContains(page, 'is not valid')
+        self.assertNotContains(page, self.SCRIPT)
+
+    def test_lock_timeline(self):
+        host = HwFarmNodeModel.objects.create(name=self.SCRIPT, hostname='s1', purpose=self.SCRIPT)
+        host.projects.add(self.project)
+        HwFarmNodeLockModel.objects.create(title=self.SCRIPT).hw_nodes.add(host)
+        page = self.client.get(self.url + '/hw_farm/')
+        self.assertContains(page, 'pt_timeline_task_')
+        self.assertNotContains(page, self.SCRIPT)
+
+
+class ArtifactTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        storage = tempfile.TemporaryDirectory()
+        self.addCleanup(storage.cleanup)
+        settings = override_settings(ARTIFACTS_STORAGE_DIR=storage.name)
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.uuid = str(uuid.uuid1())
+
+    def send(self, name, data=b'text', **kwargs):
+        return self.client.post('%s/artifact/%s' % (self.api, self.uuid),
+                                dict(filename=name, file=SimpleUploadedFile(name, data), **kwargs))
+
+    def get(self):
+        return self.client.get('%s/artifact_content/%s' % (self.url, self.uuid))
+
+    def test_page_is_in_a_sandbox(self):
+        self.assertEqual(self.send('report.html', b'<script></script>', inline='true').status_code, 200)
+        page = self.get()
+        self.assertEqual((page['Content-Type'], page['Content-Disposition']), ('text/html', 'inline'))
+        self.assertTrue(page['Content-Security-Policy'].startswith('sandbox'))
+        self.assertNotIn('allow-same-origin', page['Content-Security-Policy'])
+        self.assertEqual(page['X-Content-Type-Options'], 'nosniff')
+
+    def test_names(self):
+        for name in ('my report.xlsx', 'report.docx'):  # long types
+            with self.subTest(name=name):
+                self.uuid = str(uuid.uuid1())
+                self.assertEqual(self.send(name).status_code, 200)
+                self.assertEqual(self.get()['Content-Disposition'], 'attachment; filename="%s"' % name)
+
+    def test_retry_after_an_error(self):
+        self.assertEqual(self.send('a.txt', description='x' * 257).status_code, 400)
+        self.assertEqual(self.send('a.txt', linked_uuids='["bad"]').status_code, 400)
+        self.assertEqual(ArtifactMetaModel.objects.count(), 0)
+        self.assertEqual(self.send('a.txt').status_code, 200)
+        self.assertEqual(self.get().content, b'text')
+
+    def test_replace_and_restore(self):
+        self.send('a.txt')
+        self.send('a.txt', b'new text')
+        self.assertEqual(self.get().content, b'new text')
+        self.client.delete('%s/artifact/%s' % (self.api, self.uuid))
+        self.assertEqual(self.get().status_code, 410)
+        self.assertEqual(self.send('a.txt', b'again').status_code, 200)
+        self.assertEqual(self.get().content, b'again')
+        artifact = ArtifactMetaModel.objects.get()
+        self.assertEqual((artifact.size, artifact.deleted, artifact.deleted_dt), (5, False, None))
+
+
+class KeepDataTest(PTTestCase):
+    def job(self, **kwargs):
+        response = self.upload(**kwargs)
+        self.assertEqual(response.status_code, 200, response.content)
+        return JobModel.objects.latest('id')
+
+    def edit(self, job, **kwargs):
+        """What the edit dialog of the classic skin does"""
+        url = '%s/job/%d' % (self.api, job.id)
+        data = self.client.get(url).json()
+        data.update({'is_edited': True, 'append': True, 'project_name': data['project']['name']}, **kwargs)
+        response = self.client.put(url, json.dumps(data), content_type='application/json')
+        job.refresh_from_db()
+        return response
+
+    def test_deleted_lock_keeps_the_host(self):
+        host = HwFarmNodeModel.objects.create(name='s1', hostname='s1')
+        lock = HwFarmNodeLockModel.objects.create(title='Mine')
+        lock.hw_nodes.add(host)
+        lock.save()
+        lock.delete()
+        host.refresh_from_db()
+        self.assertIsNone(host.locked_by)
+
+    def test_deleted_job_keeps_the_regression(self):
+        jobs = [self.job(regression_tag='r', end='2024-05-0%dT10:00:00+00:00' % day) for day in (1, 2, 3)]
+        jobs[0].delete()
+        regression = RegressionModel.objects.get()
+        self.assertEqual((regression.first_job, regression.last_job, regression.jobs), (jobs[1], jobs[2], 2))
+        jobs[2].delete()
+        jobs[1].delete()
+        regression.refresh_from_db()
+        self.assertEqual((regression.first_job, regression.last_job, regression.jobs), (None, None, 0))
+
+    def test_deleted_project(self):
+        self.job(regression_tag='r')
+        self.project.delete()
+        self.assertEqual((JobModel.objects.count(), RegressionModel.objects.count()), (0, 0))
+
+    def test_failed_upload_changes_nothing(self):
+        tests = [{'uuid': str(uuid.uuid1()), 'tag': tag, 'group': 'disk', 'scores': [1]} for tag in ('a', 'b')]
+        job = self.job(tests=tests)
+        bad_node = {'uuid': str(uuid.uuid1()), 'name': 'n', 'node_type': 'Host', 'cpus': 'many'}
+        response = self.upload(uuid=str(job.uuid), job_title='New', tests=tests[:1], env_nodes=[bad_node])
+        self.assertEqual(response.status_code, 400)
+        job.refresh_from_db()
+        self.assertEqual((job.title, job.tests_total, job.tests.count()), ('My job', 2, 2))
+        self.assertEqual(self.edit(job, title='New', env_nodes=[bad_node]).status_code, 400)
+        self.assertEqual((job.title, job.tests_total), ('My job', 2))
+
+    def test_edit_keeps_the_regression_and_the_author(self):
+        job = self.job(regression_tag='r', author='me')
+        self.assertEqual(self.edit(job, title='New').status_code, 200)
+        self.assertEqual((job.title, job.regression_linked.tag, job.author, job.tests_total), ('New', 'r', 'me', 1))
+        self.client.patch('%s/job/%d' % (self.api, job.id), json.dumps({'job_id': job.id, 'link': False}),
+                          content_type='application/json')
+        self.edit(job, title='Newer')
+        self.assertIsNone(job.regression_linked)
+
+    def test_another_regression(self):
+        job = self.job(regression_tag='old')
+        self.upload(uuid=str(job.uuid), regression_tag='new')
+        self.assertEqual(dict(RegressionModel.objects.values_list('tag', 'jobs')), {'old': 0, 'new': 1})
+
+    def test_tests_of_another_job(self):
+        tests = [{'uuid': str(uuid.uuid1()), 'tag': 'a', 'group': 'disk', 'scores': [1]}]
+        job = self.job(tests=tests)
+        response = self.upload(tests=tests)
+        self.assertContains(response, 'belongs to another job', status_code=400)
+        self.assertEqual((JobModel.objects.count(), job.tests.count()), (1, 1))
+        for append in (False, True):  # its own tests are updated
+            self.upload(uuid=str(job.uuid), tests=[dict(tests[0], scores=[5])], append=append)
+            self.assertEqual([t.avg_score for t in job.tests.all()], [5])
+
+    def test_long_texts(self):
+        job = self.job(tests=[{'tag': 'a', 'scores': [1.5] * 5000, 'description': 'd' * 5000, 'cmdline': 'c' * 5000}])
+        test = job.tests.get()
+        self.assertEqual((test.samples, len(test.description), len(test.cmdline)), (5000, 5000, 5000))
+
+    @skipUnless(connection.vendor == 'postgresql', 'SQLite does not check the length')
+    def test_too_long_title(self):
+        self.assertEqual(self.upload(job_title='x' * 600).status_code, 400)
+
+
+class ComparisonTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        for _ in range(2):
+            self.upload(tests=[{'tag': 'Reads', 'group': 'disk', 'category': str(n), 'scores': [n]} for n in (1, 2, 4, 8)])
+        self.jobs = list(JobModel.objects.order_by('id').values_list('id', flat=True))
+
+    def compare(self, project_id=None, **kwargs):
+        return self.client.post('/api/v1.0/%d/comparison/' % (self.project.id if project_id is None else project_id),
+                                json.dumps({'title': 'c', 'jobs': self.jobs, **kwargs}), content_type='application/json')
+
+    def test_chart_types(self):
+        for name, chart, axis in (('Auto', PTCmpChartType.XYLINE, 'value'), ('No charts', PTCmpChartType.NOCHART, 'category'),
+                                  ('XY-line', PTCmpChartType.XYLINE, 'value'), ('XY-line + trend', PTCmpChartType.XYLINE, 'value'),
+                                  ('Bar charts', PTCmpChartType.BAR, 'category'), ('Bar + trend', PTCmpChartType.BAR, 'category')):
+            with self.subTest(name=name):
+                cmp_id = self.compare(charts_type=name).json()['id']
+                view = PTComparisonServSideView(ComparisonModel.objects.get(id=cmp_id))
+                section, = [s for g in view.groups.values() for s in g.sections.values()]
+                self.assertEqual((section.chart_type, section.x_axis_type), (chart, axis))
+                self.assertEqual(self.client.get('%s/comparison/%d' % (self.url, cmp_id)).status_code, 200)
+
+    def test_all_projects(self):
+        response = self.compare(project_id=0)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(ComparisonModel.objects.get().project, self.project)
+        self.assertEqual(self.compare(project_id=0, jobs=[]).status_code, 400)
+
+    def test_bad_requests(self):
+        for jobs in ([10 ** 6], ['x'], [None]):
+            with self.subTest(jobs=jobs):
+                self.assertEqual(self.compare(jobs=jobs).status_code, 400)
+        response = self.client.post(self.api + '/comparison/', 'not json', content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_labels_of_two_comparisons(self):
+        urls = []
+        for jobs in (self.jobs, self.jobs[::-1]):
+            urls.append('%s/comparison/%d/group/0/section/7/properties' % (self.api, self.compare(jobs=jobs).json()['id']))
+
+        def label(url, is_ok):
+            data = {'7': {'serie': [[1, 2]], 'less_better': 0, 'chart_is_ok': is_ok}}
+            self.assertEqual(self.client.put(url, json.dumps(data), content_type='application/json').status_code, 200)
+
+        label(urls[0], 'True')
+        label(urls[1], 'False')
+        self.assertEqual([self.client.get(url).json()['7']['chart_is_ok'] for url in urls], [1, 0])
+        label(urls[0], 'False')
+        self.assertEqual(TrainDataModel.objects.count(), 2)
+
+
+class TestGroupTest(TransactionTestCase):
+    @skipUnless(connection.vendor == 'postgresql', 'SQLite has one writer at a time')
+    def test_uploads_with_the_same_new_groups(self):
+        project = ProjectModel.objects.create(name='Test project', nav_prio=1)
+        barrier, answers = threading.Barrier(4), []
+
+        clients = [Client() for _ in range(4)]
+        for client in clients:
+            client.get('/')  # loads the middleware, it can't be done in parallel
+
+        def upload(client, groups):
+            job = {'uuid': str(uuid.uuid1()), 'project_name': project.name, 'title': 'job',
+                   'begin': '2024-04-30T10:00:00+00:00', 'end': '2024-04-30T11:00:00+00:00',
+                   'tests': [{'tag': 't', 'group': g, 'scores': [1]} for g in groups]}
+            try:
+                barrier.wait(10)
+                response = client.post('/api/v1.0/%d/job/' % project.id, json.dumps(job), content_type='application/json')
+                answers.append(response.content.decode() if response.status_code != 200 else 'OK')
+            finally:
+                connection.close()
+
+        groups = ['g%d' % n for n in range(20)]
+        threads = [threading.Thread(target=upload, args=(client, groups[::1 - 2 * (n % 2)]))
+                   for n, client in enumerate(clients)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(answers, ['OK'] * 4)
+        self.assertEqual(TestGroupModel.objects.filter(tag__in=groups).count(), 20)
+
+    def test_migration_merges_the_duplicates(self):
+        executor = MigrationExecutor(connection)
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes()))
+        executor.migrate([('perftracker', '0062_job_current_test')])
+        old = executor.loader.project_state([('perftracker', '0062_job_current_test')]).apps.get_model('perftracker', 'TestGroupModel')
+        for tag, title in (('a', 'a'), ('a', 'Edited'), ('a', 'a'), ('b', 'b')):
+            old.objects.create(tag=tag, title=title)
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+        self.assertEqual(sorted(TestGroupModel.objects.values_list('tag', 'title')), [('a', 'Edited'), ('b', 'b')])

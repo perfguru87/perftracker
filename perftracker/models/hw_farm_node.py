@@ -21,7 +21,7 @@ class HwFarmNodeModel(models.Model):
     ipmi_user       = models.CharField(blank=True, max_length=64,  help_text="user")
     ipmi_passwd     = models.CharField(blank=True, max_length=64,  help_text="passwd")
 
-    locked_by       = models.ForeignKey('HwFarmNodeLockModel', null=True, blank=True, help_text="Host is locked by given lock", on_delete=models.CASCADE)
+    locked_by       = models.ForeignKey('HwFarmNodeLockModel', null=True, blank=True, help_text="Host is locked by given lock", on_delete=models.SET_NULL)
 
     icon_url        = models.CharField(blank=True, max_length=512, help_text="HW node icon URL")
     dashboard       = models.CharField(blank=True, max_length=512, help_text="Node dashboard link (e.g. Grafana)")

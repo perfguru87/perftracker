@@ -23,22 +23,22 @@ class TestModel(models.Model):
     uuid        = models.UUIDField(default=uuid.uuid1, editable=False, help_text="test run uuid", db_index=True)
     tag         = models.CharField(max_length=512, help_text="Test tag used for resuts comparisons: Disk sequential read", db_index=True)
     binary      = models.CharField(max_length=128, help_text="Test binary: hdd_seq_read.exe")
-    cmdline     = models.CharField(max_length=1024, help_text="Test cmdline: -f /root/file/ -O 100M -s 1")
+    cmdline     = models.TextField(help_text="Test cmdline: -f /root/file/ -O 100M -s 1")
     group       = models.CharField(max_length=TEST_GROUP_TAG_LENGTH, help_text="Test group tag")
-    description = models.CharField(max_length=1024, help_text="Test description: disk sequential read test by 1M blocks")
+    description = models.TextField(help_text="Test description: disk sequential read test by 1M blocks")
 
-    scores      = models.CharField(max_length=16384, help_text="Raw test scores: [12.21, 14.23, 12.94]")
+    scores      = models.TextField(help_text="Raw test scores: [12.21, 14.23, 12.94]")
     scores_rejected = models.IntegerField(default=0, help_text="Number of scores rejected")
 
-    deviations  = models.CharField(max_length=1024, help_text="Test deviations: [0.02, 0.03, 0.01]")
+    deviations  = models.TextField(help_text="Test deviations: [0.02, 0.03, 0.01]")
     deviations_rejected = models.IntegerField(default=0, help_text="Number of deviations rejected")
 
     samples     = models.IntegerField(help_text="Number of test samples (iterations)", default=1)
 
     category    = models.CharField(max_length=128, help_text="Test category: 1-thread")
     metrics     = models.CharField(max_length=64, help_text="Test result metrics: MB/s")
-    links       = models.CharField(max_length=1024, help_text="Test links json: {'test logs': 'http://logs.localdomain/231241.log'}")
-    attribs     = models.CharField(max_length=1024, help_text="Custom test attributes json: {'version': '12.3'}")
+    links       = models.TextField(help_text="Test links json: {'test logs': 'http://logs.localdomain/231241.log'}")
+    attribs     = models.TextField(help_text="Custom test attributes json: {'version': '12.3'}")
     less_better = models.BooleanField(help_text="Set to True if 'less' score is better")
     errors      = models.IntegerField(help_text="Number of test errors")
     warnings    = models.IntegerField(help_text="Number of test warnings")

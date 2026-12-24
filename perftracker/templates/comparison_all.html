@@ -57,7 +57,7 @@ $(document).ready(function() {
         "processing": true,
         "serverSide": false,
         "lengthMenu": [[50, 200, 1000, -1], [50, 200, 1000, "All"]],
-        "ajax": "/api/v{{ api_ver }}/{{ project.id }}/comparison/",
+        "ajax": pt_table_ajax("/api/v{{ api_ver }}/{{ project.id }}/comparison/"),
         "order": [[ 2, "desc" ]],
         "columns": [
             {

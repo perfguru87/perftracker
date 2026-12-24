@@ -130,9 +130,14 @@ class ComparisonModel(models.Model):
         for jid in json_data['jobs']:
             try:
                 job = JobModel.objects.get(id=int(jid))
-            except JobModel.DoesNotExist:
-                raise SuspiciousOperation("Job with id = '%d' doesn't exist" % jid)
+            except (JobModel.DoesNotExist, TypeError, ValueError):
+                raise SuspiciousOperation("Job with id = '%s' doesn't exist" % jid)
             jobs.append(job)
+
+        if not self.project_id:  # the page of all projects, it is not a real project
+            if not jobs:
+                raise SuspiciousOperation("Comparison must have at least one job")
+            self.project = jobs[0].project
 
         self._job_ids = ",".join([str(j.id) for j in jobs])
 
@@ -496,6 +501,7 @@ class PTComparisonServSideSectView:
             self.chart_type = PTCmpChartType.XYLINE
             self.chart_trend_line = True
             self.legends += [("%s (trend)" % l) for l in self.legends]
+            self._pt_init_x_axis()
             return
 
         if self.cmp_obj.charts_type == PTCmpChartType.BAR_WITH_TREND:
@@ -503,27 +509,35 @@ class PTComparisonServSideSectView:
             self.chart_trend_line = True
             return
 
-        if self.cmp_obj.charts_type != PTCmpChartType.AUTO:
-            return
-
-        if not self.same_tag:
+        if self.cmp_obj.charts_type == PTCmpChartType.NOCHART or not self.same_tag:
             self.chart_type = PTCmpChartType.NOCHART
             return
 
-        self.chart_type = PTCmpChartType.BAR
-        if len(self.x_axis_categories) <= 3:
+        if self.cmp_obj.charts_type == PTCmpChartType.XYLINE:
+            self.chart_type = PTCmpChartType.XYLINE
+            self._pt_init_x_axis()
             return
 
-        int_ar = []
-        for c in self.x_axis_categories:
-            try:
-               int_ar.append(float(c))
-            except ValueError:
-               if len(self.x_axis_categories) > 10:
-                  self.x_axis_rotate = 45
-               return
+        self.chart_type = PTCmpChartType.BAR
+        if self.cmp_obj.charts_type == PTCmpChartType.BAR:
+            if len(self.x_axis_categories) > 10:
+                self.x_axis_rotate = 45
+            return
+
+        if len(self.x_axis_categories) > 3 and self._pt_init_x_axis():
+            self.chart_type = PTCmpChartType.XYLINE
+
+    def _pt_init_x_axis(self):
+        """Returns True if all categories are numbers, then the distances between the points are proportional"""
+        try:
+            for c in self.x_axis_categories:
+                float(c)
+        except ValueError:
+            if len(self.x_axis_categories) > 10:
+                self.x_axis_rotate = 45
+            return False
         self.x_axis_type = 'value'
-        self.chart_type = PTCmpChartType.XYLINE
+        return True
 
     def pt_init_chart_and_table(self):
         if not self.same_tag:

@@ -5,6 +5,7 @@ from django.core.exceptions import SuspiciousOperation
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.html import escape
 from perftrackerlib.helpers.timeline import ptTimeline, ptDoc, ptSection, ptTask
 from rest_framework import serializers
 
@@ -235,7 +236,7 @@ class HwFarmNodesLocksTimeline:
         d = ptDoc(header=" ", footer=" ")
 
         def gen_group(node):
-            return "%s%s" % (n.name, " (%s)" % n.purpose if n.purpose else "") 
+            return escape("%s%s" % (node.name, " (%s)" % node.purpose if node.purpose else ""))
 
         width = 100  # an ugly hack...
         for n in nodes:
@@ -283,7 +284,7 @@ class HwFarmNodesLocksTimeline:
                    if end < now_utc:
                        end = default_end
 
-                t.add_task(ptTask(l.begin, end, group=group, hint=hint, title=l.title, data_id=l.id,
+                t.add_task(ptTask(l.begin, end, group=group, hint=hint, title=escape(l.title), data_id=l.id,
                                   cssClass='pt_timeline_task_%s' % (l.lock_type.id if l.lock_type else 'default')))
 
         return d.gen_html()

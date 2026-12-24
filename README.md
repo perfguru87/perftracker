@@ -405,6 +405,8 @@ Perftracker can be configured to support artifacts (binary/text files) storage. 
 logs or any arbitrary files and link them to the jobs or tests. Single artifact can be linked to multiple
 tests or jobs and vice versa
 
+HTML artifacts open in a browser sandbox: their scripts work, but have no access to PerfTracker, cookies and local storage.
+
 To enable artifacts management add to the settings_local.py:
 
  ARTIFACTS_STORAGE_DIR = '/var/perftracker/pt-artifact'

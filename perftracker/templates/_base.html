@@ -137,7 +137,7 @@
   <div class="container">
     <h1>{% block title %}(no title){% endblock %}{% block title_tail %}{% endblock %}</h1>
 
-        {% autoescape off %}{% bootstrap_messages %}{% endautoescape %}
+        {% bootstrap_messages %}
 
         {% block content %}(no content){% endblock %}
   </div>

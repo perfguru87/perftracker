@@ -15,6 +15,7 @@ from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaSerialize
 from perftracker.models.env_node import EnvNodeModel, EnvNodeUploadSerializer, EnvNodeSimpleSerializer, \
     EnvNodeNestedSerializer
 from perftracker.models.project import ProjectModel, ProjectSerializer
+from perftracker.models.test_group import TestGroupModel
 
 
 # A running client reports every 5 seconds. A job without reports for this time is stale: killed, frozen or disconnected
@@ -178,6 +179,7 @@ class JobModel(models.Model):
 
         # append = False if self.deleted else j.get_bool('append')
         append = j.get_bool('append')
+        is_edited = j.get_bool('is_edited')
 
         now = timezone.now()
 
@@ -191,6 +193,8 @@ class JobModel(models.Model):
         tests_to_delete = {}
         tests_to_commit = {}
         test_seq_num = 0
+
+        TestGroupModel.pt_create_missing(PTJson(t).get_str('group') for t in tests_json if t)
 
         # process existing tests
         if self.id:
@@ -210,24 +214,20 @@ class JobModel(models.Model):
             if u in tests_to_delete:
                 tests_to_commit[u] = tests_to_delete[u]
                 del tests_to_delete[u]
-            else:
+            elif u not in tests_to_commit:
+                if TestModel.objects.filter(uuid=u).exists():
+                    raise SuspiciousOperation("test %s belongs to another job" % u)
                 test_seq_num += 1
-                try:
-                    tests_to_commit[u] = TestModel.objects.get(uuid=u)
-                except TestModel.MultipleObjectsReturned:
-                    TestModel.objects.filter(uuid=self.uuid).delete()
-                    tests_to_commit[u] = TestModel(uuid=u, seq_num=test_seq_num)
-                except TestModel.DoesNotExist:
-                    tests_to_commit[u] = TestModel(uuid=u, seq_num=test_seq_num)
+                tests_to_commit[u] = TestModel(uuid=u, seq_num=test_seq_num)
             tests_to_commit[u].pt_update(t)
             tests_to_commit[u].pt_validate_uniqueness(key2test)
 
         self.suite_name = j.get_str('suite_name')
         self.suite_ver  = j.get_str('suite_ver')
-        self.author     = j.get_str('author')
+        if 'author' in json_data or not is_edited:  # the edit dialog does not know the author
+            self.author = j.get_str('author')
         self.product_name = j.get_str('product_name')
         self.product_ver  = j.get_str('product_ver')
-        regression_tag = json_data.get('regression_tag', '')
 
         links = json_data.get('links', None)
         if links == None or links == "":
@@ -247,10 +247,10 @@ class JobModel(models.Model):
         for name, count in self._pt_count_tests([]).items():
             setattr(self, name, count)
 
-        if not append or j.get_bool('is_edited'):  # new results of a running job do not restore it
+        if not append or is_edited:  # new results of a running job do not restore it
             self.deleted = False
 
-        if not append or j.get_bool('is_edited') or not self.duration or not self.begin:
+        if not append or is_edited or not self.duration or not self.begin:
             self.duration = end - begin
             self.begin = begin
             self.end = end
@@ -268,7 +268,9 @@ class JobModel(models.Model):
         if self.end and (self.end.tzinfo is None or self.end.tzinfo.utcoffset(self.end) is None):
             raise SuspiciousOperation("'end' datetime object must include timezone: %s" % str(self.end))
 
-        self.save()
+        if self._state.adding:
+            self.save()  # the tests need its id
+        # An existing job is saved only in the end: its locked row would block the heartbeats until then
 
         # process env_nodes, try not to delete and re-create all the nodes each time because normally this is static information
         env_nodes_to_update = EnvNodeModel.pt_find_env_nodes_for_update(self, env_nodes_json)
@@ -291,13 +293,21 @@ class JobModel(models.Model):
         if tests_to_delete:
             TestModel.pt_delete_tests(tests_to_delete.keys())
 
-        if regression_tag is not None:
-            from perftracker.models.regression import RegressionModel
-            r = RegressionModel.pt_on_job_save(self, regression_tag)
-            self.regression_original = r
-            self.regression_linked   = r
+        old_regression = self.regression_original
+        # Without a tag, new results and an edited title do not move the job to another regression
+        keep_regression = (append or is_edited) and old_regression and old_regression.project_id == self.project.id
+        if 'regression_tag' in json_data or not keep_regression:
+            default_tag = old_regression.tag if (append or is_edited) and old_regression else ''
+            regression_tag = json_data.get('regression_tag', default_tag)
+            if regression_tag is not None:
+                from perftracker.models.regression import RegressionModel
+                r = RegressionModel.pt_on_job_save(self, regression_tag)
+                self.regression_original = r
+                self.regression_linked   = r
 
         self.save()
+        if old_regression and old_regression != self.regression_original:
+            old_regression.pt_set_first_last_job()
 
     @staticmethod
     def _pt_parse_planned_tests(planned):
@@ -386,6 +396,8 @@ class JobModel(models.Model):
             job = JobModel.objects.filter(uuid=job_uuid, project_id=project_id).first()
             if job is None:
                 return None
+
+            TestGroupModel.pt_create_missing(PTJson(t).get_str('group') for t in tests_json)
 
             # The long fields are not needed for the counters
             tests = {str(t.uuid): t for t in TestModel.objects.filter(job=job).defer(

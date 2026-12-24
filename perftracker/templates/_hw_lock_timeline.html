@@ -93,7 +93,8 @@
 
 function pt_hw_lock_update_data_cb(data) {
     const deadline = new Date($('#lockEnd').val());
-    data.planned_dur_hrs = pt_getHoursBeforeDate(deadline);
+    // The duration of an existing lock is counted from its beginning, not from now
+    data.planned_dur_hrs = pt_getHoursBetween(data.begin ? new Date(data.begin) : new Date(), deadline);
     data.title = $("#lockTitle").val();
     data.hw_nodes = [];
     $("#lockNodes").find('option:selected').each(function() {
