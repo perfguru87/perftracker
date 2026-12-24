@@ -134,8 +134,9 @@ The column 'Status' of the page 'Jobs' shows which jobs are running, their progr
 client that does not send them is shown as completed.
 
 A heartbeat can also have the test that runs now: `current_test` with `tag`, and optionally `group`, `category`,
-`description`, `cmdline` and `begin`, or call `suite.setCurrentTest()` of perftrackerlib. The page of the job in the new skin
-shows it with the time since its start. Without it, the page shows the latest result of the running job.
+`description`, `cmdline` and `begin`. perftrackerlib sends it on its own for the tests that run with `test.execute()`, for
+other tests call `suite.setCurrentTest()`. The page of the job in the new skin shows it with the time since its start.
+Without it, the page shows the latest result of the running job.
 
 A running client also sends its new results, so they are visible before the upload of the whole job:
 `PATCH /api/v1.0/<project id>/job/<job uuid>` with `{"tests": [...]}`, the same objects as in the upload. The server finds the
