@@ -135,3 +135,37 @@ check('the names of the tests are not HTML', async open => {
   assert.equal(p.d.querySelector('#app img, #app td i, #app td .mu b'), null);
   assert.deepEqual(p.names().slice(0, 2), ['<img src=y>', '<img src=x>']);
 });
+
+// A host with three containers: all limits, one disk limit, and only a limit of the memory
+const node = (name, type, more = {}) => ({name, display_name: name, node_type: {name: type}, version: '', ip: '', hostname: '', params: null, cpus: null, cpus_topology: null,
+  ram_mb: null, disk_gb: null, disk_iops: null, disk_mbps: null, links: '', hw_chassis: null, hw_node: null, children: [], ...more});
+const HOST = {cpus: 8, cpus_topology: 'Apple M5 Pro', ram_mb: 15957, params: 'profile=small'};
+const withNodes = (...children) => { const job = makeJob(); job.meta.env_node = [node('vm', 'Docker VM', {...HOST, children})]; return job; };
+const hardware = p => p.texts('.jc.six > div').find(s => s.startsWith('Hardware'));
+
+check('the Hardware card has the limits of the nodes inside of the first node', async open => {
+  const p = await open(withNodes(node('server', 'Docker container', {cpus: 4, ram_mb: 16384, disk_iops: 6000, disk_mbps: 145, params: 'build=release'}),
+    node('database', 'Docker container', {cpus: 2, ram_mb: 8192, disk_iops: 3600}), node('client', 'KVM VM', {ram_mb: 2048}), node('redis', 'Component')));
+  assert.equal(hardware(p), 'Hardware8 CPUApple M5 Pro, 15.6 GB RAMserver: 4 CPU, 16 GB RAM, IO: 6000 iops, 145 MB/sec'
+    + 'database: 2 CPU, 8 GB RAM, IO: 3600 iops, unlim MB/secclient: unlim CPU, 2 GB RAM, IO: unlim iops, unlim MB/sec');
+  await p.click('[data-a=jd]');
+  const nodes = p.texts('.jinfo .node');
+  assert.equal(nodes[0], 'vmTypeDocker VMCPU8 Apple M5 ProRAM15.6 GB');   // its parameters are in the section Parameters, it has no limits of the disk
+  assert.equal(nodes[1], 'serverTypeDocker containerCPU4RAM16 GBIO6000 iops, 145 MB/secParametersbuild: release');
+  assert.equal(nodes[2], 'databaseTypeDocker containerCPU2RAM8 GBIO3600 iops, unlim MB/sec');
+  assert.equal(nodes[3], 'clientTypeKVM VMRAM2 GB');
+  assert.equal(nodes[4], 'redisTypeComponent');
+});
+
+check('a job of a server without the limits of the disk, and a job without inner nodes, look as before', async open => {
+  const old = ({disk_iops, disk_mbps, ...e}) => e, job = withNodes();
+  job.meta.env_node = job.meta.env_node.map(old);
+  let p = await open(job);
+  assert.equal(hardware(p), 'Hardware8 CPUApple M5 Pro15.6 GB RAM');
+  assert.equal(p.d.querySelector('.jc.lims'), null);
+  const job2 = withNodes(old(node('server', 'Docker container', {cpus: 2, ram_mb: 8192})));
+  p = await open(job2);
+  assert.match(hardware(p), /server: 2 CPU, 8 GB RAM, IO: unlim iops, unlim MB\/sec$/);
+  await p.click('[data-a=jd]');
+  assert.equal(p.texts('.jinfo .node')[1], 'serverTypeDocker containerCPU2RAM8 GB');
+});

@@ -154,6 +154,8 @@ button:disabled {cursor: default; opacity: .5}
 .jc.six .sub {font-size: 13px}
 .jc.six .c-w {font-weight: 700}
 .jc.six {grid-template-columns: repeat(6, minmax(0, 1fr))}
+@container rt (min-width: 1101px) {.jc.six.lims {grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 2.2fr)}}   /* the Hardware card has a line per container */
+.jc .lim {display: block; font-size: 12px}
 @container rt (max-width: 1100px) {.jc.six {grid-template-columns: repeat(3, minmax(0, 1fr))}}
 @container rt (max-width: 500px) {.jc.six {grid-template-columns: repeat(2, minmax(0, 1fr))}}
 .jc .sub {display: block; font-weight: 400; font-size: 12.5px}

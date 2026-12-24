@@ -641,6 +641,17 @@ class HostTest(PTTestCase):
         page = self.client.get('%s/hw_farm/%d' % (self.url, host_id))
         self.assertContains(page, '/job/%d' % job.id)
 
+    def test_disk_limits_of_nodes(self):
+        limited = {'name': 'db', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker container', 'disk_iops': 6000, 'disk_mbps': 145}
+        free = {'name': 'client', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker container'}
+        host = {'name': 'mac', 'uuid': str(uuid.uuid1()), 'node_type': 'Host', 'children': [limited, free]}
+        self.assertContains(self.upload(env_nodes=[host]), 'created')
+        node, = self.client.get('%s/job/%d' % (self.api, JobModel.objects.get().id)).json()['env_node']
+        self.assertEqual([(n['name'], n['disk_iops'], n['disk_mbps']) for n in node['children']],
+                         [('db', 6000, 145), ('client', None, None)])
+        self.assertEqual((node['disk_iops'], node['disk_mbps']), (None, None))
+        self.assertEqual(self.upload(env_nodes=[{**limited, 'uuid': str(uuid.uuid1()), 'disk_iops': 'fast'}]).status_code, 400)
+
     def test_job_with_unknown_host(self):
         for hw_uuid in (self.HW_UUID, 'not a uuid'):
             host = {'name': 'mac', 'uuid': str(uuid.uuid1()), 'node_type': 'Host', 'hw_uuid': hw_uuid}
