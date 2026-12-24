@@ -72,6 +72,7 @@ button:disabled {cursor: default; opacity: .5}
 .v.g {color: var(--be); background: color-mix(in srgb, var(--be) 9%, var(--pn))}
 .v.n {color: var(--no); background: color-mix(in srgb, var(--no) 9%, var(--pn))}
 .v.x {background: var(--wo); color: #fff}
+.v.r {background: var(--ac); color: #fff}
 .er {background: var(--wo); color: #fff; border-radius: 10px; padding: 0 8px; font-size: 12px; font-weight: 600; white-space: nowrap}
 .prb {display: inline-flex; gap: 6px; background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); padding: 0 7px; font-size: 12px; max-width: 100%; text-align: left}
 .prb b {flex: none}

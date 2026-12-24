@@ -67,7 +67,7 @@ const KEYS = {
   hosts: {find: ['q', ''], page: ['page', 1], sort: ['sort', ''], h: ['host', 0]},
   host: {page: ['page', 1]},
   problems: {find: ['q', ''], page: ['page', 1], status: ['status', 'open'], kind: ['type', ''], p: ['p', '']},
-  job: {base: ['base', 0], tab: ['tab', 'prev'], jf: ['f', 'all'], jq: ['q', ''], js: ['sort', 'worst'], wk: ['workers', false], jd: ['info', false], ...VIEW},
+  job: {base: ['base', 0], tab: ['tab', 'prev'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], ...VIEW},
   comparison: {jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
 }[B.page];
 const S = {dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
@@ -490,12 +490,13 @@ function lastTests() {
   const on = shownId();
   return l.slice(0, 5).map(t => `<button class="last ${t.id === on ? 'on' : ''}" data-a="jt" data-x="${t.id}"><b>${esc(t.tag)}</b> <span class="mu">${esc(t.category)}</span><span class="sm">${outcome(t)}</span><span class="mu sm">finished ${clock(t.end)}${took(t) ? `, took ${took(t)}` : ''}</span></button>`).join('');
 }
-function logTable() {
-  const l = testLog(); if (!l) return `<div class="pn pd mu">${TLOG.error ? esc(TLOG.error) : 'Loading…'}</div>`;
-  const words = S.jq.toLowerCase().split(/\s+/).filter(Boolean), found = l.filter(t => { const s = `${t.group} ${t.tag} ${t.category}`.toLowerCase(); return words.every(w => s.includes(w)); });
-  if (!found.length) return `<div class="pn pd mu">${l.length ? 'No test matches the filter' : 'No test has finished yet'}</div>`;
-  const rows = found.slice(0, S.logn || 200), logs = found.some(t => t.log_errors !== null), on = shownId();
-  return `<div class="pn tw"><table><thead><tr><th>Finished</th><th class="num">Took</th><th>Test</th><th>Category</th><th>Result</th><th>Status</th>${logs ? logTh('the test') : ''}</tr></thead><tbody>${rows.map(t => `<tr class="rw ${t.id === on ? 'on' : ''}" data-r="jt" data-x="${t.id}"><td class="nw" title="${esc(time(t.end))}">${clock(t.end)}</td><td class="num nw">${took(t)}</td><td class="wrap"><button class="nm" data-a="jt" data-x="${t.id}">${esc(t.tag)}</button><div class="mu sm">${esc(t.group)}</div></td><td class="nw">${esc(t.category)}</td><td class="nw">${outcome(t)}</td><td class="${t.status === 'SUCCESS' ? 'mu' : 'c-w'}">${esc(t.status)}</td>${logs ? `<td class="num">${logN(t.log_errors)}</td>` : ''}</tr>`).join('')}</tbody></table></div>${found.length > rows.length ? `<p>${btn('logmore', rows.length + 200, `Show more, ${num(found.length - rows.length)} are left`, 'b')}</p>` : ''}`;
+const TEST_ST = {SUCCESS: 'Success', FAILED: 'Failed'};
+function logTable() {                                      // the running test, then the executed ones, the newest first
+  const l = testLog(), c = META.status.name === 'RUNNING' && META.status.current_test, cur = c && ['x', 'srv'].includes(S.jf) ? [] : logRows(c ? [c] : []);
+  if (!l && !cur.length) return `<div class="pn pd mu">${TLOG.error ? esc(TLOG.error) : 'Loading…'}</div>`;
+  const found = logRows(l || []); if (!found.length && !cur.length) return l.length ? noRes() : '<div class="pn pd mu">No test has finished yet</div>';
+  const rows = found.slice(0, S.logn || 200), on = shownId(), name = t => `<div class="mu sm">${esc([t.group, t.category].filter(Boolean).join(' · '))}</div>`;
+  return `<div class="pn tw"><table><thead><tr><th>Test</th><th class="hide1">Started</th><th class="num">Duration</th><th>Status</th><th class="num">Score</th><th>Metric</th><th class="num wr" title="The errors that the test has reported">Test errors</th>${logTh('the test')}</tr></thead><tbody>${cur.map(t => `<tr class="rw ${S.cur ? 'on' : ''}" data-r="cur"><td class="wrap"><button class="nm" data-a="cur">${esc(t.tag)}</button>${name(t)}</td><td class="nw hide1" title="${esc(time(t.begin))}">${clock(t.begin)}</td><td class="num nw">${ticking(t.begin)}</td><td><span class="v r">In progress</span></td><td></td><td></td><td></td><td></td></tr>`).join('')}${rows.map(t => `<tr class="rw ${t.id === on ? 'on' : ''}" data-r="jt" data-x="${t.id}"><td class="wrap"><button class="nm" data-a="jt" data-x="${t.id}">${esc(t.tag)}</button>${name(t)}</td><td class="nw hide1" title="${esc(time(t.begin))}">${clock(t.begin)}</td><td class="num nw">${took(t)}</td><td><span class="v ${t.status === 'FAILED' ? 'x' : ''}">${esc(TEST_ST[t.status] || t.status)}</span></td><td class="num">${t.score === null ? '' : `<b>${fmt(t.score)}</b>`}</td><td class="mu">${esc(t.metrics)}</td><td class="num">${logN(t.errors)}</td><td class="num">${logN(t.log_errors)}</td></tr>`).join('')}</tbody></table></div>${found.length > rows.length ? `<p>${btn('logmore', rows.length + 200, `Show more, ${num(found.length - rows.length)} are left`, 'b')}</p>` : ''}`;
 }
 // What runs now. A client that does not report it, or between two tests, gets the latest finished one
 function nowPanel(j) {
@@ -560,42 +561,45 @@ function pickJob(id) {
 }
 
 /* ================= Job ================= */
-const VN = {x: ['Errors', 'x'], w: ['Worse', 'w'], n: ['Crosses', 'n'], g: ['Better', 'g'], s: ['No change', ''], o: ['Completed', '']}, vd = x => `<span class="v ${VN[x.v][1]}">${VN[x.v][0]}</span>`;
+const VN = {x: ['Test errors', 'x'], w: ['Worse', 'w'], n: ['Crosses', 'n'], g: ['Better', 'g'], s: ['No change', ''], o: ['Completed', '']}, vd = x => `<span class="v ${VN[x.v][1]}">${VN[x.v][0]}</span>`;
 function fv(g, k) {                                        // a card: errors, the largest change and the verdict
   const me = mine(), ks = k === 'all' ? g.fl.map((_, f) => f) : [k], e = ks.reduce((n, f) => n + g.x.filter((_, i) => bad(R(me, g, f, i))).length, 0), run = ks.some(f => g.x.some((_, i) => R(me, g, f, i)));
   const z = D.base >= 0 && run && k !== 'all' ? Z(g).map(q => flav(g, k, q, me)) : [], has = s => z.some(q => q.s === s); let m = 0; z.forEach((q, t) => { if (Math.abs(q.c || 0) > Math.abs(z[m].c || 0)) m = t; });
   const c = z.length && z[m].c !== undefined ? z[m].c : null;
-  return {g, k, run, e, z, c, s: z.length ? z[m].s : '=', v: e ? 'x' : !z.some(q => q.c !== undefined) ? 'o' : has('w') && has('b') ? 'n' : has('w') ? 'w' : has('b') ? 'g' : 's'};
+  const l = sumLog(ks.flatMap(f => g.x.map((_, i) => R(me, g, f, i))));
+  return {g, k, run, e, l, z, c, s: z.length ? z[m].s : '=', v: e ? 'x' : !z.some(q => q.c !== undefined) ? 'o' : has('w') && has('b') ? 'n' : has('w') ? 'w' : has('b') ? 'g' : 's'};
 }
 const isNum = x => typeof x === 'number', sumLog = rs => { const a = rs.filter(r => r && isNum(r.l)); return a.length ? a.reduce((n, r) => n + r.l, 0) : null; };  // null: no log
 const jobAll = () => D.G.flatMap(g => multi(g) ? [fv(g, 'all')] : g.fl.map((_, k) => fv(g, k))).filter(x => x.run);
 const hay = x => `#${x.g.id + 1} ${x.g.title} ${x.g.grp} ${x.g.metric} ${(x.k === 'all' ? x.g.fl : [x.g.fl[x.k]]).map(f => f.name + ' ' + f.tag).join(' ')}`.toLowerCase();
+// The filters of all views: 'x' is the errors of the tests, 'srv' is the server errors during the tests, the others are verdicts
 function jobRows(a) {
-  const words = S.jq.toLowerCase().split(/\s+/); a = a.filter(x => (S.jf === 'all' || x.v === S.jf) && words.every(w => hay(x).includes(w)));
-  return S.js === 'worst' ? a.map((x, n) => [x, n]).sort(([x, n], [y, m]) => 'xwngso'.indexOf(x.v) - 'xwngso'.indexOf(y.v) || Math.abs(y.c || 0) - Math.abs(x.c || 0) || n - m).map(x => x[0]) : a;
+  const words = S.jq.toLowerCase().split(/\s+/); return a.filter(x => (S.jf === 'all' || (S.jf === 'srv' ? x.l > 0 : x.v === S.jf)) && words.every(w => hay(x).includes(w)));
 }
+const logRows = l => { const words = S.jq.toLowerCase().split(/\s+/); return l.filter(t => (S.jf === 'x' ? failedTest(t) : S.jf === 'srv' ? t.log_errors > 0 : true) && words.every(w => `${t.group} ${t.tag} ${t.category} ${t.metrics || ''}`.toLowerCase().includes(w))); };
+const failedTest = t => t.status === 'FAILED' || t.errors > 0;
 const isOn = x => S.open && S.g === x.g.id && (x.k === 'all' || S.k === x.k);
-const noRes = () => `<div class="pn pd mu">No results match. ${btn('jr', '', 'Show all', 'lnk')}</div>`;
+const noRes = () => `<div class="pn pd mu">${S.jf === 'srv' && !S.jq && META.log_errors ? `The server log has ${plural(META.log_errors, 'error')} during the job, but none of them during a test` : S.jf === 'x' && !S.jq ? 'No test has errors' : 'No results match'}. ${btn('jr', '', 'Show all', 'lnk')}</div>`;
 const mark = k => k === 'all' ? undefined : k;
 function preview(a) {
   let last = -1;
   return `<div class="pv">${a.map(x => {
-    const {g, k} = x, id = `${g.id}.${k === 'all' ? 0 : k}`, me = mine(), h = S.js === 'group' && !wkOn() && g.id !== last ? `<h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)} <span class="mu" style="font-weight:400">${metric(g)}</span></h3>` : ''; last = g.id;
+    const {g, k} = x, id = `${g.id}.${k === 'all' ? 0 : k}`, me = mine(), h = !wkOn() && g.id !== last ? `<h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)} <span class="mu" style="font-weight:400">${metric(g)}</span></h3>` : ''; last = g.id;
     const end = k === 'all' ? undefined : range(0, g.n - 1).reverse().find(i => val(me, g, k, i) !== null), big = x.c !== null ? pct(x.c) : end !== undefined ? fmt(val(me, g, k, end)) : '';
     const chips = `${x.v === 'o' ? '' : vd(x)}${probsOf(g, mark(k)).slice(0, 2).map(p => probChip(p)).join('')}${k === 'all' ? `<span class="mu sm">${metric(g)}</span>` : ''}`;
     const tip = x.c !== null ? `The largest change against the baseline #${D.jobs[D.base].id}: ${pct(x.c)}, ${x.s === 'w' ? 'worse' : x.s === 'b' ? 'better' : 'not significant'}.\nIt is the change of the average result in one zone of the chart` : end !== undefined ? `The last result on the chart${g.n > 1 ? `, at ${esc(xl(g, end) + unit(g))}` : ''}: ${fmt(val(me, g, k, end))}${g.metric ? ' ' + esc(g.metric) : ''}, ${g.less ? 'lower' : 'higher'} is better` : '';
-    return `${h}<div class="pc ${isOn(x) ? 'on' : ''}" data-r="l1" data-x="${id}"><div><div class="h"><button class="nm" data-a="l1" data-x="${id}">${S.js === 'group' && !wkOn() ? esc(fname(g, k)) : `<span class="nb">#${g.id + 1}</span> ${esc(k === 'all' ? g.title : tname(g, k))}`}</button>${big ? `<span class="big ${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}" title="${tip}">${big}</span>` : ''}</div>
+    return `${h}<div class="pc ${isOn(x) ? 'on' : ''}" data-r="l1" data-x="${id}"><div><div class="h"><button class="nm" data-a="l1" data-x="${id}">${!wkOn() ? esc(fname(g, k)) : `<span class="nb">#${g.id + 1}</span> ${esc(k === 'all' ? g.title : tname(g, k))}`}</button>${big ? `<span class="big ${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}" title="${tip}">${big}</span>` : ''}</div>
      ${chips ? `<div class="bar chs">${chips}</div>` : ''}</div><div>${chart(g, k, 150, 'card')}</div>
      <div class="f mu sm bar">${x.z.length > 1 ? strip(g, me, k) : ''}${k === 'all' ? legend(series(g, k)) : `<span>${x.e ? plural(x.e, 'result') + ' with errors' : x.c !== null ? `Largest change: ${pct(x.c)}` : metric(g)}</span>`}</div>
      <div class="bar low" style="gap:6px">${decide(g, mark(k))}${tools(g, k)}</div></div>`; }).join('')}</div>${a.length ? '' : noRes()}`;
 }
 function dataView(a) {
-  const b = D.base >= 0, me = mine(), rs = x => x.g.x.map((_, i) => R(me, x.g, x.k, i)), logs = a.some(x => sumLog(rs(x)) !== null), devs = !b && a.some(x => rs(x).some(r => r && r.dev)), n = (b ? 8 : 5) + (devs ? 1 : 0) + (logs ? 1 : 0); let last = -1;
+  const b = D.base >= 0, me = mine(), rs = x => x.g.x.map((_, i) => R(me, x.g, x.k, i)), logs = a.some(x => x.l !== null), devs = !b && a.some(x => rs(x).some(r => r && r.dev)), n = (b ? 8 : 5) + (devs ? 1 : 0) + (logs ? 1 : 0); let last = -1;
   const bar = c => { const w = Math.min(1, Math.abs(c)) * 44; return w < 1 ? '' : `<i style="width:${w}px;${c > 0 ? 'left:45px' : 'right:45px'};background:var(${same(c) ? '--bs' : c > 0 ? '--be' : '--wo'})"></i>`; };
   return a.length ? `<div class="pn tw"><table><thead><tr><th class="num">#</th><th>Test</th><th class="num hide1">First … last</th>${b ? '<th class="num">Largest change</th><th class="hide2" title="Bars to the left are worse, to the right are better">Worse | Better</th><th class="hide1">By zone</th><th>Result</th>' : `${devs ? '<th class="num hide2">Deviation</th>' : ''}<th>Result</th>`}${logs ? logTh('these tests') : ''}<th class="hide2">Problems</th></tr></thead><tbody>${a.map(x => {
-    const {g, k} = x, h = S.js === 'group' && g.id !== last ? `<tr class="fh"><td class="num">${g.id + 1}</td><td colspan="${n - 1}">${esc(g.title)} <span class="mu sm" style="font-weight:400">${metric(g)}</span></td></tr>` : ''; last = g.id;
+    const {g, k} = x, h = g.id !== last ? `<tr class="fh"><td class="num">${g.id + 1}</td><td colspan="${n - 1}">${esc(g.title)} <span class="mu sm" style="font-weight:400">${metric(g)}</span></td></tr>` : ''; last = g.id;
     const v = g.x.map((_, i) => val(me, g, k, i)).filter(q => q !== null), dev = Math.max(0, ...g.x.map((_, i) => (R(me, g, k, i) || {dev: 0}).dev));
-    return `${h}<tr class="rw ${isOn(x) ? 'on' : ''}" data-r="l1" data-x="${g.id}.${k}"><td class="num mu">${S.js === 'group' ? '' : g.id + 1}</td><td class="wrap"><button class="nm" data-a="l1" data-x="${g.id}.${k}">${esc(S.js === 'group' ? fname(g, k) : tname(g, k))}</button>${S.js === 'group' ? '' : `<div class="mu sm">${esc(g.metric)}</div>`}</td><td class="num hide1">${v.length ? fmt(v[0]) + (v.length > 1 ? ' … ' + fmt(v[v.length - 1]) : '') : ''}</td>${b ? `<td class="num"><b class="${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}">${x.c === null ? '' : pct(x.c)}</b></td><td class="hide2">${x.c === null ? '' : `<span class="dvb">${bar(g.less ? -x.c : x.c)}</span>`}</td><td class="hide1">${strip(g, me, k)}</td>` : devs ? `<td class="num mu hide2">${dev ? `±${dev.toFixed(1)}%` : ''}</td>` : ''}<td>${vd(x)}</td>${logs ? `<td class="num">${logN(sumLog(rs(x)))}</td>` : ''}<td class="hide2">${probsOf(g, k).map(p => probChip(p)).join(' ')}</td></tr>`; }).join('')}</tbody></table></div>` : noRes();
+    return `${h}<tr class="rw ${isOn(x) ? 'on' : ''}" data-r="l1" data-x="${g.id}.${k}"><td></td><td class="wrap"><button class="nm" data-a="l1" data-x="${g.id}.${k}">${esc(fname(g, k))}</button></td><td class="num hide1">${v.length ? fmt(v[0]) + (v.length > 1 ? ' … ' + fmt(v[v.length - 1]) : '') : ''}</td>${b ? `<td class="num"><b class="${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}">${x.c === null ? '' : pct(x.c)}</b></td><td class="hide2">${x.c === null ? '' : `<span class="dvb">${bar(g.less ? -x.c : x.c)}</span>`}</td><td class="hide1">${strip(g, me, k)}</td>` : devs ? `<td class="num mu hide2">${dev ? `±${dev.toFixed(1)}%` : ''}</td>` : ''}<td>${vd(x)}</td>${logs ? `<td class="num">${logN(x.l)}</td>` : ''}<td class="hide2">${probsOf(g, k).map(p => probChip(p)).join(' ')}</td></tr>`; }).join('')}</tbody></table></div>` : noRes();
 }
 const logOf = a => S.logs && S.logs[a.uuid];
 const isLog = a => /^text\/plain/.test(a.mime) || /\.log$/i.test(a.filename);
@@ -627,11 +631,13 @@ function jobPage() {
   if (S.open) S.jt = false; if (S.open || S.jt || !(j.status.name === 'RUNNING' && j.status.current_test)) S.cur = false;
   const info = (S.jd && !S.open && D.G.length ? sec1('Last executed tests', lastTests()) : '') + sec1('Parameters', params) + sec1('Links and files', links.map(([t, u]) => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></div>`).join('') + arts.map(a => { const l = logOf(a); return `<div>${isLog(a) ? btn('log', a.uuid, `${esc(a.filename)}${l && l.ls ? `, ${l.run ? `<b class="c-w">${plural(l.run, 'error')}</b> during the job` : 'no errors during the job'}` : ''}`, 'lnk') : `<a href="${artUrl(a)}">${esc(a.filename)}</a>`}</div>`; }).join('') + (isLive(j.status) && !log ? '<div class="mu">The server log is not uploaded yet. Some suites upload it only when the run ends</div>' : ''))
     + sec1('Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + sec1('In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + sec1('Environment', envList(rows)) + sec1('Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
-  const F = [['all', 'All', all1.length], ...'xwngs'.split('').map(v => [v, VN[v][0], n(v)])].filter(f => f[2] || f[0] === S.jf);
-  const isLog1 = S.js === 'log', flt = `<div class="bar" style="margin-bottom:12px">${(isLog1 ? [] : F).map(f => btn('jf', f[0], `${f[1]} ${f[2]}`, 'b sml', S.jf === f[0])).join('')}<span class="sp bar">${S.tab === 'prev' && wkCan() ? `<label class="chkl"><input type="checkbox" data-set="wk" data-k="wk" ${S.wk ? 'checked' : ''}> Group by workers</label>` : ''}${seg('js', [['worst', b ? 'Worst first' : 'Errors first'], ['group', 'By group'], ['log', 'Tests log']], S.js)}${search('jq', 'Filter tests', S.jq, 'width:160px')}</span></div>`;
+  // The errors have filters if the job has any. The verdicts are only in a comparison with a baseline, and the log has none
+  const isLog1 = S.tab === 'log', l = isLog1 ? testLog() || [] : all1; if (isLog1 && !['all', 'x', 'srv'].includes(S.jf)) S.jf = 'all';
+  const F = [['all', 'All', l.length], ...(errs || ['x', 'srv'].includes(S.jf) ? [['x', 'Test errors', l.filter(isLog1 ? failedTest : x => x.e).length, 'The tests with errors'], ['srv', 'Server errors', l.filter(x => (isLog1 ? x.log_errors : x.l) > 0).length, 'The tests with errors in the server log while they ran']] : []), ...(isLog1 ? [] : [...'wngs'].map(v => [v, VN[v][0], n(v)]).filter(f => f[2] || f[0] === S.jf))];
+  const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}${S.tab === 'prev' && wkCan() ? `<label class="chkl"><input type="checkbox" data-set="wk" data-k="wk" ${S.wk ? 'checked' : ''}> Group by workers</label>` : ''}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}</span></div>`;
   const main = `<div class="page" data-k="m"><div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/job/">Jobs</a> / #${j.id}</div>${B.deleted ? `<div class="warn bar"><b>This job is deleted.</b> <span>The lists and the search do not show it</span>${btn('restore', '', 'Restore', 'b sml')}</div>` : ''}
    <div class="hdr"><div class="bar"><h1>#${j.id} ${esc(j.title)}</h1>${live(j, 'status')}</div><div class="bar"><span>Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}${btn('jd', '', 'Job details', 'b', S.jd && !(S.open && D.G.length))}<a class="b" href="?as_json=1" download title="Download all data as JSON">JSON</a><a class="b" href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download title="Download the tests as an Excel file">Excel</a>${btn('jedit', '', 'Edit')}${B.deleted ? '' : btn('del', B.id, 'Delete')}${j.tests_total ? btn('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison', 'b pri') : ''}</div></div>
-   ${cards}${nowPanel(j)}${D.G.length ? `<div class="tabsr">${btn('tab', 'prev', 'Results preview', '', S.tab === 'prev')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}</div>${flt}${isLog1 ? logTable() : S.tab === 'prev' ? preview(jobRows(all1)) : dataView(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
+   ${cards}${nowPanel(j)}${D.G.length ? `<div class="tabsr">${btn('tab', 'prev', 'Results preview', '', S.tab === 'prev')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}</div>${flt}${isLog1 ? logTable() : S.tab === 'prev' ? preview(jobRows(all1)) : dataView(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
   // Charts on the left, the table in the middle, the test on the right
   const det = S.jd && !(S.open && D.G.length) ? aside('j', `<div class="ph"><h2>Job details</h2><span class="sp">${xBtn('jd')}</span></div><div class="jinfo">${info}</div>`) : '';
   return `<div class="shr">${main}${det}${S.open && D.G.length ? aside('a', groupPanel(), S.d) : ''}${(S.open && S.d || S.jt) && D.G.length ? aside('t', testPanel(), true) : ''}${S.cur ? aside('t', currentPanel(), true) : ''}</div>`;
@@ -968,7 +974,7 @@ const ACT = {
   zone: x => { const [g, z] = x.split('.').map(Number); if (S.g !== g) openG(g); if (S.z === z) { S.z = null; S.sc = ''; } else { S.z = z; S.i = zr(D.G[g], z)[1]; if (D.G[g].n > 5) S.sc = 'zone'; } render(); },
   copy: x => copy(x === 'json' ? JSON.stringify(test(S.q, D.G[S.g], S.k, S.i), null, 2) : app.querySelector(`[data-k="code${x}"]`).textContent),
   // job
-  tab: x => { S.tab = x; render(); }, jf: x => { S.jf = x; render(); }, js: x => { S.js = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
+  tab: x => { S.tab = x; render(); }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
   log: x => { const a = META.artifacts.find(q => q.uuid === x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
