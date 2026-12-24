@@ -10,7 +10,7 @@ RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
 
-FROM python:3.14-slim
+FROM python:3.14-slim AS server
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -38,3 +38,25 @@ EXPOSE 8000
 
 # The metrics files of the previous run must not be mixed with the new ones
 CMD ["sh", "-c", "rm -f /tmp/prometheus/*.db && exec gunicorn --bind 0.0.0.0:8000 --workers ${GUNICORN_WORKERS:-3} --timeout 120 perftracker_django.wsgi:application"]
+
+
+# A single container with SQLite to try perftracker: docker build --target demo
+FROM server AS demo
+
+USER root
+RUN /opt/venv/bin/pip install --no-cache-dir whitenoise~=6.12 \
+    && chown perftracker /var/perftracker
+USER perftracker
+
+ENV DJANGO_SETTINGS_MODULE=perftracker_django.settings_demo
+
+# The secret key generated here must not get to the image, hence the temporary data directory
+RUN PERFTRACKER_DATA_DIR=/tmp/build python manage.py collectstatic --noinput \
+    && rm -rf /tmp/build
+
+VOLUME /var/perftracker
+CMD ["sh", "compose/demo/run.sh"]
+
+
+# The last stage is what is built by default
+FROM server

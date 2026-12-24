@@ -13,3 +13,4 @@ local_settings.py
 .env
 /static/
 /perftracker_django/settings_local.py
+/dist/

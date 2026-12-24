@@ -54,15 +54,16 @@ Primary criteria for version 1.0 are:
 - Python 3.12+ (3.14 is recommended) to run the server on its own. It uses Django 5.2 LTS
 - PostgreSQL 14+ (16 is recommended) or SQLite
 
-## Quick start with Docker Compose
+## Installation
 
-```
-git clone https://github.com/perfguru87/perftracker.git
-cd perftracker
-make run
-```
+| Way | You need | Good for |
+|---|---|---|
+| [Installer](#installer) | Docker | Most users |
+| [Manual installation](#manual-installation) | Docker | Own settings before the first start |
+| [Demo container](#demo-container) | Docker | A quick look, there is no Grafana and no metrics |
+| [From the sources](#from-the-sources) | Docker, git, make | Development |
 
-It builds and starts everything, and prints the URLs:
+All of them, except for the demo, start the same stack:
 
 | URL | What | Login |
 |---|---|---|
@@ -71,10 +72,60 @@ It builds and starts everything, and prints the URLs:
 | http://localhost:8032/ or http://localhost:8033/grafana/ | Grafana | `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
 | http://localhost:8031/vmui/ | VictoriaMetrics UI, available from the docker host only | |
 
-The first run creates the `.env` file with random passwords. To change the ports set `HTTP_PORT`, `GRAFANA_PORT` and
-`VICTORIAMETRICS_PORT` there, the other settings are described in the same file.
+The first start creates the `.env` file with random passwords. The ports and the other settings are described in the
+same file, run `docker compose up -d` after changing them.
 
-Without `make` do the same with `./compose/gen-env.sh` (once) and `docker compose up -d --build`.
+**A new installation is available from its own host only**, because the REST API has no authentication. To open it to a
+trusted network set `HTTP_BIND=0.0.0.0` in `.env`.
+
+### Installer
+
+```
+curl -fsSL https://github.com/perfguru87/perftracker/releases/latest/download/install.sh | sh
+```
+
+It installs PerfTracker to `~/perftracker`, starts it and prints the URLs. Run the same command to upgrade: it saves the
+database and the settings to `~/perftracker/backups`, and keeps `.env`, the data and your changes of the files in `compose`.
+`docker-compose.yml` is replaced, so put your changes of it to `docker-compose.override.yml`.
+
+The settings are environment variables of `sh`, they are described at the top of [install.sh](release/install.sh):
+
+```
+curl -fsSL https://github.com/perfguru87/perftracker/releases/latest/download/install.sh | HTTP_BIND=0.0.0.0 HTTP_PORT=80 sh
+```
+
+### Manual installation
+
+```
+curl -fsSL https://github.com/perfguru87/perftracker/releases/latest/download/perftracker.tar.gz | tar xz --no-same-owner
+cd perftracker
+./compose/gen-env.sh     # creates .env, edit it if needed
+docker compose up -d
+```
+
+To upgrade, back up the database, unpack the new archive over the old one and run `docker compose up -d --force-recreate`.
+It overwrites your changes of the files in `compose`, but not `.env`.
+
+### Demo container
+
+```
+docker run -d --name perftracker-demo -p 127.0.0.1:8033:8000 -v perftracker-demo:/var/perftracker ghcr.io/perfguru87/perftracker:demo
+docker logs perftracker-demo     # shows the password of the admin panel
+```
+
+Everything is in one container, and the data is in SQLite, in the volume `perftracker-demo`. It cannot be moved to the
+full stack later, so do not use it for the results you need.
+
+### From the sources
+
+```
+git clone https://github.com/perfguru87/perftracker.git
+cd perftracker
+make run
+```
+
+It builds the image from the sources, starts everything and prints the URLs. Without `make` do the same with
+`./compose/gen-env.sh` (once) and `docker compose up -d --build`.
 
 ### Make targets
 
@@ -94,7 +145,7 @@ make test       # run the tests in docker, does not affect the running stack
 | Service | Image | Purpose |
 |---|---|---|
 | `nginx` | nginx 1.30 | Web server: serves static files, proxies to `web` and `grafana` |
-| `web` | built from `Dockerfile` | perftracker server (Python 3.14, gunicorn) |
+| `web` | `ghcr.io/perfguru87/perftracker`, in a git clone built from `Dockerfile` | perftracker server (Python 3.14, gunicorn) |
 | `init` | same as `web` | Applies DB migrations, collects static files, creates the `admin` user and exits |
 | `db` | PostgreSQL 16 | perftracker database, `localhost:5433` on the docker host |
 | `victoriametrics` | VictoriaMetrics | Metrics storage, scrapes the perftracker server every 15 seconds |
@@ -105,7 +156,7 @@ The data is kept in the docker volumes `pgdata`, `artifacts`, `vmdata` and `graf
 ### Common tasks
 
 ```
-git pull && make run     # upgrade, DB migrations are applied automatically
+git pull && make run     # upgrade a git clone, DB migrations are applied automatically
 docker compose exec -T db pg_dump -U perftracker_user perftracker_db > backup.sql
 ```
 
@@ -370,3 +421,25 @@ and disable debug mode:
 Note: if you set 'DEBUG = False' Django won't handle static files for you any more, your production web server
 (Apache or something) should take care of that: set STATIC_ROOT, run 'python ./manage.py collectstatic' and serve
 that directory as /static/. See compose/nginx/perftracker.conf for an example
+
+## Publishing a release
+
+A pushed tag `v*` starts [release.yml](.github/workflows/release.yml). It runs the tests, publishes the images for amd64 and
+arm64 to `ghcr.io/perfguru87/perftracker` (`<version>`, `latest`, `<version>-demo` and `demo`), and creates the GitHub release
+with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
+
+```
+# set __pt_version__ in perftracker/__init__.py and the version in this file, commit and push them, then
+git tag v0.5.0
+git push origin v0.5.0
+```
+
+The tag must be `v` and `__pt_version__`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
+the installer offers it to everybody.
+
+Only once, after the first release: GitHub creates the package as private, so make it public. Open the package on the
+page of the repository owner, then `Package settings` - `Change visibility` - `Public`. Until then the installation fails with
+`denied` or `unauthorized`.
+
+A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 0.5.0` and see `dist`.

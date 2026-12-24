@@ -12,3 +12,6 @@ perftracker_django/settings_local.py
 static
 Dockerfile
 docker-compose.yml
+docker-compose.override.yml
+.github
+dist
