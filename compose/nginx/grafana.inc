@@ -10,7 +10,8 @@ location /grafana/ {
     proxy_pass $grafana;
 
     # Grafana cannot keep a panel at the top of the page. The dashboards of performance tests give
-    # their main chart the number 1000, and this stylesheet makes it sticky
+    # their main chart the number 1000, and this stylesheet makes it sticky. It also moves the triangles
+    # of the annotations to the top
     sub_filter '</head>' '<link rel="stylesheet" href="/grafana-sticky.css"></head>';
 
     # sub_filter cannot change a compressed page, so nginx compresses it instead of Grafana.

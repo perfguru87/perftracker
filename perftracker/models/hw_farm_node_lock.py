@@ -5,11 +5,14 @@ from django.core.exceptions import SuspiciousOperation
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.html import escape
 from perftrackerlib.helpers.timeline import ptTimeline, ptDoc, ptSection, ptTask
 from rest_framework import serializers
 
 from perftracker.models.hw_farm_node import HwFarmNodeModel, HwFarmNodeNestedSerializer
 
+
+MAX_DUR_HRS = 10 * 366 * 24
 
 class HwFarmNodeLockTypeModel(models.Model):
     name     = models.CharField(max_length=128, help_text="Lock type name", blank=False)
@@ -118,8 +121,10 @@ class HwFarmNodeLockModel(models.Model):
             raise SuspiciousOperation("'lock_type.name' is not set")
         try:
             x = int(json_data['planned_dur_hrs'])
-        except ValueError:
+        except (TypeError, ValueError, OverflowError):
             raise SuspiciousOperation("'planned_dur_hrs' must be an int")
+        if not 0 <= x <= MAX_DUR_HRS:
+            raise SuspiciousOperation("'planned_dur_hrs' must be from 0 to %d" % MAX_DUR_HRS)
 
     def pt_update(self, json_data):
         self.title = json_data['title']
@@ -183,6 +188,32 @@ class HwFarmNodeLockNestedSerializer(HwFarmNodeLockSimpleSerializer):
         return HwFarmNodeNestedSerializer(nodes, many=True).data
 
 
+def pt_locks_timeline(project_id):
+    """The hosts and their locks of the last days and the next ones, for the new skin"""
+    nodes = HwFarmNodeModel.objects.filter(hidden=False)
+    if project_id:
+        nodes = nodes.filter(projects=project_id)
+    nodes = list(nodes.order_by('order', 'id'))
+
+    now = timezone.now()
+    # The page shows 7 days before today and 3 days after it in the time zone of the user
+    begin, end = now - datetime.timedelta(days=9), now + datetime.timedelta(days=5)
+
+    ids = {n.id for n in nodes}
+    locks = HwFarmNodeLockModel.objects.filter(Q(end__gte=begin) | Q(end=None), begin__lte=end, hw_nodes__in=ids, deleted=False)
+    ret = []
+    for lock in locks.distinct().order_by('begin', 'id').select_related('lock_type').prefetch_related('hw_nodes'):
+        deadline = lock.begin + datetime.timedelta(hours=min(max(lock.planned_dur_hrs or 0, 0), MAX_DUR_HRS))
+        lock_type = HwFarmNodeLockTypeModel.pt_get_by_id(lock.lock_type)
+        ret.append({'id': lock.id, 'title': lock.title, 'owner': lock.owner, 'begin': lock.begin, 'end': lock.end,
+                    'deadline': deadline, 'active': lock.is_active(), 'overdue': lock.end is None and deadline < now,
+                    'hosts': [n.id for n in lock.hw_nodes.all() if n.id in ids],
+                    'other_hosts': [n.id for n in lock.hw_nodes.all() if n.id not in ids],
+                    'type': HwFarmNodeLockTypeSerializer(lock_type).data})
+    return {'locks': ret, 'types': [t.name for t in HwFarmNodeLockTypeModel.pt_get_all()],
+            'hosts': [{'id': n.id, 'name': n.name, 'purpose': n.purpose or '', 'locked_by': n.locked_by_id} for n in nodes]}
+
+
 class HwFarmNodesLocksTimeline:
     def __init__(self, project_id):
         self.project_id = project_id
@@ -205,7 +236,7 @@ class HwFarmNodesLocksTimeline:
         d = ptDoc(header=" ", footer=" ")
 
         def gen_group(node):
-            return "%s%s" % (n.name, " (%s)" % n.purpose if n.purpose else "") 
+            return escape("%s%s" % (node.name, " (%s)" % node.purpose if node.purpose else ""))
 
         width = 100  # an ugly hack...
         for n in nodes:
@@ -249,11 +280,11 @@ class HwFarmNodesLocksTimeline:
                 if l.end:
                    end = l.end
                 elif l.planned_dur_hrs:
-                   end = l.begin + datetime.timedelta(hours=l.planned_dur_hrs)
+                   end = l.begin + datetime.timedelta(hours=min(max(l.planned_dur_hrs, 0), MAX_DUR_HRS))
                    if end < now_utc:
                        end = default_end
 
-                t.add_task(ptTask(l.begin, end, group=group, hint=hint, title=l.title, data_id=l.id,
+                t.add_task(ptTask(l.begin, end, group=group, hint=hint, title=escape(l.title), data_id=l.id,
                                   cssClass='pt_timeline_task_%s' % (l.lock_type.id if l.lock_type else 'default')))
 
         return d.gen_html()

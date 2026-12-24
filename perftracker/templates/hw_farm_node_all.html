@@ -56,7 +56,7 @@ $(document).ready(function() {
         "processing": true,
         "serverSide": true,
         "lengthMenu": [[50, 200, 1000, -1], [50, 200, 1000, "All"]],
-        "ajax": "/api/v{{ api_ver }}/{{ project.id }}/hw_farm/",
+        "ajax": pt_table_ajax("/api/v{{ api_ver }}/{{ project.id }}/hw_farm/"),
         "order": [[ 1, "desc" ], [3, "asc"]],
         "columns": [
             {
@@ -87,7 +87,7 @@ $(document).ready(function() {
             {
                 "targets": "colName",
                 "render": function ( data, type, row ) {
-                    return $("<a>", { href: '/{{ project.id }}/hw_farm/' + row.id, text: data })[0].outerHTML;
+                    return "<a href='/{{ project.id }}/hw_farm/{0}'>{1}</a>".ptFormat(row.id, data);
                 },
             },
             {

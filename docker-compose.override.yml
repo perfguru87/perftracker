@@ -1,0 +1,10 @@
+# Builds the image from the sources of this git clone. Docker Compose adds this file to
+# docker-compose.yml on its own. It is not a part of the releases, they use the published image
+services:
+  init:
+    build: .
+    image: perftracker
+
+  web:
+    image: perftracker
+    pull_policy: never  # built by 'init'

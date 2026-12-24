@@ -1,3 +1,5 @@
+# Runs the published image. In a git clone docker-compose.override.yml, which Docker Compose
+# reads on its own, builds the image from the sources instead
 services:
   db:
     image: postgres:16
@@ -19,8 +21,7 @@ services:
 
   # Applies migrations, collects static files and creates the admin user, then exits
   init:
-    build: .
-    image: perftracker
+    image: ${PERFTRACKER_IMAGE:-ghcr.io/perfguru87/perftracker}:${PERFTRACKER_VERSION:-latest}
     container_name: perftracker_init
     command: /usr/src/app/compose/perftracker_init/init.sh
     volumes:
@@ -37,8 +38,7 @@ services:
         condition: service_healthy
 
   web:
-    image: perftracker
-    pull_policy: never  # built by 'init'
+    image: ${PERFTRACKER_IMAGE:-ghcr.io/perfguru87/perftracker}:${PERFTRACKER_VERSION:-latest}
     container_name: perftracker_backend
     restart: unless-stopped
     volumes:
@@ -104,8 +104,9 @@ services:
     container_name: perftracker_nginx
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-8033}:80"
-      - "${GRAFANA_PORT:-8032}:3000"
+      # Without HTTP_BIND they are available from this host only
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8033}:80"
+      - "${HTTP_BIND:-127.0.0.1}:${GRAFANA_PORT:-8032}:3000"
     volumes:
       - ./compose/nginx:/etc/nginx/conf.d:ro
       - static:/usr/src/app/static:ro

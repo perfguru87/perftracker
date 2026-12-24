@@ -10,11 +10,12 @@ from django.utils import timezone
 from django.utils.functional import cached_property
 from rest_framework import serializers
 
-from perftracker.helpers import PTDurationField, PTJson
+from perftracker.helpers import PTDurationField, PTJson, pt_storable
 from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaSerializer, ArtifactMetaModel
 from perftracker.models.env_node import EnvNodeModel, EnvNodeUploadSerializer, EnvNodeSimpleSerializer, \
     EnvNodeNestedSerializer
 from perftracker.models.project import ProjectModel, ProjectSerializer
+from perftracker.models.test_group import TestGroupModel
 
 
 # A running client reports every 5 seconds. A job without reports for this time is stale: killed, frozen or disconnected
@@ -30,8 +31,12 @@ JOB_REPORTED_STATUSES = (JOB_RUNNING, JOB_COMPLETED, JOB_ABORTED, JOB_CANCELLED)
 # What the server derives and never stores
 JOB_STALE = 'STALE'          # must be running, but does not report
 
+# The fields of the test that is running now, and their longest values
+CURRENT_TEST_FIELDS = (('tag', 512), ('group', 128), ('category', 128), ('cmdline', 4096), ('description', 4096))
+
 # Only heartbeats write these fields, see JobModel.save()
-JOB_STATUS_FIELDS = ('status', 'status_msg', 'heartbeat', 'heartbeat_session', 'progress_done', 'progress_total', 'eta')
+JOB_STATUS_FIELDS = ('status', 'status_msg', 'heartbeat', 'heartbeat_session', 'progress_done', 'progress_total', 'eta',
+                     'current_test')
 
 
 def pt_lock_job_uuid(job_uuid, wait=True):
@@ -104,6 +109,7 @@ class JobModel(models.Model):
     progress_total  = models.FloatField(help_text="Total amount of work", null=True, blank=True, editable=False)
     eta             = models.FloatField(help_text="Remaining time (sec), estimated by the client", null=True, blank=True,
                                         editable=False)
+    current_test    = models.JSONField(help_text="The test that the client runs now", null=True, blank=True, editable=False)
 
     planned_tests   = models.JSONField(help_text="What the job is going to test, for the X axis of its charts while it is running: "
                                        "[{'tag': 'Reads', 'group': 'Disk', 'categories': ['1 thread', '2 threads']}]",
@@ -114,6 +120,48 @@ class JobModel(models.Model):
         if self.product_name or self.product_ver:
             s += " [" + self.product_name + " " + self.product_ver + "]"
         return s
+
+    def pt_patch(self, json_data):
+        """Changes only the given fields: title, product_name, product_ver, suite_ver, links, deleted. The results are not touched"""
+        fields = []
+        for name in ('title', 'product_name', 'product_ver', 'suite_ver'):
+            if name not in json_data:
+                continue
+            value, max_length = json_data[name], self._meta.get_field(name).max_length
+            if not isinstance(value, str) or '\0' in value or len(value.strip()) > max_length:
+                raise SuspiciousOperation("'%s' must be a string, up to %d characters" % (name, max_length))
+            setattr(self, name, value.strip())
+            fields.append(name)
+        if not self.title:
+            raise SuspiciousOperation("'title' must not be empty")
+
+        if 'links' in json_data:
+            links = json_data['links']
+            if not isinstance(links, dict) or not all(isinstance(url, str) for url in links.values()):
+                raise SuspiciousOperation("'links' must be an object: {'link name': 'link url'}")
+            try:
+                known = json.loads(self.links or '{}')
+            except ValueError:
+                known = {}
+            for name, url in links.items():
+                # A suite can upload anything, it must not prevent the user from editing the rest
+                if not name.strip() or not (re.match(r'https?://\S+$', url, re.IGNORECASE) or
+                                            (isinstance(known, dict) and known.get(name) == url)):
+                    raise SuspiciousOperation("A link must have a name and an address that begins with http:// or https://")
+            value, max_length = json.dumps(links), self._meta.get_field('links').max_length
+            if len(value) > max_length or '\\u0000' in value:
+                raise SuspiciousOperation("'links' are too long, the limit is %d characters in total" % max_length)
+            self.links = value
+            fields.append('links')
+
+        if 'deleted' in json_data:
+            if not isinstance(json_data['deleted'], bool):
+                raise SuspiciousOperation("'deleted' must be true or false")
+            self.deleted = json_data['deleted']
+            fields.append('deleted')
+        if not fields:
+            raise SuspiciousOperation("nothing to change")
+        self.save(update_fields=fields)
 
     def pt_update(self, json_data):
         from perftracker.models.test import TestModel
@@ -131,19 +179,22 @@ class JobModel(models.Model):
 
         # append = False if self.deleted else j.get_bool('append')
         append = j.get_bool('append')
+        is_edited = j.get_bool('is_edited')
 
         now = timezone.now()
 
         if 'planned_tests' in json_data or not append:
             self.planned_tests = self._pt_parse_planned_tests(json_data.get('planned_tests'))
 
-        env_nodes_json = j.get_list('env_nodes')
-        tests_json = j.get_list('tests')
+        env_nodes_json = j.get_objects('env_nodes')
+        tests_json = j.get_objects('tests')
 
         key2test = {}
         tests_to_delete = {}
         tests_to_commit = {}
         test_seq_num = 0
+
+        TestGroupModel.pt_create_missing(PTJson(t).get_str('group') for t in tests_json if t)
 
         # process existing tests
         if self.id:
@@ -163,30 +214,28 @@ class JobModel(models.Model):
             if u in tests_to_delete:
                 tests_to_commit[u] = tests_to_delete[u]
                 del tests_to_delete[u]
-            else:
+            elif u not in tests_to_commit:
+                if TestModel.objects.filter(uuid=u).exists():
+                    raise SuspiciousOperation("test %s belongs to another job" % u)
                 test_seq_num += 1
-                try:
-                    tests_to_commit[u] = TestModel.objects.get(uuid=u)
-                except TestModel.MultipleObjectsReturned:
-                    TestModel.objects.filter(uuid=self.uuid).delete()
-                    tests_to_commit[u] = TestModel(uuid=u, seq_num=test_seq_num)
-                except TestModel.DoesNotExist:
-                    tests_to_commit[u] = TestModel(uuid=u, seq_num=test_seq_num)
+                tests_to_commit[u] = TestModel(uuid=u, seq_num=test_seq_num)
             tests_to_commit[u].pt_update(t)
             tests_to_commit[u].pt_validate_uniqueness(key2test)
 
         self.suite_name = j.get_str('suite_name')
         self.suite_ver  = j.get_str('suite_ver')
-        self.author     = j.get_str('author')
+        if 'author' in json_data or not is_edited:  # the edit dialog does not know the author
+            self.author = j.get_str('author')
         self.product_name = j.get_str('product_name')
         self.product_ver  = j.get_str('product_ver')
-        regression_tag = json_data.get('regression_tag', '')
 
         links = json_data.get('links', None)
         if links == None or links == "":
             self.links = json.dumps({})
         elif isinstance(links, dict):
             self.links = json.dumps(links)
+        elif not isinstance(links, str):
+            raise SuspiciousOperation("job json: 'links' must be an object: {'link name': 'link url'}")
         elif not links.startswith("{"):
             self.links = json.dumps({links: links})
         else:
@@ -194,15 +243,18 @@ class JobModel(models.Model):
 
         self.upload = now
 
-        begin = j.get_datetime('begin', now)
-        end = j.get_datetime('end', now)
+        begin = j.get_datetime_tz('begin', now)
+        end = j.get_datetime_tz('end', now)
+        if begin is None or end is None:
+            raise SuspiciousOperation("job json: 'begin' and 'end' must be datetimes like 2024-04-30T10:00:00+00:00")
 
         for name, count in self._pt_count_tests([]).items():
             setattr(self, name, count)
 
-        self.deleted = False
+        if not append or is_edited:  # new results of a running job do not restore it
+            self.deleted = False
 
-        if not append or j.get_bool('is_edited') or not self.duration or not self.begin:
+        if not append or is_edited or not self.duration or not self.begin:
             self.duration = end - begin
             self.begin = begin
             self.end = end
@@ -215,12 +267,10 @@ class JobModel(models.Model):
             self.end = end
 
 
-        if self.begin and (self.begin.tzinfo is None or self.begin.tzinfo.utcoffset(self.begin) is None):
-            raise SuspiciousOperation("'begin' datetime object must include timezone: %s" % str(self.begin))
-        if self.end and (self.end.tzinfo is None or self.end.tzinfo.utcoffset(self.end) is None):
-            raise SuspiciousOperation("'end' datetime object must include timezone: %s" % str(self.end))
 
-        self.save()
+        if self._state.adding:
+            self.save()  # the tests need its id
+        # An existing job is saved only in the end: its locked row would block the heartbeats until then
 
         # process env_nodes, try not to delete and re-create all the nodes each time because normally this is static information
         env_nodes_to_update = EnvNodeModel.pt_find_env_nodes_for_update(self, env_nodes_json)
@@ -243,13 +293,21 @@ class JobModel(models.Model):
         if tests_to_delete:
             TestModel.pt_delete_tests(tests_to_delete.keys())
 
-        if regression_tag is not None:
-            from perftracker.models.regression import RegressionModel
-            r = RegressionModel.pt_on_job_save(self, regression_tag)
-            self.regression_original = r
-            self.regression_linked   = r
+        old_regression = self.regression_original
+        # Without a tag, new results and an edited title do not move the job to another regression
+        keep_regression = (append or is_edited) and old_regression and old_regression.project_id == self.project.id
+        if 'regression_tag' in json_data or not keep_regression:
+            default_tag = old_regression.tag if (append or is_edited) and old_regression else ''
+            regression_tag = json_data.get('regression_tag', default_tag)
+            if regression_tag is not None:
+                from perftracker.models.regression import RegressionModel
+                r = RegressionModel.pt_on_job_save(self, regression_tag)
+                self.regression_original = r
+                self.regression_linked   = r
 
         self.save()
+        if old_regression and old_regression != self.regression_original:
+            old_regression.pt_set_first_last_job()
 
     @staticmethod
     def _pt_parse_planned_tests(planned):
@@ -339,6 +397,8 @@ class JobModel(models.Model):
             if job is None:
                 return None
 
+            TestGroupModel.pt_create_missing(PTJson(t).get_str('group') for t in tests_json)
+
             # The long fields are not needed for the counters
             tests = {str(t.uuid): t for t in TestModel.objects.filter(job=job).defer(
                 'scores', 'deviations', 'links', 'attribs', 'cmdline', 'description')}
@@ -367,6 +427,25 @@ class JobModel(models.Model):
             return job.id
 
     @staticmethod
+    def _pt_get_current_test(data):
+        """The test that the client runs now: only the known fields, or None"""
+        if data is None:
+            return None
+        if not isinstance(data, dict):
+            raise SuspiciousOperation("heartbeat json: 'current_test' must be an object")
+        ret = {}
+        for key, max_length in CURRENT_TEST_FIELDS:
+            value = data.get(key)
+            ret[key] = pt_storable(str(value))[:max_length] if value is not None else ''
+        if not ret['tag']:
+            raise SuspiciousOperation("heartbeat json: 'current_test' has no 'tag'")
+        begin = PTJson(data, obj_name="current_test json", exception_type=SuspiciousOperation).get_datetime('begin')
+        if begin is not None and begin.tzinfo is None:
+            raise SuspiciousOperation("'begin' datetime object must include timezone: %s" % str(begin))
+        ret['begin'] = (begin or timezone.now()).isoformat()
+        return ret
+
+    @staticmethod
     def pt_on_heartbeat(project, job_uuid, json_data):
         """
         Saves the status that a client reports. The first heartbeat creates the job, so it is visible before the upload
@@ -381,7 +460,7 @@ class JobModel(models.Model):
             return val
 
         def _get_text(key):
-            text = j.get_str(key).replace('\0', '')
+            text = pt_storable(j.get_str(key))
             return text[:JobModel._meta.get_field(key).max_length]
 
         status = j.get_str('status', JOB_RUNNING)
@@ -398,6 +477,7 @@ class JobModel(models.Model):
             'progress_done': _get_number('progress_done'),
             'progress_total': _get_number('progress_total'),
             'eta': _get_number('eta'),
+            'current_test': JobModel._pt_get_current_test(json_data.get('current_test')) if status == JOB_RUNNING else None,
         }
 
         job_id = JobModel.objects.filter(uuid=job_uuid).values_list('id', flat=True).first()
@@ -452,6 +532,7 @@ class JobModel(models.Model):
             'done': self.progress_done,
             'total': self.progress_total,
             'eta': self.eta if status == JOB_RUNNING else None,
+            'current_test': self.current_test if status == JOB_RUNNING else None,
         }
 
     def pt_gen_filename(self):
@@ -511,15 +592,15 @@ class JobBaseSerializer(serializers.ModelSerializer):
         return job.pt_get_status()
 
     def get_is_linked(self, job):
-        return job.regression_linked is not None
+        return job.regression_linked_id is not None
 
     def get_project(self, job):
         return ProjectSerializer(job.project).data
 
     def get_env_node(self, job):
-        # this function is required to apply 'parent=None' filter because env_node children will be
-        # populated by the EnvNodeNestedSerializer
-        objs = EnvNodeModel.objects.filter(job=job.id, parent=None).all()
+        # this function is required to skip the children because they will be populated by the EnvNodeNestedSerializer.
+        # Not filter(): it would ignore the nodes that the lists of jobs load with one query
+        objs = [node for node in job.env_nodes.all() if node.parent_id is None]
         if isinstance(self, JobSimpleSerializer):
             return EnvNodeSimpleSerializer(objs, many=True).data
         else:

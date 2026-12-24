@@ -1,0 +1,76 @@
+// Opens the page of a job in jsdom. The answers of the server come from the test, there is no network
+import {readFileSync} from 'node:fs';
+import {JSDOM, VirtualConsole} from 'jsdom';
+
+const SCRIPT = readFileSync(new URL('../../static/js/pt_new.js', import.meta.url), 'utf8');
+const API = '/api/v1.0/1';
+const IDLE = {name: 'COMPLETED', message: '', heartbeat_age: null, percent: null, done: null, total: null, eta: null, current_test: null};
+const at = s => new Date(Date.UTC(2026, 0, 1, 10, 0, s)).toISOString();
+
+export const running = current_test => ({...IDLE, name: 'RUNNING', heartbeat_age: 1, percent: 50, done: 8, total: 16, current_test});
+
+// Two groups, 'Write' has 3 flavours and 'Read' has one, with two points each: 8 tests with ids from 1, 10 seconds each.
+// change: {id: {score, errors, status, log_errors}}
+export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE} = {}) {
+  const x = ['1000 events', '2000 events'], tests = [], groups = [];
+  for (const [title, names, metrics, less] of [['Write', ['1 worker', '8 workers', '64 workers'], 'events/sec', false], ['Read', [''], 'ms, p95', true]]) {
+    groups.push({title, group: `${title} group`, metrics, less_better: less, unit: 'worker', x, numbers: [1000, 2000], x_unit: 'events',
+      flavours: names.map(name => ({name, tag: [title, name].filter(Boolean).join(', '), grafana: [''], cells: [x.map(category => {
+        const n = tests.length + 1, t = {id: n, tag: [title, name].filter(Boolean).join(', '), group: `${title} group`, category, metrics,
+          score: 100 * n, status: 'SUCCESS', errors: 0, log_errors: 0, begin: at(n * 20), end: at(n * 20 + 10), ...change[n]};
+        tests.push(t); return [t.id, t.score, 0, t.errors, +(t.status === 'FAILED'), t.log_errors];
+      })]}))});
+  }
+  const failed = tests.filter(t => t.errors || t.status === 'FAILED').length;
+  const info = {id, title: `Job ${id}`, status, suite_name: 'suite', suite_ver: '1', product_name: 'product', product_ver: '2', begin: at(0), end: at(600),
+    upload: at(600), duration: 600, tests_total: tests.length, tests_completed: tests.length, tests_errors: failed, cmdline: ''};
+  return {tests, groups, meta: {...info, project: {id: 1, name: 'Project'}, log_errors: logErrors, env_node: [], artifacts: [], links: {}},
+    row: {...info, project: 1, env: [], params: []}};
+}
+
+const settle = () => new Promise(r => setTimeout(r, 20));
+
+export async function openJob(t, job, {hash = '', baseline} = {}) {
+  const errors = [], jobs = baseline ? [baseline, job] : [job];
+  const answer = path => {
+    if (path === `/job/${job.meta.id}`) return job.meta;
+    if (path === `/job/${job.meta.id}/log/`) return {tests: [...job.tests].reverse()};
+    if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
+      ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))}))};
+    if (path.startsWith('/problem/')) return {problems: []};
+    if (path.startsWith('/comparison/')) return {data: []};
+    if (path.startsWith('/job/status/')) return {newest: job.meta.id, jobs: [{...job.meta}]};
+    errors.push(`No answer for ${path}`); return null;
+  };
+  const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.stack || e.message)); vc.on('error', e => errors.push(String(e)));
+  const boot = JSON.stringify({page: 'job', project: 1, id: job.meta.id, title: job.meta.title, api: API, deleted: false});
+  const {window} = new JSDOM(`<!DOCTYPE html><main id="app"></main><div id="tip" hidden></div><div id="toast" hidden></div><script id="boot" type="application/json">${boot}</script>`,
+    {url: `http://localhost/1/job/${job.meta.id}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc});
+  // What jsdom does not have. It has no layout either, so the charts are not drawn
+  Object.assign(window, {
+    fetch: async url => { const r = answer(url.replace(API, '')); return {ok: r !== null, status: r === null ? 404 : 200, text: async () => JSON.stringify(r)}; },
+    ResizeObserver: class { observe() {} disconnect() {} },
+    CSS: {escape: s => s},
+  });
+  window.Element.prototype.scrollIntoView = () => {};
+  window.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  t.after(() => window.close());
+  window.eval(SCRIPT); await settle();
+
+  const d = window.document, text = e => e.textContent.replace(/\s+/g, ' ').trim(), texts = q => [...d.querySelectorAll(q)].map(text);
+  const page = {
+    d, errors, text, texts,
+    async click(q) { const e = d.querySelector(q); if (!e) throw new Error(`No ${q} on the page`); e.click(); await settle(); },
+    view: x => page.click(`[data-a=tab][data-x=${x}]`),
+    filter: x => page.click(`[data-a=jf][data-x=${x}]`),
+    async search(s) { const e = d.querySelector('[data-f=jq]'); e.value = s; e.dispatchEvent(new window.Event('input', {bubbles: true})); await settle(); },
+    async poll() { d.dispatchEvent(new window.Event('visibilitychange')); await settle(); },   // the page asks for the status of the job
+    filters: () => texts('[data-a=jf]'),
+    pressed: () => texts('[data-a=jf][aria-pressed=true]'),
+    cards: () => texts('.pc .nm'),
+    names: () => texts('tr.rw .nm'),
+    rows: () => [...d.querySelectorAll('tr.rw')].map(r => [...r.cells].map(text)),
+    hash: () => window.location.hash,
+  };
+  return page;
+}

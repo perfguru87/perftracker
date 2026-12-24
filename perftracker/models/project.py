@@ -1,5 +1,6 @@
 from django.core.exceptions import SuspiciousOperation
-from django.db import models
+from django.core.management.color import no_style
+from django.db import connection, models
 from rest_framework import serializers
 
 
@@ -16,6 +17,10 @@ class ProjectModel(models.Model):
     def pt_initialize():
         if not len(ProjectModel.objects.all()):
             ProjectModel(id=1, name="Default project", description="Default PerfTracker project", nav_prio=100).save()
+            # the id is given explicitly, so move the sequence too, otherwise the next project gets the same id
+            with connection.cursor() as cursor:
+                for sql in connection.ops.sequence_reset_sql(no_style(), [ProjectModel]):
+                    cursor.execute(sql)
 
     @staticmethod
     def pt_get_by_id(proj_id):

@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PerfTracker styles, version 2</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:#e4e7ea;color:#1c2227;display:flex;flex-direction:column}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+
+/* ---------- Gallery frame (not a part of the mocks) ---------- */
+.g-bar{display:flex;align-items:center;gap:4px;padding:6px 12px;background:#1c2227;color:#eef1f3;overflow-x:auto;flex:none}
+.g-bar button{background:none;border:0;color:#c3cbd1;padding:6px 10px;border-radius:5px;white-space:nowrap;font-size:13px}
+.g-bar button:hover{background:#2d363d;color:#fff}
+.g-bar button[aria-current]{background:#eef1f3;color:#1c2227;font-weight:600}
+.g-bar .sep{width:1px;height:20px;background:#46515a;flex:none;margin:0 6px}
+.g-note{display:flex;gap:8px 12px;align-items:center;padding:8px 16px;background:#f7f8f9;border-bottom:1px solid #c9d0d5;font-size:13px;flex:none;flex-wrap:wrap}
+.g-note b{font-weight:600}
+.g-note .grow{flex:1;min-width:260px;color:#414c55}
+.g-note button{background:#fff;border:1px solid #aab4bb;border-radius:5px;padding:4px 10px;white-space:nowrap}
+.g-note button:hover{border-color:#1c2227}
+.g-note button[aria-pressed=true]{background:#1c2227;color:#fff;border-color:#1c2227}
+.g-stage{flex:1;min-height:0;position:relative}
+.g-page{height:100%;overflow:auto;padding:28px clamp(16px,4vw,56px) 60px}
+.g-page h1{font-size:26px;margin:0 0 6px;letter-spacing:-.01em;text-wrap:balance}
+.g-page>h2{font-size:18px;margin:36px 0 10px}
+.g-page>p{max-width:76ch;margin:0 0 12px;color:#36414a}
+.g-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:24px;margin-top:22px}
+.g-thumb{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;border-radius:6px;box-shadow:0 0 0 1px #b8c1c8;background:#fff}
+.g-thumb .m{position:absolute;left:0;top:0;width:1280px;height:800px;transform-origin:0 0}
+.g-open{position:absolute;inset:0;width:100%;background:none;border:0;border-radius:6px}
+.g-open:hover,.g-open:focus-visible{outline:3px solid #1c2227;outline-offset:-3px}
+.g-card>h3{margin:10px 0 2px;font-size:15px}
+.g-card>p{font-size:13px;margin:0;color:#36414a}
+.g-tw{overflow-x:auto;background:#fff;border:1px solid #c9d0d5;border-radius:6px}
+.g-tw table{border-collapse:collapse;width:100%;min-width:820px}
+.g-tw th,.g-tw td{text-align:left;vertical-align:top;padding:10px 14px;border-top:1px solid #e1e5e8;font-size:13px}
+.g-tw th{border-top:0;color:#55616a;font-weight:600;white-space:nowrap}
+.g-tw td:first-child{font-weight:600;width:20%}
+:focus-visible{outline:2px solid #1769d2;outline-offset:1px}
+#tip{position:fixed;z-index:50;pointer-events:none;background:#14181b;color:#fff;border-radius:5px;padding:7px 10px;font-size:12px;box-shadow:0 4px 14px #0004;max-width:260px}
+#tip div{display:flex;gap:10px;justify-content:space-between}
+#tip b{font-variant-numeric:tabular-nums}
+#tip p{color:#b9c2c9;margin:0 0 2px}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:60;background:#14181b;color:#fff;padding:10px 16px;border-radius:6px;font-size:13px;box-shadow:0 4px 18px #0005;max-width:90vw}
+
+/* ---------- Mock: common parts, all colors come from variables ---------- */
+.m{--r:6px;--row:7px;--fs:13px;--hd:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  container-type:inline-size;height:100%;background:var(--bg);color:var(--ink);font-size:var(--fs);line-height:1.45;overflow:hidden}
+.m.compact{--row:3px}
+.m .in{display:grid;height:100%;grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
+.m .nav{display:flex;align-items:center;gap:2px;padding:0 20px;background:var(--nb,var(--pn));color:var(--ni,var(--ink));border-bottom:1px solid var(--ln);overflow-x:auto}
+.m .br{font-weight:700;margin-right:18px;white-space:nowrap}
+.m .nv{background:none;border:0;padding:12px;color:inherit;opacity:.78;white-space:nowrap;text-align:left}
+.m .nv:hover{opacity:1}
+.m .nv[aria-current]{opacity:1;font-weight:600;box-shadow:inset 0 -2px var(--na,var(--ac))}
+.m .prj{margin-left:auto;opacity:.78;white-space:nowrap;padding-left:16px}
+.m .mn{overflow:auto;padding:20px 24px 40px;min-width:0}
+.m .mn.panes{padding:0;overflow:hidden;display:grid}
+.m .sc{overflow:auto;min-width:0;min-height:0}
+.m.side .in{grid-template:minmax(0,1fr)/200px minmax(0,1fr)}
+.m.side .nav{flex-direction:column;align-items:stretch;padding:16px 10px;border-bottom:0;border-right:1px solid var(--ln);overflow:auto}
+.m.side .br{margin:0 10px 14px}
+.m.side .nv{padding:7px 10px;border-radius:var(--r)}
+.m.side .nv[aria-current]{background:var(--sel);box-shadow:none}
+.m.side .prj{margin:auto 10px 0;padding:0}
+.m h1{font:600 21px/1.25 var(--hd);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.m h2{font:600 15px/1.3 var(--hd);margin:24px 0 8px}
+.m h3{font:600 14px/1.3 var(--hd);margin:0}
+.m p{margin:0 0 10px;max-width:72ch}
+.m .mu{color:var(--mu)}
+.m .sm{font-size:12px}
+.m .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.m .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.m .sp{margin-left:auto}
+.m .b,.m select,.m input[type=search]{background:var(--pn);border:1px solid var(--lk);border-radius:var(--r);padding:5px 10px;color:var(--ink)}
+.m select{max-width:100%}
+.m .b:hover,.m select:hover{border-color:var(--ink)}
+.m .b[aria-pressed=true]{background:var(--ink);color:var(--pn);border-color:var(--ink)}
+.m .b.pri{background:var(--ac);border-color:var(--ac);color:var(--at)}
+.m .b.sml{padding:2px 8px;font-size:12px}
+.m input[type=search]{min-width:200px;flex:0 1 250px}
+.m input::placeholder{color:var(--mu);opacity:1}
+.m .lk{background:none;border:0;padding:0;color:var(--ac);text-align:left}
+.m .lk:hover{text-decoration:underline}
+.m .hdr{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-start;margin-bottom:14px}
+.m .hdr>div:first-child{flex:1;min-width:260px}
+.m .flt{margin:14px 0 12px}
+.m .pn{background:var(--pn);border:1px solid var(--ln);border-radius:var(--r)}
+.m .pd{padding:14px 16px}
+.m .tw{overflow-x:auto}
+.m table{border-collapse:collapse;width:100%}
+.m th{font-weight:500;color:var(--mu);text-align:left;padding:7px 12px;font-size:12px;border-bottom:1px solid var(--ln);white-space:nowrap}
+.m th.num{text-align:right}
+.m td{padding:var(--row) 12px;border-bottom:1px solid var(--ln);vertical-align:middle}
+.m tr.rw{cursor:pointer}
+.m tr.rw:hover td{background:color-mix(in srgb,var(--sel) 55%,transparent)}
+.m tr.rw.on td{background:var(--sel)}
+.m .nm{background:none;border:0;padding:0;text-align:left;font-weight:500}
+.m .v{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap;color:var(--mu);background:color-mix(in srgb,var(--mu) 10%,var(--pn))}
+.m .v.worse{color:var(--wo);background:color-mix(in srgb,var(--wo) 9%,var(--pn))}
+.m .v.fail{background:var(--wo);color:var(--pn)}
+.m .v.better{color:var(--be);background:color-mix(in srgb,var(--be) 9%,var(--pn))}
+.m .v.noise{color:var(--no);background:color-mix(in srgb,var(--no) 9%,var(--pn))}
+.m .c-worse,.m .c-fail{color:var(--wo)}
+.m .c-better{color:var(--be)}
+.m .c-noise{color:var(--no)}
+.m .chg{font-weight:600}
+.m .db{position:relative;display:block;width:130px;height:12px}
+.m .db i{position:absolute;top:0;bottom:0}
+.m .db .z{left:50%;width:1px;background:var(--mu)}
+.m .db .n{background:color-mix(in srgb,var(--mu) 20%,transparent)}
+.m .db .f{top:2px;bottom:2px;background:var(--mu)}
+.m .db .worse{background:var(--wo);border-radius:3px 0 0 3px}
+.m .db .better{background:var(--be);border-radius:0 3px 3px 0}
+.m .dec{font-size:12px;font-weight:600;color:var(--ac);white-space:nowrap}
+.m .env{border-radius:var(--r);padding:7px 12px;background:color-mix(in srgb,var(--no) 10%,var(--pn));font-size:12.5px;margin:0 0 4px}
+/* detail */
+.m .fig{display:flex;flex-wrap:wrap;gap:6px 26px;margin:12px 0}
+.m .fig div span{display:block;font-size:12px;color:var(--mu)}
+.m .fig b{font-size:19px;font-weight:600}
+.m .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px 24px}
+.m .two>div{min-width:0}
+.m .ct{font-size:12px;font-weight:600;margin:0 0 4px;display:flex;flex-wrap:wrap;gap:2px 12px}
+.m .ct span{font-weight:400;color:var(--mu)}
+.m .key i{display:inline-block;width:14px;height:2px;background:var(--ac);vertical-align:middle;margin-right:5px}
+.m .key.k0 i{background:var(--bs)}
+.m .acts{margin:14px 0}
+.m .ch{position:relative;width:100%;overflow:hidden}
+.m .ch svg{display:block}
+.m svg text{fill:var(--mu);font:11px system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.m svg .gl{stroke:var(--ln)}
+.m svg .l1{stroke:var(--ac);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.m svg .l0{stroke:var(--bs);stroke-width:2;fill:none;stroke-linejoin:round}
+.m svg .d1{fill:var(--ac);stroke:var(--pn);stroke-width:2}
+.m svg .d0{fill:var(--bs);stroke:var(--pn);stroke-width:2}
+.m svg .dx{fill:var(--wo);stroke:var(--pn);stroke-width:2}
+.m svg .rg{fill:color-mix(in srgb,var(--mu) 15%,transparent)}
+.m svg .rf{stroke:var(--mu);stroke-width:1.5;stroke-dasharray:6 4}
+.m svg .xh{stroke:var(--ink);stroke-width:1;opacity:0}
+.m svg .st{stroke:var(--wo);stroke-width:1.5}
+.m .spk .l1{stroke-width:1.5}
+.m .drop{padding:16px 18px;background:color-mix(in srgb,var(--sel) 40%,var(--pn))}
+/* heat */
+.m .ht td{padding:1px;border:0}
+.m .ht td:first-child{padding-right:12px}
+.m .ht th{border:0;text-align:center}
+.m .ht th:first-child{text-align:left;padding-left:1px}
+.m .hc{display:block;width:100%;min-width:60px;border:0;padding:calc(var(--row) - 1px) 6px;border-radius:3px;text-align:center;font-variant-numeric:tabular-nums;color:var(--ink)}
+.m .hc:hover,.m .on .hc{box-shadow:inset 0 0 0 1px var(--mu)}
+.m .gr td{padding:12px 0 4px;font-weight:600}
+/* home, jobs, regressions, hosts */
+.m .cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0 28px}
+.m .att{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:4px 14px;padding:12px 16px;border-top:1px solid var(--ln);align-items:start}
+.m .att:first-child{border-top:0}
+.m .pg{height:6px;border-radius:3px;background:color-mix(in srgb,var(--ac) 20%,var(--pn));overflow:hidden;min-width:80px}
+.m .pg i{display:block;height:100%;background:var(--ac)}
+.m .days{display:flex;gap:2px;height:84px;align-items:flex-end}
+.m .days div{flex:1;display:flex;flex-direction:column;gap:2px;justify-content:flex-end;height:100%;max-width:24px}
+.m .days i{display:block;background:var(--bs);border-radius:3px 3px 0 0}
+.m .days i.x{background:var(--wo)}
+.m .sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+.m .sg>.pn{padding:12px 14px;min-width:0}
+.m .selbar{position:sticky;bottom:0;margin-top:12px;padding:10px 14px;background:var(--ink);color:var(--pn);border-radius:var(--r);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+
+/* ---------- 1 Evolution ---------- */
+.s0{--nb:#20303d;--ni:#fff;--na:#7cc0f5;--r:4px}
+.s0 .grp{margin-top:14px}
+.s0 .gh{display:flex;gap:10px;align-items:center;width:100%;background:color-mix(in srgb,var(--mu) 9%,var(--pn));border:0;border-bottom:1px solid var(--ln);padding:8px 12px;font-weight:600;text-align:left;border-radius:var(--r) var(--r) 0 0}
+.s0 .grp>.tw>table{table-layout:fixed;min-width:960px}
+.s0 .grp>.tw>table>thead th:first-child{width:27%}
+/* ---------- 2 Quiet ---------- */
+.s1 .split{display:grid;height:100%;grid-template-columns:minmax(0,1fr) auto;min-height:0}
+.s1 .drawer{width:420px;border-left:1px solid var(--ln);background:var(--pn);padding:18px 20px}
+.s1 .drawer .tw th,.s1 .drawer .tw td{padding-left:4px;padding-right:4px}
+.s1 .mn{background:var(--pn)}
+.s1 .nav{background:var(--bg)}
+.s1 td{border-color:color-mix(in srgb,var(--ln) 60%,transparent)}
+/* ---------- 4 Report ---------- */
+.s3{--hd:Charter,"Iowan Old Style",Georgia,serif;--r:3px}
+.s3 .doc{max-width:820px;margin:0 auto;font-family:var(--hd);font-size:16.5px;line-height:1.6}
+.s3 .doc h1{font-size:34px;font-weight:700;line-height:1.15;margin:22px 0 10px}
+.s3 .doc h2{font-size:22px;margin:36px 0 6px;font-weight:700}
+.s3 .doc .ct,.s3 .doc .tw,.s3 .doc .bar,.s3 .doc .sm,.s3 .doc .v{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.s3 .doc figure{margin:14px 0 8px}
+.s3 .doc .tw{font-size:13px;line-height:1.45}
+.s3 .doc .lead{font-size:20px;line-height:1.45}
+/* ---------- 5 Matrix ---------- */
+.s4{--r:3px}
+.s4 .mn.panes{grid-template-columns:minmax(0,1.3fr) minmax(340px,1fr)}
+.s4 .mn>.sc{padding:18px 22px}
+.s4 .mn>.sc+.sc{background:var(--pn);border-left:1px solid var(--ln)}
+/* ---------- 6 Inbox ---------- */
+.s5{--r:9px}
+.s5 .mn.panes{grid-template-columns:340px minmax(0,1fr)}
+.s5 .lst{background:var(--pn);border-right:1px solid var(--ln)}
+.s5 .lst input[type=search]{min-width:120px;flex:1}
+.s5 .it{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--ln);padding:calc(var(--row) + 4px) 16px}
+.s5 .it:hover{background:color-mix(in srgb,var(--sel) 50%,transparent)}
+.s5 .it.on{background:var(--sel)}
+.s5 .it.done .nmx{color:var(--mu);font-weight:400}
+.s5 .nmx{font-weight:600;display:block}
+.s5 .rd{padding:20px 32px 60px}
+.s5 .rd>div{max-width:900px}
+/* ---------- 8 Diff ---------- */
+.s7 .dg{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;margin-top:14px}
+.s7 .fl button{display:flex;gap:8px;width:100%;background:none;border:0;padding:6px 8px;text-align:left;border-radius:5px;justify-content:space-between}
+.s7 .fl button:hover{background:var(--sel)}
+.s7 .hk{margin-bottom:16px;overflow:hidden}
+.s7 .hk header{padding:8px 12px;background:color-mix(in srgb,var(--mu) 8%,var(--pn));border-bottom:1px solid var(--ln);font-weight:600;display:flex;justify-content:space-between;gap:10px}
+.s7 .ln{display:grid;grid-template-columns:16px minmax(0,1fr) 100px 210px;gap:12px;width:100%;border:0;background:none;text-align:left;font-family:var(--mono);font-size:12px;padding:calc(var(--row) - 3px) 12px;min-width:620px}
+.s7 .ln.o{background:color-mix(in srgb,var(--mu) 8%,var(--pn));color:var(--mu)}
+.s7 .ln.worse,.s7 .ln.fail{background:color-mix(in srgb,var(--wo) 12%,var(--pn))}
+.s7 .ln.better{background:color-mix(in srgb,var(--be) 12%,var(--pn))}
+.s7 .ln.noise{background:color-mix(in srgb,var(--no) 10%,var(--pn))}
+.s7 .ln:hover{box-shadow:inset 3px 0 var(--ac)}
+.s7 .cm{border-top:1px solid var(--ln);padding:16px 18px}
+/* ---------- 10 Console ---------- */
+.s9{--r:0px;--fs:12.5px;--row:3px;--hd:var(--mono);font-family:var(--mono)}
+.s9.compact{--row:0px}
+.s9 .nv{padding:7px 10px}
+.s9 .nv[aria-current]{background:var(--ac);color:var(--at);box-shadow:none}
+.s9 .mn.panes{grid-template:auto minmax(0,1fr) auto/minmax(0,1.45fr) minmax(330px,1fr)}
+.s9 .cmd{grid-column:1/-1;display:flex;gap:10px;align-items:center;padding:7px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+.s9 .cmd input[type=search]{flex:1;border:0;background:none;padding:2px 4px}
+.s9 .pr{color:var(--ac);font-weight:700}
+.s9 .mn>.sc+.sc{border-left:1px solid var(--ln);padding:12px 16px}
+.s9 .ft{grid-column:1/-1;border-top:1px solid var(--ln);padding:5px 14px;color:var(--mu);display:flex;gap:4px 18px;flex-wrap:wrap}
+.s9 kbd{color:var(--ink);font:inherit;font-weight:700}
+.s9 .v,.s9 .v.worse,.s9 .v.better,.s9 .v.noise,.s9 .v.fail{background:none;padding:0;border-radius:0}
+.s9 .v.fail{color:var(--wo)}
+.s9 .panes td,.s9 .panes th{padding-left:10px;padding-right:6px}
+
+@container (max-width:900px){
+  .m .in,.m.side .in{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}
+  .m.side .nav{flex-direction:row;align-items:center;padding:6px 10px;border-right:0;border-bottom:1px solid var(--ln)}
+  .m.side .br{margin:0 10px 0 0}
+  .m.side .prj{margin:0 0 0 auto}
+  .m .mn{padding-left:14px;padding-right:14px}
+  .m .cols,.s7 .dg{grid-template-columns:minmax(0,1fr)}
+  .m .mn.panes{display:block;overflow:auto}
+  .m .mn.panes>.sc{border-left:0;border-right:0;overflow:visible}
+  .s1 .mn{overflow:auto!important}
+  .s1 .split{display:block;height:auto}
+  .s1 .split>.sc{overflow:visible}
+  .s1 .drawer{width:auto;border-left:0;border-top:1px solid var(--ln)}
+  .s5 .rd{padding:18px 14px}
+  .m .att{grid-template-columns:minmax(0,1fr)}
+}
+@media print{
+  html,body,.g-stage,.m,.m .in{height:auto;display:block;overflow:visible}
+  .g-bar,.g-note,.m .nav,.m .doc .bar{display:none}
+  .m .mn{overflow:visible}
+  .s3 figure{break-inside:avoid}
+}
+/* ================= Version 2 additions ================= */
+.g-note select{background:#fff;border:1px solid #aab4bb;border-radius:5px;padding:4px 8px;max-width:100%}
+.g-page .ok{color:#17693a;font-weight:600}
+.m{position:relative;--r:6px}
+.m button{font-family:inherit}
+.m .seg{display:inline-flex}
+.m .seg .b{border-radius:0;margin-left:-1px}
+.m .seg .b:first-child{border-radius:var(--r) 0 0 var(--r);margin-left:0}
+.m .seg .b:last-child{border-radius:0 var(--r) var(--r) 0}
+.m .v.mixed{color:var(--no);background:color-mix(in srgb,var(--no) 9%,var(--pn))}
+.m .c-mixed{color:var(--no)}
+.m .v.noise{color:var(--mu);background:color-mix(in srgb,var(--mu) 10%,var(--pn))}
+.m .c-noise{color:var(--mu)}
+/* job letters */
+.m .j{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.m .j i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:4px;font:700 11px/1 system-ui,sans-serif;color:var(--ink);background:color-mix(in srgb,var(--c) 32%,var(--pn));box-shadow:inset 0 -3px var(--c);flex:none}
+.m .jobs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.m .job{display:flex;gap:10px;align-items:center;background:var(--pn);border:1px solid var(--ln);border-radius:var(--r);padding:6px 10px}
+.m .job .x{background:none;border:0;color:var(--mu);padding:0 4px}
+.m .job .x:hover{color:var(--ink)}
+/* strip: one cell for every load */
+.m .stp{display:inline-flex;gap:2px;vertical-align:middle}
+.m .stp span{display:grid;place-items:center;width:20px;height:18px;border-radius:3px;font:700 10px/1 system-ui,sans-serif;color:var(--ink);background:color-mix(in srgb,var(--mu) 10%,var(--pn))}
+.m .stp .on{outline:2px solid var(--ink);outline-offset:0}
+.m .rng{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.m .cellj{display:flex;gap:10px;align-items:center;white-space:nowrap}
+.m tr.fh td{background:color-mix(in srgb,var(--mu) 7%,var(--pn));font-weight:600;padding-top:8px;padding-bottom:8px}
+.m tr.fh .mu{font-weight:400}
+/* family panel */
+.m .fam{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--fw,210px)),1fr));gap:12px 16px;margin:10px 0 14px}
+.m .fam>div{min-width:0}
+.m .fc{border:1px solid transparent;border-radius:var(--r);padding:6px 6px 2px}
+.m .fc.on{border-color:var(--lk);background:color-mix(in srgb,var(--sel) 45%,var(--pn))}
+.m .fct{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;justify-content:space-between;background:none;border:0;padding:0 2px 4px;font-weight:600;width:100%;text-align:left}
+.m .ch{cursor:pointer}
+.m svg .sr{stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.m svg .bsl{stroke-dasharray:5 4}
+.m svg .pt{stroke:var(--pn);stroke-width:2}
+.m svg .lt{fill:var(--ink);font-weight:700}
+.m svg .sel{stroke:var(--mu);stroke-width:1;opacity:.55}
+.m .vl{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:6px 12px;align-items:center;margin:8px 0}
+.m .box{border-top:1px solid var(--ln);padding-top:14px;margin-top:14px}
+.m .cmd1{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;margin:6px 0}
+.m code,.m pre{font-family:var(--mono);font-size:12px}
+.m .cmd1 code{display:block;background:color-mix(in srgb,var(--mu) 8%,var(--pn));border-radius:4px;padding:6px 10px;overflow-wrap:anywhere;line-height:1.5}
+.m mark{background:color-mix(in srgb,var(--no) 26%,var(--pn));color:inherit;border-radius:2px;padding:0 2px}
+.m pre{background:color-mix(in srgb,var(--mu) 8%,var(--pn));padding:10px 12px;border-radius:4px;overflow:auto;margin:8px 0}
+.m .prb{display:inline-flex;gap:6px;align-items:center;background:none;border:1px solid var(--lk);border-radius:var(--r);padding:1px 8px;font-size:12px;max-width:100%;text-align:left}
+.m .prb:hover{border-color:var(--ink)}
+.m .prb b{white-space:nowrap}
+.m .kb{color:var(--wo)}.m .ke{color:var(--mu)}
+/* dialog */
+.m .ov{position:absolute;inset:0;background:rgba(10,14,18,.5);display:grid;place-items:center;padding:20px;overflow:auto;z-index:5}
+.m .dlg{background:var(--pn);border:1px solid var(--ln);border-radius:calc(var(--r) + 4px);width:min(720px,100%);padding:20px 24px;box-shadow:0 12px 40px #0005}
+.m .fld{display:block;margin:12px 0}
+.m .fld>span{display:block;font-weight:600;margin-bottom:4px}
+.m .fld input[type=text],.m .fld textarea,.m .fld input[type=search]{width:100%;background:var(--pn);border:1px solid var(--lk);border-radius:var(--r);padding:7px 10px;color:var(--ink);font:inherit;max-width:none}
+.m .fld textarea{min-height:120px;font-family:var(--mono);font-size:12.5px;resize:vertical;display:block}
+.m .md{border:1px solid var(--ln);border-radius:var(--r);padding:8px 12px;min-height:120px}
+.m .md p,.m .md ul{margin:0 0 8px}.m .md ul{padding-left:20px}
+.m .md h4{margin:8px 0 4px;font-size:14px}
+.m .chk{display:flex;gap:8px;align-items:flex-start;margin:5px 0}
+.m .pick{display:grid;gap:4px;max-height:190px;overflow:auto;border:1px solid var(--ln);border-radius:var(--r);padding:6px}
+.m .pick button{background:none;border:0;border-radius:4px;padding:6px 8px;text-align:left}
+.m .pick button:hover{background:color-mix(in srgb,var(--sel) 60%,transparent)}
+.m .pick button[aria-pressed=true]{background:var(--sel);font-weight:600}
+/* log */
+.m .tl{display:flex;align-items:flex-end;gap:1px;height:64px;position:relative;margin-top:20px}
+.m .tl>i{flex:1;background:var(--bs);min-height:0;z-index:1}
+.m .tl>i.e{background:var(--wo)}
+.m .tl>div{position:absolute;top:-18px;bottom:0;background:color-mix(in srgb,var(--be) 13%,var(--pn));border-top:2px solid var(--be);font-size:11px;padding-left:4px;overflow:hidden;white-space:nowrap}
+.m .lv{font:700 11px/1 var(--mono)}
+/* regressions */
+.m .rc{padding:12px 14px;min-width:0}
+.m .rc.worse{background:color-mix(in srgb,var(--wo) 5%,var(--pn))}
+.m .rc.better{background:color-mix(in srgb,var(--be) 9%,var(--pn));border-color:color-mix(in srgb,var(--be) 35%,var(--ln))}
+.m .rc.mixed{background:color-mix(in srgb,var(--no) 6%,var(--pn))}
+.m svg .hp{stroke:var(--bs);stroke-width:2;fill:none}
+/* wins bar */
+.m .wins{display:flex;gap:2px;height:28px;margin:6px 0 4px}
+.m .wins div{border-radius:4px;background:color-mix(in srgb,var(--c) 32%,var(--pn));box-shadow:inset 0 -3px var(--c);padding:3px 8px;font-weight:600;white-space:nowrap;min-width:0;overflow:hidden}
+/* per style */
+.m .tx{min-width:210px;width:30%}
+.s0 .gh{border-radius:0}
+.s0 .grp td:first-child{width:auto}
+.s0 .grp>.tw>table>thead th:first-child{width:13%}
+.s1 .drawer{width:min(580px,46cqw)}
+.m .rw .nm{white-space:nowrap}
+.s3 .doc{max-width:900px}
+.s3 .doc .j,.s3 .doc .vl,.s3 .doc .cmd1,.s3 .doc .jobs,.s3 .doc .fam,.s3 .doc .prb{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;line-height:1.45}
+.s4 .mn.panes{grid-template-columns:minmax(0,1fr) minmax(400px,1fr)}
+.s4 .ht .j i{width:16px;height:16px}
+.s7 .ln{grid-template-columns:16px 26px minmax(150px,1fr) repeat(5,76px) minmax(170px,1.1fr);min-width:860px;gap:8px;align-items:center}
+.s7 .ln .num b{font-weight:700}
+.s7 .ln.hd{color:var(--mu);font-family:inherit}
+.s7 .ln.nw{background:color-mix(in srgb,var(--sel) 40%,var(--pn))}
+.s7 .dg{grid-template-columns:210px minmax(0,1fr)}
+.s9 .mn.panes{grid-template-columns:minmax(0,1.1fr) minmax(400px,1fr)}
+.s9 .stp span{height:15px;border-radius:0}
+.s9 .j i{border-radius:0;width:16px;height:16px}
+@container (max-width:900px){
+  .s1 .drawer{width:auto}
+  .m .vl{grid-template-columns:auto minmax(0,1fr)}
+  .m .vl>:nth-child(3n){grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<nav class="g-bar" id="bar" aria-label="Styles"></nav>
+<div class="g-note" id="note"></div>
+<div class="g-stage" id="stage"></div>
+<div id="tip" hidden></div><div id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+/* ================= Sample data: real test names, generated numbers ================= */
+const LOADS = [0, 2000, 4000, 6000, 8000], LET = 'ABCDE';
+const E = 'events/sec', M = 'ms, p95';
+const W = ['1 worker', '8 workers', '64 workers'], N = ['1 tenant', '16 tenants'];
+// title, command name, flavours, metric, less is better, values by load for every flavour, spread %, changes of the nightly job: [flavour, since run, factors by load]
+const FAMS = [
+ {title: 'Submit raw events', cmd: 'submit-raw', fl: W, metric: E, less: 0, base: [[538,530,541,526,533],[2895,2910,2860,2840,2805],[4294,4358,4218,4190,4102]], sp: [5,4,4], eff: [[2,11,[.14,.13,.13,.12,.13]]]},
+ {title: 'Deliver raw events, rate', cmd: 'deliver-raw', fl: W, metric: E, less: 0, base: [[10.1,10.1,10.2,10.1,10.0],[47.6,47.9,47.5,47.2,47.0],[359,358,361,355,352]], sp: [2,2,3], eff: []},
+ {title: 'Deliver raw events, latency', cmd: 'deliver-raw', fl: W, metric: M, less: 1, base: [[1363,1358,1352,1366,1371],[2030,2034,2029,2041,2055],[2257,2268,2261,2280,2297]], sp: [3,3,3], eff: []},
+ {title: 'Submit enriched events', cmd: 'submit-enriched', fl: W, metric: E, less: 0, base: [[378,372,368,371,366],[1810,1833,1802,1795,1770],[2347,2349,2310,2295,2260]], sp: [5,4,4], eff: [[1,15,[-.02,-.05,-.13,-.17,-.21]],[2,15,[.17,.05,-.14,-.25,-.34]]]},
+ {title: 'Deliver enriched events, rate', cmd: 'deliver-enriched', fl: W, metric: E, less: 0, base: [[6.88,6.88,6.9,6.85,6.84],[47.6,48,47.8,47.1,46.9],[342,348,345,341,338]], sp: [2,2,3], eff: []},
+ {title: 'Deliver enriched events, latency', cmd: 'deliver-enriched', fl: W, metric: M, less: 1, base: [[1820,1818,1825,1831,1836],[2270,2245,2262,2281,2290],[2294,2252,2288,2310,2342]], sp: [3,3,4], eff: [[2,15,[.28,.31,.3,.33,.36]]]},
+ {title: 'Search: latest events', cmd: 'search-latest', fl: N, metric: M, less: 1, base: [[4.1,4.4,4.3,4.8,5.0],[19.2,19.7,20.4,21.1,21.8]], sp: [26,7], eff: [[0,15,[.18,.17,.19,.16,.18]]]},
+ {title: 'Search: filter A (actor)', cmd: 'search-actor', fl: N, metric: M, less: 1, base: [[4.5,4.7,5.1,5.4,5.6],[21.6,22.4,23.5,24.7,25.3]], sp: [7,6], eff: []},
+ {title: 'Search: filter B (tag and outcome)', cmd: 'search-tag', fl: N, metric: M, less: 1, base: [[4.9,5.1,5.4,5.5,5.8],[11.2,11.8,12.3,12.9,13.4]], sp: [6,6], eff: [[0,9,[-.24,-.26,-.28,-.31,-.33]],[1,9,[-.22,-.23,-.25,-.26,-.28]]]},
+ {title: 'Search: filter C (part of a label)', cmd: 'search-label', fl: N, metric: M, less: 1, base: [[5.8,6.1,6.4,6.6,7.0],[30.1,32.4,34.8,36.8,39.5]], sp: [6,5], eff: [[0,12,[-.02,.03,.14,.24,.35]],[1,12,[-.19,-.02,.22,.46,.72]]]},
+];
+const T = [];
+FAMS.forEach((f, fi) => { f.id = fi; f.tests = f.fl.map((fl, k) => { const t = {id: T.length, f, k, fl, name: `${f.title}, ${fl}`, base: f.base[k], sp: f.sp[k], eff: f.eff.find(e => e[0] === k)}; T.push(t); return t; }); });
+// SQLite and MariaDB relative to PostgreSQL: how good they are (more than 1 is better), by the level of concurrency and by load
+const DBF = {
+  sqlite: {w: [[1.9,1.8,1.68,1.6,1.5],[1.24,1.06,.88,.76,.66],[.62,.5,.42,.36,.3]], n: [[2.1,1.7,1.35,1.05,.82],[1.22,.92,.7,.52,.4]]},
+  mariadb: {w: [[.94,.95,.97,.98,.99],[.9,.95,1.0,1.04,1.08],[.86,.95,1.06,1.17,1.28]], n: [[.9,.92,.93,.95,.96],[.84,.95,1.08,1.22,1.36]]},
+};
+function rnd(a) { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+const wob = s => rnd(s) + rnd(s + 7919) - 1;
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const JOB0 = 397, LAST = 412;
+const nightlyBuild = i => i < 5 ? '2.4.0-rc' + (i + 1) : i === 5 ? '2.4.0' : '2.5.0-b' + (105 + i);
+const JOBS = Array.from({length: 16}, (_, i) => ({id: JOB0 + i, title: i === 13 ? 'Audit, quick check' : 'Audit nightly', build: nightlyBuild(i), storage: 'PostgreSQL ' + (i < 7 ? '18.6' : '18.7'), host: 'perf-lab-01', dur: 11 + Math.round(rnd(i) * 3), tests: i === 13 ? 0 : i === 8 ? 11 : 26, st: i === 13 ? 'none' : i === 8 ? 'stop' : 'ok', at: `${8 + i} Dec, 02:1${i % 10}`, run: i}))
+  .concat([['PostgreSQL 18.7', ''], ['SQLite 3.51', 'sqlite'], ['MariaDB 12.1', 'mariadb']].map(([s, db], k) => ({id: 414 + k, title: 'Audit storages', build: '2.5.0-b120', storage: s, db, host: 'perf-lab-01', dur: 12 + 3 * k, tests: 26, st: 'ok', at: `23 Dec, 1${k}:20`, run: 15})));
+const JOB = Object.fromEntries(JOBS.map(j => [j.id, j]));
+const COMMITS = {15: ['a91f3c2', 'Validate event schema on submit'], 12: ['c07d4e1', 'Rewrite the label search query'], 9: ['5be20fa', 'Add an index on tag and outcome'], 11: ['e4410bd', 'Send raw events in larger batches']};
+function failure(j, t, l) {
+  if (t.f.id === 1 && t.k === 2 && j.id === 412 && l >= 3) return 'connection reset by peer';
+  if (t.f.id === 0 && t.k === 2 && j.db === 'sqlite' && l === 4) return 'database is locked';
+  return '';
+}
+function V(j, t, l) {                                     // null if the test point failed
+  if (failure(j, t, l)) return null;
+  const e = t.eff && j.run >= t.eff[1] ? t.eff[2][l] : 0;
+  let v = t.base[l] * (1 + e) * (1 + wob(t.id * 991 + j.run * 37 + 5) * t.sp / 170) * (1 + wob(t.id * 577 + j.run * 101 + l * 13) * t.sp / 300);
+  if (j.db !== undefined) {
+    v *= 1 + wob(t.id * 71 + j.id * 19 + l) * t.sp / 260;
+    if (j.db) { const r = DBF[j.db][t.f.fl === W ? 'w' : 'n'][t.k][l]; v = t.f.less ? v / r : v * r; }
+  }
+  return v;
+}
+const range5 = (j, t, l) => { const v = V(j, t, l), a = Array.from({length: 5}, (_, k) => v * (1 + wob(t.id * 313 + l * 71 + k * 7 + j.id) * t.sp / 160)); return [Math.min(...a), Math.max(...a)]; };
+const command = (j, t, l) => ['./pt_suite_audit.py', `--storage ${j.storage.split(' ')[0].toLowerCase()}`, `--build ${j.build}`, `--test ${t.f.cmd}`, `--${t.f.fl === W ? 'workers' : 'tenants'} ${parseInt(t.fl)}`, `--target ${LOADS[l]}`, '--batch 1000', '--samples 5'];
+
+/* ================= State ================= */
+const SAVED = [
+  {id: 1, title: 'PostgreSQL, SQLite and MariaDB', jobs: [414, 415, 416], base: 0},
+  {id: 2, title: 'Nightly job #412 against release 2.4.0', jobs: [402, 412], base: 402},
+  {id: 3, title: 'SQLite and MariaDB against PostgreSQL', jobs: [414, 415, 416], base: 414},
+  {id: 4, title: 'Release 2.4.0 and the last builds', jobs: [402, 407, 409, 412], base: 402},
+];
+const PROBS0 = [
+  {id: 7, kind: 'bug', title: 'Label search slows down as the database grows', link: 'https://github.com/example/audit-gear/issues/231', tests: [24, 25], jobs: [409, 411, 412], by: 'QA', at: '21 Dec', open: true,
+    desc: 'The new query reads the whole table when a label is **shorter than 4 characters**.\n\n- Fast on an empty database\n- About `70%` slower at 8,000 events\n\nSee the plan in the job #409.'},
+  {id: 6, kind: 'expected', title: 'Schema validation makes delivery slower', link: 'https://jira.example.com/browse/AUD-88', tests: [17], jobs: [412], by: 'Developer', at: '23 Dec', open: true, desc: 'Agreed with the product team. The limit is `+40%`.'},
+  {id: 4, kind: 'bug', title: 'Delivery stops when the queue is full', link: 'https://youtrack.example.com/issue/PT-17', tests: [5], jobs: [404, 412], by: 'QA', at: '15 Dec', open: true, desc: 'Connections are reset at 6,000 events and more.'},
+];
+const S = {view: 'all', scr: 'cmp', C: null, t: 11, l: 4, open: true, v: 'all', q: '', thr: 10, rel: false, ax: 'load', col: {}, pick: [414, 415, 416], alt: {}, compact: false, fav: [], dlg: null, prob: 7, log: 412, lf: 'run', lq: '', raw: false, reruns: [{t: 18, l: 0, job: 412, st: 'Done: +4%, within the usual spread'}, {t: 11, l: 4, job: 412, st: 'Running, 1 min left'}]};
+const clone = x => JSON.parse(JSON.stringify(x));
+S.C = clone(SAVED[0]);
+let PROBS = clone(PROBS0);
+try { S.fav = JSON.parse(localStorage.getItem('pt-v2-fav') || '[]'); PROBS = JSON.parse(localStorage.getItem('pt-v2-problems')) || PROBS; JSON.parse(localStorage.getItem('pt-v2-saved') || '[]').forEach(c => SAVED.push(c)); } catch (e) {}
+const store = () => { try { localStorage.setItem('pt-v2-fav', JSON.stringify(S.fav)); localStorage.setItem('pt-v2-problems', JSON.stringify(PROBS)); localStorage.setItem('pt-v2-saved', JSON.stringify(SAVED.slice(4))); } catch (e) {} };
+
+/* ================= Comparison logic ================= */
+const jobs = () => S.C.jobs.map(id => JOB[id]);
+const baseJob = () => S.C.base ? JOB[S.C.base] : null;
+const others = () => jobs().filter(j => j.id !== S.C.base);
+const idx = j => S.C.jobs.indexOf(j.id);
+function labels(ids) {                                    // the shortest text that tells the jobs apart
+  const js = ids.map(i => JOB[i]), diff = k => new Set(js.map(j => j[k])).size === js.length;
+  return js.map(j => js.length > 1 && diff('storage') && j.db !== undefined ? j.storage : js.length > 1 && diff('build') ? j.build : `#${j.id} ${j.build}`);
+}
+const label = j => labels(S.C.jobs)[idx(j)];
+const nl = l => LOADS[l].toLocaleString('en-US');
+const upto = l => l ? `up to ${nl(l)}` : 'at 0', from = l => l < 4 ? `from ${nl(l)}` : `at ${nl(l)}`;
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+// One job against the baseline: a state for every load, and a short description of the shape
+function versus(j, t, b = baseJob()) {
+  const sp = t.sp / 100, cells = LOADS.map((_, l) => {
+    const v = V(j, t, l), w = V(b, t, l);
+    if (v === null || w === null) return {s: 'f', c: null};
+    const c = v / w - 1, big = Math.abs(c) * 100 >= S.thr;
+    return {c, s: !big ? 'n' : Math.abs(c) <= sp ? 'u' : (t.f.less ? -c : c) > 0 ? 'b' : 'w'};
+  });
+  const at = s => cells.map((c, l) => c.s === s ? l : -1).filter(l => l >= 0), w = at('w'), g = at('b'), f = at('f'), u = at('u');
+  const cs = cells.filter(c => c.c !== null).map(c => c.c), lo = Math.min(...cs), hi = Math.max(...cs);
+  const where = a => { const m = 5 - f.length; return a.length === m ? 'at every load' : a[a.length - 1] === 4 && a.length === 5 - a[0] ? `${from(a[0])} events` : a[0] === 0 && a[a.length - 1] === a.length - 1 ? `${upto(a[a.length - 1])} events` : `at ${list(a.map(nl))} events`; };
+  let v, text;
+  if (w.length && g.length) { v = 'mixed'; const first = w[0] < g[0]; text = first ? `Worse ${where(w)}, better ${where(g)}` : `Better ${where(g)}, worse ${where(w)}`; }
+  else if (w.length) { v = 'worse'; text = `Worse ${where(w)}`; }
+  else if (g.length) { v = 'better'; text = `Better ${where(g)}`; }
+  else if (u.length) { v = 'noise'; text = `Moves by up to ${Math.round(Math.max(...cs.map(Math.abs)) * 100)}%, but this test usually varies by ±${t.sp}%`; }
+  else { v = 'same'; text = `No change of ${S.thr}% or more`; }
+  if (f.length) { text = `Failed ${where(f).replace('at every load', `at ${nl(f[0])} events`)}` + (v === 'same' ? '' : `. ${text}`); v = 'fail'; }
+  return {j, t, cells, v, text, lo, hi};
+}
+// All jobs side by side: the best one at every load. Close results are a tie
+function winners(t) {
+  const js = jobs();
+  const cells = LOADS.map((_, l) => {
+    const r = js.map(j => ({j, v: V(j, t, l)})).filter(x => x.v !== null).sort((a, b) => t.f.less ? a.v - b.v : b.v - a.v);
+    if (!r.length) return {j: null};
+    if (r.length === 1) return {j: r[0].j, m: null, v: r[0].v};
+    const m = t.f.less ? r[1].v / r[0].v - 1 : r[0].v / r[1].v - 1;
+    return {j: m * 100 < Math.max(5, t.sp) ? null : r[0].j, m, v: r[0].v};
+  });
+  const runs = []; cells.forEach((c, l) => { const p = runs[runs.length - 1]; if (p && p.j === c.j) p.to = l; else runs.push({j: c.j, from: l, to: l}); });
+  const real = runs.filter(r => r.j), who = new Set(real.map(r => r.j.id));
+  let text, v = 'same';
+  if (!real.length) text = 'All are close';
+  else if (who.size === 1) { v = 'one'; text = `${label(real[0].j)} ${runs.length === 1 ? 'at every load' : real.length === 1 && real[0].to === 4 ? `${from(real[0].from)} events` : real.length === 1 && real[0].from === 0 ? `${upto(real[0].to)} events` : 'at most loads'}`; }
+  else { v = 'mixed'; text = real.length === 2 ? `${label(real[0].j)} ${upto(real[0].to)}, ${label(real[1].j)} ${from(real[1].from)} events` : 'Changes with the load: ' + real.map(r => `${label(r.j)} at ${r.from === r.to ? nl(r.from) : nl(r.from) + ' to ' + nl(r.to)}`).join(', '); }
+  const failed = js.filter(j => LOADS.some((_, l) => V(j, t, l) === null));
+  if (failed.length) { text += `. ${list(failed.map(label))} failed`; v = 'fail'; }
+  return {t, cells, v, text, who};
+}
+const RANK = {fail: 0, worse: 1, mixed: 2, noise: 3, better: 4, same: 5, one: 6};
+const row = t => { if (!S.C.base) { const w = winners(t); return {t, w, v: w.v, vs: []}; } const vs = others().map(j => versus(j, t)); return {t, vs, v: vs.reduce((a, x) => RANK[x.v] < RANK[a] ? x.v : a, 'same')}; };
+const bad = r => S.C.base && r.vs.some(x => ['fail', 'worse', 'mixed'].includes(x.v));
+const all = () => T.map(row);
+const words = r => (r.t.name + ' ' + (r.w ? r.w.text : r.vs.map(x => VN[x.v]).join(' '))).toLowerCase();
+function filters() {
+  const R = all();
+  if (S.C.base) return [['all', 'All', R.length], ['rev', 'Needs review', R.filter(bad).length], ['mixed', 'Crosses the baseline', R.filter(r => r.vs.some(x => x.v === 'mixed')).length], ['better', 'Better', R.filter(r => r.vs.some(x => x.v === 'better')).length], ['same', 'No change', R.filter(r => r.vs.every(x => x.v === 'same' || x.v === 'noise')).length]];
+  return [['all', 'All', R.length], ['mixed', 'Winner changes with load', R.filter(r => r.w.who.size > 1).length], ...jobs().map(j => ['j' + j.id, `${LET[idx(j)]} wins`, R.filter(r => r.w.who.size === 1 && r.w.who.has(j.id)).length]), ['fail', 'Failed', R.filter(r => r.v === 'fail').length]];
+}
+const pass = r => S.v === 'all' || (S.v === 'rev' ? bad(r) : S.v[0] === 'j' ? r.w && r.w.who.size === 1 && r.w.who.has(+S.v.slice(1)) : r.w ? (S.v === 'mixed' ? r.w.who.size > 1 : r.v === S.v) : S.v === 'same' ? r.vs.every(x => x.v === 'same' || x.v === 'noise') : r.vs.some(x => x.v === S.v));
+const shown = () => all().filter(r => pass(r) && S.q.toLowerCase().split(/\s+/).every(w => words(r).includes(w)));
+const byFam = rows => FAMS.map(f => ({f, rows: rows.filter(r => r.t.f === f)})).filter(x => x.rows.length);
+const queue = () => { const r = shown(); return S.C.base && S.v === 'all' && !S.q ? r.filter(x => x.v !== 'same').sort((a, b) => RANK[a.v] - RANK[b.v]) : r; };
+const differs = ids => { const js = ids.map(i => JOB[i]), k = [['storage', 'Storage'], ['build', 'Build'], ['host', 'Host']]; const d = k.filter(([x]) => new Set(js.map(j => j[x])).size > 1), s = k.filter(([x]) => new Set(js.map(j => j[x])).size === 1); return {d: d.map(x => x[1]), s: s.map(x => x[1])}; };
+
+/* ================= Formatting ================= */
+const VN = {fail: 'Failed', worse: 'Worse', better: 'Better', mixed: 'Crosses', noise: 'Within noise', same: 'No change'};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = x => x === null ? 'failed' : x >= 100 ? Math.round(x).toLocaleString('en-US') : x >= 10 ? x.toFixed(1) : x.toFixed(2);
+const pct = x => { const p = Math.round(x * 100); return (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%'; };
+const plural = (n, s) => n + ' ' + s + (n === 1 ? '' : 's');
+const pill = v => `<span class="v ${v}">${VN[v]}</span>`;
+const J = (j, text) => `<span class="j"><i style="--c:var(--c${idx(j) + 1})">${LET[idx(j)]}</i>${text === undefined ? label(j) : text}</span>`;
+const isBase = j => j.id === S.C.base;
+const rng = x => Math.round(x.lo * 100) === Math.round(x.hi * 100) ? pct(x.lo) : `${pct(x.cells.find(c => c.c !== null).c)} … ${pct([...x.cells].reverse().find(c => c.c !== null).c)}`;
+const cellBg = c => c.s === 'f' ? 'background:var(--wo);color:var(--pn)' : c.s === 'n' || c.s === 'u' ? '' : `background:color-mix(in srgb,var(${c.s === 'b' ? '--be' : '--wo'}) ${Math.round(18 + Math.min(Math.abs(c.c) / .7, 1) * 25)}%,var(--pn))`;
+const GL = {b: '▲', w: '▼', n: '', u: '', f: '✕'};
+const strip = (x, t) => `<span class="stp">${x.cells.map((c, l) => `<span data-l="${l}" class="${S.t === t.id && S.l === l ? 'on' : ''}" style="${cellBg(c)}" title="${nl(l)} events: ${c.c === null ? 'failed' : pct(c.c) + {b: ', better', w: ', worse', n: '', u: ', within the usual spread'}[c.s]}">${GL[c.s]}</span>`).join('')}</span>`;
+const wstrip = (w, t) => `<span class="stp">${w.cells.map((c, l) => `<span data-l="${l}" class="${S.t === t.id && S.l === l ? 'on' : ''}" style="${c.j ? `background:color-mix(in srgb,var(--c${idx(c.j) + 1}) 34%,var(--pn));box-shadow:inset 0 -3px var(--c${idx(c.j) + 1})` : ''}" title="${nl(l)} events: ${c.j ? label(c.j) + (c.m === null ? ', the only result' : ` is ahead by ${Math.round(c.m * 100)}%`) : 'a tie'}">${c.j ? LET[idx(c.j)] : '='}</span>`).join('')}</span>`;
+const ctx = () => S.scr === 'cmp' ? S.C.jobs : [LAST];       // problems and reruns belong to jobs
+const probsOf = t => PROBS.filter(p => p.open && p.tests.includes(t.id) && p.jobs.some(j => ctx().includes(j)));
+const rerunOf = t => S.reruns.find(r => r.t === t.id && ctx().includes(r.job) && !r.st.startsWith('Done'));
+const probChip = (p, full) => `<button class="prb" data-a="prob" data-x="${p.id}" title="${esc(p.title)}"><b class="${p.kind === 'bug' ? 'kb' : 'ke'}">${p.kind === 'bug' ? 'Bug' : 'Expected'}</b>${full ? esc(p.title) : 'P-' + p.id}</button>`;
+const marks = t => probsOf(t).map(p => probChip(p)).join(' ') + (rerunOf(t) ? ' <span class="v">Rerun</span>' : '');
+function tracker(u) {
+  let x; try { x = new URL(u); } catch (e) { return null; }
+  if (!/^https?:$/.test(x.protocol)) return null;
+  let m;
+  if ((m = x.pathname.match(/^\/([^/]+\/.+)\/-\/issues\/(\d+)/))) return ['GitLab', m[1] + '#' + m[2]];
+  if (x.hostname === 'github.com' && (m = x.pathname.match(/^\/([^/]+\/[^/]+)\/(?:issues|pull)\/(\d+)/))) return ['GitHub', m[1] + '#' + m[2]];
+  if ((m = x.pathname.match(/\/browse\/([A-Z][A-Z0-9_]*-\d+)/))) return ['Jira', m[1]];
+  if ((m = x.pathname.match(/\/issue\/([A-Za-z][A-Za-z0-9_]*-\d+)/))) return ['YouTrack', m[1]];
+  return ['Link', x.hostname];
+}
+const extLink = u => { const t = tracker(u); return t ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" style="color:var(--ac)">${t[0]} ${esc(t[1])}</a>` : ''; };
+function md(src) {
+  const inl = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|\W)\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" style="color:var(--ac)">$1</a>');
+  return esc(src).split(/```\n?/).map((part, i) => i % 2 ? `<pre>${part}</pre>` : part.split(/\n{2,}/).filter(x => x.trim()).map(b => {
+    const ls = b.trim().split('\n');
+    if (ls.every(l => /^[-*] /.test(l))) return `<ul>${ls.map(l => `<li>${inl(l.slice(2))}</li>`).join('')}</ul>`;
+    if (/^#+ /.test(ls[0])) return `<h4>${inl(ls[0].replace(/^#+ /, ''))}</h4>` + (ls.length > 1 ? `<p>${inl(ls.slice(1).join('<br>'))}</p>` : '');
+    return `<p>${inl(ls.join('<br>'))}</p>`;
+  }).join('')).join('');
+}
+
+/* ================= Charts ================= */
+function nice(hi) { const p = 10 ** Math.floor(Math.log10(hi)); for (const m of [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10]) if (m * p >= hi) return m * p; }
+const tick = x => x >= 10 || x === 0 ? Math.round(x).toLocaleString('en-US') : String(+x.toFixed(2));
+// kind load: x is the load, for one flavour. kind flav: x is the flavour, for one load. kind run: x is the nightly job
+const chart = (kind, t, l, h) => `<div class="ch" data-ch="${kind}" data-ct="${t.id}" data-cl="${l}" style="height:${h}px" tabindex="0" role="img" aria-label="${kind === 'run' ? 'Nightly jobs' : 'Results'}: ${esc(kind === 'flav' ? t.f.title + ', ' + nl(l) + ' events' : t.name)}"></div>`;
+const runs = JOBS.filter(j => j.db === undefined && j.st === 'ok');
+function step(t, l) {                                     // the most probable moment of a change
+  const v = runs.map(j => V(j, t, l)), ok = v.map((x, i) => x === null ? -1 : i).filter(i => i >= 0);
+  let best = {d: 0, w: 0, i: 0};
+  for (let s = 1; s < ok.length; s++) { const a = mean(ok.slice(0, s).map(i => v[i])), b = mean(ok.slice(s).map(i => v[i])), w = Math.abs(b - a) * Math.sqrt(s * (ok.length - s) / ok.length); if (w > best.w) best = {w, d: b / a - 1, i: ok[s], a}; }
+  best.v = Math.abs(best.d) * 100 < S.thr || Math.abs(best.d) <= t.sp / 100 ? 'same' : (t.f.less ? -best.d : best.d) > 0 ? 'better' : 'worse';
+  return best;
+}
+function draw(el) {
+  const kind = el.dataset.ch, t = T[+el.dataset.ct], l = +el.dataset.cl, w = el.clientWidth, h = el.clientHeight;
+  if (!w) return;
+  const L = 42, top = 8, bot = 20;
+  let g = '', xs, rows, pick, rr = kind === 'run' ? 8 : 22;
+  const iw = w - L - rr, ih = h - top - bot;
+  const path = (cls, st, p) => { let d = '', pen = 0; p.forEach(q => { if (!q) { pen = 0; return; } d += (pen ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1); pen = 1; }); return `<path class="${cls}" style="${st}" d="${d}"/>`; };
+  if (kind === 'run') {
+    const v = runs.map(j => V(j, t, l)), s = step(t, l), ok = v.filter(x => x !== null), lo0 = Math.min(...ok), hi0 = Math.max(...ok), pad = (hi0 - lo0) * .12 || 1, lo = lo0 - pad, hi = hi0 + pad, y = a => top + ih - (a - lo) / (hi - lo) * ih;
+    xs = runs.map((_, i) => L + 6 + i * (iw - 12) / (runs.length - 1));
+    [lo0, hi0].forEach(a => { g += `<line class="gl" x1="${L}" x2="${w - rr}" y1="${y(a)}" y2="${y(a)}"/><text x="${L - 5}" y="${y(a) + 4}" text-anchor="end">${fmt(a)}</text>`; });
+    const pts = v.map((a, i) => a === null ? null : [xs[i], y(a)]), col = s.v === 'better' ? '--be' : s.v === 'worse' ? '--wo' : '--bs';
+    if (s.v !== 'same') { const x = (xs[s.i] + xs[s.i - 1]) / 2; g += `<rect x="${x}" width="${w - rr - x}" y="${top}" height="${ih}" style="fill:color-mix(in srgb,var(${col}) 12%,transparent)"/><line x1="${x}" x2="${x}" y1="${top}" y2="${top + ih}" style="stroke:var(${col});stroke-width:1.5"/>`; }
+    const cut = s.v === 'same' ? runs.length - 1 : s.i;
+    g += path('hp', '', pts.slice(0, cut + 1)) + path('hp', `stroke:var(${col})`, pts.map((p, i) => i >= cut ? p : null));
+    v.forEach((a, i) => { if (a === null) g += `<circle class="pt" cx="${xs[i]}" cy="${top + ih - 4}" r="5" style="fill:var(--wo)"/>`; else if (S.C.jobs.includes(runs[i].id) || i === runs.length - 1) g += `<circle class="pt" cx="${xs[i]}" cy="${y(a)}" r="4.5" style="fill:var(${i >= cut ? col : '--bs'})"/>`; });
+    g += `<text x="${L}" y="${h - 4}">#${runs[0].id}</text><text x="${w - rr}" y="${h - 4}" text-anchor="end">#${LAST}</text>`;
+    rows = i => [`Job #${runs[i].id}, ${runs[i].build}`, ['', v[i] === null ? 'failed' : fmt(v[i]) + ' ' + t.f.metric]];
+  } else {
+    const flav = kind === 'flav', b = baseJob(), rel = S.rel && b, js = rel ? others() : jobs();
+    const cats = flav ? t.f.tests.map(x => String(parseInt(x.fl))) : LOADS.map((_, i) => nl(i));
+    const val = (j, i) => flav ? V(j, t.f.tests[i], l) : V(j, t, i);
+    const get = (j, i) => { const v = val(j, i); if (v === null || !rel) return v; const q = val(b, i); return q === null ? null : v / q - 1; };
+    const P = js.map(j => cats.map((_, i) => get(j, i))), flat = P.flat().filter(x => x !== null);
+    let lo = 0, hi, ticks, sp = t.sp / 100;
+    if (rel) { const a = Math.max(.1, sp, ...flat.map(Math.abs)); hi = Math.max(.1, sp, ...flat) * 1.1; lo = Math.min(-.1, -sp, ...flat) * 1.1; const st = [.1, .2, .5, 1, 2, 5].find(s => a / s <= 2.6) || 10; ticks = []; for (let k = Math.ceil(lo / st); k * st <= hi; k++) ticks.push(k * st); }
+    else { hi = nice(Math.max(...flat) * 1.02); ticks = [0, hi / 2, hi]; }
+    const y = v => top + ih - (v - lo) / (hi - lo) * ih, n = cats.length;
+    xs = cats.map((_, i) => L + 6 + i * (iw - 12) / (n - 1));
+    if (rel) g += `<rect class="rg" x="${L}" width="${iw}" y="${y(sp)}" height="${y(-sp) - y(sp)}"/>`;
+    ticks.forEach(v => { g += `<line class="${rel && Math.abs(v) < 1e-9 ? 'rf' : 'gl'}" x1="${L}" x2="${w - rr}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${rel ? pct(v) : tick(v)}</text>`; });
+    const cur = flav ? (S.l === l ? T[S.t].k : -1) : S.t === t.id ? S.l : -1;
+    if (cur >= 0) g += `<line class="sel" x1="${xs[cur]}" x2="${xs[cur]}" y1="${top}" y2="${top + ih}"/>`;
+    const every = iw / n < 38 ? 2 : 1;
+    cats.forEach((c, i) => { if (i % every === 0) g += `<text x="${xs[i]}" y="${h - 4}" text-anchor="middle">${c}</text>`; });
+    const ends = [];
+    js.forEach((j, k) => {
+      const c = `var(--c${idx(j) + 1})`, p = P[k].map((v, i) => v === null ? null : [xs[i], y(v)]);
+      g += path('sr' + (isBase(j) ? ' bsl' : ''), `stroke:${c}`, p);
+      p.forEach((q, i) => { if (q) g += `<circle class="pt" cx="${q[0]}" cy="${q[1]}" r="${i === cur ? 5 : 4}" style="fill:${c}"/>`; else if (!rel || val(j, i) === null) g += `<circle class="pt" cx="${xs[i]}" cy="${y(lo)}" r="5" style="fill:var(--wo)"/><text x="${xs[i]}" y="${y(lo) - 8}" text-anchor="end">${LET[idx(j)]} failed</text>`; });
+      const e = [...p].reverse().find(Boolean); if (e) ends.push({x: e[0], y: e[1], t: LET[idx(j)]});
+    });
+    ends.sort((a, b2) => a.y - b2.y).forEach((e, i) => { if (i && e.y - ends[i - 1].y < 11) e.y = ends[i - 1].y + 11; });
+    ends.forEach(e => { g += `<text class="lt" x="${e.x + 8}" y="${e.y + 4}">${e.t}</text>`; });
+    rows = i => [flav ? `${t.f.fl[i]}, ${nl(l)} events` : `${cats[i]} events, ${t.fl}`, ...jobs().map(j => { const v = val(j, i), q = b && !isBase(j) ? val(b, i) : null; return [`${LET[idx(j)]} ${label(j)}`, fmt(v) + (v !== null && q ? ` (${pct(v / q - 1)})` : '')]; })];
+    pick = i => flav ? [t.f.tests[i].id, l] : [t.id, i];
+  }
+  el.innerHTML = `<svg width="${w}" height="${h}" aria-hidden="true">${g}<line class="xh" y1="${top}" y2="${top + ih}"/></svg>`;
+  el._x = {xs, rows, pick};
+}
+const hydrate = root => root.querySelectorAll('.ch').forEach(draw);
+const tip = document.getElementById('tip');
+function point(el, i, px, py) {
+  const box = el.closest('.fam') || el.parentNode;
+  box.querySelectorAll(`.ch[data-ch=${el.dataset.ch}]`).forEach(e => { const q = e.querySelector('.xh'); if (q && e._x) { q.setAttribute('x1', e._x.xs[i]); q.setAttribute('x2', e._x.xs[i]); q.style.opacity = .6; } });
+  const [head, ...rows] = el._x.rows(i), h = document.createElement('p');
+  h.textContent = head; tip.replaceChildren(h);
+  rows.forEach(([k, v]) => { const d = document.createElement('div'), s = document.createElement('span'), b = document.createElement('b'); s.textContent = k; b.textContent = v; d.append(s, b); tip.append(d); });
+  tip.hidden = false;
+  const w = tip.offsetWidth;
+  tip.style.left = Math.max(4, px + w + 20 > innerWidth ? px - w - 14 : px + 14) + 'px';
+  tip.style.top = Math.min(innerHeight - tip.offsetHeight - 6, py + 12) + 'px';
+}
+const unpoint = () => { tip.hidden = true; document.querySelectorAll('.xh').forEach(x => { x.style.opacity = 0; }); };
+
+/* ================= Shared pieces ================= */
+const btn = (a, x, text, cls = 'b', on) => `<button class="${cls}" data-a="${a}" data-x="${x}" ${on === undefined ? '' : `aria-pressed="${!!on}"`}>${text}</button>`;
+const seg = (a, opts, cur) => `<span class="seg">${opts.map(([k, t]) => btn(a, k, t, 'b sml', String(k) === String(cur))).join('')}</span>`;
+const baseSel = () => `<label>Baseline <select data-set="base" data-k="base"><option value="0">None, show the best</option>${jobs().map(j => `<option value="${j.id}" ${isBase(j) ? 'selected' : ''}>${LET[idx(j)]} ${label(j)}</option>`).join('')}</select></label>`;
+const thrSel = () => S.C.base ? `<label>Ignore changes under <select data-set="thr" data-k="thr">${[5, 10, 20].map(x => `<option value="${x}" ${S.thr === x ? 'selected' : ''}>${x}%</option>`).join('')}</select></label>` : '';
+const search = (ph = 'Filter tests') => `<input type="search" data-k="q" data-f="q" value="${esc(S.q)}" placeholder="${ph}" aria-label="Filter tests">`;
+const chips = () => filters().map(([k, l, n]) => btn('v', k, `${l} ${n}`, 'b', S.v === k)).join('');
+const jobBar = () => `<div class="jobs">${jobs().map(j => `<div class="job">${J(j, `<b>${label(j)}</b>`)}<span class="mu sm">#${j.id}${isBase(j) ? ', baseline' : ''}</span>${S.C.jobs.length > 2 ? `<button class="x" data-a="drop" data-x="${j.id}" aria-label="Remove ${label(j)}">✕</button>` : ''}</div>`).join('')}${S.C.jobs.length < 5 ? btn('edit', '', 'Add or edit jobs') : btn('edit', '', 'Edit jobs')}</div>`;
+const envLine = () => { const d = differs(S.C.jobs); return d.d.length ? `Different: ${list(d.d).toLowerCase()}. ${d.s.length ? `Same: ${list([...d.s, 'CPU', 'RAM', 'test parameters']).replace(/^[A-Z]/, c => c.toLowerCase()).replace('Host', 'host')}.` : ''}` : 'Build, storage and host are the same.'; };
+const head = () => `<div class="hdr"><div><h1>${esc(S.C.title)}</h1><div class="mu">${envLine()}</div></div><div class="bar">${btn('link', '', 'Copy link', 'b pri')}${btn('sum', '', 'Copy summary')}</div></div>`;
+const controls = () => `<div class="bar" style="gap:8px 16px">${baseSel()}${thrSel()}</div>`;
+const flt = () => `<div class="bar flt">${chips()}<span class="sp"></span>${search()}</div>`;
+function score() {                                        // no single number: how often a job is ahead, or how many tests need a look
+  if (S.C.base) return `<div class="vl" style="grid-template-columns:auto minmax(0,1fr)">${others().map(j => { const c = {}; T.forEach(t => { const v = versus(j, t).v; c[v] = (c[v] || 0) + 1; }); return J(j) + `<span>${['fail', 'worse', 'mixed', 'better', 'noise', 'same'].filter(k => c[k]).map(k => `<b class="c-${k}">${c[k]}</b> ${{fail: 'failed', worse: 'worse', mixed: 'cross the baseline', better: 'better', noise: 'within noise', same: 'no change'}[k]}`).join(', ')}</span>`; }).join('')}</div>`;
+  const n = {}; let tie = 0; T.forEach(t => winners(t).cells.forEach(c => { if (c.j) n[c.j.id] = (n[c.j.id] || 0) + 1; else tie++; }));
+  const tot = T.length * 5;
+  return `<div class="mu sm">Best result, by test points (${tot} in total)</div><div class="wins">${jobs().filter(j => n[j.id]).map(j => `<div style="flex:${n[j.id]};--c:var(--c${idx(j) + 1})" title="${label(j)}: ${n[j.id]} of ${tot}">${LET[idx(j)]} ${n[j.id]}</div>`).join('')}${tie ? `<div style="flex:${tie};--c:var(--mu)" title="Tie: ${tie} of ${tot}">Tie ${tie}</div>` : ''}</div>`;
+}
+const legend = () => `<div class="bar sm" style="gap:4px 14px">${(S.rel && S.C.base ? others() : jobs()).map(j => J(j, label(j) + (isBase(j) ? ' (dashed, baseline)' : ''))).join('')}</div>`;
+// All flavours of one test next to each other, then the selected test point
+function family(t, o = {}) {
+  const f = t.f, r = row(t), b = baseJob(), h = o.h || 150;
+  const charts = S.ax === 'load' ? f.tests.map(x => { const q = row(x); return `<div class="fc ${x.id === t.id ? 'on' : ''}"><button class="fct" data-a="sel" data-x="${x.id}"><span>${x.fl}</span>${S.C.base ? pill(q.v) : wstrip(q.w, x)}</button>${chart('load', x, 0, h)}</div>`; })
+    : LOADS.map((_, l) => `<div class="fc ${l === S.l ? 'on' : ''}"><button class="fct" data-a="load" data-x="${l}"><span>${nl(l)} events</span></button>${chart('flav', f.tests[0], l, h)}</div>`);
+  return `<div class="bar"><h3 style="font-size:${o.big || 16}px">${f.title}</h3>${o.close ? btn('close', '', 'Close', 'b sml sp') : ''}</div><div class="mu sm">${f.metric}, ${f.less ? 'lower' : 'higher'} is better. Click a point to see its details.</div>
+    <div class="bar" style="margin-top:10px;gap:8px 14px">${b ? seg('rel', [['', 'Values'], ['1', 'Change to baseline']], S.rel ? '1' : '') : ''}<span class="bar">Horizontal axis ${seg('ax', [['load', 'Events'], ['flav', f.fl === W ? 'Workers' : 'Tenants']], S.ax)}</span></div>
+    <div style="margin-top:10px">${legend()}</div><div class="fam" style="--fw:${o.fw || (S.ax === 'load' ? 210 : 150)}px">${charts.join('')}</div>
+    <h3>${t.fl}</h3>${b ? `<div class="vl">${r.vs.map(x => J(x.j) + `<span class="cellj">${strip(x, t)}<span class="rng">${rng(x)}</span></span><span>${x.text}</span>`).join('')}</div>` : `<div class="bar" style="margin:8px 0">${wstrip(r.w, t)}<span>${r.w.text}</span></div>`}
+    ${decide(t)}${pointBox(t)}`;
+}
+const decide = t => `<div class="bar" style="margin:12px 0">${btn('bug', t.id, 'Report a bug')}${btn('exp', t.id, 'Mark as expected')}${btn('rerun', t.id, 'Rerun')}</div>${probsOf(t).length || rerunOf(t) ? `<div class="bar">${probsOf(t).map(p => probChip(p, 1)).join('')}${rerunOf(t) ? `<span class="v">Rerun: ${rerunOf(t).st}</span>` : ''}</div>` : ''}`;
+function pointBox(t) {
+  const l = S.l, b = baseJob(), js = jobs(), cmds = js.map(j => command(j, t, l));
+  const diff = cmds[0].map((_, i) => new Set(cmds.map(c => c[i])).size > 1), nightly = js.some(j => j.db === undefined), s = nightly && step(t, l);
+  return `<div class="box"><div class="bar"><h3>Test point: ${t.fl},</h3>${seg('load', LOADS.map((_, i) => [i, nl(i)]), l)}<h3>events</h3></div>
+    <div class="tw" style="margin-top:8px"><table><thead><tr><th>Job</th><th class="num">Result</th>${b ? '<th class="num">Change</th>' : '<th class="num">To the best</th>'}<th class="num">Range of 5 samples</th><th>Log</th></tr></thead><tbody>${js.map(j => { const v = V(j, t, l), ref = b ? V(b, t, l) : js.map(x => V(x, t, l)).filter(x => x !== null).sort((x, y) => t.f.less ? x - y : y - x)[0], e = failure(j, t, l); return `<tr><td>${J(j)}</td><td class="num"><b class="${v === null ? 'c-fail' : ''}">${fmt(v)}</b></td><td class="num">${v === null || !ref || (b && isBase(j)) ? '' : Math.abs(v / ref - 1) < .005 && !b ? 'best' : pct(v / ref - 1)}</td><td class="num mu">${v === null ? '' : range5(j, t, l).map(fmt).join(' to ')}</td><td>${j.id === 412 || j.db === 'sqlite' ? btn('log', j.id, e ? esc(e) : 'Server log', 'lk') : '<span class="mu">no errors</span>'}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="ct" style="margin-top:14px">Command line${diff.some(Boolean) ? '<span>differences are marked</span>' : ''}</div>${js.map((j, k) => `<div class="cmd1">${J(j, '')}<code>${cmds[k].map((c, i) => diff[i] ? `<mark>${c}</mark>` : c).join(' ')}</code>${btn('cmd', j.id, 'Copy', 'b sml')}</div>`).join('')}
+    ${nightly ? `<div class="ct" style="margin-top:14px">Nightly jobs at this point<span>${s.v === 'same' ? 'no lasting change' : `${pct(s.d)} since #${runs[s.i].id}, ${runs[s.i].build}${COMMITS[runs[s.i].run] ? `: ${COMMITS[runs[s.i].run][1]}` : ''}`}</span></div>${chart('run', t, l, 120)}` : ''}</div>`;
+}
+const none = () => `<div class="pd mu">No tests match the filter. ${btn('reset', '', 'Show all tests', 'lk')}</div>`;
+// o.vals adds the values at the lowest and the highest load, o.inline opens the family under the row
+const span2 = (j, t) => { const a = LOADS.map((_, l) => V(j, t, l)).filter(x => x !== null); return `${fmt(a[0])} … ${fmt(a[a.length - 1])}`; };
+function trow(r, o) {
+  const t = r.t, on = S.open && S.t === t.id, multi = r.vs.length > 1;
+  const cells = [`<button class="nm">${o.short ? t.fl : t.name}</button>`];
+  if (o.vals) jobs().forEach(j => cells.push(`<span class="num">${span2(j, t)}</span>`));
+  if (r.w) cells.push(wstrip(r.w, t), r.w.text);
+  else { r.vs.forEach(x => cells.push(`<span class="cellj">${strip(x, t)}${o.norange ? '' : `<span class="rng c-${x.v === 'fail' ? 'noise' : x.v}">${rng(x)}</span>`}</span>`)); if (!multi) cells.push(o.brief ? pill(r.v) : `${pill(r.v)} <span class="mu sm">${r.v === 'same' ? '' : r.vs[0].text}</span>`); }
+  cells.push(marks(t));
+  const wide = r.w ? cells.length - 2 : -1;
+  return `<tr class="rw ${on ? 'on' : ''}" data-t="${t.id}">${cells.map((c, i) => `<td${i === wide ? ' class="tx"' : ''}>${c}</td>`).join('')}</tr>` + (o.inline && on ? `<tr><td colspan="${cells.length}" style="padding:0"><div class="drop">${family(t, {close: 1, fw: 260})}</div></td></tr>` : '');
+}
+const thead = o => `<tr><th>${o.short ? 'Flavour' : 'Test'}</th>${o.vals ? jobs().map(j => `<th>${J(j)}</th>`).join('') : ''}${S.C.base ? others().map(j => `<th>${o.vals ? 'Change' : J(j)}</th>`).join('') + (others().length > 1 ? '' : '<th>Result</th>') : '<th>Best at each load</th><th class="tx"></th>'}<th>Problems</th></tr>`;
+const table = (rows, o) => rows.length ? `<div class="tw"><table><thead>${thead(o)}</thead><tbody>${byFam(rows).map(g => `<tr class="fh"><td colspan="20">${g.f.title} <span class="mu sm">${g.f.metric}, ${g.f.less ? 'lower' : 'higher'} is better</span></td></tr>${g.rows.map(r => trow(r, {...o, short: 1})).join('')}`).join('')}</tbody></table></div>` : none();
+const hint = () => `<div class="mu sm" style="margin:0 0 8px">${S.C.base ? 'Five cells are the five loads, 0 to 8,000 events. ▲ better, ▼ worse, empty: no real change. The numbers are the change at the lowest … highest load.' : 'Five cells are the five loads, 0 to 8,000 events. The letter is the best job, = is a tie.'}</div>`;
+
+/* ================= The comparison screen, one layout per style ================= */
+const CMP = {
+  0: () => { const g = byFam(shown());
+    return head() + jobBar() + controls() + score() + flt() + hint() + (g.map(({f, rows}) => { const n = rows.filter(bad).length, c = S.col[f.id];
+      return `<section class="pn grp">${`<button class="gh" data-a="col" data-x="${f.id}" aria-expanded="${!c}"><span aria-hidden="true">${c ? '▸' : '▾'}</span>${f.title}<span class="mu sm" style="font-weight:400">${f.metric}, ${f.less ? 'lower' : 'higher'} is better</span>${n ? `<span class="v worse sp">${n} to review</span>` : ''}</button>`}${c ? '' : `<div class="tw"><table><thead>${thead({short: 1, vals: 1})}</thead><tbody>${rows.map(r => trow(r, {short: 1, vals: 1, inline: 1, brief: 1})).join('')}</tbody></table></div>`}</section>`; }).join('') || none()); },
+  1: () => ({quiet: `<div class="split"><div class="sc" data-k="l" style="padding:20px 24px">${head()}${jobBar()}${controls()}${score()}${flt()}${hint()}${table(shown(), {vals: !S.open, brief: S.open, norange: S.open && others().length > 1})}</div>${S.open ? `<aside class="sc drawer" data-k="d">${family(T[S.t], {close: 1, fw: 150, h: 130})}</aside>` : ''}</div>`}),
+  3: () => { const R = all(), b = baseJob(), rev = b ? R.filter(bad).sort((x, y) => RANK[x.v] - RANK[y.v]) : R.filter(r => r.w.who.size > 1 || r.v === 'fail'), good = b ? R.filter(r => r.v === 'better') : [];
+    const fams = [...new Set(rev.map(r => r.t.f))];
+    const lead = b ? `${plural(rev.length, 'test')} of ${R.length} ${rev.length === 1 ? 'needs' : 'need'} a decision, and ${good.length} only improved. In ${plural(R.filter(r => r.vs.some(x => x.v === 'mixed')).length, 'test')} the curves cross: the result depends on the load, so one number would mislead.` : `The best choice depends on the load in ${plural(R.filter(r => r.w.who.size > 1).length, 'test')} of ${R.length}. ${jobs().map(j => { const n = R.filter(r => r.w.who.size === 1 && r.w.who.has(j.id)).length; return n ? `${label(j)} alone is ahead in ${n}` : ''; }).filter(Boolean).join(', ')}.`;
+    return `<article class="doc"><div class="bar">${baseSel()}<span class="sp"></span>${btn('link', '', 'Copy link', 'b pri')}${btn('sum', '', 'Copy as Markdown')}${btn('print', '', 'Print')}</div><h1>${esc(S.C.title)}</h1><p class="mu">23 December 2026. ${envLine()}</p>${jobBar()}<p class="lead">${lead}</p><div class="sm">${score()}</div>
+      ${fams.map((f, i) => { const rs = R.filter(r => r.t.f === f); return `<h2>${i + 1}. ${f.title}</h2>${rs.map(r => b ? r.vs.filter(x => x.v !== 'same').map(x => `<p style="margin:0 0 4px"><b>${r.t.fl}${others().length > 1 ? ', ' + label(x.j) : ''}:</b> ${x.text.charAt(0).toLowerCase() + x.text.slice(1)}${x.v === 'noise' || /^Failed[^.]*$/.test(x.text) ? '' : ` (${rng(x)})`}.</p>`).join('') : `<p style="margin:0 0 4px"><b>${r.t.fl}:</b> ${r.w.text}.</p>`).join('')}<div style="margin-top:10px">${legend()}</div><div class="fam" style="--fw:230px">${f.tests.map(t => `<div><div class="ct">${t.fl}<span>${f.metric}</span></div>${chart('load', t, 0, 150)}</div>`).join('')}</div><div class="bar">${f.tests.flatMap(probsOf).filter((p, k, a) => a.indexOf(p) === k).map(p => probChip(p, 1) + ' <span class="sm">' + extLink(p.link) + '</span>').join('')}${b ? btn('bug', rs.find(bad).t.id, 'Report a bug', 'b sml') : ''}</div>`; }).join('')}
+      <h2>All results</h2><div class="sm">${hint()}</div>${table(R, {brief: 1, norange: others().length > 2})}</article>`; },
+  4: () => { const rows = shown(), b = baseJob();
+    const line = (r, j, first) => { const t = r.t, x = b && versus(j, t), w = r.w;
+      return `<tr class="${S.t === t.id ? 'on' : ''}"><td>${first ? `<button class="nm" data-a="sel" data-x="${t.id}">${t.fl}</button> ${marks(t)}` : ''}</td><td style="padding-right:8px">${jobs().length > 2 || !b ? J(j, '') : ''}</td>${LOADS.map((_, l) => { const v = V(j, t, l); let st, tx;
+        if (b) { const c = x.cells[l]; st = c.s === 'n' || c.s === 'u' ? 'background:color-mix(in srgb,var(--mu) 5%,var(--pn));color:var(--mu)' : cellBg(c) + ';font-weight:600'; tx = c.c === null ? 'failed' : pct(c.c); }
+        else { const win = w.cells[l].j === j; st = v === null ? 'background:var(--wo);color:var(--pn)' : win ? `background:color-mix(in srgb,var(--c${idx(j) + 1}) 34%,var(--pn));font-weight:700` : 'background:color-mix(in srgb,var(--mu) 5%,var(--pn))'; tx = fmt(v); }
+        return `<td><button class="hc" data-a="pt" data-x="${t.id}.${l}" style="${st}${S.t === t.id && S.l === l ? ';box-shadow:inset 0 0 0 2px var(--ink)' : ''}" aria-label="${esc(t.name)}, ${nl(l)} events, ${label(j)}: ${tx}">${tx}</button></td>`; }).join('')}</tr>`; };
+    return {panes: `<div class="sc" data-k="l">${head()}${jobBar()}${controls()}${score()}${flt()}<div class="mu sm" style="margin-bottom:4px">${b ? `Change to ${label(b)}. <b class="c-worse">Red</b> is worse, <b class="c-better">green</b> is better, gray is no real change.` : 'Values. The colored cell is the best at this load. No color means a tie.'}</div>${rows.length ? `<div class="tw"><table class="ht"><thead><tr><th>Events in the database</th><th></th>${LOADS.map((_, l) => `<th>${nl(l)}</th>`).join('')}</tr></thead><tbody>${byFam(rows).map(g => `<tr class="gr"><td colspan="7">${g.f.title} <span class="mu sm" style="font-weight:400">${g.f.metric}</span></td></tr>${g.rows.map(r => (b ? others() : jobs()).map((j, i) => line(r, j, !i)).join('') + (jobs().length > 2 ? '<tr aria-hidden="true"><td colspan="7" style="height:5px"></td></tr>' : '')).join('')}`).join('')}</tbody></table></div>` : none()}</div><div class="sc" data-k="d">${family(T[S.t], {fw: S.ax === 'load' ? 165 : 150})}</div>`}; },
+  5: () => { const q = queue(), rev = all().filter(bad), n = rev.filter(r => marks(r.t)).length;
+    return {panes: `<div class="sc lst" data-k="l"><div class="pd"><h1 style="font-size:17px">${esc(S.C.title)}</h1>${S.C.base ? `<div class="mu sm" style="margin:4px 0 8px">${n} of ${rev.length} tests to review have a decision</div><div class="pg"><i style="width:${rev.length ? n / rev.length * 100 : 100}%"></i></div>` : '<div class="mu sm" style="margin:4px 0">No baseline: nothing is worse or better, so there is nothing to sign off. Choose a baseline to get a queue.</div>'}<div class="bar" style="margin-top:12px">${search()}<select data-set="v" data-k="v" aria-label="Show">${filters().map(([k, l, c]) => `<option value="${k}" ${S.v === k ? 'selected' : ''}>${k === 'all' && S.C.base ? 'Changed' : l + ' ' + c}</option>`).join('')}</select></div></div>${q.map(r => `<button class="it ${r.t.id === S.t ? 'on' : ''} ${marks(r.t) ? 'done' : ''}" data-t="${r.t.id}"><span class="nmx">${r.t.name}</span>${r.w ? `<span class="bar" style="margin-top:4px">${wstrip(r.w, r.t)}</span>` : r.vs.map(x => `<span class="bar" style="margin-top:4px">${others().length > 1 ? J(x.j, '') : ''}${strip(x, r.t)}<span class="sp">${probsOf(r.t).length && x === r.vs[0] ? `<span class="dec">${probsOf(r.t).map(p => 'P-' + p.id).join(', ')}</span>` : `<b class="sm c-${x.v}">${VN[x.v]}</b>`}</span></span>`).join('')}</button>`).join('') || none()}</div>
+      <div class="sc rd" data-k="d"><div><div class="hdr"><div>${jobBar()}${controls()}</div><div class="bar">${btn('mv', -1, 'Previous')}${btn('mv', 1, 'Next')}${btn('link', '', 'Copy link', 'b pri')}</div></div>${family(T[S.t], {big: 22, fw: 200})}</div></div>`}; },
+  7: () => { const b = baseJob(), g = byFam(shown());
+    const ln = (cls, s, j, t, vals, tx) => `<button class="ln ${cls}" data-t="${t.id}"><span>${s}</span><span>${J(j, '')}</span><span>${t.fl}</span>${vals.map((v, l) => `<span class="num" data-l="${l}">${v}</span>`).join('')}<span>${tx}</span></button>`;
+    const vals = (j, t) => LOADS.map((_, l) => fmt(V(j, t, l)));
+    const block = r => b ? ln('o', '−', b, r.t, vals(b, r.t), 'baseline') + r.vs.map(x => ln({worse: 'worse', fail: 'fail', better: 'better', mixed: 'noise'}[x.v] || '', '+', x.j, r.t, x.cells.map((c, l) => c.s === 'w' || c.s === 'b' || c.s === 'f' ? `<b class="c-${{w: 'worse', b: 'better', f: 'fail'}[c.s]}">${fmt(V(x.j, r.t, l))}</b>` : fmt(V(x.j, r.t, l))), `<b class="c-${x.v}">${x.v === 'same' ? '' : VN[x.v]}</b> ${x.v === 'same' ? '' : rng(x)} ${x === r.vs[0] ? marks(r.t).replace(/<button class="prb"[^>]*>/g, '<span class="prb">').replace(/<\/button>/g, '</span>') : ''}`)).join('') : jobs().map((j, i) => ln('', '', j, r.t, LOADS.map((_, l) => r.w.cells[l].j === j ? `<b style="box-shadow:inset 0 -3px var(--c${idx(j) + 1})">${fmt(V(j, r.t, l))}</b>` : fmt(V(j, r.t, l))), i ? '' : r.w.text)).join('');
+    return `${head()}${jobBar()}${controls()}${score()}${flt()}<div class="dg"><div class="fl"><div class="mu sm" style="padding:4px 8px">Tests</div>${FAMS.map(f => { const n = all().filter(r => r.t.f === f && bad(r)).length; return `<button data-a="jump" data-x="${f.id}"><span>${f.title}</span>${n ? `<b class="c-worse">${n}</b>` : ''}</button>`; }).join('')}</div><div style="min-width:0">${g.map(({f, rows}) => `<section class="pn hk" data-g="${f.id}"><header><span>${f.title}</span><span class="mu" style="font-weight:400">${f.metric}, ${f.less ? 'lower' : 'higher'} is better</span></header><div class="tw"><div class="ln hd"><span></span><span></span><span>Events</span>${LOADS.map((_, l) => `<span class="num">${nl(l)}</span>`).join('')}<span></span></div>${rows.map(block).join('')}</div>${S.open && rows.some(r => r.t.id === S.t) ? `<div class="cm">${family(T[S.t], {close: 1, fw: 240})}</div>` : ''}</section>`).join('') || none()}</div></div>`; },
+  9: () => ({panes: `<div class="cmd"><span class="pr" aria-hidden="true">&gt;</span>${search(S.C.base ? 'type to filter: worse, crosses, search, 64 workers' : 'type to filter: sqlite, search, 64 workers')}${controls()}${btn('link', '', 'Copy link')}</div><div class="sc" data-k="l"><div class="pd" style="padding-bottom:0"><h1 style="font-size:14px;margin-bottom:8px">${esc(S.C.title)}</h1>${jobBar()}${score()}<div class="bar" style="margin:8px 0">${chips()}</div></div>${table(shown(), {brief: 1, norange: others().length > 2})}</div><div class="sc" data-k="d">${family(T[S.t], {big: 14, fw: 165, h: 130})}</div><div class="ft"><span><kbd>j</kbd> <kbd>k</kbd> test</span><span><kbd>h</kbd> <kbd>l</kbd> load</span><span><kbd>b</kbd> bug</span><span><kbd>e</kbd> expected</span><span><kbd>r</kbd> rerun</span><span><kbd>c</kbd> copy command</span><span><kbd>/</kbd> filter</span></div>`}),
+};
+
+/* ================= Logs ================= */
+const ts = s => { const [h, m, x] = s.split(':'); return +h * 3600 + +m * 60 + +x; };
+const clock = s => [s / 3600, s / 60 % 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':');
+const RZ = [['WARN', 'toolkit::api::canonical_error_layer', 'canonical error middleware: wrapping a foreign error response status=503 instance="/readyz"'], ['ERROR', 'toolkit::api::canonical_error_layer', 'canonical error response (server) status=503 instance="/readyz" description="Service Unavailable"'], ['ERROR', 'tower_http::trace::on_failure', 'response failed classification=Status code: 503 Service Unavailable latency=0 ms']];
+const START = [['WARN', 'grpc_hub::gear', 'grpc-hub internal_auth is unset; every inbound gRPC RPC on this hub is UNAUTHENTICATED'], ['WARN', 'api_gateway::gear', 'platform routes are declared but no `internal_auth` is configured; every request to them will be refused with 401'], ['WARN', 'event_broker::infra::storage::facade', 'request refused: the cluster cache is not wired yet'], ['WARN', 'toolkit::runtime::host_runtime', 'Timed out waiting for REST host to bind']];
+// Raw text first, then the same parser as for a real log
+function rawLog(id) {
+  const out = [], add = (s, m) => out.push([s, `2026-12-23T${clock(s)}.${String(Math.floor(s % 1 * 1000)).padStart(3, '0')}Z ${m[0].padStart(5)} ${m[1]}: ${m[2]}`]);
+  if (id === 17) {
+    const a = ts('15:46:49');
+    [['api_gateway::gear', 'REST host bound on a wildcard address with no `advertise_uri`; skipping directory registration endpoint'], START[0].slice(1), ['toolkit::runtime::host_runtime', "proxy-wiring: consumer's owner gear name does not match any registered gear"], ['grpc_hub::gear', "gRPC hub UDS directory is owned by uid 0, not this service's uid 1000"], ['audit_service::infra::consumer', 'audit events cannot be read now topic="cf.core.audit.raw.v1"'], ['audit_service::infra::consumer', 'audit events cannot be read now topic="cf.core.audit.enrichment.v1"']].forEach((m, i) => add(a + .1 + i * .05, ['WARN', ...m]));
+    [START[1], START[2], START[3], ['WARN', 'toolkit::runtime::host_runtime', 'directory-register: REST host endpoint unavailable; skipping REST provider registration'], ['WARN', 'event_broker::infra::specification::provisioning', 'topic provisioning failed; retried on the next pass'], ['WARN', 'event_broker::api::rest::error', 'answering 503 with the generic body error=storage backend unavailable'], ['WARN', 'audit_service_sdk::recorder::outbox', 'audit events wait in the outbox gear=audit-service error=service_unavailable']].forEach((m, i) => { add(a + .4 + i * .05, m); add(a + 5 + i * .05, m); });
+    for (let i = 0; i < 88; i++) RZ.forEach((m, k) => add(a + .49 + i * .1275 + k * .00002, m));
+  } else {
+    const a = ts('02:03:00');
+    START.forEach((m, i) => add(a + 1 + i * .2, m)); for (let i = 0; i < 24; i++) RZ.forEach((m, k) => add(a + 2 + i * .125 + k * .0001, m));
+    if (id === 412) { const f = ts('02:06:31'); for (let i = 0; i < 41; i++) add(f - 20 + i * .8, ['WARN', 'event_broker::delivery::queue', `delivery queue is full, workers wait queue=4096 waiting=${20 + i}`]); for (let i = 0; i < 3; i++) add(f + i * 4.1, ['ERROR', 'event_broker::delivery::worker', `delivery failed worker=${17 + i * 20} error=connection reset by peer (os error 104)`]); }
+    else { const f = ts('02:04:52'); for (let i = 0; i < 212; i++) add(f + i * .07, ['ERROR', 'audit_service::infra::storage', `write failed worker=${i % 64} attempt=${1 + i % 5} error=database is locked (5)`]); add(f + 15, ['ERROR', 'audit_service::api::submit', 'request failed status=500 error=database is locked (5)']); }
+  }
+  return out.sort((x, y) => x[0] - y[0]).map(x => x[1]).join('\n');
+}
+const LOGS = {412: {name: 'Job #412, Audit nightly', from: ts('02:03:20'), to: ts('02:15:10'), t: 5, l: 3}, 415: {name: 'Job #415, SQLite', from: ts('02:03:20'), to: ts('02:18:05'), t: 2, l: 4}, 17: {name: 'Your job #17 (lines rebuilt)', from: ts('15:47:03.3'), to: ts('15:58:07')}};
+const parsed = {};
+function parse(id) {
+  if (parsed[id]) return parsed[id];
+  const L = LOGS[id], G = new Map(), lines = [];
+  rawLog(id).split('\n').forEach(s => { const m = s.match(/^\S+T(\d\d:\d\d:[\d.]+)Z\s+(\w+)\s+(\S+): (.*)$/); if (!m) return; const at = ts(m[1]), run = at >= L.from && at <= L.to; lines.push({s, at, lv: m[2], run});
+    const k = m[2] + m[3] + m[4].replace(/\d+/g, 'N') + run; if (!G.has(k)) G.set(k, {lv: m[2], src: m[3], msg: m[4], n: 0, a: at, run, ex: []}); const g = G.get(k); g.n++; g.b = at; if (g.ex.length < 3) g.ex.push(s); });
+  return parsed[id] = {lines, groups: [...G.values()].sort((x, y) => y.run - x.run || (y.lv === 'ERROR') - (x.lv === 'ERROR') || y.n - x.n)};
+}
+function logPage() {
+  const L = LOGS[S.log], P = parse(S.log), c = (lv, run) => P.lines.filter(x => x.lv === lv && (run === undefined || x.run === run)).length, e = c('ERROR', true);
+  const from = Math.min(P.lines[0].at, L.from) - 2, to = L.to, B = 90, bin = Array.from({length: B}, () => [0, 0]); P.lines.forEach(x => { const q = bin[Math.min(B - 1, Math.floor((x.at - from) / (to - from) * B))]; q[0]++; if (x.lv === 'ERROR') q[1]++; });
+  const hi = Math.max(...bin.map(q => q[0])), test = L.t === undefined ? null : T[L.t];
+  const gs = P.groups.filter(g => (S.lf === 'all' || (S.lf === 'run' ? g.run : g.lv === S.lf)) && (g.msg + g.src).toLowerCase().includes(S.lq.toLowerCase()));
+  return `<div class="hdr"><div><h1>Server log</h1><div class="mu">${P.lines.length} lines, ${P.groups.length} different messages</div></div><div class="bar"><label>Job <select data-set="log" data-k="log">${[412, 415, 17].map(k => `<option value="${k}" ${+S.log === k ? 'selected' : ''}>${LOGS[k].name}</option>`).join('')}</select></label>${btn('say', 'Opens the complete file, as the link does today', 'Open the full file')}</div></div>
+    <div class="pn pd"><p style="font-size:16px;margin-bottom:4px"><b class="${e ? 'c-worse' : 'c-better'}">${e ? `${plural(e, 'error')} during the tests` : 'No errors during the tests'}</b></p><p class="mu" style="margin:0">${e ? `They began at ${clock(P.groups.find(g => g.run && g.lv === 'ERROR').a)}, while this test was running: ${btn('pt', `${L.t}.${L.l}`, test.name + ', ' + nl(L.l) + ' events', 'lk')}. ` : ''}${c('ERROR', false)} errors and ${c('WARN', false)} warnings came before the first test, while the server was starting.</p>
+      <div class="tl" aria-hidden="true"><div style="left:${(L.from - from) / (to - from) * 100}%;right:0">tests run</div>${bin.map(q => `<i class="${q[1] ? 'e' : ''}" style="height:${q[0] ? Math.max(4, q[0] / hi * 100) : 0}%" title="${plural(q[0], 'line')}, ${plural(q[1], 'error')}"></i>`).join('')}</div><div class="bar mu sm" style="margin-top:4px"><span>${clock(from)}</span><span class="sp">${clock(to)}</span></div></div>
+    <div class="bar flt">${[['run', 'During the tests'], ['ERROR', 'Errors'], ['WARN', 'Warnings'], ['all', 'All']].map(([k, l]) => btn('lf', k, l, 'b', S.lf === k)).join('')}<span class="sp"></span><input type="search" data-k="lq" data-f="lq" value="${esc(S.lq)}" placeholder="Find in the log" aria-label="Find in the log">${seg('raw', [['', 'Grouped'], ['1', 'Lines']], S.raw ? '1' : '')}</div>
+    ${S.raw ? `<pre style="max-height:420px">${esc(P.lines.filter(x => (S.lf === 'all' || (S.lf === 'run' ? x.run : x.lv === S.lf)) && x.s.toLowerCase().includes(S.lq.toLowerCase())).map(x => x.s).join('\n')) || 'No lines match'}</pre>` : `<div class="pn tw">${gs.length ? `<table><thead><tr><th>Level</th><th class="num">Lines</th><th>When</th><th>Message</th></tr></thead><tbody>${gs.map(g => `<tr><td class="lv ${g.lv === 'ERROR' ? 'c-worse' : 'c-mixed'}">${g.lv}</td><td class="num"><b>${g.n}</b></td><td style="white-space:nowrap">${clock(g.a)}${g.n > 1 ? ' to ' + clock(g.b) : ''}<div class="mu sm">${g.run ? 'during the tests' : 'at the start'}</div></td><td><details><summary><code>${esc(g.msg)}</code><div class="mu sm">${esc(g.src)}</div></summary><pre>${esc(g.ex.join('\n'))}${g.n > 3 ? `\n… ${g.n - 3} more` : ''}</pre></details></td></tr>`).join('')}</tbody></table>` : `<div class="pd mu">${S.lf === 'run' && !S.lq ? 'The server wrote no warnings or errors during the tests.' : 'No messages match.'} ${btn('lf', 'all', 'Show all messages', 'lk')}</div>`}</div>`}`;
+}
+
+/* ================= The other screens ================= */
+const probLine = p => `<tr class="rw" data-a="prob" data-x="${p.id}"><td><b class="${p.kind === 'bug' ? 'kb' : 'ke'}">${p.kind === 'bug' ? 'Bug' : 'Expected'}</b></td><td><button class="nm" style="white-space:normal">P-${p.id} ${esc(p.title)}</button><div class="mu sm">${plural(p.tests.length, 'test')}, last seen in #${Math.max(...p.jobs)}</div></td><td>${extLink(p.link)}<div class="mu sm">${p.by}, ${p.at}</div></td></tr>`;
+const nightlyRows = () => { const c = S.C; S.C = SAVED[1]; const r = all().filter(bad); S.C = c; return r; };
+const vsRel = j => { let w = 0; T.forEach(t => { const x = versus(j, t, JOB[402]); if (['worse', 'mixed'].includes(x.v)) w++; }); return w; };
+const jobRes = j => j.st === 'none' ? '<span class="v noise">No results</span>' : j.st === 'stop' ? '<span class="v">Cancelled</span>' : j.id === 402 ? '<span class="v">Baseline</span>' : j.db !== undefined ? '<span class="mu">other suite settings</span>' : vsRel(j) ? `<span class="v worse">${vsRel(j)} to review</span>` : '<span class="v">No change</span>';
+const SCR = {
+  home: () => { const r = nightlyRows(), un = r.filter(x => !probsOf(x.t).length && !rerunOf(x.t)), op = PROBS.filter(p => p.open);
+    return `<div class="hdr"><div><h1>Audit gear</h1><div class="mu">Last nightly job #412 finished at 02:15</div></div></div><div class="cols"><div><h2 style="margin-top:6px">Needs a decision</h2><div class="pn">${un.length ? un.map(x => `<div class="att"><div>${pill(x.v)}</div><div><b>${x.t.name}</b><div class="mu">${x.vs[0].text}, ${rng(x.vs[0])}</div></div><div>${btn('open2', x.t.id, 'Review')}</div></div>`).join('') : '<div class="pd mu">Every degraded test of job #412 has a decision.</div>'}</div>
+      <h2>Open problems</h2><div class="pn tw"><table><tbody>${op.map(probLine).join('') || '<tr><td class="mu">No open problems</td></tr>'}</tbody></table></div>
+      <h2>Reruns</h2><div class="pn tw"><table><tbody>${S.reruns.map(q => `<tr class="rw" data-a="pt" data-x="${q.t}.${q.l}"><td><button class="nm">${T[q.t].name}, ${nl(q.l)} events</button></td><td class="mu">#${q.job}</td><td>${q.st}</td></tr>`).join('')}</tbody></table></div></div>
+      <div><h2 style="margin-top:6px">Running now</h2><div class="pn pd"><b>#413 Audit nightly, arm64</b><div class="pg" style="margin:8px 0"><i style="width:62%"></i></div><div class="mu">16 of 26 tests, 5 min left</div></div>
+      <h2>Server logs</h2><div class="pn pd"><div>${btn('log', 412, '#412: 3 errors during the tests', 'lk')}</div><div style="margin-top:6px">${btn('log', 415, '#415: 213 errors during the tests', 'lk')}</div><div class="mu sm" style="margin-top:6px">Errors before the first test are not counted.</div></div>
+      <h2>Comparisons</h2><div class="pn pd">${SAVED.slice(-5).reverse().map(c => `<div style="margin:4px 0">${btn('saved', c.id, esc(c.title), 'lk')} <span class="mu sm">${plural(c.jobs.length, 'job')}</span></div>`).join('')}</div></div></div>`; },
+  jobs: () => `<div class="hdr"><div><h1>Jobs</h1><div class="mu">Select 2 to 5 jobs to compare them</div></div>${btn('say', 'Opens the form for a manual upload', 'Upload results')}</div><div class="pn tw"><table><thead><tr><th>Select</th><th>Job</th><th>Against 2.4.0</th><th>Storage</th><th>Build</th><th class="num">Tests</th><th class="num">Duration</th><th class="num">Finished</th><th>Log</th></tr></thead><tbody>${[...JOBS].reverse().slice(0, 14).map(j => `<tr><td><input type="checkbox" data-k="p${j.id}" data-a="pick" data-x="${j.id}" ${S.pick.includes(j.id) ? 'checked' : ''} ${j.st !== 'ok' || (S.pick.length > 4 && !S.pick.includes(j.id)) ? 'disabled' : ''} aria-label="Select job ${j.id}"></td><td><b>#${j.id} ${j.title}</b></td><td>${jobRes(j)}</td><td>${j.storage}</td><td>${j.build}</td><td class="num">${j.tests}</td><td class="num">${j.dur} min</td><td class="num">${j.at}</td><td>${LOGS[j.id] ? btn('log', j.id, `${parse(j.id).lines.filter(x => x.run && x.lv === 'ERROR').length} errors`, 'lk') : '<span class="mu">no errors</span>'}</td></tr>`).join('')}</tbody></table></div>${S.pick.length ? `<div class="selbar"><span>${plural(S.pick.length, 'job')} selected</span>${S.pick.length > 1 ? btn('make', '', `Compare ${S.pick.length} jobs`) : '<span>Select one more to compare</span>'}${btn('unpick', '', 'Clear')}</div>` : ''}`,
+  list: () => `<div class="hdr"><div><h1>Comparisons</h1><div class="mu">Every comparison has a permanent link</div></div>${btn('new', '', 'New comparison', 'b pri')}</div><div class="pn tw"><table><thead><tr><th>Comparison</th><th>Jobs</th><th>Baseline</th><th></th></tr></thead><tbody>${[...SAVED].reverse().map(c => { const lb = labels(c.jobs); return `<tr><td>${btn('saved', c.id, esc(c.title), 'nm')}</td><td>${lb.map(esc).join(', ')}</td><td>${c.base ? lb[c.jobs.indexOf(c.base)] : '<span class="mu">none, side by side</span>'}</td><td class="num">${btn('linkof', c.id, 'Copy link', 'b sml')}</td></tr>`; }).join('')}</tbody></table></div>`,
+  reg: () => { const keep = S.C; S.C = SAVED[1];
+    const R = T.map(t => { const s = LOADS.map((_, l) => step(t, l)), ws = s.map(x => x.v), l = s.reduce((a, x, i) => x.v !== 'same' && (s[a].v === 'same' || Math.abs(x.d) > Math.abs(s[a].d)) ? i : a, 0); return {t, s, l, v: ws.includes('worse') && ws.includes('better') ? 'mixed' : ws.includes('worse') ? 'worse' : ws.includes('better') ? 'better' : 'same'}; });
+    const card = r => `<div class="pn rc ${r.v}"><div class="bar" style="flex-wrap:nowrap;align-items:flex-start"><button class="nm" data-a="open2" data-x="${r.t.id}">${r.t.name}</button><span class="sp">${pill(r.v)}</span></div><div class="sm mu" style="margin:4px 0 6px">At ${nl(r.l)} events: ${pct(r.s[r.l].d)} since #${runs[r.s[r.l].i].id}. ${COMMITS[runs[r.s[r.l].i].run] ? COMMITS[runs[r.s[r.l].i].run][1] : ''}</div>${chart('run', r.t, r.l, 120)}<div class="bar sm" style="margin-top:8px"><span class="mu">By load</span><span class="stp">${r.s.map((x, l) => { const c = {c: x.d, s: {better: 'b', worse: 'w', same: 'n'}[x.v]}; return `<span style="${cellBg(c)}" title="${nl(l)} events: ${pct(x.d)}">${GL[c.s]}</span>`; }).join('')}</span><span class="sp">${marks(r.t)}</span></div></div>`;
+    const sec = (v, title) => { const a = R.filter(r => r.v === v); return a.length ? `<h2>${title} (${a.length})</h2><div class="sg">${a.map(card).join('')}</div>` : ''; };
+    const h = `<div class="hdr"><div><h1>Regressions: Audit nightly</h1><div class="mu">14 jobs, ${JOBS[0].build} to ${JOB[412].build}. Each chart shows the load with the largest change.</div></div>${thrSel()}</div>${sec('worse', 'Got worse')}${sec('mixed', 'Better at some loads, worse at others')}${sec('better', 'Improved')}<h2>No lasting change</h2><div class="pn pd">${R.filter(r => r.v === 'same').map(r => r.t.name).join('. ')}.</div>`;
+    S.C = keep; return h; },
+  probs: () => { const p = PROBS.find(x => x.id === S.prob) || PROBS[0];
+    return `<div class="hdr"><div><h1>Problems</h1><div class="mu">One problem can cover many tests and many jobs</div></div></div><div class="cols" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)"><div class="pn tw" style="align-self:start"><table><tbody>${[...PROBS].sort((a, b) => b.open - a.open || b.id - a.id).map(x => probLine(x).replace('class="rw"', `class="rw ${x === p ? 'on' : ''}"`).replace('last seen', x.open ? 'last seen' : 'closed, last seen')).join('')}</tbody></table></div><div class="pn pd">${p ? `<div class="bar"><b class="${p.kind === 'bug' ? 'kb' : 'ke'}">${p.kind === 'bug' ? 'Bug' : 'Expected'}</b><span class="mu">P-${p.id}, ${p.open ? 'open' : 'closed'}</span><span class="sp">${extLink(p.link)}</span></div><h1 style="margin:6px 0 12px">${esc(p.title)}</h1><div style="margin-bottom:12px">${md(p.desc) || '<span class="mu">No description</span>'}</div><div class="ct">Tests</div>${p.tests.map(i => `<div style="margin:4px 0">${btn('open2', i, T[i].name, 'lk')}</div>`).join('')}<div class="ct" style="margin-top:12px">Seen in jobs</div><div>${p.jobs.map(x => '#' + x).join(', ')}</div><div class="bar" style="margin-top:16px">${btn('editp', p.id, 'Edit')}${btn('toggle', p.id, p.open ? 'Close problem' : 'Reopen')}</div>` : ''}</div></div>`; },
+  log: logPage,
+};
+const NAV = [['home', 'Home'], ['jobs', 'Jobs'], ['list', 'Comparisons'], ['reg', 'Regressions'], ['probs', 'Problems']];
+
+/* ================= Dialogs ================= */
+const linkInfo = u => { if (!u) return '<span class="mu">GitHub, GitLab, Jira and YouTrack links are recognized</span>'; const t = tracker(u); return t ? `Recognized: <b>${t[0]} ${esc(t[1])}</b>` : '<span class="c-worse">Paste a full link that starts with https://</span>'; };
+const autoTitle = ids => ids.length ? list(labels(ids).map((x, i) => JOB[ids[i]].db !== undefined ? x.split(' ')[0] : x)) : '';
+const DLG = {
+  problem: d => { const t = T[d.t], bug = d.kind === 'bug', fam = t.f;
+    return `<div class="bar"><h1>${d.id ? 'Edit P-' + d.id : bug ? 'Report a bug' : 'Mark as expected'}</h1>${btn('cancel', '', 'Close', 'b sml sp')}</div>${d.id ? '' : `<div style="margin-top:12px">${seg('dmode', [['new', bug ? 'New bug' : 'New reason'], ['old', 'Attach to an existing problem']], d.mode)}</div>`}
+      ${d.mode === 'old' ? `<label class="fld"><span>Find a problem</span><input type="search" data-k="dq" data-f="dlg.q" value="${esc(d.q)}" placeholder="Title or number"></label><div class="pick">${PROBS.filter(p => p.open && ('p-' + p.id + ' ' + p.title).toLowerCase().includes(d.q.toLowerCase())).map(p => `<button data-a="dpick" data-x="${p.id}" aria-pressed="${d.pick === p.id}">P-${p.id} ${esc(p.title)} <span class="mu sm">${p.kind === 'bug' ? 'bug' : 'expected'}, ${plural(p.tests.length, 'test')}</span></button>`).join('') || '<div class="pd mu">Nothing found</div>'}</div>`
+      : `<label class="fld"><span>Title</span><input type="text" data-k="dt" data-f="dlg.title" value="${esc(d.title)}"></label><div class="fld"><span class="bar">Description, Markdown ${seg('dprev', [['', 'Write'], ['1', 'Preview']], d.prev ? '1' : '')}</span>${d.prev ? `<div class="md">${md(d.desc) || '<span class="mu">Nothing to preview</span>'}</div>` : `<textarea data-k="dd" data-f="dlg.desc" aria-label="Description">${esc(d.desc)}</textarea>`}</div><label class="fld"><span>External issue</span><input type="text" data-k="dl" data-f="dlg.link" value="${esc(d.link)}" placeholder="https://github.com/org/repo/issues/1"></label><div class="sm" id="linkinfo">${linkInfo(d.link)}</div>`}
+      <div class="fld"><span>Applies to ${fam.title}</span>${fam.tests.map(x => `<label class="chk"><input type="checkbox" data-a="dtest" data-x="${x.id}" ${d.tests.includes(x.id) ? 'checked' : ''}>${x.fl}</label>`).join('')}</div>
+      ${!bug && d.mode === 'new' && !d.id ? `<label class="chk"><input type="checkbox" data-a="dlevel" data-x="" ${d.level ? 'checked' : ''}><span>Use the new result as the normal level<br><span class="mu sm">Later jobs are compared with it, so the same change is not reported again</span></span></label>` : ''}
+      <div class="c-worse sm" id="derr" role="alert">${d.err || ''}</div><div class="bar" style="margin-top:14px">${btn('dsave', '', d.id ? 'Save' : d.mode === 'old' ? 'Attach' : bug ? 'Create bug' : 'Save as expected', 'b pri')}${btn('cancel', '', 'Cancel')}</div>`; },
+  cmp: d => { const lb = labels(d.jobs), x = differs(d.jobs);
+    return `<div class="bar"><h1>${d.edit ? 'Edit comparison' : 'New comparison'}</h1>${btn('cancel', '', 'Close', 'b sml sp')}</div><label class="fld"><span>Title</span><input type="text" data-k="ct" data-f="dlg.title" value="${esc(d.title)}"></label>
+      <div class="fld"><span>Jobs, 2 to 5</span>${d.jobs.map((id, i) => `<div class="bar" style="margin:5px 0"><span class="j"><i style="--c:var(--c${i + 1})">${LET[i]}</i><b>${lb[i]}</b></span><span class="mu">#${id} ${JOB[id].title}, ${JOB[id].storage}, ${JOB[id].build}</span><span class="sp bar">${i ? `<button class="b sml" data-a="cup" data-x="${i}" aria-label="Move ${lb[i]} up">↑</button>` : ''}<button class="b sml" data-a="cdel" data-x="${id}" aria-label="Remove ${lb[i]}">Remove</button></span></div>`).join('')}${d.jobs.length < 5 ? `<select data-set="cadd" data-k="cadd" aria-label="Add a job"><option value="">Add a job…</option>${[...JOBS].reverse().filter(j => j.st === 'ok' && !d.jobs.includes(j.id)).map(j => `<option value="${j.id}">#${j.id} ${j.title}, ${j.storage}, ${j.build}</option>`).join('')}</select>` : ''}</div>
+      ${d.jobs.length > 1 ? `<div class="env">${x.d.length ? `The jobs differ in: <b>${list(x.d).toLowerCase()}</b>.` : 'The jobs have the same build, storage and host.'} ${x.d.length > 1 ? 'With more than one difference it is hard to tell which one causes a change.' : ''}</div>` : ''}
+      <div class="fld"><span>How to compare</span><label class="chk"><input type="radio" name="cb" data-a="cbase" data-x="0" ${d.base ? '' : 'checked'}><span>Side by side<br><span class="mu sm">Shows which job is best at each load. For storages, hosts or settings.</span></span></label>${d.jobs.map((id, i) => `<label class="chk"><input type="radio" name="cb" data-a="cbase" data-x="${id}" ${d.base === id ? 'checked' : ''}><span>Against ${lb[i]} as the baseline</span></label>`).join('')}</div>
+      <div class="c-worse sm" role="alert">${d.err || ''}</div><div class="bar" style="margin-top:14px">${btn('csave', '', d.edit ? 'Save' : 'Create and copy link', 'b pri')}${btn('cancel', '', 'Cancel')}</div>`; },
+};
+
+/* ================= Styles ================= */
+const SERL = {c1: '#257de0', c2: '#f47230', c3: '#00b894', c4: '#f2a600', c5: '#ee7fac'}, SERD = {c1: '#338ced', c2: '#e76624', c3: '#00a888', c4: '#d28e05', c5: '#e24d8b'};
+const LIGHT = {bg: '#f5f7f8', pn: '#ffffff', ink: '#1d252b', mu: '#59656e', ln: '#dfe4e8', lk: '#b4bec5', ac: '#1767ab', at: '#ffffff', wo: '#b8291e', be: '#17713a', no: '#855200', bs: '#96a1a9', sel: '#e6eff7', ...SERL};
+const DARK = {bg: '#121518', pn: '#1a1e22', ink: '#e6e9eb', mu: '#9aa4ac', ln: '#2d3338', lk: '#4a535a', ac: '#66b0ee', at: '#0c1217', wo: '#ff8375', be: '#5fcf8b', no: '#e3b341', bs: '#737d85', sel: '#25313b', ...SERD};
+const ST = {
+  0: {no: 1, n: 'Evolution', best: 'everyone who already knows PerfTracker', cost: 'lowest', d: 'Your grouping by workers. Values of every job in columns, details open in place.', risk: 'with 4 or 5 jobs the table gets wide.', l: {}, k: {}},
+  1: {no: 2, n: 'Quiet', side: 1, best: 'daily use by mixed teams', cost: 'medium', d: 'The list stays in view, all flavours of a test open beside it.', risk: 'the panel takes almost half of the page.', l: {bg: '#f4f6f5', ac: '#0c6e62', sel: '#e4f0ed', ln: '#e0e5e3'}, k: {ac: '#4fc3b2', sel: '#1f3531'}},
+  3: {no: 4, n: 'Report', best: 'sharing a result', cost: 'low, as an extra view', d: 'Says in words where the curves cross. Prints well.', risk: 'long for daily triage.', l: {bg: '#fbfcfe', ink: '#16203a', mu: '#56607a', ln: '#d5dbe8', ac: '#23479c', sel: '#e8edf8'}, k: {ac: '#93b1f5', sel: '#26304a'}},
+  4: {no: 5, n: 'Matrix', best: 'finding where and at which load jobs differ', cost: 'medium', d: 'A line for every job, a cell for every load. Works the same for 2 and for 5 jobs.', risk: 'a long page with many jobs.', l: {bg: '#f3f3f6', ac: '#5b3a86', sel: '#ece7f4', ln: '#dcdce3'}, k: {ac: '#c3a3ee', sel: '#322a3e'}},
+  5: {no: 6, n: 'Inbox', side: 1, best: 'QA who sign off every change', cost: 'highest', d: 'A queue of changes to decide on: bug, expected or rerun.', risk: 'of little use without a baseline.', l: {bg: '#f7f6fa', ac: '#6a35b1', sel: '#eee7f8', ln: '#e3dfeb'}, k: {ac: '#c5a1f5', sel: '#32283f'}},
+  7: {no: 8, n: 'Diff', best: 'developers who come from a pull request', cost: 'medium', d: 'Old and new values at every load, line under line.', risk: 'you compare numbers, not shapes, until you open a test.', l: {bg: '#ffffff', ac: '#0a5fc0', ln: '#d5dbe1', sel: '#eaf2fc'}, k: {}},
+  9: {no: 10, n: 'Console', dark: 1, best: 'performance engineers with long sessions', cost: 'medium', d: 'Dense, with the keyboard: j, k for tests, h, l for loads, c copies the command.', risk: 'hard to start with.', l: {bg: '#ffffff', ac: '#0a6b74', sel: '#dff0f1'}, k: {bg: '#0e1420', pn: '#0e1420', ink: '#dbe3f0', mu: '#8d9ab0', ln: '#243046', lk: '#3a4963', ac: '#5fd0d8', at: '#06181a', sel: '#1b2a40'}},
+};
+const KEYS = Object.keys(ST).map(Number);
+function mock(i) {
+  const s = ST[i], dark = !!s.dark !== !!S.alt[i], pal = {...(dark ? DARK : LIGHT), ...(dark ? s.k : s.l)};
+  const vars = Object.entries(pal).map(([k, v]) => `--${k}:${v}`).join(';');
+  const b = S.scr === 'cmp' ? CMP[i]() : SCR[S.scr](), q = b.quiet, on = k => S.scr === k || (k === 'list' && S.scr === 'cmp') || (k === 'jobs' && S.scr === 'log');
+  return `<div class="m s${i} ${s.side ? 'side' : ''} ${S.compact ? 'compact' : ''}" style="${vars};color-scheme:${dark ? 'dark' : 'light'}"><div class="in" ${S.dlg ? 'inert' : ''}><nav class="nav" aria-label="PerfTracker"><div class="br">PerfTracker</div>${NAV.map(([k, l]) => `<button class="nv" data-a="go" data-x="${k}" ${on(k) ? 'aria-current="page"' : ''}>${l}</button>`).join('')}<span class="prj">Audit gear</span></nav><div class="mn ${b.panes ? 'panes' : ''}" data-k="m" ${q ? 'style="padding:0;overflow:hidden"' : ''}>${q || b.panes || b}</div></div>${S.dlg ? `<div class="ov" data-k="ov"><div class="dlg" role="dialog" aria-modal="true" aria-label="${S.dlg.type === 'cmp' ? 'Comparison' : 'Problem'}">${DLG[S.dlg.type](S.dlg)}</div></div>` : ''}</div>`;
+}
+
+/* ================= Gallery pages ================= */
+const REQ = [
+  ['1. Compare 2 or more jobs, share a link', 'Jobs: select 2 to 5, then Compare. The dialog names the jobs by what differs, for example PostgreSQL, SQLite, MariaDB. The link keeps the jobs, the baseline and the open test point. It works in this file: copy it and open it in a new tab.', 'Comparisons with several jobs and permanent links exist. New: automatic names, the choice of a baseline, and a link to a test point.'],
+  ['2. Exact command line of a test point', 'Click a point in a chart or a cell. The panel shows the command of every job, with the differences marked, and a Copy button.', 'The field "cmdline" of a test exists, but your client leaves it empty. Jobs #16 and #17 have a command only for the whole job. The client has to send it.'],
+  ['3. Bugs, expected results and reruns', 'A dialog with a title, a Markdown description with preview, a link to GitHub, GitLab, Jira or YouTrack, or attaching to an existing problem. One problem covers many tests and jobs. Home shows what has no decision yet, open problems and reruns.', 'New tables for problems and for their tests. A rerun needs a hook to your CI, because PerfTracker does not start tests itself.'],
+  ['4. Server log with quick parsing', 'Equal messages are grouped, and errors during the tests are separated from errors at the start. Open Jobs, then Log, and choose "Your job #17": 284 lines become 16 messages, and none came during the tests.', 'Data exists: the log is an artifact, and tests have begin and end times. Parse it once, after the upload.'],
+  ['5. Grouping by workers', 'All styles group by test, with workers or tenants as flavours. In Evolution the groups fold as in version 1.', 'The groups of your suite already work this way. The search tests need a group per query.'],
+  ['6. Regressions, greenish', 'Improved tests have a green card and a green line, degraded tests a red one. "Better" is green everywhere now.', 'Interface only.'],
+  ['7. Three or more jobs, and curves that cross', 'No single number. Each test has five cells, one per load, and a sentence: "Better up to 2,000 events, worse from 4,000". Charts show all flavours next to each other, for any number of jobs. Switch the axis between events and workers.', 'Data exists. The server has to calculate the state for each load instead of one ratio.'],
+  ['8. Keep the baseline comparison', 'Choose any job as the baseline, or none. With a baseline you see better or worse. Without one you see which job is best at each load.', 'New field in the comparison.'],
+];
+function gallery() {
+  return `<div class="g-page" data-k="g"><h1>PerfTracker styles, version 2</h1><p>Seven styles with your requirements built in. All of them work with 2 to 5 jobs. Choose an example to see how every style handles it:</p><p class="g-ex">${exSel()}</p><p>Your state stays when you switch styles. The test names come from your suite, all numbers are generated, and the commands are examples.</p>
+    <p><b>My suggestion:</b> Quiet as the main style, with the table of Matrix as its second view, and Report as the view behind a shared link.</p>
+    <div class="g-grid">${KEYS.map(i => `<div class="g-card"><div class="g-thumb"><div inert style="display:contents">${mock(i)}</div><button class="g-open" data-a="view" data-x="${i}" aria-label="Open ${ST[i].n}"></button></div><h3>${ST[i].no}. ${ST[i].n}${S.fav.includes(i) ? ' (shortlisted)' : ''}</h3><p>${ST[i].d}</p></div>`).join('')}</div></div>`;
+}
+const exSel = () => `<label>Example <select data-set="ex" data-k="ex">${SAVED.map(c => `<option value="${c.id}" ${S.C.jobs.join() === c.jobs.join() && S.C.base === c.base ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select></label>`;
+const reqs = () => `<div class="g-page"><h1>Your requirements</h1><p>How version 2 answers each point, and what PerfTracker needs for it.</p><div class="g-tw"><table><thead><tr><th>Requirement</th><th>In the mocks</th><th>What PerfTracker needs</th></tr></thead><tbody>${REQ.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <h2>More suggestions</h2><div class="g-tw"><table><thead><tr><th>Suggestion</th><th>Why</th></tr></thead><tbody>${[
+    ['Compare with one baseline, not with every pair', 'Today the table has a change column for each pair of jobs: 3 columns for 3 jobs, 10 columns for 5 jobs.'],
+    ['Calculate a decrease in the usual way', 'Today a result that falls from 100 to 50 is shown as −100%, and from 100 to 20 as −400%. Most people expect −50% and −80%.'],
+    ['Warn when jobs differ in more than one thing', 'If both the storage and the build differ, you cannot tell which one caused the change. The dialog for a new comparison says so.'],
+    ['Let an expected change set a new normal level', 'Otherwise the same accepted change is reported again every night.'],
+    ['Attach a repeated problem automatically', 'If the same test is still worse in the next job, add the job to the open problem instead of asking again.'],
+  ].map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+function summary() {
+  const url = shareUrl(S.C), b = baseJob();
+  const lines = b ? all().filter(r => r.v !== 'same').map(r => `| ${r.t.name} | ${r.vs.map(x => `${VN[x.v]}: ${rng(x)}`).join(' | ')} |`) : all().map(r => `| ${r.t.name} | ${r.w.text} |`);
+  const cols = b ? others().map(label) : ['Best'];
+  return `**${S.C.title}**\n${envLine()}${b ? ` Baseline: ${label(b)}. Change at the lowest … highest load.` : ''}\n${url}\n\n| Test | ${cols.join(' | ')} |\n|---|${cols.map(() => '---').join('|')}|\n${lines.join('\n')}\n`;
+}
+
+/* ================= Link, rendering, events ================= */
+const hash = (c, view = S.view, pt = true) => '#' + new URLSearchParams({s: typeof view === 'number' ? ST[view].no : view, p: S.scr, j: c.jobs.join('.'), b: c.base, n: c.title, ...(pt ? {t: S.t, l: S.l} : {})}).toString();
+const shareUrl = c => location.href.split('#')[0] + '#' + new URLSearchParams({s: typeof S.view === 'number' ? ST[S.view].no : 2, p: 'cmp', j: c.jobs.join('.'), b: c.base, n: c.title, t: S.t, l: S.l}).toString();
+function load() {
+  const p = new URLSearchParams(location.hash.slice(1)), s = p.get('s');
+  if (!s) return;
+  const k = KEYS.find(x => ST[x].no === +s); S.view = k !== undefined ? k : s === 'reqs' ? 'reqs' : 'all';
+  const js = (p.get('j') || '').split('.').map(Number).filter((x, i, a) => JOB[x] && JOB[x].st === 'ok' && a.indexOf(x) === i).slice(0, 5);
+  if (js.length > 1) S.C = {id: 0, title: p.get('n') || autoTitle(js), jobs: js, base: js.includes(+p.get('b')) ? +p.get('b') : 0};
+  const int = (k, n) => /^\d+$/.test(p.get(k)) && +p.get(k) < n;
+  if (int('t', T.length)) S.t = +p.get('t'); if (int('l', 5)) S.l = +p.get('l');
+  const scr = p.get('p'); S.scr = S.view !== 'all' && (scr === 'cmp' || Object.hasOwn(SCR, scr)) ? scr : 'cmp';
+}
+const $ = id => document.getElementById(id), stage = $('stage');
+let toastT;
+function toast(s) { $('toast').textContent = s; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 3600); }
+const copy = (text, done) => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(done), () => toast('The browser did not allow copying'));
+const fit = () => stage.querySelectorAll('.g-thumb').forEach(t => { t.querySelector('.m').style.transform = `scale(${t.clientWidth / 1280})`; });
+function render(reset) {
+  unpoint();
+  const a = document.activeElement, k = a && a.dataset ? a.dataset.k : null, txt = k && a.matches('input[type=search],input[type=text],textarea'), pos = txt ? a.selectionStart : null, sc = {};
+  if (!reset) stage.querySelectorAll('[data-k]').forEach(e => { sc[e.dataset.k] = e.scrollTop; });
+  const cur = v => S.view === v ? 'aria-current="page"' : '';
+  $('bar').innerHTML = `<button data-a="view" data-x="all" ${cur('all')}>All styles</button><button data-a="view" data-x="reqs" ${cur('reqs')}>Your requirements</button><span class="sep"></span>` + KEYS.map(i => `<button data-a="view" data-x="${i}" ${cur(i)}>${ST[i].no} ${ST[i].n}${S.fav.includes(i) ? ' ★' : ''}</button>`).join('');
+  const s = ST[S.view]; $('note').hidden = !s;
+  if (s) $('note').innerHTML = `<div class="grow"><b>Best for</b> ${s.best}. <b>Effort:</b> ${s.cost}. <b>Weak point:</b> ${s.risk}</div>${S.scr === 'cmp' ? exSel() : ''}<button data-a="alt">${!!s.dark !== !!S.alt[S.view] ? 'Light' : 'Dark'} version</button><button data-a="compact" aria-pressed="${S.compact}">Compact rows</button><button data-a="fav" aria-pressed="${S.fav.includes(S.view)}">Shortlist</button>`;
+  stage.innerHTML = S.view === 'all' ? gallery() : S.view === 'reqs' ? reqs() : mock(S.view);
+  fit(); hydrate(stage);
+  if (!reset) stage.querySelectorAll('[data-k]').forEach(e => { if (sc[e.dataset.k]) e.scrollTop = sc[e.dataset.k]; });
+  if (k) { const e = document.querySelector(`[data-k="${k}"]`); if (e) { e.focus({preventScroll: true}); if (txt) e.setSelectionRange(pos, pos); } }
+  try { history.replaceState(null, '', hash(S.C)); } catch (e) {}
+  if (reset) { const c = $('bar').querySelector('[aria-current]'); if (c) c.scrollIntoView({block: 'nearest', inline: 'nearest'}); }
+}
+const focusDlg = () => { const e = stage.querySelector('.dlg input[type=text],.dlg input[type=search]'); if (e) e.focus(); };
+const keepRow = () => { const e = stage.querySelector('tr.rw.on,.it.on,.ht tr.on'); if (e) e.scrollIntoView({block: 'nearest'}); };
+function openCmp(c) { S.C = clone(c); S.v = 'all'; S.q = ''; S.scr = 'cmp'; S.open = true; if (!c.base) S.rel = false; }
+function problem(kind, t) { const near = row(T[t]); S.dlg = {type: 'problem', kind, t, mode: 'new', title: `${T[t].f.title}: ${kind === 'bug' ? 'degradation' : 'expected change'} at ${T[t].fl}`, desc: S.C.base ? near.vs.map(x => `- **${label(x.j)}**: ${x.text.toLowerCase()} (${rng(x)})`).join('\n') : '', link: '', q: '', pick: 0, tests: [t], prev: false, level: true}; render(); focusDlg(); }
+function move(d) { const q = S.view === 5 ? queue() : byFam(shown()).flatMap(g => g.rows); if (!q.length) return; const i = q.findIndex(r => r.t.id === S.t); S.t = q[i < 0 ? 0 : Math.max(0, Math.min(q.length - 1, i + d))].t.id; S.open = true; render(); keepRow(); }
+const fresh = fn => { fn(); render(true); };
+const ACT = {
+  view: x => { S.dlg = null; fresh(() => { S.view = /^\d/.test(x) ? +x : x; if (x === 'all') S.scr = 'cmp'; }); },
+  go: x => fresh(() => { S.scr = x; }),
+  alt: () => { S.alt[S.view] = !S.alt[S.view]; render(); },
+  compact: () => { S.compact = !S.compact; render(); },
+  fav: () => { const i = S.fav.indexOf(S.view); if (i < 0) S.fav.push(S.view); else S.fav.splice(i, 1); store(); render(); },
+  v: x => { S.v = x; render(); }, rel: x => { S.rel = !!x; render(); }, ax: x => { S.ax = x; render(); },
+  sel: x => { S.t = +x; S.open = true; render(); }, load: x => { S.l = +x; render(); },
+  pt: x => { const [t, l] = x.split('.'); S.t = +t; S.l = +l; S.open = true; if (S.scr !== 'cmp') { const log = S.scr === 'log' ? +S.log : 0; openCmp(log === 415 ? SAVED[0] : SAVED[1]); return render(true), keepRow(); } render(); },
+  open2: x => { S.t = +x; openCmp(SAVED[1]); const r = row(T[S.t]).vs[0], c = r.cells.map(q => q.c === null ? 9 : q.s === 'w' ? Math.abs(q.c) : 0); if (Math.max(...c)) S.l = c.indexOf(Math.max(...c)); render(true); keepRow(); },
+  close: () => { S.open = false; render(); }, reset: () => { S.v = 'all'; S.q = ''; render(); },
+  col: x => { S.col[x] = !S.col[x]; render(); }, mv: x => move(+x),
+  jump: x => { const e = stage.querySelector(`[data-g="${x}"]`); if (e) e.scrollIntoView({block: 'start'}); },
+  link: () => copy(shareUrl(S.C), 'The link is copied. It keeps the jobs, the baseline and the test point'),
+  linkof: x => { const c = SAVED.find(q => q.id === +x); copy(shareUrl(c), 'The link is copied'); },
+  sum: () => copy(summary(), 'The summary is copied as Markdown'), print: () => window.print(),
+  cmd: x => copy(command(JOB[x], T[S.t], S.l).join(' '), 'The command is copied'),
+  say: x => toast('In PerfTracker: ' + x[0].toLowerCase() + x.slice(1)),
+  drop: x => { S.C.jobs = S.C.jobs.filter(j => j !== +x); if (S.C.base === +x) S.C.base = 0; S.C.title = autoTitle(S.C.jobs); S.v = 'all'; render(); },
+  pick: x => { S.pick = S.pick.includes(+x) ? S.pick.filter(q => q !== +x) : [...S.pick, +x]; render(); }, unpick: () => { S.pick = []; render(); },
+  make: () => { const ids = [...S.pick].sort((a, b) => a - b), d = differs(ids); S.dlg = {type: 'cmp', jobs: ids, base: d.d.includes('Storage') && ids.every(i => JOB[i].db !== undefined) ? 0 : ids[0], title: autoTitle(ids), auto: true}; render(); focusDlg(); },
+  new: () => { S.dlg = {type: 'cmp', jobs: [], base: 0, title: '', auto: true}; render(); focusDlg(); },
+  edit: () => { S.dlg = {type: 'cmp', edit: true, ...clone(S.C), type2: 0}; S.dlg.type = 'cmp'; render(); focusDlg(); },
+  cup: x => { const j = S.dlg.jobs; [j[x - 1], j[x]] = [j[x], j[x - 1]]; if (S.dlg.auto) S.dlg.title = autoTitle(j); render(); },
+  cdel: x => { const d = S.dlg; d.jobs = d.jobs.filter(j => j !== +x); if (d.base === +x) d.base = 0; if (d.auto) d.title = autoTitle(d.jobs); render(); },
+  cbase: x => { S.dlg.base = +x; render(); },
+  csave: () => { const d = S.dlg; if (d.jobs.length < 2) { d.err = 'Add at least 2 jobs'; return render(); }
+    const c = {id: d.edit && d.id > 4 ? d.id : Math.max(...SAVED.map(q => q.id)) + 1, title: d.title.trim() || autoTitle(d.jobs), jobs: d.jobs, base: d.base}, i = SAVED.findIndex(q => q.id === c.id);
+    if (i < 0) SAVED.push(c); else SAVED[i] = c; store(); S.dlg = null; S.pick = []; openCmp(c); render(true); copy(shareUrl(c), d.edit ? 'Saved. The new link is copied' : 'The comparison is created and its link is copied'); },
+  saved: x => { openCmp(SAVED.find(c => c.id === +x)); render(true); },
+  bug: x => problem('bug', +x), exp: x => problem('expected', +x),
+  rerun: x => { const o = others(), job = o[o.length - 1].id; S.reruns.unshift({t: +x, l: S.l, job, st: 'Queued'}); render(); toast(`${T[x].name}, ${nl(S.l)} events: the rerun is queued. See Home`); },
+  prob: x => { S.prob = +x; S.scr = 'probs'; render(true); },
+  editp: x => { const p = PROBS.find(q => q.id === +x); S.dlg = {type: 'problem', mode: 'new', q: '', pick: 0, prev: false, t: p.tests[0], ...clone(p)}; render(); focusDlg(); },
+  toggle: x => { const p = PROBS.find(q => q.id === +x); p.open = !p.open; store(); render(); toast(p.open ? 'The problem is open again' : 'The problem is closed'); },
+  dmode: x => { S.dlg.mode = x; S.dlg.err = ''; render(); focusDlg(); }, dprev: x => { S.dlg.prev = !!x; render(); }, dpick: x => { S.dlg.pick = +x; render(); },
+  dtest: x => { const d = S.dlg; d.tests = d.tests.includes(+x) ? d.tests.filter(q => q !== +x) : [...d.tests, +x]; render(); }, dlevel: () => { S.dlg.level = !S.dlg.level; },
+  dsave: () => { const d = S.dlg, seen = S.C.jobs.filter(j => j !== S.C.base);
+    d.err = !d.tests.length ? 'Choose at least one test' : d.mode === 'old' ? (d.pick ? '' : 'Choose a problem') : !d.title.trim() ? 'Enter a title' : d.link && !tracker(d.link) ? 'The external link is not valid' : '';
+    if (d.err) return render();
+    let p = PROBS.find(q => q.id === (d.mode === 'old' ? d.pick : d.id));
+    if (d.mode === 'old') { p.tests = [...new Set([...p.tests, ...d.tests])]; p.jobs = [...new Set([...p.jobs, ...seen])]; }
+    else if (p) Object.assign(p, {title: d.title.trim(), desc: d.desc, link: d.link, tests: d.tests});
+    else { p = {id: Math.max(0, ...PROBS.map(q => q.id)) + 1, kind: d.kind, title: d.title.trim(), desc: d.desc, link: d.link, tests: d.tests, jobs: seen, by: 'You', at: 'today', open: true}; PROBS.push(p); }
+    store(); S.dlg = null; render(); toast(d.mode === 'old' ? `Attached to P-${p.id}` : d.id ? 'Saved' : `P-${p.id} is created. See Home and Problems`); },
+  cancel: () => { S.dlg = null; render(); },
+  log: x => fresh(() => { S.log = +x; S.lf = 'run'; S.lq = ''; S.raw = false; S.scr = 'log'; }),
+  lf: x => { S.lf = x; render(); }, raw: x => { S.raw = !!x; render(); },
+};
+document.addEventListener('click', ev => {
+  const c = ev.target.closest('.ch');
+  if (c && c._x) { if (c._x.pick && c._i !== undefined && !c.closest('[inert]')) { const [t, l] = c._x.pick(c._i); S.t = t; S.l = l; render(); } return; }
+  if (ev.target.closest('a')) return;
+  const e = ev.target.closest('[data-a]'), r = ev.target.closest('[data-t]');
+  if (e && (!r || r.contains(e))) return ACT[e.dataset.a](e.dataset.x);
+  if (r) { const q = ev.target.closest('[data-l]'), t = +r.dataset.t; if (q) { S.l = +q.dataset.l; S.t = t; S.open = true; } else if (S.t === t && S.open && [0, 1, 3, 7].includes(S.view)) S.open = false; else { S.t = t; S.open = true; } if (S.view === 3 && S.scr === 'cmp') S.view = 1; render(); }
+});
+document.addEventListener('change', ev => {
+  const k = ev.target.dataset && ev.target.dataset.set, v = ev.target.value; if (!k) return;
+  if (k === 'base') { S.C.base = +v; S.v = 'all'; if (!+v) S.rel = false; } else if (k === 'thr') S.thr = +v; else if (k === 'log') { S.log = +v; S.lf = 'run'; } else if (k === 'ex') openCmp(SAVED.find(c => c.id === +v));
+  else if (k === 'cadd') { if (v) { S.dlg.jobs.push(+v); S.dlg.err = ''; if (S.dlg.auto) S.dlg.title = autoTitle(S.dlg.jobs); } } else S[k] = v;
+  render();
+});
+document.addEventListener('input', ev => {
+  const f = ev.target.dataset.f; if (!f) return;
+  if (f.startsWith('dlg.')) { const k = f.slice(4); S.dlg[k] = ev.target.value; if (k === 'title') S.dlg.auto = false; if (k === 'q') render(); if (k === 'link') $('linkinfo').innerHTML = linkInfo(ev.target.value); return; }
+  S[f] = ev.target.value; render();
+});
+document.addEventListener('pointermove', ev => {
+  const c = ev.target.closest && ev.target.closest('.ch'); if (!c || !c._x) { if (!tip.hidden) unpoint(); return; }
+  const x = ev.clientX - c.getBoundingClientRect().left; let i = 0; c._x.xs.forEach((v, n) => { if (Math.abs(v - x) < Math.abs(c._x.xs[i] - x)) i = n; });
+  c._i = i; point(c, i, ev.clientX, ev.clientY);
+});
+document.addEventListener('focusin', ev => { const c = ev.target; if (c.classList.contains('ch') && c._x && c.matches(':focus-visible')) { c._i = c._x.xs.length - 1; const b = c.getBoundingClientRect(); point(c, c._i, b.left + c._x.xs[c._i], b.top); } });
+document.addEventListener('focusout', ev => { if (ev.target.classList && ev.target.classList.contains('ch')) unpoint(); });
+document.addEventListener('keydown', ev => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const a = document.activeElement, key = ev.key;
+  if (S.dlg) { if (key === 'Escape') ACT.cancel(); return; }
+  if (a.matches('input[type=search],input[type=text],textarea,select')) { if (key === 'Escape') a.blur(); return; }
+  if (a.classList.contains('ch') && a._x) {
+    if (/^Arrow(Left|Right)$/.test(key)) { a._i = Math.max(0, Math.min(a._x.xs.length - 1, a._i + (key === 'ArrowLeft' ? -1 : 1))); const b = a.getBoundingClientRect(); ev.preventDefault(); return point(a, a._i, b.left + a._x.xs[a._i], b.top); }
+    if (key === 'Enter' && a._x.pick) { [S.t, S.l] = a._x.pick(a._i); return render(); }
+  }
+  if (typeof S.view !== 'number') return;
+  if (key === 'ArrowRight' || key === 'ArrowLeft') return ACT.view(String(KEYS[(KEYS.indexOf(S.view) + (key === 'ArrowRight' ? 1 : KEYS.length - 1)) % KEYS.length]));
+  if (S.scr !== 'cmp') return;
+  const act = {j: () => move(1), k: () => move(-1), h: () => ACT.load(Math.max(0, S.l - 1)), l: () => ACT.load(Math.min(4, S.l + 1)), b: () => problem('bug', S.t), e: () => problem('expected', S.t), r: () => ACT.rerun(S.t), c: () => ACT.cmd(S.C.jobs[S.C.jobs.length - 1]), Escape: ACT.close, '/': () => { const q = stage.querySelector('[data-f=q]'); if (q) q.focus(); }}[key];
+  if (act) { ev.preventDefault(); act(); }
+});
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { fit(); hydrate(stage); }, 80); });
+addEventListener('hashchange', () => { load(); render(true); });
+load(); render(true);
+</script>
+</body>
+</html>

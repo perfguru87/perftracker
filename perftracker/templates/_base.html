@@ -25,6 +25,10 @@
   <link rel="stylesheet" type="text/css" href="{% static 'css/datatable.css' %}"/>
   <link rel="stylesheet" type="text/css" href="{% static 'css/perftracker.css' %}"/>
 
+  {% if skin == 'new' %}
+  {% include '_nav_new.html' %}
+  <link rel="stylesheet" type="text/css" href="{% static 'css/pt_new_pages.css' %}"/>
+  {% else %}
   <nav class="navbar navbar-inverse navbar-static-top">
     <div class="container-fluid">
 
@@ -50,6 +54,10 @@
         </ul>
 
         <ul class="nav navbar-nav navbar-right" id="navbar_right">
+          <li id="pt_skins" role="group" aria-label="Skin">
+            {% for name, title in skins %}<a href="?skin={{ name }}" onclick="var u = new URL(location.href); u.searchParams.set('skin', '{{ name }}'); this.href = u.href" {% if name == skin %}aria-current="true"{% endif %}
+              title="{% if name == skin %}You use this skin now{% else %}Switch to the {{ title|lower }} skin{% endif %}">{{ title }}</a>{% endfor %}
+          </li>
           <li class="dropdown" style="display:none;" id="pt_username">
             <a href="#" id="username">username</a>
           </li>
@@ -114,12 +122,22 @@
 
       initialize_nav_bar(api_ver);
   });
+
+  // The cookie keeps the skin. The parameter must not get into the links that people copy
+  (function() {
+      var url = new URL(window.location.href);
+      if (url.searchParams.has('skin')) {
+          url.searchParams.delete('skin');
+          window.history.replaceState(null, '', url);
+      }
+  })();
   </script>
+  {% endif %}
 
   <div class="container">
     <h1>{% block title %}(no title){% endblock %}{% block title_tail %}{% endblock %}</h1>
 
-        {% autoescape off %}{% bootstrap_messages %}{% endautoescape %}
+        {% bootstrap_messages %}
 
         {% block content %}(no content){% endblock %}
   </div>

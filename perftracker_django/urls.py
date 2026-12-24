@@ -54,6 +54,7 @@ urlpatterns = [
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/tables$', views.pt_job_tables_info_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/group/$', views.pt_job_group_all_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)$', views.pt_job_id_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/log/$', views.pt_job_test_log_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_uuid>[0-9a-fA-F-]{36})/heartbeat$', views.pt_job_heartbeat_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_uuid>[0-9a-fA-F-]{36})$', views.pt_job_tests_patch_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/status/$', views.pt_job_status_json),
@@ -61,12 +62,19 @@ urlpatterns = [
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_farm/(?P<hw_id>\d+)$', views.pt_hwfarm_node_id_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_farm/$', views.pt_hwfarm_node_all_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_lock/(?P<id>\d+)$', views.pt_hwfarm_node_lock_id_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_lock/timeline/$', views.pt_hwfarm_locks_timeline_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/hw_lock/$', views.pt_hwfarm_node_lock_all_json),
 
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/artifact/$', views.pt_artifact_meta_all_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/artifact/(?P<uuid>[0-9a-fA-F-]+)$', views.pt_artifact_meta_id_json),
     re_path(r'^api/v\d+.\d+/(?P<project_id>\d+)/artifact_content/(?P<uuid>[0-9a-fA-F-]+)$', views.pt_artifact_content_id),
 
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/results/$', views.pt_results_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/history/$', views.pt_history_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/problem/$', views.pt_problem_all_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/problem/(?P<problem_id>\d+)$', views.pt_problem_id_json),
+
+    path('<int:project_id>/problem/', views.pt_problem_all_html, name='Problems'),
     path('<int:project_id>/home/', views.pt_home_html, name='Home'),
     path('<int:project_id>/job/<int:job_id>', views.pt_job_id_html, name='Jobs'),
     path('<int:project_id>/job/', views.pt_job_all_html, name='Jobs'),

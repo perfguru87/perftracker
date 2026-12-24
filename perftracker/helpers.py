@@ -6,6 +6,11 @@ from rest_framework import serializers
 from django.utils.dateparse import parse_datetime
 
 
+def pt_storable(text):
+    """PostgreSQL can't store NUL characters and halves of surrogate pairs, which a JSON can have"""
+    return text.replace('\0', '').encode('utf-8', 'replace').decode('utf-8')
+
+
 class PTDurationField(serializers.DurationField):
     def to_representation(self, value):
         return int(round(value.total_seconds()))
@@ -204,6 +209,27 @@ class PTJson:
 
     def get_datetime(self, key, defval=None, require=False):
         return self._get_value(key, defval, require, parse_datetime, 'datetime')
+
+    def get_datetime_tz(self, key, defval=None):
+        """A datetime without a time zone can't be compared with the others"""
+        v = self.get_datetime(key, defval)
+        if v is not None and v.utcoffset() is None:
+            self._raise("%s: '%s' datetime object must include timezone: %s" % (self.obj_name, key, v))
+        return v
+
+    def get_objects(self, key):
+        """A list of json objects"""
+        v = self.get_list(key)
+        if not isinstance(v, list) or not all(isinstance(i, dict) for i in v):
+            self._raise("%s: '%s' must be a list of objects" % (self.obj_name, key))
+        return v
+
+    def get_numbers(self, key, require=False):
+        """A list of numbers. NaN and Infinity are not numbers: they can't be shown and compared"""
+        v = self.get_list(key, require=require)
+        if not isinstance(v, list) or not all(type(i) in (int, float) and abs(i) <= 1e100 for i in v):
+            self._raise("%s: '%s' must be a list of numbers" % (self.obj_name, key))
+        return v
 
     def get_bool(self, key, defval=False, require=False):
         def _bool(v):

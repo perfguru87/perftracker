@@ -23,22 +23,22 @@ class TestModel(models.Model):
     uuid        = models.UUIDField(default=uuid.uuid1, editable=False, help_text="test run uuid", db_index=True)
     tag         = models.CharField(max_length=512, help_text="Test tag used for resuts comparisons: Disk sequential read", db_index=True)
     binary      = models.CharField(max_length=128, help_text="Test binary: hdd_seq_read.exe")
-    cmdline     = models.CharField(max_length=1024, help_text="Test cmdline: -f /root/file/ -O 100M -s 1")
+    cmdline     = models.TextField(help_text="Test cmdline: -f /root/file/ -O 100M -s 1")
     group       = models.CharField(max_length=TEST_GROUP_TAG_LENGTH, help_text="Test group tag")
-    description = models.CharField(max_length=1024, help_text="Test description: disk sequential read test by 1M blocks")
+    description = models.TextField(help_text="Test description: disk sequential read test by 1M blocks")
 
-    scores      = models.CharField(max_length=16384, help_text="Raw test scores: [12.21, 14.23, 12.94]")
+    scores      = models.TextField(help_text="Raw test scores: [12.21, 14.23, 12.94]")
     scores_rejected = models.IntegerField(default=0, help_text="Number of scores rejected")
 
-    deviations  = models.CharField(max_length=1024, help_text="Test deviations: [0.02, 0.03, 0.01]")
+    deviations  = models.TextField(help_text="Test deviations: [0.02, 0.03, 0.01]")
     deviations_rejected = models.IntegerField(default=0, help_text="Number of deviations rejected")
 
     samples     = models.IntegerField(help_text="Number of test samples (iterations)", default=1)
 
     category    = models.CharField(max_length=128, help_text="Test category: 1-thread")
     metrics     = models.CharField(max_length=64, help_text="Test result metrics: MB/s")
-    links       = models.CharField(max_length=1024, help_text="Test links json: {'test logs': 'http://logs.localdomain/231241.log'}")
-    attribs     = models.CharField(max_length=1024, help_text="Custom test attributes json: {'version': '12.3'}")
+    links       = models.TextField(help_text="Test links json: {'test logs': 'http://logs.localdomain/231241.log'}")
+    attribs     = models.TextField(help_text="Custom test attributes json: {'version': '12.3'}")
     less_better = models.BooleanField(help_text="Set to True if 'less' score is better")
     errors      = models.IntegerField(help_text="Number of test errors")
     warnings    = models.IntegerField(help_text="Number of test warnings")
@@ -89,14 +89,16 @@ class TestModel(models.Model):
         self.status = j.get_str('status', "SUCCESS")
 
         if self.pt_status_is_failed():
-            scores = j.get_list('scores', defval=[])
+            scores = j.get_numbers('scores')
         else:
             score = j.get_float('score', defval=None)
             if score is None:
-                scores = j.get_list('scores', require=True)
+                scores = j.get_numbers('scores', require=True)
             else:
+                if not abs(score) <= 1e100:  # NaN too
+                    raise SuspiciousOperation("%s: 'score' must be a number" % self.tag)
                 scores = [score]
-        deviations = j.get_list('deviations')
+        deviations = j.get_numbers('deviations')
 
         self.scores = str(scores)
         self.deviations = str(deviations) if deviations else str([0] * len(scores))
@@ -106,8 +108,8 @@ class TestModel(models.Model):
         self.links = json.dumps(j.get_dict('links'))
         self.attribs = json.dumps(j.get_dict('attribs'))
         self.less_better = j.get_bool('less_better')
-        self.begin = j.get_datetime('begin')
-        self.end = j.get_datetime('end')
+        self.begin = j.get_datetime_tz('begin')
+        self.end = j.get_datetime_tz('end')
         self.loops = j.get_int('loops')
         if self.status not in TEST_STATUSES:
             raise SuspiciousOperation("invalid 'status' value '%s', must be one of: %s" % (self.status, str(TEST_STATUSES)))
@@ -150,11 +152,6 @@ class TestModel(models.Model):
         self.avg_plusmin = int(round(100 * abs(self.avg_dev / self.avg_score))) if self.avg_score else 0
         self.min_plusmin = int(round(100 * abs(self.min_dev / self.min_score))) if self.min_score else 0
         self.max_plusmin = int(round(100 * abs(self.max_dev / self.max_score))) if self.max_score else 0
-
-        if self.begin and (self.begin.tzinfo is None or self.begin.tzinfo.utcoffset(self.begin) is None):
-            raise SuspiciousOperation("'begin' datetime object must include timezone: %s" % str(self.begin))
-        if self.end and (self.end.tzinfo is None or self.end.tzinfo.utcoffset(self.end) is None):
-            raise SuspiciousOperation("'end' datetime object must include timezone: %s" % str(self.end))
 
     def pt_save(self):
         try:

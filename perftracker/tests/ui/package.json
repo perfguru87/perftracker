@@ -1,0 +1,12 @@
+{
+  "name": "perftracker-ui-tests",
+  "description": "Tests of static/js/pt_new.js, run them with 'make test-ui'",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0"
+  }
+}

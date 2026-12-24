@@ -1,0 +1,30 @@
+# Runs the tests of every pull request, and of every push, also in the forks
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: ['**']  # not the tags, release.yml tests them
+
+permissions:
+  contents: read
+
+# A new push cancels the tests of the previous one
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-server
+
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-ui

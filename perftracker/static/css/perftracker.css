@@ -675,3 +675,30 @@ table.dataTable.display tr th {
 .pt_home_legend { display: flex; gap: 12px; margin-bottom: 6px; color: #666; font-size: 0.85em; }
 .pt_home_legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; }
 .pt_home_legend_max { margin-left: auto; }
+
+/* the switcher of the skins, on the top right */
+#pt_skins {
+  display: flex;
+  margin: 10px 10px 0 15px;
+}
+
+#pt_skins a {
+  padding: 4px 10px;
+  border: 1px solid #777;
+  color: #ddd;
+}
+
+#pt_skins a:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+#pt_skins a:last-child {
+  border-radius: 0 4px 4px 0;
+  border-left: 0;
+}
+
+#pt_skins a[aria-current],
+#pt_skins a:hover {
+  background: #ddd;
+  color: #222;
+}

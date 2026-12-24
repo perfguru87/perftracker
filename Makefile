@@ -1,3 +1,4 @@
+DOCKER       ?= docker
 COMPOSE      ?= docker compose
 TEST_COMPOSE  = $(COMPOSE) -f docker-compose.test.yml
 
@@ -5,12 +6,12 @@ TEST_COMPOSE  = $(COMPOSE) -f docker-compose.test.yml
 port = $$($(COMPOSE) port $(1) $(2) | head -n 1 | sed 's/.*://')
 
 .DEFAULT_GOAL := help
-.PHONY: help build run stop status logs urls test
+.PHONY: help build run stop status logs urls test test-server test-ui
 
 help: ## Show this help
 	@echo "Usage: make <target>"
 	@echo
-	@awk -F ':.*## ' '/^[a-z]+:.*## / { printf "  %-8s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 build: .env ## Build the perftracker docker image
 	$(COMPOSE) build
@@ -37,9 +38,15 @@ urls: ## Print URLs of the running stack
 	@echo "  VictoriaMetrics   http://localhost:$(call port,victoriametrics,8428)/vmui/"
 	@echo
 
-test: ## Run the tests in docker, does not affect the running stack
+test: test-ui test-server ## Run all tests in docker, does not affect the running stack
+
+test-server: ## Run the tests of the server and the REST API
 	$(TEST_COMPOSE) build test
 	@$(TEST_COMPOSE) run --rm test; rc=$$?; $(TEST_COMPOSE) down -v; exit $$rc
+
+test-ui: ## Run the tests of the pages of the new skin
+	$(DOCKER) build -f perftracker/tests/ui/Dockerfile -t perftracker-test-ui .
+	$(DOCKER) run --rm --network none perftracker-test-ui
 
 # Settings and random passwords, created once
 .env:

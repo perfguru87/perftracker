@@ -1,0 +1,373 @@
+/* The new skin: jobs, comparisons, problems. The top menu is in pt_new_nav.css, the pages are drawn by pt_new.js */
+:root {
+  --bg: #f5f7f8; --pn: #fff; --ink: #1d252b; --mu: #59656e; --ln: #dfe4e8; --lk: #b4bec5; --sel: #e6eff7;
+  --ac: #1767ab;                                    /* links, selection, the job of the page */
+  --wo: #b8291e; --be: #17713a; --no: #855200;      /* worse, better, attention: always with a sign or a word */
+  --bs: #6d7982;                                    /* the baseline and the history */
+  /* The compared jobs: A blue, B apricot, C green, D rose, E violet, F and the next ones are gray. Any two of them differ in
+     normal vision and in protanopia, deuteranopia and tritanopia (OKLab distance 11.8 or more, A and B 26), also by lightness */
+  --j1: #4f8fda; --j2: #f2a23f; --j3: #086f48; --j4: #ca5e95; --j5: #7042a1; --j6: #59656e;
+  /* The lines of a chart of one job, e.g. the numbers of workers */
+  --c1: #e5533d; --c2: #0f9d74; --c3: #1f5fc4; --c4: #a97be8; --c5: #c27a00; --c6: #59656e;
+  --r: 5px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* {box-sizing: border-box}
+[hidden] {display: none !important}
+html, body {height: 100%}
+body {margin: 0; display: flex; flex-direction: column; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink)}
+button, select, input, textarea {font: inherit; color: inherit}
+button, select {cursor: pointer}
+button:disabled {cursor: default; opacity: .5}
+
+.m {flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; container: m/inline-size}
+.m :focus-visible {outline: 2px solid var(--ac); outline-offset: 1px}
+.m h1 {font-size: 21px; line-height: 1.25; margin: 0; letter-spacing: -.01em; overflow-wrap: anywhere}
+.m h3 {font-size: 15px; margin: 0}
+.m a {color: var(--ac); text-decoration: none}
+.m a:hover {text-decoration: underline}
+.m select, .m input[type=text], .m input[type=search], .m textarea {background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); padding: 5px 8px; max-width: 100%}
+/* Buttons, selectors and text fields have the same height, so that they are aligned in a row: --ch is in pt_new_nav.css */
+.m select, .m input[type=text], .m input[type=search], .m input[type=datetime-local] {height: var(--ch); padding-top: 0; padding-bottom: 0}
+/* the arrow of the browser sticks to the right border */
+.m select {appearance: none; padding-right: 28px; background-repeat: no-repeat; background-position: right 10px center; background-size: 10px 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235b6673' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.m code, .m pre {font-family: var(--mono); font-size: 12px}
+.m pre {background: color-mix(in srgb, var(--mu) 9%, var(--pn)); border-radius: 4px; padding: 7px 10px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere}
+.mu {color: var(--mu)} .sm {font-size: 12.5px} .sp {margin-left: auto} .nw {white-space: nowrap}
+.c-w {color: var(--wo)} .c-g {color: var(--be)} .c-n {color: var(--no)}
+.num {text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap}
+@container m (max-width: 1140px) {.m th.wr {white-space: normal}}
+.pd {padding: 12px 16px}
+.big {font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2}
+.nb {color: var(--mu); font-weight: 500; font-variant-numeric: tabular-nums}
+
+/* controls */
+.bar {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
+.b {background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); height: var(--ch); line-height: calc(var(--ch) - 2px); padding: 0 11px; white-space: nowrap}
+.m a.b {color: var(--ink)}
+.b:hover:not(:disabled) {border-color: var(--ink); text-decoration: none}
+.b[aria-pressed=true] {background: var(--ink); border-color: var(--ink); color: var(--pn); font-weight: 600}
+.b.sml {padding: 0 9px; font-size: 12.5px}
+.m td .b {height: 24px; line-height: 22px}
+.b.pri {background: var(--ac); border-color: var(--ac); color: #fff; font-weight: 600}
+.b.dng {background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 600}
+.dlr {max-height: 240px; overflow: auto; margin: 4px 0 12px; font-weight: 600; overflow-wrap: anywhere}
+.lnk, .nm {background: none; border: 0; padding: 0; text-align: left}
+.lnk {color: var(--ac)}
+.nm {font-weight: 600}
+.m a.nm {color: var(--ink)}
+.lnk:hover, .nm:hover {text-decoration: underline}
+.ic {background: none; border: 0; color: var(--mu); padding: 2px 6px; border-radius: 4px}
+.ic:hover {color: var(--ink); background: color-mix(in srgb, var(--mu) 14%, transparent)}
+.seg {display: inline-flex; max-width: 100%; overflow-x: auto}
+.seg .b {flex: none}
+.seg .b {border-radius: 0; margin-left: -1px}
+.seg .b:first-child {border-radius: var(--r) 0 0 var(--r); margin: 0}
+.seg .b:last-child {border-radius: 0 var(--r) var(--r) 0}
+.pill {background: none; border: 1px solid var(--lk); border-radius: 14px; padding: 2px 12px; font-size: 13px}
+.pill:hover {border-color: var(--ink)}
+.pill[aria-pressed=true] {background: var(--ink); color: var(--pn); border-color: var(--ink)}
+.v {display: inline-block; border-radius: 10px; padding: 0 9px; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--mu); background: color-mix(in srgb, var(--mu) 11%, var(--pn))}
+.v.w {color: var(--wo); background: color-mix(in srgb, var(--wo) 8%, var(--pn))}
+.v.g {color: var(--be); background: color-mix(in srgb, var(--be) 9%, var(--pn))}
+.v.n {color: var(--no); background: color-mix(in srgb, var(--no) 9%, var(--pn))}
+.v.x {background: var(--wo); color: #fff}
+.v.r {background: var(--ac); color: #fff}
+.er {background: var(--wo); color: #fff; border-radius: 10px; padding: 0 8px; font-size: 12px; font-weight: 600; white-space: nowrap}
+.prb {display: inline-flex; gap: 6px; background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); padding: 0 7px; font-size: 12px; max-width: 100%; text-align: left}
+.prb b {flex: none}
+.prb:hover {border-color: var(--ink)}
+.k-bug {color: var(--wo)} .k-rerun {color: var(--ac)} .k-expected {color: var(--mu)}
+.warn {background: color-mix(in srgb, var(--no) 10%, var(--pn)); border-radius: var(--cr); padding: 8px 12px; margin: 8px 0}
+
+/* a job: its letter and colour */
+.j {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap}
+.j i {display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font: 700 11px/1 system-ui, sans-serif; color: var(--ink); background: color-mix(in srgb, var(--c) 34%, var(--pn)); box-shadow: inset 0 -3px var(--c); flex: none}
+.sw {width: 16px; height: 0; border-top: 3px solid var(--c); flex: none; display: inline-block}
+.sw.ds {border-top-style: dashed}
+
+/* tables */
+/* All cards look the same: --cr and --cp are in pt_new_nav.css, for the pages with the old markup too */
+.pn, .jc > div, .pc, .cc {background: var(--pn); border: 1px solid var(--ln); border-radius: var(--cr)}
+.pn.pd {padding: var(--cp)}
+.tw {overflow-x: auto}
+.m table {border-collapse: collapse; width: 100%}
+.m th {font-weight: 500; color: var(--mu); text-align: left; white-space: nowrap}
+.m th, .m td {padding: 7px 12px; border-top: 1px solid var(--ln); vertical-align: middle}
+.m thead th {border-top: 0}
+.m th button {background: none; border: 0; padding: 0; color: inherit}
+.m th button:hover {color: var(--ink)}
+.m tr.rw {cursor: pointer}
+.m tr.rw:hover td {background: color-mix(in srgb, var(--sel) 50%, var(--pn))}
+.m tr.on td {background: var(--sel) !important}
+.m tr.fh td {background: color-mix(in srgb, var(--mu) 7%, var(--pn)); font-weight: 600}
+.wrap {overflow-wrap: anywhere; min-width: 130px}
+.rv {background: none; border: 0; padding: 2px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; width: 100%; text-align: right; white-space: nowrap}
+.rv:hover {background: color-mix(in srgb, var(--ac) 14%, transparent)}
+.rv.on {outline: 2px solid var(--ink)}
+.rv small {font-size: 12px; display: inline-block; min-width: 44px}
+.m td.bst {background: color-mix(in srgb, var(--c) 22%, var(--pn))}   /* the best result of the row, in the colour of its job */
+.m tr.on td.bst {background: color-mix(in srgb, var(--c) 42%, var(--pn)) !important}
+.kv td {padding: 5px 8px 5px 0; vertical-align: top; overflow-wrap: anywhere}
+.kv td:first-child {color: var(--mu); width: 118px}
+
+/* pages, the sidebars */
+.shr {flex: 1; min-height: 0; display: flex}
+.page, .rt {flex: 1; min-width: 0; overflow: auto; container: rt/inline-size; background: var(--bg)}
+.page {padding: 18px 22px 40px}
+.rt {padding: 14px 18px 40px}
+.hdr {display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; align-items: flex-start; margin-bottom: 14px}
+.side {flex: none; overflow: auto; background: var(--pn); padding: 14px 16px 30px; width: clamp(300px, var(--w), 46%)}
+.side.two {width: clamp(280px, var(--w), 34%)}
+.side td, .side th {padding-left: 7px; padding-right: 7px}
+/* The handle takes no room: it is an invisible strip over the edge of the panel */
+.hd {flex: none; width: 0; position: relative; z-index: 2; touch-action: none}
+.hd::before {content: ""; position: absolute; inset: 0 auto 0 -3px; width: 10px; cursor: col-resize}
+.hd:focus {outline: 0}
+.hd:focus-visible::after {content: ""; position: absolute; inset: 0 auto 0 -1px; width: 3px; background: var(--ac)}
+/* What is behind a sidebar is a bit darker, and behind two sidebars a bit more */
+.side {position: relative; z-index: 1; box-shadow: -1px 0 var(--ln), -6px 0 18px #1b26320f}
+.shr > :has(~ .side):not(.hd) {filter: brightness(.96)}
+.shr > :has(~ .side ~ .side):not(.hd) {filter: brightness(.91)}
+.side .charts {grid-template-columns: minmax(0, 1fr)}
+.ph {display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px}
+.ph > div:first-child {min-width: 0; overflow-wrap: anywhere}
+.facts {display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 6px 0 10px}
+.facts b {display: block; font-size: 19px; font-variant-numeric: tabular-nums}
+.facts .mu {font-size: 12.5px}
+
+/* job */
+.jc {display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 0 0 12px}
+.jc.wide {grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr))}
+.jc + .tabsr {margin-top: 12px}
+.jinfo {overflow-wrap: anywhere}
+.jinfo > div + div {border-top: 1px solid var(--ln); margin-top: 12px; padding-top: 10px}
+.jinfo .t {color: var(--mu); font-size: 12.5px; display: block; font-weight: 600; margin-bottom: 3px}
+.jinfo .cmdl {margin: 3px 0 0; align-items: flex-start}
+.jinfo .cmdl code {white-space: pre-wrap; max-height: 8em; overflow: auto}
+.jinfo .node + .node {margin-top: 8px}
+/* the cards of the job: a colored top edge, a small label and a big value */
+.jc.six > div {padding: 12px 14px 14px; line-height: 1.55}
+.jc.six .t {font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 6px}
+.jc.six > div > b {display: block; font-size: 21px; font-weight: 700; line-height: 1.25; margin-bottom: 4px}
+.jc.six > div > b a {font-size: 17px}
+.jc.six .sub {font-size: 13px}
+.jc.six .c-w {font-weight: 700}
+.jc.six {grid-template-columns: repeat(6, minmax(0, 1fr))}
+@container rt (min-width: 1101px) {.jc.six.lims {grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 2.2fr)}}   /* the Hardware card has a line per container */
+.jc .lim {display: block; font-size: 12px}
+@container rt (max-width: 1100px) {.jc.six {grid-template-columns: repeat(3, minmax(0, 1fr))}}
+@container rt (max-width: 500px) {.jc.six {grid-template-columns: repeat(2, minmax(0, 1fr))}}
+.jc .sub {display: block; font-weight: 400; font-size: 12.5px}
+.jc > div {padding: var(--cp); min-width: 0; overflow-wrap: anywhere}
+.jc .t {color: var(--mu); font-size: 12.5px; display: block}
+.jc > div > b {font-weight: 600}
+.cmdl {display: flex; gap: 8px; align-items: center; margin: 4px 0 10px}
+.cmdl code {flex: 1; min-width: 0; white-space: pre; overflow-x: auto; background: color-mix(in srgb, var(--mu) 9%, var(--pn)); border-radius: 4px; padding: 7px 10px}
+.jc .cmdl {margin: 3px 0 0}
+.tabsr {display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--ln); margin: 4px 0 12px}
+.tabsr > button {background: none; border: 0; border-bottom: 3px solid transparent; padding: 7px 14px; font-weight: 600; color: var(--mu)}
+.tabsr > button[aria-pressed=true] {border-color: var(--ac); color: var(--ink)}
+.chkl {display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer}
+.pv {display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 24px) / 3)), 1fr))}
+.pv > h3 {grid-column: 1/-1; margin-top: 10px}
+.pv > h3:first-child {margin-top: 0}
+.pc {padding: var(--cp); min-width: 0; cursor: pointer;
+  display: grid; grid-row: span 4; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); row-gap: 0}  /* the charts of a row begin at the same height */
+.pc:hover {border-color: var(--lk)}
+.pc.on {border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac)}
+.pc .h {display: flex; gap: 12px; align-items: baseline; justify-content: space-between; margin-bottom: 6px}
+.pc .h .big {font-size: 22px; line-height: 1.1; cursor: help; white-space: nowrap}
+.pc .h .nm {min-width: 0; overflow-wrap: anywhere}
+.pc .chs {margin-bottom: 6px}
+.pc .f {margin: 6px 0 8px; gap: 4px 10px}
+.pc .low {align-self: end}
+.gf {margin-left: auto; font-size: 12.5px; text-align: right}
+.dvb {position: relative; width: 90px; height: 12px; display: inline-block; background: linear-gradient(var(--lk), var(--lk)) center/1px 100% no-repeat}
+.dvb i {position: absolute; top: 1px; bottom: 1px; border-radius: 2px}
+
+/* comparison */
+.top {flex: none; background: var(--pn); border-bottom: 1px solid var(--ln); padding: 12px 16px}
+.top .bar + .bar {margin-top: 10px}
+.chip > .j, .chip b {min-width: 0; overflow-wrap: anywhere}
+.chip a, .chip .ic {flex: none}
+.chip {display: flex; gap: 7px; align-items: center; border: 1px solid var(--ln); border-radius: var(--r); padding: 3px 4px 3px 8px; min-height: var(--ch); max-width: 100%}
+.lf {width: clamp(230px, var(--w), 50%); flex: none; overflow: auto; background: var(--pn)}
+.lf.mini {width: 64px; overflow-x: hidden; border-right: 1px solid var(--ln)}
+.flt {position: sticky; top: 0; z-index: 1; background: var(--pn); padding: 10px 12px; border-bottom: 1px solid var(--ln)}
+.flt .bar {gap: 5px}
+.flt input {width: 100%; margin-top: 8px}
+.gi {padding: 9px 12px 10px; border-bottom: 1px solid var(--ln); cursor: pointer; border-left: 3px solid transparent}
+.gi:hover {background: color-mix(in srgb, var(--sel) 45%, var(--pn))}
+.gi.on {background: var(--sel); border-left-color: var(--ac)}
+.gi .l1 {display: flex; gap: 10px; justify-content: space-between; align-items: baseline}
+.gi .l2 {display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 5px; min-height: 20px}
+.mi {display: block; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--ln); border-left: 3px solid transparent; padding: 7px 4px 7px 1px; text-align: center; font-weight: 600}
+.mi:hover {background: color-mix(in srgb, var(--sel) 60%, var(--pn))}
+.mi.on {background: var(--sel); border-left-color: var(--ac)}
+.mi .bars {display: flex; gap: 1px; margin: 4px 6px 0}
+.mi .bars i {flex: 1; height: 5px; border-radius: 1px; background: color-mix(in srgb, var(--mu) 25%, var(--pn))}
+.mi .er {display: inline-block; margin-top: 3px; padding: 0 6px; font-size: 11px}
+.stp {display: inline-flex; gap: 2px}
+.stp > * {display: grid; place-items: center; width: 23px; height: 19px; padding: 0; border: 0; border-radius: 3px; font: 700 11px/1 system-ui, sans-serif; color: var(--ink); background: color-mix(in srgb, var(--mu) 11%, var(--pn))}
+.stp button:hover {outline: 1px solid var(--ink)}
+.stp .on {outline: 2px solid var(--ink) !important}
+.zn {display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; margin: 12px 0 4px}
+.zn button {background: var(--pn); border: 1px solid var(--ln); border-radius: var(--cr); padding: 5px 6px; display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; justify-content: center; min-width: 0; font-size: 12.5px}
+.zn button:hover {border-color: var(--ink)}
+.zn button[aria-pressed=true] {border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--sel)}
+.charts {display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; margin: 12px 0}
+.cc {padding: var(--cp); min-width: 0; display: flex; flex-direction: column}
+.cc.on {border-color: var(--ac)}
+.cc .ct {display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; justify-content: space-between; padding: 0 4px 6px}
+.tabs {display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0}
+.tabs button {background: none; border: 1px solid var(--ln); border-radius: var(--r); padding: 4px 9px; display: flex; gap: 7px; align-items: center}
+.tabs button[aria-pressed=true] {border-color: var(--ink); background: var(--sel); font-weight: 600}
+
+/* the running test, the last and the executed ones */
+.now {padding: 10px 14px; margin-bottom: 14px}
+.now code {display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono); color: var(--mu)}
+.now > .sm {margin-top: 4px}
+.last {display: flex; flex-wrap: wrap; column-gap: 6px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--ln); padding: 7px 4px; overflow-wrap: anywhere}
+.last .sm {flex-basis: 100%}
+.last:hover {background: color-mix(in srgb, var(--ac) 9%, transparent)}
+.last.on {background: var(--sel)}
+
+/* charts */
+.abt h4, .abf {margin: 12px 0 2px; font-size: 13px}
+.abf {margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--ln)}
+.abt {overflow-wrap: anywhere}
+.abt .cmdl {align-items: flex-start}
+.abt .cmdl code {white-space: pre-wrap; max-height: 8em; overflow: auto}
+.ch {cursor: pointer}
+.ch.st {cursor: default}
+.ch svg {display: block}
+.ch text {fill: var(--mu); font-size: 11.5px}
+.ch .lt {fill: var(--ink); font-weight: 700; font-size: 12px}
+.ch .gl {stroke: var(--ln)}
+.ch .zl {stroke: var(--ln); stroke-dasharray: 2 3}
+.ch .sr {fill: none; stroke-width: 2; stroke-linejoin: round}
+.ch .cj {stroke-width: 2.75}                       /* the compared jobs: the light colours need a thicker line */
+.ch .ds {stroke-dasharray: 5 4}
+.ch .bd {fill: color-mix(in srgb, var(--mu) 17%, transparent)}
+.ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent)}
+.ch .zb {stroke: color-mix(in srgb, var(--ac) 28%, var(--pn))}   /* the left and the right side of the selected zone */
+.ch .xh, .ch .cu {stroke: var(--mu)}
+.ch .xh {opacity: 0}
+.ch .pt {stroke: var(--pn); stroke-width: 2}
+#tip {position: fixed; z-index: 50; background: #15191d; color: #fff; border-radius: 6px; padding: 8px 11px; font-size: 12.5px; pointer-events: none; max-width: 330px}
+#tip p {margin: 0 0 4px; color: #c4ccd2}
+#tip div {display: flex; justify-content: space-between; gap: 18px}
+#tip b {font-variant-numeric: tabular-nums}
+#toast {position: fixed; z-index: 60; left: 50%; bottom: 26px; transform: translateX(-50%); background: #15191d; color: #fff; border-radius: 6px; padding: 9px 16px; max-width: 90vw}
+
+/* dialogs, forms */
+.ov {position: fixed; inset: 0; background: #0a0e1288; display: grid; place-items: center; padding: 16px; overflow: auto; z-index: 5}
+.dlg {background: var(--pn); border: 1px solid var(--ln); border-radius: var(--cr); width: min(760px, 100%); max-height: 100%; overflow: auto; padding: 18px 22px; box-shadow: 0 12px 40px #0005}
+.dlg.xl {width: min(1100px, 100%)}
+.fld {display: block; margin: 12px 0}
+.fld > span:first-child {display: block; font-weight: 600; margin-bottom: 4px}
+.fld > .bar:first-child {display: flex}
+.fld input[type=text], .fld input[type=search], .fld textarea {width: 100%}
+.fld textarea {min-height: 120px; font-family: var(--mono); font-size: 12.5px; display: block; resize: vertical}
+.fld textarea.lnks {min-height: 58px}
+.two2 {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px}
+.opt {border: 1px solid var(--lk); border-radius: var(--cr); padding: 10px 12px; display: flex; gap: 9px; align-items: flex-start; cursor: pointer}
+.opt:has(input:checked) {border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); background: color-mix(in srgb, var(--sel) 60%, var(--pn))}
+.chk {display: flex; gap: 8px; margin: 5px 0}
+.pick {display: grid; gap: 3px; max-height: 190px; overflow: auto; border: 1px solid var(--ln); border-radius: var(--r); padding: 5px}
+.pick button {background: none; border: 0; border-radius: 4px; padding: 6px 8px; text-align: left}
+.pick button[aria-pressed=true] {background: var(--sel); font-weight: 600}
+.md {border: 1px solid var(--ln); border-radius: var(--cr); padding: 8px 12px; min-height: 60px; overflow-wrap: anywhere}
+.md p, .md ul, .md pre {margin: 0 0 8px}
+.pager {justify-content: flex-end; margin-top: 12px}
+details > summary {cursor: pointer}
+
+@container rt (max-width: 1000px) {.hide0 {display: none}}
+@container rt (max-width: 860px) {.hide1 {display: none}}
+@container rt (max-width: 560px) {.hide2 {display: none}}
+@container rt (max-width: 700px) {.charts {grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr))}}
+@container rt (max-width: 460px) {
+  .charts {grid-template-columns: minmax(0, 1fr)}
+  .zn button {font-size: 11px; padding: 4px 2px}
+}
+@container m (max-width: 820px) {
+  .shr {display: block; overflow: auto}
+  .page, .rt {overflow: visible}
+  .hd {display: none}
+  .lf, .lf.mini {width: auto; max-height: 300px; border-right: 0}
+  .lf.mini {display: flex; overflow-x: auto; max-height: none}
+  .lf.mini .mi {width: auto; min-width: 52px; border-bottom: 0}
+  .side, .side.two {position: absolute; inset: auto 0 0; width: auto; max-height: 72%; border-top: 2px solid var(--ac); box-shadow: 0 -8px 30px #0005; z-index: 3}
+  .top {max-height: 45%; overflow: auto}
+}
+
+/* running jobs */
+.jst {display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
+.m td .jst {display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap}
+.prg {display: inline-block; width: 92px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--mu) 20%, var(--pn)); overflow: hidden}
+.prg i {display: block; height: 100%; background: var(--ac)}
+
+/* environment of a job */
+.kv tr:first-child td {border-top: 0}
+
+/* chart tools: zoom, full screen */
+.tls {margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px}
+.tls .ic {display: grid; place-items: center; padding: 4px}
+.ch {user-select: none; -webkit-user-select: none}
+.ch .zr {fill: color-mix(in srgb, var(--ac) 18%, transparent); opacity: 0; pointer-events: none}
+.ov.full .dlg {width: min(1400px, 100%); height: min(820px, calc(100vh - 64px)); display: flex; flex-direction: column}
+.ov.full .ch {flex: 1 1 auto; min-height: 200px}
+
+/* selector of a job */
+.pk {position: relative; display: inline-block; max-width: 100%}
+.pk > .b {max-width: 100%; overflow: hidden; text-overflow: ellipsis}
+.pop {position: absolute; right: 0; top: calc(100% + 4px); z-index: 4; width: min(460px, 88vw); background: var(--pn); border: 1px solid var(--lk); border-radius: var(--cr); box-shadow: 0 8px 28px #0004; padding: 8px; display: grid; gap: 6px}
+.top .pop {right: auto; left: 0}
+.dlg .pk {display: block}
+.dlg .pop {position: static; width: auto; box-shadow: none; margin-top: 4px}
+.pop .pick {max-height: 320px; border: 0; padding: 0}
+.pop .pick button {overflow-wrap: anywhere}
+.pop .pick button span {display: block}
+.pop .pick button:hover {background: color-mix(in srgb, var(--sel) 55%, var(--pn))}
+.pop .pick button[aria-selected=true] {background: var(--sel)}
+.pop .gt {padding: 6px 8px 2px; font-weight: 600}
+
+/* drag and drop */
+.dnd {display: contents}
+.grip {background: none; border: 0; padding: 0 3px; color: var(--mu); cursor: grab; touch-action: none}
+[data-job]:has(.grip) {cursor: grab}
+.mv, .mv * {cursor: grabbing !important}
+.mv {outline: 2px solid var(--ac); background: var(--sel)}
+.jrow {margin: 4px 0; flex-wrap: nowrap; border-radius: var(--r)}
+.lrow {flex-wrap: nowrap; margin-bottom: 6px}
+.m .lrow input:first-child {width: 34%}
+
+/* bookings of the hosts */
+.m input[type=datetime-local] {background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); width: 100%}
+.tl {padding: var(--cp); margin-bottom: 12px}
+.tlg {display: grid; grid-template-columns: minmax(110px, max-content) minmax(560px, 1fr); margin-top: 8px}
+.tlg > * {border-top: 1px solid var(--ln)}
+.tlg > :nth-child(-n+2) {border: 0}
+.tld {display: grid; grid-template-columns: repeat(11, 1fr); color: var(--mu); font-size: 12px}
+.tld span {padding: 0 4px 3px; white-space: nowrap; overflow: hidden}
+.tld .now {color: var(--ink); font-weight: 700}
+.tlh {padding: 5px 14px 5px 0; max-width: 260px; overflow-wrap: anywhere}
+.tlh span {display: block}
+.tlr {position: relative; min-height: 32px; background: repeating-linear-gradient(90deg, var(--ln) 0 1px, transparent 1px calc(100% / 11))}
+.lk {position: absolute; top: 4px; height: 24px; border: 0; border-radius: 4px; padding: 0 7px; font-size: 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.lk.sql {border-top-left-radius: 0; border-bottom-left-radius: 0}
+.lk.sqr {border-top-right-radius: 0; border-bottom-right-radius: 0}
+.lk.past {opacity: .65}
+.lk:hover {outline: 2px solid var(--ink)}
+.nowl {position: absolute; top: 0; bottom: 0; width: 2px; background: var(--wo); pointer-events: none}
+.lkb {border: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis}
+
+/* narrow screens: the list of jobs takes the width of the page */
+.hdr, .top {position: relative}
+@media (max-width: 820px) {
+  .pk {position: static}
+  .pop, .top .pop {left: 0; right: 0; top: auto; width: auto; max-width: 460px}
+  .top .pop {left: 12px; right: 12px}
+  .top:has(.pop) {overflow: visible; z-index: 4}
+}

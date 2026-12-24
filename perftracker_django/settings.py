@@ -59,9 +59,9 @@ MIDDLEWARE = [
     'django_prometheus.middleware.PrometheusAfterMiddleware',
 ]
 
+# LDAP is added in the end of this file if settings_local.py configures it
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
-    "django_auth_ldap.backend.LDAPBackend",
 ]
 
 AUTH_LDAP_USER_ATTR_MAP = {
@@ -199,6 +199,9 @@ LOGGING = {
 
 REQUEST_LOGGING_ENABLE_COLORIZE = False
 REQUEST_LOGGING_MAX_BODY_LENGTH = 1024
+# Failed requests are logged with their headers, but not with bodies: the login and the admin forms have passwords there
+DJANGO_REQUEST_LOGGING_LOG_BODY_DEFAULT_VALUE = False
+REQUEST_LOGGING_SENSITIVE_HEADERS = ['Authorization', 'Proxy-Authorization', 'Cookie', 'X-Csrftoken']
 
 ENV_NODE_DISPLAY_NAME_RE = ('', '')  # passed to re.sub() to replace parts of HW names
 
@@ -206,3 +209,9 @@ curr_dir = os.path.abspath(os.path.dirname(__file__))
 if os.path.exists(os.path.join(curr_dir, "settings_local.py")):
     sys.path.append(curr_dir)
     from settings_local import *
+
+# Without these settings the LDAP backend fails on every wrong password
+_LDAP_BACKEND = "django_auth_ldap.backend.LDAPBackend"
+if (globals().get('AUTH_LDAP_USER_SEARCH') or globals().get('AUTH_LDAP_USER_DN_TEMPLATE')) \
+        and _LDAP_BACKEND not in AUTHENTICATION_BACKENDS:
+    AUTHENTICATION_BACKENDS = [*AUTHENTICATION_BACKENDS, _LDAP_BACKEND]

@@ -104,6 +104,8 @@ class EnvNodeModel(models.Model):
     cpus_topology = models.CharField(max_length=128, help_text="32 (2S x 8C x 2T)", null=True, blank=True)
     ram_mb     = models.IntegerField(help_text="131072", null=True, blank=True)
     disk_gb    = models.IntegerField(help_text="4096", null=True, blank=True)
+    disk_iops  = models.IntegerField(help_text="Limit of disk operations per second, empty: no limit", null=True, blank=True)
+    disk_mbps  = models.IntegerField(help_text="Limit of disk throughput in MB/sec, empty: no limit", null=True, blank=True)
 
     links      = models.CharField(max_length=512, help_text="{'grafana': 'http://192.168.100.1/grafana'}", blank=True)
 
@@ -192,7 +194,7 @@ class EnvNodeUploadSerializer(serializers.ModelSerializer):
     class Meta:
         model = EnvNodeModel
         fields = ('name', 'uuid', 'version', 'node_type', 'ip', 'hostname', 'params',
-                  'cpus', 'cpus_topology', 'ram_mb', 'disk_gb',
+                  'cpus', 'cpus_topology', 'ram_mb', 'disk_gb', 'disk_iops', 'disk_mbps',
                   'links', 'parent', 'job', 'hw_chassis', 'hw_node')
 
 
@@ -216,5 +218,5 @@ class EnvNodeNestedSerializer(serializers.ModelSerializer):
     class Meta:
         model = EnvNodeModel
         fields = ('name', 'display_name', 'id', 'uuid', 'version', 'node_type', 'ip', 'hostname', 'params',
-                  'cpus', 'cpus_topology', 'ram_mb', 'disk_gb',
+                  'cpus', 'cpus_topology', 'ram_mb', 'disk_gb', 'disk_iops', 'disk_mbps',
                   'links', 'parent', 'job', 'hw_chassis', 'hw_node', 'children')

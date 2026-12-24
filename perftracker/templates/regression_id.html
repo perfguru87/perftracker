@@ -1,6 +1,7 @@
 {% extends '_base.html' %}
 
 {% load range_tag %}
+{% load tojson %}
 
 {% block title %}Regression: #{{ obj.id }} / {{ obj.title }}{% endblock %}
 
@@ -128,12 +129,12 @@ $(document).ready(function() {
       {% for s_tag, serie in group.series.items %}
 
         pt_charts_el[n] = document.getElementById('chart_{{ group.id }}_{{ serie.id }}');
-        pt_charts_data[n] = {{ serie.values|safe }};
+        pt_charts_data[n] = {{ serie.values|tojson }};
 
         var left_padding = Math.max.apply(null, pt_charts_data[n]).toString().length * 5;
 
         {% if serie.show_regression %}
-          pt_charts_regr_data[n] = {{ serie.xy_values|safe }};
+          pt_charts_regr_data[n] = {{ serie.xy_values|tojson }};
           pt_charts_regr_obj[n] = ecStat.regression('polynomial', pt_charts_regr_data[n], 3);
           pt_charts_regr_obj[n].points.sort(function(a, b) {
               return a[0] - b[0];
@@ -144,14 +145,14 @@ $(document).ready(function() {
 
         pt_charts_options[n] = {
           title: {
-            text: '{{ serie.title }}',
+            text: {{ serie.title|tojson }},
             textStyle: { fontSize: 10, fontWeight: 'normal' },
           },
           tooltip: {
-            formatter: '{b}: {c}',
+            formatter: params => pt_escape(params.name) + ': ' + params.value,
           },
           xAxis: {
-            data: {{ serie.categories|safe }},
+            data: {{ serie.categories|tojson }},
             type: '{{ serie.x_axis_type }}',
             nameLocation: 'center',
             axisLabel: { fontSize: 10, rotate: {{ serie.x_axis_rotate }} },

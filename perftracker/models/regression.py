@@ -2,6 +2,8 @@ from collections import OrderedDict
 
 import numpy
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from rest_framework import serializers
 
 from perftracker.helpers import pt_float2human
@@ -16,8 +18,8 @@ class RegressionModel(models.Model):
     project   = models.ForeignKey(ProjectModel, help_text="Job project", on_delete=models.CASCADE)
     jobs      = models.IntegerField(help_text="Number of jobs in regression", blank=True)
 
-    first_job = models.ForeignKey(JobModel, help_text="First job", related_name="regr_first_job", null=True, blank=True, on_delete=models.CASCADE)
-    last_job  = models.ForeignKey(JobModel, help_text="Last job", related_name="regr_last_job", null=True, blank=True, on_delete=models.CASCADE)
+    first_job = models.ForeignKey(JobModel, help_text="First job", related_name="regr_first_job", null=True, blank=True, on_delete=models.SET_NULL)
+    last_job  = models.ForeignKey(JobModel, help_text="Last job", related_name="regr_last_job", null=True, blank=True, on_delete=models.SET_NULL)
 
     deleted   = models.BooleanField(help_text="True means the Job was deleted", db_index=True, default=False)
 
@@ -52,13 +54,22 @@ class RegressionModel(models.Model):
 
     @staticmethod
     def pt_on_job_save(job, regression_tag):
-        try:
-            r = RegressionModel.objects.get(tag=regression_tag, project=job.project)
-        except RegressionModel.DoesNotExist:
+        # Two first uploads at the same time can create two regressions with this tag
+        r = RegressionModel.objects.filter(tag=regression_tag, project=job.project).order_by('id').first()
+        if r is None:
             r = RegressionModel(title="%s regression" % job.project.name, tag=regression_tag, project=job.project, jobs=0)
             r.save()
 
         return r
+
+
+@receiver(post_delete, sender=JobModel)
+def pt_on_job_delete(sender, instance, **kwargs):
+    """The admin panel really deletes the jobs, the rest of the regression stays"""
+    for r in RegressionModel.objects.filter(id__in=[instance.regression_original_id, instance.regression_linked_id]):
+        jobs = r.pt_get_linked_jobs()
+        # Not save(): it would create the regression again if it is being deleted too
+        RegressionModel.objects.filter(id=r.id).update(first_job=jobs.first(), last_job=jobs.last(), jobs=jobs.count())
 
 
 class RegressionBaseSerializer(serializers.ModelSerializer):
