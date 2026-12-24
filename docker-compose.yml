@@ -24,6 +24,8 @@ services:
     image: ${PERFTRACKER_IMAGE:-ghcr.io/perfguru87/perftracker}:${PERFTRACKER_VERSION:-latest}
     container_name: perftracker_init
     command: /usr/src/app/compose/perftracker_init/init.sh
+    cpus: ${PERFTRACKER_CPUS:-1}
+    mem_limit: ${PERFTRACKER_MEMORY:-2g}
     volumes:
       - ./compose/perftracker/settings_local.py:/usr/src/app/perftracker_django/settings_local.py:ro
       - static:/usr/src/app/static
@@ -41,6 +43,9 @@ services:
     image: ${PERFTRACKER_IMAGE:-ghcr.io/perfguru87/perftracker}:${PERFTRACKER_VERSION:-latest}
     container_name: perftracker_backend
     restart: unless-stopped
+    # Known limits, so that PerfTracker takes only a small part of a computer that also runs the tests
+    cpus: ${PERFTRACKER_CPUS:-1}
+    mem_limit: ${PERFTRACKER_MEMORY:-2g}
     volumes:
       - ./compose/perftracker/settings_local.py:/usr/src/app/perftracker_django/settings_local.py:ro
       - artifacts:/var/perftracker/artifacts
