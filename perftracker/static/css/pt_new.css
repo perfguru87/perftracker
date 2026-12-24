@@ -117,6 +117,10 @@ button:disabled {cursor: default; opacity: .5}
 .page {padding: 18px 22px 40px}
 .rt {padding: 14px 18px 40px}
 .hdr {display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; align-items: flex-start; margin-bottom: 14px}
+.hdr .ttl {flex: 1 1 340px; min-width: 0}                  /* the title of a job, its status is below */
+.hdr .ttl > .bar {margin-top: 5px}
+.hdr .acts {margin-left: auto; justify-content: flex-end}  /* the buttons stay in the top right corner */
+.hlp {text-decoration: underline dotted; text-underline-offset: 3px; cursor: help}
 .side {flex: none; overflow: auto; background: var(--pn); padding: 14px 16px 30px; width: clamp(300px, var(--w), 46%)}
 .side.two {width: clamp(280px, var(--w), 34%)}
 .side td, .side th {padding-left: 7px; padding-right: 7px}
@@ -147,17 +151,25 @@ button:disabled {cursor: default; opacity: .5}
 .jinfo .cmdl code {white-space: pre-wrap; max-height: 8em; overflow: auto}
 .jinfo .node + .node {margin-top: 8px}
 /* the cards of the job: a colored top edge, a small label and a big value */
-.jc.six > div {padding: 12px 14px 14px; line-height: 1.55}
-.jc.six .t {font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 6px}
-.jc.six > div > b {display: block; font-size: 21px; font-weight: 700; line-height: 1.25; margin-bottom: 4px}
-.jc.six > div > b a {font-size: 17px}
-.jc.six .sub {font-size: 13px}
-.jc.six .c-w {font-weight: 700}
-.jc.six {grid-template-columns: repeat(6, minmax(0, 1fr))}
-@container rt (min-width: 1101px) {.jc.six.lims {grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 2.2fr)}}   /* the Hardware card has a line per container */
-.jc .lim {display: block; font-size: 12px}
-@container rt (max-width: 1100px) {.jc.six {grid-template-columns: repeat(3, minmax(0, 1fr))}}
-@container rt (max-width: 500px) {.jc.six {grid-template-columns: repeat(2, minmax(0, 1fr))}}
+/* The cards at the top of a job: four small ones, and the environment in a third of the width */
+.jc.cards {grid-template-columns: repeat(4, minmax(0, 1fr))}
+.jc.cards.env {grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2fr)}
+.jc.cards > div {padding: 9px 12px 10px; line-height: 1.45}
+.jc.cards .t {font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 3px}
+.jc.cards > div > b {display: block; font-size: 16px; font-weight: 700; line-height: 1.3; margin-bottom: 2px}
+.jc.cards .sub {font-size: 12.5px}
+.jc.cards .c-w {font-weight: 700}
+.jc.cards .t .lnk, .jc.cards .t a {text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12.5px}
+.jc.cards .t a {margin-right: 10px}
+.jc.cards .envc .t {display: flex; justify-content: space-between; align-items: baseline}
+@container rt (max-width: 1100px) {.jc.cards.env {grid-template-columns: repeat(4, minmax(0, 1fr))} .jc.cards .envc {grid-column: 1/-1}}
+@container rt (max-width: 560px) {.jc.cards, .jc.cards.env {grid-template-columns: repeat(2, minmax(0, 1fr))}}
+/* The tree of the environment: a line for each host, virtual machine and container */
+.envt {border-collapse: collapse; font-size: 12.5px; line-height: 1.5}
+.envt td {padding: 0 10px 0 0; vertical-align: top; border: 0}
+.envt td:last-child {color: var(--mu); padding-right: 0; overflow-wrap: anywhere}
+.envt .trl {font-family: var(--mono); color: var(--mu); margin-right: 4px}
+.jinfo .envt {margin-bottom: 10px}
 .jc .sub {display: block; font-weight: 400; font-size: 12.5px}
 .jc > div {padding: var(--cp); min-width: 0; overflow-wrap: anywhere}
 .jc .t {color: var(--mu); font-size: 12.5px; display: block}
@@ -169,9 +181,19 @@ button:disabled {cursor: default; opacity: .5}
 .tabsr > button {background: none; border: 0; border-bottom: 3px solid transparent; padding: 7px 14px; font-weight: 600; color: var(--mu)}
 .tabsr > button[aria-pressed=true] {border-color: var(--ac); color: var(--ink)}
 .chkl {display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer}
-.pv {display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 24px) / 3)), 1fr))}
-.pv > h3 {grid-column: 1/-1; margin-top: 10px}
-.pv > h3:first-child {margin-top: 0}
+/* The preview has three columns. A group takes a column for each of its charts, so the small groups share a row */
+.pv {display: grid; gap: 18px 12px; grid-template-columns: repeat(3, minmax(0, 1fr))}
+.pv.flat {gap: 12px; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 24px) / 3)), 1fr))}
+.pg {display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: 6px; min-width: 0}   /* the titles of a row have the same height */
+.pg.n2 {grid-column: span 2}
+.pg.n3 {grid-column: span 3}
+.pgh {min-width: 0; overflow-wrap: anywhere}
+.pgh .sub {font-size: 12.5px; margin-top: 1px}
+.pgc {display: grid; gap: 12px; grid-template-columns: repeat(var(--c, 1), minmax(0, 1fr))}
+.pg.n2 .pgc {--c: 2}
+.pg.n3 .pgc {--c: 3}
+@container rt (max-width: 820px) {.pv {grid-template-columns: repeat(2, minmax(0, 1fr))} .pg.n3 {grid-column: span 2} .pg.n3 .pgc {--c: 2}}
+@container rt (max-width: 540px) {.pv {grid-template-columns: minmax(0, 1fr)} .pg.n2, .pg.n3 {grid-column: span 1} .pg .pgc {--c: 1}}
 .pc {padding: var(--cp); min-width: 0; cursor: pointer;
   display: grid; grid-row: span 4; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); row-gap: 0}  /* the charts of a row begin at the same height */
 .pc:hover {border-color: var(--lk)}

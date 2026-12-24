@@ -25,7 +25,8 @@ check('the job has three views, and none has a selector of the order', async ope
 
 check('the preview and the data are always by group, in the order of the tests', async open => {
   const p = await open(makeJob({change: {7: {errors: 1}}}));
-  assert.deepEqual(p.texts('.pv h3'), ['#1 Write events/sec, higher is better', '#2 Read ms, p95, lower is better']);
+  assert.deepEqual(p.texts('.pv h3'), ['#1 Write', '#2 Read']);
+  assert.deepEqual(p.texts('.pv .pgh .sub'), ['events/sec, higher is better', 'ms, p95, lower is better']);   // below the title
   assert.deepEqual(p.cards(), ['1 worker', '8 workers', '64 workers', 'Result']);
   await p.view('data');
   assert.deepEqual(p.texts('tr.fh'), ['1Write events/sec, higher is better', '2Read ms, p95, lower is better']);
@@ -141,31 +142,98 @@ const node = (name, type, more = {}) => ({name, display_name: name, node_type: {
   ram_mb: null, disk_gb: null, disk_iops: null, disk_mbps: null, links: '', hw_chassis: null, hw_node: null, children: [], ...more});
 const HOST = {cpus: 8, cpus_topology: 'Apple M5 Pro', ram_mb: 15957, params: 'profile=small'};
 const withNodes = (...children) => { const job = makeJob(); job.meta.env_node = [node('vm', 'Docker VM', {...HOST, children})]; return job; };
-const hardware = p => p.texts('.jc.six > div').find(s => s.startsWith('Hardware'));
+const environment = p => p.texts('.envc tr');
 
-check('the Hardware card has the limits of the nodes inside of the first node', async open => {
-  const p = await open(withNodes(node('server', 'Docker container', {cpus: 4, ram_mb: 16384, disk_iops: 6000, disk_mbps: 145, params: 'build=release'}),
-    node('database', 'Docker container', {cpus: 2, ram_mb: 8192, disk_iops: 3600}), node('client', 'KVM VM', {ram_mb: 2048}), node('redis', 'Component')));
-  assert.equal(hardware(p), 'Hardware8 CPUApple M5 Pro, 15.6 GB RAMserver: 4 CPU, 16 GB RAM, IO: 6000 iops, 145 MB/sec'
-    + 'database: 2 CPU, 8 GB RAM, IO: 3600 iops, unlim MB/secclient: unlim CPU, 2 GB RAM, IO: unlim iops, unlim MB/sec');
-  await p.click('[data-a=jd]');
-  const nodes = p.texts('.jinfo .node');
-  assert.equal(nodes[0], 'vmTypeDocker VMCPU8 Apple M5 ProRAM15.6 GB');   // its parameters are in the section Parameters, it has no limits of the disk
-  assert.equal(nodes[1], 'serverTypeDocker containerCPU4RAM16 GBIO6000 iops, 145 MB/secParametersbuild: release');
-  assert.equal(nodes[2], 'databaseTypeDocker containerCPU2RAM8 GBIO3600 iops, unlim MB/sec');
-  assert.equal(nodes[3], 'clientTypeKVM VMRAM2 GB');
-  assert.equal(nodes[4], 'redisTypeComponent');
+check('the Environment card and the job details have a link to the environment in Grafana', async open => {
+  const hrefs = p => [...p.d.querySelectorAll('.envc .t a, .jinfo a')].filter(a => /perf-env/.test(a.href)).map(a => a.href);
+  const job = (links) => { const j = withNodes(node('perf_server', 'Docker container')); j.meta.links = links; return j; };
+  const run = 'http://grafana/d/perf-run?var-run=r1&from=1&to=2', env = 'http://grafana/d/perf-env?var-run=r1&from=1&to=2';
+  // A new suite sends the link. A job of an older suite has the same run and time in the link of the whole run
+  for (const links of [{Grafana: run, 'Grafana: environment': env}, JSON.stringify({Grafana: run})]) {
+    const p = await open(job(links));
+    assert.deepEqual(hrefs(p), [env]);
+    assert.equal(p.texts('.envc .t a')[0], 'Grafana');
+    await p.click('.envc [data-a=jd]');
+    assert.ok(hrefs(p).length >= 2, 'the job details have the link too');
+  }
+  assert.deepEqual(hrefs(await open(job({Docs: 'http://docs/'}))), []);
 });
 
-check('a job of a server without the limits of the disk, and a job without inner nodes, look as before', async open => {
-  const old = ({disk_iops, disk_mbps, ...e}) => e, job = withNodes();
+check('the Environment card has a line for each node, with its limits', async open => {
+  const p = await open(withNodes(node('perf_server', 'Docker container', {cpus: 4, ram_mb: 16384, disk_iops: 6000, disk_mbps: 145, params: 'build=release'}),
+    node('perf_database', 'Docker container', {cpus: 2, ram_mb: 8192, disk_iops: 3600, software: {PostgreSQL: '18.7'}, files: [{uuid: 'f1', filename: 'postgresql.conf', description: 'Settings'}]}),
+    node('perf_client', 'KVM VM', {ram_mb: 2048}), node('perf_redis', 'Component')));
+  assert.deepEqual(p.texts('.jc.cards > div > .t').map(t => t.replace(/(Grafana )?Details$/, '').trim()), ['Results', 'Product', 'Suite', 'Duration', 'Environment']);
+  // The names are without their common beginning
+  assert.deepEqual(environment(p), ['VMApple M5 Pro, 8 CPU, 15.6 GB RAM, IO unlim', '├─ServerDocker, 4 CPU, 16 GB RAM, IO 6000 iops, 145 MB/sec',
+    '├─DatabaseDocker, PostgreSQL 18.7, 2 CPU, 8 GB RAM, IO 3600 iops, unlim MB/sec', '├─ClientVM, unlim CPU, 2 GB RAM, IO unlim', '└─RedisComponent']);
+  await p.click('.envc [data-a=jd]');
+  assert.equal(p.texts('.jinfo .envt tr').length, 5);
+  const nodes = p.texts('.jinfo .node');
+  assert.equal(nodes[0], 'vmTypeDocker VMCPU8 Apple M5 ProRAM15.6 GB');   // its parameters are in the section Parameters, it has no limits of the disk
+  assert.equal(nodes[1], 'perf_serverTypeDocker containerCPU4RAM16 GBIO6000 iops, 145 MB/secParametersbuild: release');
+  assert.equal(nodes[2], 'perf_databaseTypeDocker containerSoftwarePostgreSQL 18.7CPU2RAM8 GBIO3600 iops, unlim MB/secFilespostgresql.conf Settings');
+  assert.equal(p.d.querySelector('.jinfo .node a[download]').getAttribute('href'), '/1/artifact_content/f1');
+  assert.equal(nodes[3], 'perf_clientTypeKVM VMRAM2 GB');
+  assert.equal(nodes[4], 'perf_redisTypeComponent');
+});
+
+check('the environment can be a host, a host with containers, or a host with a virtual machine and containers', async open => {
+  const job = makeJob(), docker = name => node(name, 'Docker container', {cpus: 2, ram_mb: 8192}), mac = {cpus: 18, cpus_topology: 'Apple M5 Pro', ram_mb: 65536};
+  job.meta.env_node = [node('mac', 'Host', mac)];
+  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro, 18 CPU, 64 GB RAM']);
+  job.meta.env_node = [node('mac', 'Host', {...mac, children: [docker('eb_perf_server')]})];
+  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro, 18 CPU, 64 GB RAM', '└─eb_perf_serverDocker, 2 CPU, 8 GB RAM, IO unlim']);
+  job.meta.env_node = [node('mac', 'Host', {...mac, children: [node('colima', 'Docker VM', {cpus: 16, ram_mb: 40027, children: [docker('eb_perf_server'), docker('eb_perf_client')]})]})];
+  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro, 18 CPU, 64 GB RAM', '└─VM16 CPU, 39.1 GB RAM, IO unlim', '├─ServerDocker, 2 CPU, 8 GB RAM, IO unlim', '└─ClientDocker, 2 CPU, 8 GB RAM, IO unlim']);
+  // Two hosts have their names
+  job.meta.env_node = [node('mac1', 'Host', mac), node('mac2', 'Host', {...mac, children: [docker('db')]})];
+  assert.deepEqual(environment(await open(job)), ['mac1Host, Apple M5 Pro, 18 CPU, 64 GB RAM', 'mac2Host, Apple M5 Pro, 18 CPU, 64 GB RAM', '└─dbDocker, 2 CPU, 8 GB RAM, IO unlim']);
+});
+
+check('a job of a server without the limits of the disk and the software looks the same', async open => {
+  const old = ({disk_iops, disk_mbps, ...e}) => e, job = withNodes(old(node('server', 'Docker container', {cpus: 2, ram_mb: 8192})));
   job.meta.env_node = job.meta.env_node.map(old);
-  let p = await open(job);
-  assert.equal(hardware(p), 'Hardware8 CPUApple M5 Pro15.6 GB RAM');
-  assert.equal(p.d.querySelector('.jc.lims'), null);
-  const job2 = withNodes(old(node('server', 'Docker container', {cpus: 2, ram_mb: 8192})));
-  p = await open(job2);
-  assert.match(hardware(p), /server: 2 CPU, 8 GB RAM, IO: unlim iops, unlim MB\/sec$/);
+  const p = await open(job);
+  assert.deepEqual(environment(p), ['VMApple M5 Pro, 8 CPU, 15.6 GB RAM, IO unlim', '└─serverDocker, 2 CPU, 8 GB RAM, IO unlim']);
   await p.click('[data-a=jd]');
   assert.equal(p.texts('.jinfo .node')[1], 'serverTypeDocker containerCPU2RAM8 GB');
+  assert.equal(p.d.querySelector('.envc'), p.d.querySelector('.jc.cards > div:last-child'));
+  assert.equal((await open(makeJob())).d.querySelector('.envc'), null);   // no nodes, no card
+});
+
+check('the status is below the title, the buttons are to the right of them', async open => {
+  const job = makeJob({status: running(CURRENT)}); job.meta.artifacts = [{uuid: 'a1', filename: 'server.log', mime: 'text/plain', size: 2e6, description: '', uploaded_dt: 't1'}];
+  const p = await open(job), [title, buttons] = p.d.querySelector('.hdr').children;
+  assert.deepEqual([...title.children].map(e => e.tagName), ['H1', 'DIV']);
+  assert.match(p.text(title.children[1]), /^Running, 50%/);
+  assert.deepEqual([...buttons.children].map(p.text).slice(-7), ['Job details', 'Server log', 'JSON', 'Excel', 'Edit', 'Delete', 'New comparison']);
+  assert.match(p.texts('.jc.cards > div')[0], /View log$/);
+});
+
+check('the sidebar of a chart has the description, the command line and the errors of each result', async open => {
+  const p = await open(makeJob({change: BROKEN}));
+  await p.click('.pc [data-a=l1][data-x="0.2"]');           // Write, 64 workers: the tests 5 and 6
+  const side = p.d.querySelector('.side');
+  assert.doesNotMatch(p.text(side), /undefined/);
+  assert.deepEqual(p.texts('.side .abt'), ['DescriptionAbout Write, 64 workers', 'Command line, 2,000 eventsk6 run 6']);
+  assert.deepEqual(p.texts('.side thead th'), ['Events', 'This job', 'Errors']);
+  assert.match(side.querySelector('thead .hlp').title, /^Test errors \/ server errors/);
+  assert.deepEqual([...side.querySelectorAll('tbody tr')].map(r => p.text(r.cells[2])), ['1 / 4', '0 / 0']);   // a failed test is an error
+  const none = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => [n, {log_errors: null}]));
+  const q = await open(makeJob({change: {...none, 3: {errors: 2, log_errors: null}}}), {hash: '#o=1&g=0&k=1'});
+  assert.deepEqual([...q.d.querySelectorAll('.side tbody tr')].map(r => q.text(r.cells[2])), ['2 / –', '0 / –']);
+});
+
+check('new results of a running job do not load the sidebars again', async open => {
+  const job = makeJob({status: running(CURRENT)}), p = await open(job, {hash: '#o=1&g=0&k=0'});
+  const side = p.d.querySelector('.side'), about = side.querySelector('.abt'), card = p.d.querySelector('.pc'), asked = p.asked.length;
+  job.meta.status = running({...CURRENT, tag: 'Update'}); job.meta.tests_total = 9; job.meta.upload = new Date().toISOString(); await p.poll();
+  assert.equal(p.text(p.d.querySelector('.now b')), 'Update');
+  // The same elements: nothing is created again, so the scroll and a selected text stay
+  assert.equal(p.d.querySelector('.side'), side); assert.equal(side.querySelector('.abt'), about); assert.equal(p.d.querySelector('.pc'), card);
+  assert.doesNotMatch(p.text(side), /Loading/);
+  assert.ok(p.asked.length > asked);                         // but the data is asked again
+  await p.click('[data-a=jd]');
+  assert.doesNotMatch(p.text(p.d.querySelector('.side')), /Last executed tests/);
 });

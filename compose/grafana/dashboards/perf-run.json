@@ -197,7 +197,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_user_seconds_total{run=\"$run\",name=\"perf_server\"}[$__interval]))",
+          "expr": "sum(rate(container_cpu_user_seconds_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval]))",
           "legendFormat": "user"
         },
         {
@@ -206,7 +206,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_system_seconds_total{run=\"$run\",name=\"perf_server\"}[$__interval]))",
+          "expr": "sum(rate(container_cpu_system_seconds_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval]))",
           "legendFormat": "system"
         },
         {
@@ -215,7 +215,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_usage_seconds_total{run=\"$run\",name=\"perf_server\"}[$__interval])) / count(count(node_cpu_seconds_total{run=\"$run\"}) by (cpu))",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval])) / count(count(node_cpu_seconds_total{run=\"$run\"}) by (cpu))",
           "legendFormat": "% of all CPUs"
         }
       ],
@@ -291,7 +291,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=\"perf_server\"})",
+          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"(.+_)?perf_server\"})",
           "legendFormat": "used"
         },
         {
@@ -300,7 +300,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_cache{run=\"$run\",name=\"perf_server\"})",
+          "expr": "sum(container_memory_cache{run=\"$run\",name=~\"(.+_)?perf_server\"})",
           "legendFormat": "file cache"
         },
         {
@@ -309,7 +309,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=\"perf_server\"}) / ((sum(container_spec_memory_limit_bytes{run=\"$run\",name=\"perf_server\"}) > 0) or sum(node_memory_MemTotal_bytes{run=\"$run\"}))",
+          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"(.+_)?perf_server\"}) / ((sum(container_spec_memory_limit_bytes{run=\"$run\",name=~\"(.+_)?perf_server\"}) > 0) or sum(node_memory_MemTotal_bytes{run=\"$run\"}))",
           "legendFormat": "used, % of the limit"
         }
       ],
@@ -385,7 +385,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=\"perf_server\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval])) or vector(0))",
           "legendFormat": "read"
         },
         {
@@ -394,7 +394,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=\"perf_server\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval])) or vector(0))",
           "legendFormat": "written"
         }
       ],
@@ -443,7 +443,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_receive_bytes_total{run=\"$run\",name=\"perf_server\"}[$__interval]))",
+          "expr": "sum(rate(container_network_receive_bytes_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval]))",
           "legendFormat": "received"
         },
         {
@@ -452,7 +452,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_transmit_bytes_total{run=\"$run\",name=\"perf_server\"}[$__interval]))",
+          "expr": "sum(rate(container_network_transmit_bytes_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval]))",
           "legendFormat": "sent"
         },
         {
@@ -461,7 +461,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_receive_packets_total{run=\"$run\",name=\"perf_server\"}[$__interval])) + sum(rate(container_network_transmit_packets_total{run=\"$run\",name=\"perf_server\"}[$__interval]))",
+          "expr": "sum(rate(container_network_receive_packets_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval])) + sum(rate(container_network_transmit_packets_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval]))",
           "legendFormat": "packets, both ways"
         }
       ],
@@ -550,7 +550,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_user_seconds_total{run=\"$run\",name=\"perf_database\"}[$__interval]))",
+          "expr": "sum(rate(container_cpu_user_seconds_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval]))",
           "legendFormat": "user"
         },
         {
@@ -559,7 +559,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_system_seconds_total{run=\"$run\",name=\"perf_database\"}[$__interval]))",
+          "expr": "sum(rate(container_cpu_system_seconds_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval]))",
           "legendFormat": "system"
         },
         {
@@ -568,7 +568,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_usage_seconds_total{run=\"$run\",name=\"perf_database\"}[$__interval])) / count(count(node_cpu_seconds_total{run=\"$run\"}) by (cpu))",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval])) / count(count(node_cpu_seconds_total{run=\"$run\"}) by (cpu))",
           "legendFormat": "% of all CPUs"
         }
       ],
@@ -644,7 +644,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=\"perf_database\"})",
+          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"(.+_)?perf_database\"})",
           "legendFormat": "used"
         },
         {
@@ -653,7 +653,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_cache{run=\"$run\",name=\"perf_database\"})",
+          "expr": "sum(container_memory_cache{run=\"$run\",name=~\"(.+_)?perf_database\"})",
           "legendFormat": "file cache"
         },
         {
@@ -662,7 +662,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=\"perf_database\"}) / ((sum(container_spec_memory_limit_bytes{run=\"$run\",name=\"perf_database\"}) > 0) or sum(node_memory_MemTotal_bytes{run=\"$run\"}))",
+          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"(.+_)?perf_database\"}) / ((sum(container_spec_memory_limit_bytes{run=\"$run\",name=~\"(.+_)?perf_database\"}) > 0) or sum(node_memory_MemTotal_bytes{run=\"$run\"}))",
           "legendFormat": "used, % of the limit"
         }
       ],
@@ -738,7 +738,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=\"perf_database\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval])) or vector(0))",
           "legendFormat": "read"
         },
         {
@@ -747,7 +747,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=\"perf_database\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval])) or vector(0))",
           "legendFormat": "written"
         }
       ],
@@ -796,7 +796,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_receive_bytes_total{run=\"$run\",name=\"perf_database\"}[$__interval]))",
+          "expr": "sum(rate(container_network_receive_bytes_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval]))",
           "legendFormat": "received"
         },
         {
@@ -805,7 +805,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_transmit_bytes_total{run=\"$run\",name=\"perf_database\"}[$__interval]))",
+          "expr": "sum(rate(container_network_transmit_bytes_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval]))",
           "legendFormat": "sent"
         },
         {
@@ -814,7 +814,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_receive_packets_total{run=\"$run\",name=\"perf_database\"}[$__interval])) + sum(rate(container_network_transmit_packets_total{run=\"$run\",name=\"perf_database\"}[$__interval]))",
+          "expr": "sum(rate(container_network_receive_packets_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval])) + sum(rate(container_network_transmit_packets_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval]))",
           "legendFormat": "packets, both ways"
         }
       ],
@@ -903,7 +903,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_user_seconds_total{run=\"$run\",name=\"perf_client\"}[$__interval]))",
+          "expr": "sum(rate(container_cpu_user_seconds_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval]))",
           "legendFormat": "user"
         },
         {
@@ -912,7 +912,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_system_seconds_total{run=\"$run\",name=\"perf_client\"}[$__interval]))",
+          "expr": "sum(rate(container_cpu_system_seconds_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval]))",
           "legendFormat": "system"
         },
         {
@@ -921,7 +921,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_usage_seconds_total{run=\"$run\",name=\"perf_client\"}[$__interval])) / count(count(node_cpu_seconds_total{run=\"$run\"}) by (cpu))",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval])) / count(count(node_cpu_seconds_total{run=\"$run\"}) by (cpu))",
           "legendFormat": "% of all CPUs"
         }
       ],
@@ -997,7 +997,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=\"perf_client\"})",
+          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"(.+_)?perf_client\"})",
           "legendFormat": "used"
         },
         {
@@ -1006,7 +1006,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_cache{run=\"$run\",name=\"perf_client\"})",
+          "expr": "sum(container_memory_cache{run=\"$run\",name=~\"(.+_)?perf_client\"})",
           "legendFormat": "file cache"
         },
         {
@@ -1015,7 +1015,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=\"perf_client\"}) / ((sum(container_spec_memory_limit_bytes{run=\"$run\",name=\"perf_client\"}) > 0) or sum(node_memory_MemTotal_bytes{run=\"$run\"}))",
+          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"(.+_)?perf_client\"}) / ((sum(container_spec_memory_limit_bytes{run=\"$run\",name=~\"(.+_)?perf_client\"}) > 0) or sum(node_memory_MemTotal_bytes{run=\"$run\"}))",
           "legendFormat": "used, % of the limit"
         }
       ],
@@ -1091,7 +1091,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=\"perf_client\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval])) or vector(0))",
           "legendFormat": "read"
         },
         {
@@ -1100,7 +1100,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=\"perf_client\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval])) or vector(0))",
           "legendFormat": "written"
         }
       ],
@@ -1149,7 +1149,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_receive_bytes_total{run=\"$run\",name=\"perf_client\"}[$__interval]))",
+          "expr": "sum(rate(container_network_receive_bytes_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval]))",
           "legendFormat": "received"
         },
         {
@@ -1158,7 +1158,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_transmit_bytes_total{run=\"$run\",name=\"perf_client\"}[$__interval]))",
+          "expr": "sum(rate(container_network_transmit_bytes_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval]))",
           "legendFormat": "sent"
         },
         {
@@ -1167,7 +1167,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_receive_packets_total{run=\"$run\",name=\"perf_client\"}[$__interval])) + sum(rate(container_network_transmit_packets_total{run=\"$run\",name=\"perf_client\"}[$__interval]))",
+          "expr": "sum(rate(container_network_receive_packets_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval])) + sum(rate(container_network_transmit_packets_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval]))",
           "legendFormat": "packets, both ways"
         }
       ],
@@ -2734,7 +2734,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_reads_total{run=\"$run\",name=\"perf_client\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_reads_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval])) or vector(0))",
           "legendFormat": "reads"
         },
         {
@@ -2743,7 +2743,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_writes_total{run=\"$run\",name=\"perf_client\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_writes_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval])) or vector(0))",
           "legendFormat": "writes"
         },
         {
@@ -2752,7 +2752,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_pressure_io_waiting_seconds_total{run=\"$run\",name=\"perf_client\"}[$__interval]))",
+          "expr": "sum(rate(container_pressure_io_waiting_seconds_total{run=\"$run\",name=~\"(.+_)?perf_client\"}[$__interval]))",
           "legendFormat": "time waiting"
         }
       ],
@@ -2828,7 +2828,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_reads_total{run=\"$run\",name=\"perf_server\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_reads_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval])) or vector(0))",
           "legendFormat": "reads"
         },
         {
@@ -2837,7 +2837,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_writes_total{run=\"$run\",name=\"perf_server\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_writes_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval])) or vector(0))",
           "legendFormat": "writes"
         },
         {
@@ -2846,7 +2846,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_pressure_io_waiting_seconds_total{run=\"$run\",name=\"perf_server\"}[$__interval]))",
+          "expr": "sum(rate(container_pressure_io_waiting_seconds_total{run=\"$run\",name=~\"(.+_)?perf_server\"}[$__interval]))",
           "legendFormat": "time waiting"
         }
       ],
@@ -2922,7 +2922,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_reads_total{run=\"$run\",name=\"perf_database\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_reads_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval])) or vector(0))",
           "legendFormat": "reads"
         },
         {
@@ -2931,7 +2931,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_writes_total{run=\"$run\",name=\"perf_database\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_writes_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval])) or vector(0))",
           "legendFormat": "writes"
         },
         {
@@ -2940,7 +2940,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_pressure_io_waiting_seconds_total{run=\"$run\",name=\"perf_database\"}[$__interval]))",
+          "expr": "sum(rate(container_pressure_io_waiting_seconds_total{run=\"$run\",name=~\"(.+_)?perf_database\"}[$__interval]))",
           "legendFormat": "time waiting"
         }
       ],
