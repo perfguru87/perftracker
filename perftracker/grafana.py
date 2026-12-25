@@ -2,12 +2,14 @@
 
 A test suite that sends its metrics to Grafana gives each run a name, and adds links with `var-run=<name>`:
   - to the job, any link
-  - to a test, the link `Grafana chart`. It opens the chart of this test
+  - to a test, the link `Grafana: this chart by data size`. It opens the chart of this test. Older clients call it
+    `Grafana chart`
 """
 import json
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-CHART_LINK = "Grafana chart"
+# The first name that a test has. The second one is of perftrackerlib before 0.8.0
+CHART_LINKS = ("Grafana: this chart by data size", "Grafana chart")
 
 
 def _links(obj):
@@ -37,7 +39,8 @@ def comparison_filter(cmp_id, jobs):
 
 def chart_url(test, comparison):
     """The dashboard with the chart of the test, or an empty string"""
-    url = urlsplit(str(_links(test).get(CHART_LINK, "")))
+    links = _links(test)
+    url = urlsplit(str(next((links[name] for name in CHART_LINKS if links.get(name)), "")))
     if url.scheme not in ("http", "https"):
         return ""
     query = dict(parse_qsl(url.query))
