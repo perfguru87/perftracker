@@ -619,7 +619,6 @@ const logOf = a => S.logs && S.logs[a.uuid];
 const isLog = a => /^text\/plain/.test(a.mime) || /\.log$/i.test(a.filename);
 const artUrl = a => `/${META.project.id}/artifact_content/${a.uuid}`;
 const gb = x => x >= 1024 ? `${+(x / 1024).toFixed(1)} GB` : `${x} MB`;
-const nodeName = e => e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}" title="Open the host in Test Infrastructure">${esc(e.display_name || e.name)}</a>` : esc(e.display_name || e.name);
 // "a=1, b=[8, 64]" is a list of parameters, one per line. Any other text is shown as it is
 const paramLines = s => String(s).split(/,\s*(?=[\w.-]+=)/).map(q => { const m = /^([\w.-]+)=(.*)$/.exec(q); return `<div>${m ? `<span class="mu">${esc(m[1])}:</span> ${esc(m[2])}` : esc(q)}</div>`; }).join('');
 // The limits of a node. A limit that is not set is shown as 'unlim' next to one that is set
@@ -642,6 +641,14 @@ function envRows(env) {
     rows.push({e, l: own, name: names[n], kind, byKind: !!kind && alone && (top || kids.length > 0)}); add(kids, own, false); }); };
   add(env, [], true); return rows;
 }
+// A suite can report only the virtual machine of Docker, and register the computer as a host. The job then has the host
+// from Test Infrastructure above this machine, so the environment always starts with the computer
+function withHosts(env) {
+  return (env || []).map(e => { const h = e.host; if (!h || kindOf(e) === 'Host') return e;
+    return {name: h.name, display_name: h.name, node_type: {name: 'Host'}, hostname: h.hostname, ip: h.ip, version: h.os, cpus: h.cpus_count, cpus_topology: h.cpu_info || null,
+      ram_mb: h.ram_gb ? Math.round(h.ram_gb * 1024) : null, disk_gb: h.storage_tb ? Math.round(h.storage_tb * 1000) : null, disk_iops: null, disk_mbps: null, params: e.params, links: '',   // the parameters of the run stay at the top
+      hw_chassis: h.model || h.ram_info ? {model: [h.vendor, h.model].filter(Boolean).join(' '), ram_info: h.ram_info} : null, hw_node: h.id, children: [{...e, hw_node: null, params: null}]}; });
+}
 function nodeFacts(e, kind) {                              // 'Apple M5 Pro, 18 CPU, 64 GB RAM' of a host, the limits of the others
   const cpu = esc(e.cpus_topology || (e.hw_chassis && e.hw_chassis.cpu_info) || ''), ram = e.ram_mb ? `${gb(e.ram_mb)} RAM` : '';
   if (kind === 'Host') return [cpu, isSet(e.cpus) ? `${esc(e.cpus)} CPU` : '', ram, e.disk_gb ? `${num(e.disk_gb)} GB disk` : ''].filter(Boolean).join(', ');
@@ -657,19 +664,23 @@ function envTree(rows) {                                   // a line for each no
   return `<table class="envt"><tbody>${rows.map(({e, l, name, kind, byKind}) => { const full = e.display_name || e.name || '', what = [byKind ? '' : esc(kind), ...softOf(e), nodeFacts(e, kind)].filter(Boolean).join(', ');
     return `<tr title="${esc([kind, full].filter(Boolean).join(': '))}"><td class="nw">${branch(l)}<b>${byKind ? (e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}">${esc(kind)}</a>` : esc(kind)) : esc(name)}</b></td><td>${what}</td></tr>`; }).join('')}</tbody></table>`;
 }
-function envList(rows) {                                   // all that is known about each node
-  const F = [['Type', e => esc(e.node_type ? e.node_type.name : '')], ['System', e => esc(e.version)], ['Software', e => softOf(e).join('<br>')], ['CPU', e => [e.cpus === null ? '' : esc(e.cpus), esc(e.cpus_topology)].filter(Boolean).join(' ')],
-    ['RAM', e => e.ram_mb ? gb(e.ram_mb) : ''], ['Disk', e => e.disk_gb ? `${num(e.disk_gb)} GB` : ''], ['IO', e => hasIo(e) ? ioLimits(e) : ''], ['Hostname, IP', e => [e.hostname, e.ip].filter(Boolean).map(esc).join('<br>')],
+function envList(rows) {                                   // all that is known about each node, the nodes inside of a node are below it
+  const F = [['Name', e => esc(e.display_name || e.name)], ['Type', e => esc(e.node_type ? e.node_type.name : '')], ['Hostname, IP', e => [e.hostname, e.ip].filter(Boolean).map(esc).join('<br>')],
+    ['System', e => esc(e.version)], ['Software', e => softOf(e).join('<br>')], ['CPU', e => [isSet(e.cpus) ? esc(e.cpus) : '', esc(e.cpus_topology)].filter(Boolean).join(' ')],
+    ['RAM', e => e.ram_mb ? gb(e.ram_mb) : ''], ['Disk', e => e.disk_gb ? `${num(e.disk_gb)} GB` : ''], ['IO', e => hasIo(e) ? ioLimits(e) : ''],
     ['Hardware', e => esc(e.hw_chassis ? [e.hw_chassis.model, e.hw_chassis.cpu_info, e.hw_chassis.ram_info, e.hw_chassis.serial_num].filter(Boolean).join(', ') : '')],
     ['Files', e => (e.files || []).map(f => `<div><a href="${artUrl(f)}" download="${esc(f.filename)}">${esc(f.filename)}</a>${f.description ? ` <span class="mu sm">${esc(f.description)}</span>` : ''}</div>`).join('')],
     ['Links', e => Object.entries(object(e.links)).filter(l => isUrl(l[1])).map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`).join(', ')],
     ['Parameters', (e, d) => d && e.params ? paramLines(e.params) : '']];   // the parameters of the top nodes have their own section
-  return rows.map(({e, l}) => `<div class="node" style="margin-left:${(l.length - 1) * 14}px"><b>${nodeName(e)}</b><table class="kv">${F.map(([t, f]) => [t, f(e, l.length - 1)]).filter(q => q[1]).map(([t, v]) => `<tr><td>${t}</td><td>${v}</td></tr>`).join('')}</table></div>`).join('');
+  // The title is what the node is: Host, VM, Server. Its own name is the first line
+  const by = new Map(rows.map(r => [r.e, r])), one = e => { const {l, name, kind, byKind} = by.get(e), title = esc(byKind ? kind : name), kids = e.children || [];
+    return `<div class="node"><b>${e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}" title="Open the host in Test Infrastructure">${title}</a>` : title}</b><table class="kv">${F.map(([t, f]) => [t, f(e, l.length - 1)]).filter(q => q[1]).map(([t, v]) => `<tr><td>${t}</td><td>${v}</td></tr>`).join('')}</table>${kids.length ? `<div class="kids">${kids.map(one).join('')}</div>` : ''}</div>`; };
+  return rows.filter(r => r.l.length === 1).map(r => one(r.e)).join('');
 }
 function jobPage() {
   if (!D || !META) return wait();
   const j = META, all1 = jobAll(), n = v => all1.filter(x => x.v === v).length, b = D.base >= 0;
-  const env = j.env_node || [], links = Object.entries(object(j.links)).filter(l => isUrl(l[1])), arts = j.artifacts || [];
+  const env = withHosts(j.env_node), links = Object.entries(object(j.links)).filter(l => isUrl(l[1])), arts = j.artifacts || [];
   const begin = `From ${time(j.begin)} to ${time(j.end)}`;
   const card = (t, tip, v, sub) => `<div title="${esc(tip)}"><span class="t">${t}</span><b>${v || '<span class="mu">Not reported</span>'}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
   const log = arts.find(isLog), srv = live(j, 'srverr'), rows = envRows(env), errs = j.tests_errors || j.log_errors;
@@ -679,7 +690,7 @@ function jobPage() {
   const probs = P.filter(p => p.tests.some(t => t.job === j.id)), sec1 = (t, h) => h ? `<div><span class="t">${t}</span>${h}</div>` : '';
   if (S.open) S.jt = false; if (S.open || S.jt || !(j.status.name === 'RUNNING' && j.status.current_test)) S.cur = false;
   const info = sec1('Parameters', params) + sec1('Links and files', links.map(([t, u]) => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></div>`).join('') + arts.map(a => { const l = logOf(a); return `<div>${isLog(a) ? btn('log', a.uuid, `${esc(a.filename)}${l && l.ls ? `, ${l.run ? `<b class="c-w">${plural(l.run, 'error')}</b> during the job` : 'no errors during the job'}` : ''}`, 'lnk') : `<a href="${artUrl(a)}">${esc(a.filename)}</a>`}</div>`; }).join('') + (isLive(j.status) && !log ? '<div class="mu">The server log is not uploaded yet. Some suites upload it only when the run ends</div>' : ''))
-    + sec1('Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + sec1('In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + sec1('Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envTree(rows) + envList(rows) : '') + sec1('Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
+    + sec1('Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + sec1('In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + sec1('Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envList(rows) : '') + sec1('Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
   // The errors have filters if the job has any. The verdicts are only in a comparison with a baseline, and the log has none
   const isLog1 = S.tab === 'log', l = isLog1 ? testLog() || [] : all1; if (isLog1 && !['all', 'x', 'srv'].includes(S.jf)) S.jf = 'all';
   const F = [['all', 'All', l.length], ...(errs || ['x', 'srv'].includes(S.jf) ? [['x', 'Test errors', l.filter(isLog1 ? failedTest : x => x.e).length, 'The tests with errors'], ['srv', 'Server errors', l.filter(x => (isLog1 ? x.log_errors : x.l) > 0).length, 'The tests with errors in the server log while they ran']] : []), ...(isLog1 ? [] : [...'wngs'].map(v => [v, VN[v][0], n(v)]).filter(f => f[2] || f[0] === S.jf))];
