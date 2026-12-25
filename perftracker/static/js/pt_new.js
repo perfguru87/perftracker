@@ -226,7 +226,9 @@ function series(g, k) {
   return all().map(q => ({q, k: +k, c: q === D.base ? 'var(--bs)' : 'var(--ac)', name: q === D.base ? `Baseline #${D.jobs[q].id}` : D.base < 0 ? fname(g, +k) : 'This job', end: '', ds: q === D.base}));
 }
 const barsH = n => 40 * n + 8;
-const chart = (g, k, h, m = '') => `<div class="ch" data-ch="ln" data-m="${m}" data-g="${g.id}" data-f="${k}" data-k="ch${m}${g.id}.${k}" style="height:${g.n === 1 ? barsH(k === 'all' ? g.fl.length : D.jobs.length) + 'px' : h ? h + 'px' : 'auto'}" tabindex="0" role="img" aria-label="${esc(k === 'all' ? g.title : tname(g, +k))}. Arrow keys move between the points, Enter selects, plus and minus zoom, 0 resets the zoom"></div>`;
+// A test with one result and no number on the X axis has no curve. One point of a growing X axis is still a chart with this axis
+const isBars = g => g.n === 1 && !g.num;
+const chart = (g, k, h, m = '') => `<div class="ch" data-ch="ln" data-m="${m}" data-g="${g.id}" data-f="${k}" data-k="ch${m}${g.id}.${k}" style="height:${isBars(g) ? barsH(k === 'all' ? g.fl.length : D.jobs.length) + 'px' : h ? h + 'px' : 'auto'}" tabindex="0" role="img" aria-label="${esc(k === 'all' ? g.title : tname(g, +k))}. Arrow keys move between the points, Enter selects, plus and minus zoom, 0 resets the zoom"></div>`;
 const legend = s => s.map(x => `<span class="j"><span class="sw ${x.ds ? 'ds' : ''}" style="--c:${x.c}"></span>${esc(x.name)}</span>`).join('');
 // A line goes over the points that were not run (undefined), and breaks at the failed ones (null)
 const path = (p, cls, st) => { let d = '', pen = 0; p.forEach(q => { if (q === undefined) return; if (!q) { pen = 0; return; } d += (pen ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1); pen = 1; }); return d ? `<path class="${cls}" style="${st}" d="${d}"/>` : ''; };
@@ -239,9 +241,14 @@ function band(xs, ref, y) {
 }
 function draw(el) {
   const w = el.clientWidth, h = el.clientHeight, g = D && D.G[+el.dataset.g]; if (!w || !g) return; clipId = 'cp' + el.dataset.k.replace(/\W/g, '_');
-  const r = el.dataset.ch === 'hist' ? drawHist(g, +el.dataset.f, w, h) : g.n === 1 ? drawBars(g, el.dataset.f, w, h) : drawLines(g, el.dataset.f, w, h, el.dataset.m);
+  const r = el.dataset.ch === 'hist' ? drawHist(g, +el.dataset.f, w, h) : isBars(g) ? drawBars(g, el.dataset.f, w, h) : drawLines(g, el.dataset.f, w, h, el.dataset.m);
   const svg = `<svg width="${w}" height="${h}" aria-hidden="true">${r.s}<rect class="zr" y="8" height="${Math.max(0, h - 28)}"/><line class="xh" y1="8" y2="${h - 20}"/></svg>`;
   if (el._s !== svg) { el.innerHTML = svg; el._s = svg; } el._x = r;   // the same chart is not drawn again
+}
+// The last rows of the tooltip of a point: the errors of its tests, and of the server log while they ran. Zero is shown too
+function errRows(rs) {
+  const a = rs.filter(Boolean); if (!a.length) return []; const l = sumLog(a);
+  return [['Test errors', num(a.reduce((n, r) => n + (r.e || (r.f ? 1 : 0)), 0))], ...(l === null ? [] : [['Server errors', num(l)]])];
 }
 function drawBars(g, k, w, h) {                            // the tests with one result have no curve
   const ss = series(g, k), v = ss.map(x => val(x.q, g, x.k, 0)), hi = Math.max(1e-9, ...v.map(x => Math.abs(x || 0))), bh = (h - 8) / ss.length - 10; let s = '';
@@ -252,7 +259,7 @@ function drawBars(g, k, w, h) {                            // the tests with one
     if (v[n] !== null) s += `<path style="fill:${x.c}" d="M${L},${y}h${Math.max(0, l - 4)}q4,0 4,4v${bh - 8}q0,4 -4,4h${-Math.max(0, l - 4)}z"/>`;
     s += `<text x="${v[n] === null ? L : L + 6 + l}" y="${y + bh / 2 + 4}" style="fill:var(--ink)">${v[n] === null ? (rr ? (rr.f ? 'failed' : 'no result') : 'not run') : esc(fmt(v[n]) + (c === null ? '' : ` (${pct(c)})`))}</text>`;
   });
-  return {s, xs: [w / 2], rows: () => [k === 'all' ? g.title : tname(g, +k), ...ss.map((x, n) => [x.name, v[n] === null ? 'no result' : `${fmt(v[n])} ${g.metric}`])], pick: (i, y) => ss[Math.max(0, Math.min(ss.length - 1, Math.floor((y - 4) / (bh + 10))))].k};
+  return {s, xs: [w / 2], rows: () => [k === 'all' ? g.title : tname(g, +k), ...ss.map((x, n) => [x.name, v[n] === null ? 'no result' : `${fmt(v[n])} ${g.metric}`]), ...errRows(ss.map(x => R(x.q, g, x.k, 0)))], pick: (i, y) => ss[Math.max(0, Math.min(ss.length - 1, Math.floor((y - 4) / (bh + 10))))].k};
 }
 let clipId = 'cp';                                         // of the chart that is drawn now, the same every time
 function drawLines(g, k, w, h, m) {
@@ -261,7 +268,7 @@ function drawLines(g, k, w, h, m) {
   const V = ss.map(x => g.x.map((_, i) => val(x.q, g, x.k, i))), ref = D.base >= 0 && k !== 'all' ? g.x.map((_, i) => val(D.base, g, +k, i)) : null;
   const F = [...V.flatMap(v => v.filter(vis)), ...(ref || []).filter(vis).map(v => v === null ? null : v + Math.abs(v) * t)].filter(v => v !== null), mn = Math.min(0, ...F), lines = h > 330 ? 10 : 5, step = niceStep((Math.max(1e-9, ...F) * 1.02 - mn) / lines);
   const hi = Math.ceil(Math.max(1e-9, ...F) * 1.02 / step) * step, lo = Math.floor(mn / step) * step;
-  const y = v => top + ih - (v - lo) / (hi - lo) * ih, xs = g.x.map((_, i) => L + 6 + (i - za) * (iw - 12) / (zb - za + tail)), edge = z => z === 0 ? L : z === g.z ? w - rr : (xs[zr(g, z)[0]] + xs[zr(g, z)[0] - 1]) / 2;
+  const y = v => top + ih - (v - lo) / (hi - lo) * ih, xs = g.x.map((_, i) => zb - za + tail ? L + 6 + (i - za) * (iw - 12) / (zb - za + tail) : L + iw / 2), edge = z => z === 0 ? L : z === g.z ? w - rr : (xs[zr(g, z)[0]] + xs[zr(g, z)[0] - 1]) / 2;
   const ran = (q, k1, i) => R(q, g, k1, i) ? null : undefined;
   range(Math.round(lo / step), Math.round(hi / step)).map(n => +(n * step).toPrecision(12)).forEach(v => { s += `<line class="gl" x1="${L}" x2="${w - rr}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${tick(v)}</text>`; });
   const clip0 = clipId; s += `<clipPath id="${clip0}"><rect x="${L - 2}" y="0" width="${iw + 8}" height="${top + ih + 4}"/></clipPath><g clip-path="url(#${clip0})">`;
@@ -290,7 +297,7 @@ function drawLines(g, k, w, h, m) {
   const over = ends.length ? Math.max(0, ends[ends.length - 1].y - (top + ih)) : 0;
   ends.forEach(e => { s += `<text class="lt" x="${e.x + 7}" y="${e.y + 4 - over}">${esc(e.t)}</text>`; });
   return {s, xs, a: za, b: zb,
-    rows: i => [`${k === 'all' || !g.fl[k].name ? '' : fname(g, +k) + ', '}${xl(g, i)}${unit(g)}`, ...ss.map((x, n) => { const v = V[n][i], r = R(x.q, g, x.k, i), c = ref && x.q !== D.base ? chg(v, ref[i]) : null; return [x.name, v === null ? (r ? (r.f ? 'failed' : 'no result') : 'not run') : fmt(v) + (c === null ? '' : ` (${pct(c)})`)]; })],
+    rows: i => [`${k === 'all' || !g.fl[k].name ? '' : fname(g, +k) + ', '}${xl(g, i)}${unit(g)}`, ...ss.map((x, n) => { const v = V[n][i], r = R(x.q, g, x.k, i), c = ref && x.q !== D.base ? chg(v, ref[i]) : null; return [x.name, v === null ? (r ? (r.f ? 'failed' : 'no result') : 'not run') : fmt(v) + (c === null ? '' : ` (${pct(c)})`)]; }), ...errRows(ss.map(x => R(x.q, g, x.k, i)))],
     pick: (i, py) => { let b = 0, m = Infinity; ss.forEach((x, n) => { const v = V[n][i], a = v === null ? Infinity : Math.abs(y(v) - py); if (a < m) { m = a; b = n; } }); return ss[b].k; }};
 }
 

@@ -1,13 +1,14 @@
 """Writes the dashboards of performance tests, `dashboards/perf-chart.json`, `perf-run.json` and `perf-env.json`:
 
-    perf-chart   one chart of PerfTracker. The X-axis is the size of the data
+    perf-chart   one chart of PerfTracker, with its X-axis and its lines. The X-axis of the load of the environment is
+                 the size of the data
     perf-run     the whole run over time, with a marker for each step
     perf-env     only the environment over time: the load of the client, the server and the database, and the used
                  part of their limits on the right axis. It shows which of them is saturated
 
 Do not edit these files by hand. Change this script and run it:
 
-    python3 -m venv .venv && .venv/bin/pip install 'perftrackerlib~=0.7.0'
+    python3 -m venv .venv && .venv/bin/pip install 'perftrackerlib~=0.10.0'
     .venv/bin/python compose/grafana/generate.py
 
 The first two dashboards have the same charts of the containers, the host and PostgreSQL. Their list is in perftrackerlib
@@ -105,14 +106,16 @@ def right_axis(name: str, unit: str) -> dict:
     ]}
 
 
-def over_size(title: str, query: str, column: str, unit: str = "short", overrides: list = (), **more) -> dict:
-    """A chart with the size of the data as the X-axis. `column` is the label that gives the name of a line."""
-    size = f"size\\{column}"
+def over_size(title: str, query: str, column: str, unit: str = "short", overrides: list = (), x: str = "size",
+              x_name: str = "size of the data", **more) -> dict:
+    """A chart with the label `x` as the X-axis, by default the size of the data. `column` is the label that gives the
+    name of a line."""
+    size = f"{x}\\{column}"
     return {
         "type": "xychart", "title": title, **more,
         "targets": [{"refId": "A", "datasource": SOURCE, "expr": query, "instant": True, "range": False, "format": "table"}],
         "transformations": [
-            {"id": "groupingToMatrix", "options": {"rowField": "size", "columnField": column, "valueField": "Value"}},
+            {"id": "groupingToMatrix", "options": {"rowField": x, "columnField": column, "valueField": "Value"}},
             {"id": "convertFieldType", "options": {"conversions": [{"targetField": size, "destinationType": "number"}]}},
             {"id": "sortBy", "options": {"sort": [{"field": size}]}},
         ],
@@ -120,7 +123,7 @@ def over_size(title: str, query: str, column: str, unit: str = "short", override
             "defaults": {"unit": unit, "min": 0,
                          "custom": {"show": "points+lines", "lineWidth": 2, "pointSize": {"fixed": 5}, "axisLabel": " "}},
             "overrides": [{"matcher": {"id": "byName", "options": size}, "properties": [
-                {"id": "unit", "value": "short"}, {"id": "displayName", "value": "size of the data"}]}, *overrides],
+                {"id": "unit", "value": "short"}, {"id": "displayName", "value": x_name}]}, *overrides],
         },
         "options": {"mapping": "auto", "series": [], "tooltip": {"mode": "single"},
                     "legend": {"showLegend": True, "displayMode": "list", "placement": "bottom"}},
@@ -168,6 +171,19 @@ def add_usage(board: Dashboard, draw) -> None:
         board.add(draw(chart, title, unit))
 
 
+def own_x(query: str) -> str:
+    """The label `x` of every series is its X value: its own one, or the size of the data.
+
+    A test can have another X-axis than the size of the data, for example the number of clients. Then perftrackerlib
+    0.10.0 sends the labels `x` and `x_name`, and the size of the data is the line of the chart, in the label `line`."""
+    return f'(label_match({query}, "x", ".+") or label_copy(label_mismatch({query}, "x", ".+"), "size", "x"))'
+
+
+def named(query: str) -> str:
+    """The label `line` of every series is the name of its line: its own one, or the name of the chart."""
+    return f'(label_match({query}, "line", ".+") or label_copy(label_mismatch({query}, "line", ".+"), "chart", "line"))'
+
+
 def chart_dashboard() -> dict:
     chart = variable("chart", "Chart", whole_run("perf_result", RUN), '/chart="([^"]+)"/')
     # The step that gave this result. One step can give several results, for example a rate and a latency.
@@ -175,6 +191,10 @@ def chart_dashboard() -> dict:
     # The range of the X-axis: the cards and all charts use only the selected sizes
     size = variable("size", "Size of the data", whole_run("perf_result", f'{RUN},chart="$chart"'), '/size="([^"]+)"/', sort=3,
                     multi=True, includeAll=True, allValue=".*", current={"text": ["All"], "value": ["$__all"]})
+    # The name of the X-axis of the main chart
+    of_chart = whole_run("perf_result", f'{RUN},chart="$chart"')
+    x_name = variable("x_name", "x_name", f'label_match({of_chart}, "x_name", ".+") or label_set(label_mismatch({of_chart}, '
+                      '"x_name", ".+"), "x_name", "size of the data")', '/x_name="([^"]+)"/', hide=2)
     # The time of the run, for the link to its dashboard. Unix time in ms
     def moment(name, query):
         return variable(name, name, f"1000 * ({query})", r"/ (\d+) \d+$/", hide=2)
@@ -182,7 +202,7 @@ def chart_dashboard() -> dict:
     begin = moment("begin", f'min({whole_run("perf_run", RUN).replace("last_", "tfirst_")}) - 15')
     end = moment("end", f'max({whole_run("perf_result", RUN).replace("last_", "tlast_")}) + 15')
     board = Dashboard(
-        CHART_DASHBOARD, "Performance: one chart", [*run_variables(), chart, step, size, begin, end],
+        CHART_DASHBOARD, "Performance: one chart", [*run_variables(), chart, step, size, x_name, begin, end],
         timepicker={"hidden": True},
         links=[{"type": "link", "title": "Whole run", "url": f"/grafana/d/{RUN_DASHBOARD}?var-run=$run&${{comparison:queryparam}}"
                                                                     "&from=$begin&to=$end",
@@ -193,8 +213,9 @@ def chart_dashboard() -> dict:
     # Grafana draws two lines with the same unit on one axis, so the errors have their own unit
     red = right_axis(ERRORS, "suffix: errors")
     red["properties"] += [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}, {"id": "decimals", "value": 0}]
-    board.add(over_size("$chart", f'{result} or label_set({errors}, "chart", "{ERRORS}")', "chart", overrides=[red]),
-              18, 8, STICKY)
+    # The main chart is the chart of PerfTracker: the same X-axis and the same lines. The errors of all lines are one line
+    main = f'{named(own_x(result))} or label_set(sum({own_x(errors)}) by (x), "line", "{ERRORS}")'
+    board.add(over_size("$chart", main, "line", overrides=[red], x="x", x_name="$x_name"), 18, 8, STICKY)
     board.column([
         card("Average", f"avg({result})", "green", description="Average of the main chart for the selected sizes of the data"),
         card("Test errors", f"sum({errors})", "red", description="Sum for the selected sizes of the data. A dash is no errors, "
