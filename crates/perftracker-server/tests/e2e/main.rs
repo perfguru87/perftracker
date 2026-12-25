@@ -6,6 +6,7 @@ mod artifacts;
 mod auth;
 mod commands;
 mod comparisons;
+mod dashboards;
 mod hosts;
 mod jobs;
 mod ldap;

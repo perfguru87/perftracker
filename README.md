@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.2 (current):
+Version 1.0.0-alpha.3 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu
 - job details view
@@ -27,7 +27,7 @@ Version 1.0.0-alpha.2 (current):
 - download of jobs, comparisons and regressions as Excel files
 - REST API to read the results and to edit, delete and restore jobs and comparisons
 - admin panel, login via Active Directory
-- links to Grafana
+- links to Grafana, with the dashboards that the test suites upload
 - ...
 See [more details](http://www.perftracker.org/server/#Features_set)
 
@@ -42,7 +42,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.2 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.3 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -182,23 +182,39 @@ docker compose exec web perftracker-server check --deploy --database     # looks
 Grafana reloads the dashboards in `compose/grafana/dashboards` in about 15 seconds after a change.
 `perf-chart.json` and `perf-run.json` are generated: change `compose/grafana/generate.py` and run it, see its first lines.
 
-The dashboards of the product that you test don't belong to this folder. Upload them to Grafana, e.g. at the start of the test suite:
-
-```
-docker exec -i perftracker_grafana sh -c 'curl -fsS -u "admin:$GF_SECURITY_ADMIN_PASSWORD" \
-    -H "Content-Type: application/json" -d @- http://localhost:3000/grafana/api/dashboards/db' < upload.json
-```
-
-`upload.json` is `{"overwrite": true, "dashboard": <the JSON of the dashboard, with its own "uid" and without "id">}`. Grafana keeps it in its
-volume, and the next upload replaces it. If the dashboard has the tag `perf-gear`, the dashboard of a whole run has a link to it.
-
-The main chart of `perf-chart` is the chart of PerfTracker. Its X-axis is the size of the data. A test can have another X-axis, for example the number of clients:
-perftrackerlib 0.10.0 sends it in the labels `x` and `x_name` of `perf_result`, and the size of the data in the label `line`, as the name of a line of the chart.
+The dashboards of the product that you test don't belong to this folder, see [Dashboards of the test suites](#dashboards-of-the-test-suites).
 
 If a test has a link with the name `Grafana: this chart by data size` (or `Grafana chart`, the name before perftrackerlib 0.8.0), e.g. `http://localhost:8032/grafana/d/perf-chart?var-run=5cc0b364&var-chart=Reads`,
 its chart on the comparison page gets a Grafana icon. The dashboard shows one job (`var-run`), and PerfTracker
 adds the comparison to the link (`var-comparison`), so that the user can select another job of it. The jobs also need a link with
 `var-run`. The list of comparisons for the filters of Grafana is in the metric `perf_comparison`, from `/metrics/comparisons`.
+
+#### Dashboards of the test suites
+
+A test suite can bring its own Grafana dashboard, with the metrics of the product that it tests. It uploads the JSON of the
+dashboard to PerfTracker at every start, and needs no address and no password of Grafana:
+
+```
+curl -fsS -X POST -H "Content-Type: application/json" -d @upload.json http://localhost:8033/api/v1.0/1/dashboard/
+```
+
+`upload.json` is `{"dashboard": <the JSON of the dashboard, with its own "uid" and "title">}`, up to 1 MB. The job names its
+dashboards: `"dashboards": ["my-product"]`. With perftrackerlib 0.12.0 it is one line: `suite.addDashboard("grafana/my-product.json")`.
+
+- PerfTracker keeps the dashboard in its database and puts it into the folder `Test suites` of Grafana. If Grafana has this
+  version already, nothing happens. If Grafana was down or has lost the dashboard, the next upload or the next look at a page
+  with this dashboard brings it back. A change that you make in Grafana stays until a suite uploads another version.
+- The page of a job has links to its dashboards, in `Actions` and in the job details. The links have the variable `run`
+  (`var-run`, the label of the metrics of this job) and the time of the job.
+- The menu `Actions` of a comparison has the dashboards of its jobs. If a dashboard has the variable `comparison` too, there is one
+  link for all jobs of a saved comparison: its value is a regular expression, use it like `{run=~"${comparison:raw}"}`.
+  Other dashboards have a link for each job.
+- The latest version wins, for all jobs. The uids `perftracker`, `perf-run`, `perf-chart` and `perf-env` belong to PerfTracker,
+  and a dashboard that somebody has made in Grafana is never replaced.
+- An administrator can see and delete the dashboards on the admin site, they disappear from Grafana too.
+
+PerfTracker signs in to Grafana as `admin` with `GRAFANA_ADMIN_PASSWORD` from `.env`. If you have changed the password in
+Grafana, put the new one into `.env` as `GRAFANA_PASSWORD`. The other settings are in [Configuration](#configuration).
 
 A test suite can register its host on the page 'Test Infrastructure': `POST /api/v1.0/<project id>/hw_farm/` with a JSON that has `hw_uuid`, `name`,
 `hostname` and optionally `os`, `vendor`, `model`, `cpus_count`, `cpu_info`, `ram_gb`, `storage_tb`. Like the upload of a job, it needs no login.
@@ -399,6 +415,8 @@ The settings are environment variables. In the Docker installation they are in `
 | `CSRF_TRUSTED_ORIGINS` | When TLS ends in a proxy: `https://perftracker.example.com` |
 | `TIME_ZONE` | `Europe/London`, UTC by default |
 | `METRICS_URL` | VictoriaMetrics with the metrics of the test suites: the page of a job shows the load of its environment from there. Docker Compose sets it to the one of the stack. Empty: the page shows only the limits |
+| `GRAFANA_URL`, `GRAFANA_USER`, `GRAFANA_PASSWORD` | Grafana that gets the [dashboards of the test suites](#dashboards-of-the-test-suites). Docker Compose sets them to the one of the stack. An empty `GRAFANA_URL`: the pages have no links to these dashboards |
+| `GRAFANA_PUBLIC_URL` | The address of Grafana for the browsers. `/grafana` by default, on the site of PerfTracker |
 | `ARTIFACTS_DIR` | The folder of the artifacts. Empty: the artifacts are off |
 | `STATIC_DIR`, `STATIC_ROOT` | The static files, and where `collectstatic` copies them |
 | `AUTH_LDAP_...` | [Login via Active Directory](#login-via-active-directory) |
@@ -552,8 +570,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.2
-git push origin v1.0.0-alpha.2
+git tag v1.0.0-alpha.3
+git push origin v1.0.0-alpha.3
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -564,4 +582,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.2` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.3` and see `dist`.

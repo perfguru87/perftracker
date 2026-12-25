@@ -35,7 +35,7 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs
 
 const settle = () => new Promise(r => setTimeout(r, 20));
 
-// comparison: {id, title, jobs: [the other jobs]} opens the page of a comparison of the job with these jobs instead
+// comparison: {id, title, jobs: [the other jobs], dashboards} opens the page of a comparison of the job with these jobs instead
 // list: [more jobs] opens the list of jobs with the job and these jobs instead
 export async function openJob(t, job, {hash = '', baseline, comparison, list} = {}) {
   const errors = [], asked = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
@@ -54,7 +54,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list} = 
     if (comparison && path === `/comparison/${comparison.id}`) return {id: comparison.id, title: comparison.title, updated: at(700), project: {id: 1, name: 'Project'}, jobs: [job, ...comparison.jobs].map(j => j.meta), baseline: null, deleted: false};
     if (path.startsWith('/results/')) jobs = shown(path);
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
-      ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))}))};
+      ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards})};
     if (path.startsWith('/problem/')) return {problems: []};
     if (path.startsWith('/comparison/')) return {data: []};
     if (list && path.startsWith('/job/?')) return {data: [job, ...list].map(j => ({...j.meta, env_node: []})), recordsFiltered: list.length + 1};

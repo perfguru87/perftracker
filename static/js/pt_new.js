@@ -32,6 +32,8 @@ function niceStep(x) { const p = 10 ** Math.floor(Math.log10(x)); for (const m o
 function nice(hi) { const p = 10 ** Math.floor(Math.log10(hi)); for (const m of [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10]) if (m * p >= hi) return m * p; return hi; }
 
 const isUrl = u => /^https?:\/\//i.test(u);
+// The dashboards of Grafana that the suites have uploaded. The server makes their addresses, by default on this site
+const dashLinks = l => (l || []).filter(d => isUrl(d.url) || /^\/[^/]/.test(d.url)).map(d => [d.title, d.url]);
 function tracker(u) {                                      // name of the tracker and number of the issue
   let x, m; try { x = new URL(u); } catch (e) { return null; }
   if (!/^https?:$/.test(x.protocol)) return null;
@@ -121,7 +123,7 @@ function model(r, base) {
   const G = r.groups.map((g, id) => ({id, title: g.title, grp: g.group, metric: g.metrics, less: g.less_better, unit: g.x_unit, x: g.x, num: g.numbers, n: g.x.length, z: Math.min(5, g.x.length),
     fl: g.flavours.map(f => ({name: f.name, tag: f.tag, gf: f.grafana, c: f.cells}))}));
   G.forEach(g => { [g.end, g.tail] = lastX(g, G); });
-  return {jobs: r.jobs, G, base: r.jobs.findIndex(j => j.id === base)};
+  return {jobs: r.jobs, G, dash: r.dashboards || [], base: r.jobs.findIndex(j => j.id === base)};
 }
 // The X axis ends at the largest point that the selected jobs have in any chart with the same unit.
 // Returns this point and how many steps it is to the right of the last point of this chart
@@ -882,7 +884,7 @@ function envList(rows) {                                   // all that is known 
 function jobPage() {
   if (!D || !META) return wait();
   const j = META, all1 = jobAll(), n = v => all1.filter(x => x.v === v).length, b = D.base >= 0;
-  const env = withHosts(j.env_node), links = Object.entries(object(j.links)).filter(l => isUrl(l[1])), arts = j.artifacts || [];
+  const env = withHosts(j.env_node), links = [...Object.entries(object(j.links)).filter(l => isUrl(l[1])), ...dashLinks(j.dashboards)], arts = j.artifacts || [];
   const begin = `From ${time(j.begin)} to ${time(j.end)}`;
   const log = arts.find(isLog), rows = envRows(env), errs = j.tests_errors || j.log_errors, st = j.status;
   // One quiet line of facts under the title
@@ -1038,10 +1040,14 @@ function cmpJobs(tests, errs, ch) {
   const table = () => `<div class="cjb"><div class="cjs"><div class="cjr cjh" aria-hidden="true"><span></span><span></span><span>Job</span><span class="r">Tests</span><span>Status</span><span class="r">Errors</span><span>Better in</span><span></span></div><div data-dnd="cmp" data-vert="1">${js.map(row).join('')}</div></div>${B.deleted ? '' : `<div class="cja">${picker('add', '+ Add job')}</div>`}</div>`;
   return `<section class="cj${open ? ' open' : ''}" data-k="cj" aria-label="Jobs"><div class="cj0" data-r="cj"><button class="tg" data-a="cj" data-k="cjt" aria-expanded="${open}" aria-controls="cjb">${plural(n, 'job')}</button>${open ? '' : chips()}</div>${open ? table() : ''}</section>`;
 }
+// The dashboards of the suites in a menu of the comparison. A dashboard that can't show all jobs together has a link for each job
+const dashMenu = () => D.dash.map(d => { const one = dashLinks([d])[0], each = d.jobs.map((url, q) => [q, dashLinks([{url}])[0]]).filter(x => x[1]);
+  const a = (u, t, more) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem" ${more}>${t}</a>`;
+  return one ? a(one[1], `${esc(d.title)} ↗`, 'title="All jobs of the comparison in Grafana"') : each.length ? `<div class="mdj"><span>${esc(d.title)}</span>${each.map(([q, l]) => a(l[1], letter(q), `title="${esc(label(q))} in Grafana" aria-label="${esc(d.title)}: ${esc(label(q))}"`)).join('')}</div>` : ''; }).join('');
 function topPanel() {
   const js = D.jobs, tests = all().map(q => sumOf(D.G.map(g => count(q, g).n))), errs = all().map(q => sumOf(D.G.map(g => count(q, g).e))), why = strength(tests, errs), ch = wins(), diff = ch.filter(w => w !== '=' && w !== '-').length;
-  const item = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`;
-  const menu = `<details class="menu" data-k="cacts"><summary class="b" data-k="cactb">Actions</summary><div role="menu">${B.deleted ? '' : item('cadd', '', 'Add job')}${item('tedit', '', 'Rename')}<hr><a role="menuitem" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Export as Excel</a><hr>${B.deleted ? item('restore', '', 'Restore') : item('del', B.id, 'Delete', 'del')}</div></details>`;
+  const item = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`, dash = dashMenu();
+  const menu = `<details class="menu" data-k="cacts"><summary class="b" data-k="cactb">Actions</summary><div role="menu">${B.deleted ? '' : item('cadd', '', 'Add job')}${item('tedit', '', 'Rename')}<hr><a role="menuitem" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Export as Excel</a>${dash ? `<hr>${dash}` : ''}<hr>${B.deleted ? item('restore', '', 'Restore') : item('del', B.id, 'Delete', 'del')}</div></details>`;
   const uns = changed() ? `<span class="bar uns" title="The jobs or the baseline differ from the saved comparison. The address of this page keeps them"><span class="v n">Not saved</span>${btn('csave', '', 'Save', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</span>` : '';
   const facts = [plural(js.length, 'job'), ch.length ? plural(ch.length, 'chart') + (js.length > 1 ? `, ${num(diff)} different` : '') : '', why, D.base >= 0 ? `Baseline ${letter(D.base)} #${js[D.base].id}` : '', `Updated ${time(META.updated)}`].filter(Boolean);
   return `<div class="top ct"><div class="crumb mu sm"><a href="/${META.project.id}/comparison/">Comparisons</a> / #${META.id}</div>

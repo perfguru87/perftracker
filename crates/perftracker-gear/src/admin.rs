@@ -10,7 +10,9 @@ use toolkit_db::secure::{AccessScope, DBRunner};
 
 use crate::db::{Q, Set, all_of, contains_in};
 use crate::dbtypes::Time;
-use crate::entity::{content_type, group_permission, host, job, lock, log_entry, permission, session, user, user_group, user_permission};
+use crate::entity::{
+    content_type, dashboard, group_permission, host, job, lock, log_entry, permission, session, user, user_group, user_permission,
+};
 use crate::error::{Error, Res};
 use crate::py::{self, J};
 use crate::routes::Args;
@@ -19,7 +21,7 @@ use crate::schema::{self, Field, Many, Model};
 use crate::templates::full_date;
 use crate::upload::Form;
 use crate::web::{Cx, ERROR, Flash, Resp, SUCCESS};
-use crate::{auth, django, ldap, locks, obj, regression, security, tx};
+use crate::{auth, dashboards, django, ldap, locks, obj, regression, security, tx};
 
 type Answer = Res<Resp>;
 
@@ -45,6 +47,8 @@ struct Registered {
     /// The fields of the form. Empty: all fields
     fields: &'static [&'static str],
     inline: Option<&'static Inline>,
+    /// The objects can be only seen and deleted
+    view_only: bool,
 }
 
 /// The rows of another table that are edited together with the object
@@ -55,7 +59,8 @@ struct Inline {
     fields: &'static [&'static str],
 }
 
-const PLAIN: Registered = Registered { label: "", list: &[], filters: &[], search: &[], order: "-id", fields: &[], inline: None };
+const PLAIN: Registered =
+    Registered { label: "", list: &[], filters: &[], search: &[], order: "-id", fields: &[], inline: None, view_only: false };
 
 static SITE: &[Registered] = &[
     Registered { label: "auth.group", search: &["name"], order: "name", ..PLAIN },
@@ -84,6 +89,16 @@ static SITE: &[Registered] = &[
     Registered { label: "perftracker.jobmodel", ..PLAIN },
     Registered { label: "perftracker.regressionmodel", ..PLAIN },
     Registered { label: "perftracker.comparisonmodel", ..PLAIN },
+    // The test suites upload them. Grafana loses the deleted ones too
+    Registered {
+        label: "perftracker.dashboardmodel",
+        list: &["uid", "title", "updated", "error"],
+        search: &["uid", "title"],
+        order: "uid",
+        fields: &["uid", "title", "updated", "error", "hash", "pushed", "content"],
+        view_only: true,
+        ..PLAIN
+    },
     Registered { label: "perftracker.testgroupmodel", ..PLAIN },
     Registered { label: "perftracker.envnodemodel", ..PLAIN },
     Registered { label: "perftracker.envnodetypemodel", ..PLAIN },
@@ -161,6 +176,9 @@ struct Me {
 
 impl Me {
     fn can(&self, action: &str, m: &Model) -> bool {
+        if matches!(action, "add" | "change") && registered(&m.app, &m.model).is_some_and(|(site, _)| site.view_only) {
+            return false;
+        }
         self.is_superuser || self.permissions.contains(&format!("{}.{action}_{}", m.app, m.model))
     }
     fn sees(&self, m: &Model) -> bool {
@@ -1693,7 +1711,12 @@ async fn delete_objects(cx: &Arc<Cx>, me: &Me, m: &'static Model, ids: Vec<i32>,
     if is_sure {
         me.needs(denied.is_empty())?;
         let my_id = me.id;
+        let boards = match m.model.as_str() {
+            "dashboardmodel" => q.all::<dashboard::Entity>(all_of().add(dashboard::Column::Id.is_in(ids.iter().copied())), &[]).await?,
+            _ => vec![],
+        };
         let count = tx!(cx, |q| delete_rows(q, my_id, m, ids).await)?;
+        dashboards::remove(&cx.app, &boards).await;
         cx.flash(
             SUCCESS,
             match &names[..] {

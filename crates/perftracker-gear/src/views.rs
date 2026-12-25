@@ -18,9 +18,9 @@ use crate::table::{self, Sort};
 use crate::upload::{self, Form};
 use crate::web::{Cx, Resp, SUCCESS, login_required};
 use crate::{
-    analysis, artifact as artifacts_db, comparison as cmps, django, grafana, hosts as hosts_db, job as jobs_db, ldap, locks as locks_db,
-    obj, output, problem as problems_db, project as projects_db, regression as regrs, results as results_db, server_log, test as tests_db,
-    train_data, tx, usage,
+    analysis, artifact as artifacts_db, comparison as cmps, dashboards as dashboards_db, django, grafana, hosts as hosts_db,
+    job as jobs_db, ldap, locks as locks_db, obj, output, problem as problems_db, project as projects_db, regression as regrs,
+    results as results_db, server_log, test as tests_db, train_data, tx, usage,
 };
 
 type Answer = Res<Resp>;
@@ -466,7 +466,11 @@ pub async fn job(cx: Arc<Cx>, args: Args) -> Answer {
     if cx.req.method == Method::GET {
         let row = jobs_db::nested_json(&cx.app, q, &job).await?;
         let mut rows = server_log::add_log_errors(&cx.app, q, std::slice::from_ref(&job), vec![row]).await?;
-        return Ok(Resp::json(rows.pop().unwrap_or_default()));
+        let mut row = rows.pop().unwrap_or_default();
+        if let J::Dict(row) = &mut row {
+            row.set("dashboards", dashboards_db::job_links(&cx, q, &job).await?);
+        }
+        return Ok(Resp::json(row));
     }
     if cx.req.method == Method::DELETE {
         tx!(cx, |q| jobs_db::delete(q, &job).await)?;
@@ -903,13 +907,68 @@ pub async fn results(cx: Arc<Cx>, _: Args) -> Answer {
         }
         None => 0,
     };
-    Ok(Resp::json(results_db::json(&cx.app, q, &list, saved).await?))
+    let mut ret = results_db::json(&cx.app, q, &list, saved).await?;
+    if let (Some(cmp), J::Dict(ret)) = (&cmp, &mut ret) {
+        let filter = if saved == 0 { String::new() } else { grafana::comparison_filter(cmp.id, &list) };
+        ret.set("dashboards", dashboards_db::comparison_links(&cx, q, &list, &filter).await?);
+    }
+    Ok(Resp::json(ret))
 }
 
 /// The scores of the same tests as ?tests=1,2,3 in the latest jobs, and in ?jobs=1,2
 pub async fn history(cx: Arc<Cx>, _: Args) -> Answer {
     let conn = cx.conn()?;
     Ok(Resp::json(results_db::history(cx.q(&conn), &cx.req.ids("tests", 50)?, &cx.req.ids("jobs", 50)?).await?))
+}
+
+// Dashboards ###
+
+/// GET: the dashboards of Grafana that the suites have uploaded. They belong to all projects.
+/// POST: `{"dashboard": <the JSON of a dashboard>}`, a suite uploads it at every start, see `dashboards.rs`
+pub async fn dashboards(cx: Arc<Cx>, _: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    if cx.req.method == Method::GET {
+        let list = dashboards_db::all(q).await?;
+        return Ok(Resp::json(obj! {"dashboards" => list.iter().map(|d| J::from(dashboards_db::json(&cx.app, d))).collect::<Vec<_>>()}));
+    }
+    if cx.req.method != Method::POST {
+        return method_not_allowed(&cx);
+    }
+    // Like the upload of a job, it needs no login
+    let save = async {
+        let data = cx.req.safe_object()?;
+        let new = dashboards_db::parse(data.get("dashboard").unwrap_or(&J::Null))?;
+        let (mut dashboard, changed) = tx!(cx, |q| dashboards_db::save(q, new).await)?;
+        dashboards_db::push(&cx.app, q, &mut dashboard).await?;
+        let mut ret = dashboards_db::json(&cx.app, &dashboard);
+        ret.set("changed", changed);
+        Ok(Resp::json(ret))
+    };
+    explained(save.await)
+}
+
+pub async fn dashboard(cx: Arc<Cx>, args: Args) -> Answer {
+    cx.needs_login(&[Method::DELETE])?;
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let uid = args.text(0);
+    let Some(dashboard) = dashboards_db::by_uid(q, uid).await? else {
+        return Ok(Resp::message(404, format!("dashboard '{uid}' doesn't exist")));
+    };
+    match cx.req.method {
+        Method::GET => {
+            let mut ret = dashboards_db::json(&cx.app, &dashboard);
+            ret.set("dashboard", py::loads(dashboard.content.as_bytes())?);
+            Ok(Resp::json(ret))
+        }
+        Method::DELETE => {
+            q.delete::<crate::entity::dashboard::Entity>(all_of().add(crate::entity::dashboard::Column::Id.eq(dashboard.id))).await?;
+            dashboards_db::remove(&cx.app, &[dashboard]).await;
+            Ok(Resp::json(obj! {"uid" => uid}))
+        }
+        _ => method_not_allowed(&cx),
+    }
 }
 
 // Problems ###

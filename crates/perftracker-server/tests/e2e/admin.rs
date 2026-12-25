@@ -186,6 +186,9 @@ fn all_models() {
     let mut shown = json!({});
     for link in links {
         t.get(&format!("!{link}")).ok();
+        if link == "/admin/perftracker/dashboardmodel/" {
+            continue; // nobody can add them there, see dashboards.rs
+        }
         let names: BTreeSet<_> = find1(r#"<(?:input|select|textarea)[^>]* name="(\w+)""#, &t.get(&format!("!{link}add/")).ok().text())
             .into_iter()
             .filter(|n| !n.starts_with('_') || n == "_jobs" || n == "_job_ids")

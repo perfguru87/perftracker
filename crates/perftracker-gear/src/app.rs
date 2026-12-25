@@ -36,6 +36,17 @@ pub struct Config {
     /// suites. The page of a job reads the load of its environment from there. Empty: the page shows only the limits
     #[expand_vars]
     pub metrics_url: String,
+    /// Grafana that gets the dashboards of the test suites, `http://grafana:3000/grafana`. Empty: they are only saved
+    #[expand_vars]
+    pub grafana_url: String,
+    /// A user of Grafana who can edit the dashboards
+    #[expand_vars]
+    pub grafana_user: String,
+    #[expand_vars]
+    pub grafana_password: String,
+    /// The address of Grafana for the browsers. A path is on this site
+    #[expand_vars]
+    pub grafana_public_url: String,
     /// The days of the home page and the times in the API are in this time zone
     #[expand_vars]
     pub time_zone: String,
@@ -70,6 +81,10 @@ impl Default for Config {
             artifacts_log_ttl_days: 90,
             job_output_max_chars: 64 * 1024 * 1024,
             metrics_url: String::new(),
+            grafana_url: String::new(),
+            grafana_user: "admin".into(),
+            grafana_password: String::new(),
+            grafana_public_url: "/grafana".into(),
             time_zone: "UTC".into(),
             allow_anonymous: true,
             allowed_hosts: "*".into(),
@@ -96,6 +111,7 @@ pub struct App {
     pub metrics: Metrics,
     pub templates: Templates,
     pub regressions: Mutex<crate::home::Cache>,
+    pub grafana: crate::dashboards::State,
     pub next_gc: tokio::sync::Mutex<Option<std::time::Instant>>,
     pub bodies: crate::limits::Bodies,
     pub logins: crate::limits::Logins,

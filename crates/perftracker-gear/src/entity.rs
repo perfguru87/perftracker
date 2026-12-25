@@ -606,6 +606,33 @@ pub mod job {
         pub planned_tests: Json,
         pub current_test: Option<Json>,
         pub env_charts: Option<Json>,
+        pub dashboards: Option<Json>,
+        pub tenant_id: Uuid,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub mod dashboard {
+    use sea_orm::entity::prelude::*;
+    use toolkit_db::secure::Scopable;
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Scopable)]
+    #[sea_orm(table_name = "perftracker_dashboardmodel")]
+    #[secure(tenant_col = "tenant_id", no_resource, no_owner, no_type)]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i32,
+        pub uid: String,
+        pub title: String,
+        pub content: String,
+        pub hash: String,
+        pub pushed: String,
+        pub error: String,
+        pub updated: crate::dbtypes::Time,
         pub tenant_id: Uuid,
     }
 
