@@ -73,20 +73,30 @@ pub fn csrf_token(secret: &str) -> String {
     format!("{mask}{}", shift(secret, &mask, 1))
 }
 
+/// Is it an address from `CSRF_TRUSTED_ORIGINS`?
+fn is_trusted(trusted: &[String], origin: &str) -> bool {
+    trusted.iter().any(|t| match t.split_once("://*") {
+        Some((scheme, domain)) => origin.split_once("://").is_some_and(|(s, host)| s == scheme && is_same_domain(host, domain)),
+        None => t == origin,
+    })
+}
+
+/// Does the browser use HTTPS? The server itself gets plain HTTP from a proxy, which can hide it
+pub fn is_https(trusted: &[String], req: &Req) -> bool {
+    let is = |name: &'static str| req.header(http::HeaderName::from_static(name)).to_lowercase().starts_with("https");
+    let host = req.header(header::HOST).to_lowercase();
+    is("origin") || is("x-forwarded-proto") || is_trusted(trusted, &format!("https://{}", host.strip_suffix(":443").unwrap_or(&host)))
+}
+
 /// An error is for the user
 pub fn check_csrf(app: &App, req: &Req, form_token: &str) -> Result<(), &'static str> {
     if matches!(req.method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return Ok(());
     }
     let origin = req.header(header::ORIGIN).to_lowercase();
-    if !origin.is_empty() && origin != format!("http://{}", req.header(header::HOST).to_lowercase()) {
-        let trusted = app.trusted_origins.iter().any(|t| match t.split_once("://*") {
-            Some((scheme, domain)) => origin.split_once("://").is_some_and(|(s, host)| s == scheme && is_same_domain(host, domain)),
-            None => *t == origin,
-        });
-        if !trusted {
-            return Err("Origin checking failed: add the origin to CSRF_TRUSTED_ORIGINS.");
-        }
+    let own = format!("http://{}", req.header(header::HOST).to_lowercase());
+    if !origin.is_empty() && origin != own && !is_trusted(&app.trusted_origins, &origin) {
+        return Err("Origin checking failed: add the origin to CSRF_TRUSTED_ORIGINS.");
     }
     let Some(secret) = req.cookie(CSRF_COOKIE).filter(|c| is_secret(c)) else { return Err("CSRF cookie not set.") };
     let token = if form_token.is_empty() { req.header(http::HeaderName::from_static("x-csrftoken")) } else { form_token };
@@ -113,6 +123,33 @@ mod tests {
         }
         assert!(check_host("anything", &list("*")).is_ok());
         assert!(check_host("any thing", &list("*")).is_err());
+    }
+
+    #[test]
+    fn https() {
+        let trusted = list("https://pt.example.com, https://*.example.org, http://plain.com");
+        let is = |headers: &[(&'static str, &'static str)]| {
+            let mut req = Req {
+                method: Method::GET,
+                path: String::new(),
+                raw_query: String::new(),
+                query: vec![],
+                headers: http::HeaderMap::new(),
+                body: bytes::Bytes::new(),
+                address: String::new(),
+            };
+            for (name, value) in headers {
+                req.headers.insert(*name, http::HeaderValue::from_static(value));
+            }
+            is_https(&trusted, &req)
+        };
+        for host in ["pt.example.com", "PT.example.com:443", "a.example.org"] {
+            assert!(is(&[("host", host)]), "{host}");
+        }
+        for host in ["localhost:8033", "pt.example.com:8033", "plain.com", "example.com"] {
+            assert!(!is(&[("host", host), ("origin", "http://x"), ("x-forwarded-proto", "http")]), "{host}");
+        }
+        assert!(is(&[("host", "web"), ("origin", "https://pt.example.com")]) && is(&[("x-forwarded-proto", "https")]));
     }
 
     #[test]

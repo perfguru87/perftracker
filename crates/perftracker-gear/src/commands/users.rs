@@ -25,6 +25,9 @@ pub struct CreateSuperuser {
 
 #[derive(clap::Args)]
 pub struct ChangePassword {
+    /// Deletes the password: the user can sign in only via the directory (LDAP)
+    #[arg(long)]
+    unusable: bool,
     username: String,
 }
 
@@ -148,6 +151,15 @@ pub async fn change_password(site: &Site, args: ChangePassword) -> Result<()> {
     let name = args.username;
     let found = q.first::<user::Entity>(all_of().add(user::Column::Username.eq(&name)), user::Column::Id, Order::Asc).await?;
     let Some(user) = found else { bail!("user '{name}' does not exist") };
+    let save = async |password| {
+        let am = user::ActiveModel { password: Set(password), ..Default::default() };
+        q.update::<user::Entity>(am, all_of().add(user::Column::Id.eq(user.id))).await
+    };
+    if args.unusable {
+        save(auth::unusable_password()).await?;
+        println!("User '{name}' has no local password now");
+        return Ok(());
+    }
     println!("Changing password for user '{name}'");
     for _ in 0..3 {
         let password = ask_password("Password: ")?;
@@ -163,8 +175,7 @@ pub async fn change_password(site: &Site, args: ChangePassword) -> Result<()> {
             eprintln!("{}", errors.join("\n"));
             continue;
         }
-        let am = user::ActiveModel { password: Set(auth::make_password(&password)), ..Default::default() };
-        q.update::<user::Entity>(am, all_of().add(user::Column::Id.eq(user.id))).await?;
+        save(auth::make_password(&password)).await?;
         println!("Password changed successfully for user '{name}'");
         return Ok(());
     }

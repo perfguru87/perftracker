@@ -264,7 +264,8 @@ a deleted job or comparison.
 ### Production notes
 
 - The stack serves plain HTTP. Terminate TLS in front of it and set `CSRF_TRUSTED_ORIGINS=https://your.host` in
-  `.env`, otherwise the admin panel login is rejected
+  `.env`, otherwise the admin panel login is rejected. Over HTTPS the cookies are `Secure`, so a browser does not send them
+  to the same name over plain HTTP
 - Set `ALLOWED_HOSTS` to the real host name(s)
 - The `perftracker` container gets at most 1 CPU and 2 GB of memory, so that it does not disturb tests on the same computer.
   For a server with many users set `PERFTRACKER_CPUS` and `PERFTRACKER_MEMORY` in `.env`
@@ -435,8 +436,9 @@ In `settings_local.py` of 0.5 the base and the filter were together in `AUTH_LDA
 - Only the members of a group: `(&(sAMAccountName=%(user)s)(memberOf=cn=perf,ou=groups,dc=example,dc=com))`
 - The local password goes first, so `admin` can sign in when the directory does not work
 - The first login creates a user without any rights in the admin site. The name and the email are updated with every login
-- A user of the directory with the name of a local user is the same user, with the same rights. So don't give a local
-  administrator a name that somebody else has in the directory
+- A user of the directory with the name of a local user is the same user, with the same rights. But an administrator with a local
+  password can't sign in via the directory: somebody else can have the same name there. If it is the same person, delete the local
+  password with `perftracker-server changepassword --unusable <name>`
 - A user who is not active here can't sign in, whatever the directory says
 - If the certificate of the directory is signed by a CA of your company, give the server a file with this CA: mount it and set
   `SSL_CERT_FILE` to its path in the container. It replaces the list of the public CAs

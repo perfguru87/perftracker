@@ -107,6 +107,23 @@ fn home_page_and_live_jobs() {
     }
 }
 
+/// Nobody else can change the scripts of the pages
+#[test]
+fn everything_on_the_pages_is_from_this_server() {
+    let t = T::new();
+    t.job(json!({"regression_tag": "r"}));
+    let regression = t.last("regressionmodel");
+    for path in ["~/home/", "~/regression/", &format!("~/regression/{regression}"), "~/job/", "!/admin/login/", "!/nothing/"] {
+        let page = t.get(path).text();
+        let links = find1(r#"<(?:script|link|img)[^>]* (?:src|href)="([^"]*)""#, &page);
+        assert!(!links.is_empty(), "{path}");
+        for link in links {
+            assert!(link.starts_with('/') && !link.starts_with("//"), "{path}: {link}");
+            t.get(&format!("!{link}")).ok();
+        }
+    }
+}
+
 #[test]
 fn home_page_and_locks() {
     let t = T::new();
