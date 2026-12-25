@@ -10,8 +10,8 @@ const at = s => new Date(Date.UTC(2026, 0, 1, 10, 0, s)).toISOString();
 export const running = current_test => ({...IDLE, name: 'RUNNING', heartbeat_age: 1, percent: 50, done: 8, total: 16, current_test});
 
 // Two groups, 'Write' has 3 flavours and 'Read' has one, with two points each: 8 tests with ids from 1, 10 seconds each.
-// change: {id: {score, errors, status, log_errors}}
-export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE} = {}) {
+// change: {id: {score, errors, status, log_errors}}, logs: {id: [{kind, filename, text}]} are the logs of the tests
+export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs = {}} = {}) {
   const x = ['1000 events', '2000 events'], tests = [], groups = [];
   for (const [title, names, metrics, less] of [['Write', ['1 worker', '8 workers', '64 workers'], 'events/sec', false], ['Read', [''], 'ms, p95', true]]) {
     groups.push({title, group: `${title} group`, metrics, less_better: less, unit: 'worker', x, numbers: [1000, 2000], x_unit: 'events',
@@ -21,10 +21,12 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE} = {}
         tests.push(t); return [t.id, t.score, 0, t.errors, +(t.status === 'FAILED'), t.log_errors];
       })]}))});
   }
-  const failed = tests.filter(t => t.errors || t.status === 'FAILED').length;
+  const failed = tests.filter(t => t.errors || t.status === 'FAILED').length, files = {};
+  for (const [n, list] of Object.entries(logs)) tests[n - 1].logs = list.map(({text, ...a}, k) => { const uuid = `log-${n}-${k}`; files[uuid] = text;
+    return {uuid, description: '', mime: 'text/plain', size: text.length, uploaded_dt: at(600), expires_dt: at(601), ...a}; });
   const info = {id, title: `Job ${id}`, status, suite_name: 'suite', suite_ver: '1', product_name: 'product', product_ver: '2', begin: at(0), end: at(600),
     upload: at(600), duration: 600, tests_total: tests.length, tests_completed: tests.length, tests_errors: failed, cmdline: ''};
-  return {tests, groups, meta: {...info, project: {id: 1, name: 'Project'}, log_errors: logErrors, env_node: [], artifacts: [], links: {}},
+  return {tests, groups, files, meta: {...info, project: {id: 1, name: 'Project'}, log_errors: logErrors, env_node: [], artifacts: [], links: {}},
     row: {...info, project: 1, env: [], params: []}};
 }
 
@@ -34,9 +36,10 @@ export async function openJob(t, job, {hash = '', baseline} = {}) {
   const errors = [], asked = [], jobs = baseline ? [baseline, job] : [job];
   const answer = path => {
     if (path === `/job/${job.meta.id}`) return job.meta;
+    const file = path.match(/^\/1\/artifact_content\/(.+)$/); if (file && file[1] in job.files) return {raw: job.files[file[1]]};
     if (path === `/job/${job.meta.id}/log/`) return {tests: [...job.tests].reverse()};
     const one = path.match(/^\/job\/(\d+)\/group\/0\/test\/(\d+)$/), found = one && jobs.find(j => j.meta.id === +one[1]);
-    if (found) { asked.push(path); const t = found.tests[+one[2] - 1]; return {...t, description: `About ${t.tag}`, binary: 'k6', cmdline: `run ${t.id}`, scores: [t.score], deviations: [0], attribs: {}, links: {}}; }
+    if (found) { asked.push(path); const t = found.tests[+one[2] - 1]; return {logs: [], warnings: 0, samples: 1, loops: 1, duration: 10, seq_num: t.id, uuid: `test-${t.id}`, ...t, description: `About ${t.tag}`, binary: 'k6', cmdline: `run ${t.id}`, scores: [t.score], deviations: [0], attribs: {}, links: {}}; }
     if (path.startsWith('/history/')) { asked.push(path); return {jobs: [], tags: {}}; }
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
       ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))}))};
@@ -51,7 +54,7 @@ export async function openJob(t, job, {hash = '', baseline} = {}) {
     {url: `http://localhost/1/job/${job.meta.id}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc});
   // What jsdom does not have. It has no layout either, so the charts are not drawn
   Object.assign(window, {
-    fetch: async url => { const r = answer(url.replace(API, '')); return {ok: r !== null, status: r === null ? 404 : 200, text: async () => JSON.stringify(r)}; },
+    fetch: async url => { const r = answer(url.replace(API, '')); return {ok: r !== null, status: r === null ? 404 : 200, text: async () => r && 'raw' in r ? r.raw : JSON.stringify(r)}; },
     ResizeObserver: class { observe() {} disconnect() {} },
     CSS: {escape: s => s},
   });

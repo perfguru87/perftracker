@@ -257,3 +257,34 @@ check('new results of a running job do not load the sidebars again', async open 
   await p.click('[data-a=jd]');
   assert.doesNotMatch(p.text(p.d.querySelector('.side')), /Last executed tests/);
 });
+
+check('the sidebar of a result has the server logs and the client logs of the test', async open => {
+  const server = '2026-01-01T10:02:01Z INFO started\n2026-01-01T10:02:02Z ERROR no connection\n', client = 'time="2026-01-01T10:02:03Z" level=warning msg="slow"\n';
+  const logs = {6: [{kind: 'server_log', filename: 'server.log', text: server}, {kind: 'server_log', filename: 'database.log', text: ''}, {kind: 'client_log', filename: 'k6.log', text: client}]};
+  const p = await open(makeJob({logs}), {hash: '#o=1&g=0&k=2'});
+  await p.click('.side tr.rw[data-r=det]:last-of-type');     // Write, 64 workers, 2000 events: the test 6
+  const parts = () => [...p.d.querySelectorAll('.tlg')];
+  assert.deepEqual(parts().map(e => p.text(e.querySelector('h4'))), ['Server logs', 'Client logs']);
+  assert.deepEqual(parts().map(e => [...e.querySelectorAll('.lgh > b')].map(p.text)), [['server.log', 'database.log'], ['k6.log']]);
+  assert.match(p.text(parts()[0]), /server\.log2 lines, 1 error/);
+  assert.match(p.text(parts()[0]), /The file is empty/);
+  assert.deepEqual(p.texts('.tlg .lg'), ['2026-01-01T10:02:01Z INFO started 2026-01-01T10:02:02Z ERROR no connection', 'time="2026-01-01T10:02:03Z" level=warning msg="slow"']);
+  assert.deepEqual(p.texts('.tlg .lg .c-w'), ['2026-01-01T10:02:02Z ERROR no connection']);
+  assert.match(parts()[0].querySelector('.lgh .sp').title, /Stored until 2026-01-01/);
+  await p.click('.tlg [data-a=log]');                        // all lines are from the time of the test
+  assert.match(p.text(p.d.querySelector('.dlg')), /1 error and 0 warnings during the test\. 2 lines in the file/);
+});
+
+check('a result without logs says so, and shows the lines of the log of the job from its time', async open => {
+  const job = makeJob();
+  const p = await open(job, {hash: '#o=1&g=0&k=2'});
+  await p.click('.side tr.rw[data-r=det]:last-of-type');
+  assert.deepEqual(p.texts('.tlg'), ['Server logsThe suite did not report them for the test', 'Client logsThe suite did not report them for the test']);
+  // The test 6 ran from 10:02:00 to 10:02:10
+  job.meta.artifacts = [{uuid: 'whole', filename: 'server.log', description: '', mime: 'text/plain', size: 10, uploaded_dt: 'x'}];
+  job.files.whole = '2026-01-01T10:01:00Z INFO before\n2026-01-01T10:02:05Z ERROR during\n2026-01-01T10:03:00Z INFO after\n';
+  const q = await open(job, {hash: '#o=1&g=0&k=2'});
+  await q.click('.side tr.rw[data-r=det]:last-of-type');
+  assert.match(q.texts('.tlg')[0], /The log of the job has 1 line from the time of the test/);
+  assert.deepEqual(q.texts('.tlg .lg'), ['2026-01-01T10:02:05Z ERROR during']);
+});

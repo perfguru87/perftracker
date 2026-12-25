@@ -1413,7 +1413,10 @@ def pt_artifact_meta_id_json(request, api_ver, project_id, uuid):
             artifact = ArtifactMetaModel(uuid=uuid)
         response = artifact.pt_update(request.POST, request.FILES)
         if response.status_code == http.client.OK:
-            pt_parse_server_log(artifact)
+            if artifact.kind:
+                ArtifactMetaModel.pt_gc_logs()
+            else:
+                pt_parse_server_log(artifact)
         return response
 
     if artifact is None:

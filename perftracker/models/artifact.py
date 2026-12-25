@@ -1,7 +1,10 @@
 import bz2
 import http.client
 import mimetypes
+import logging
 import os
+import threading
+import time
 import uuid
 from datetime import timedelta
 
@@ -16,10 +19,22 @@ from rest_framework import serializers
 from perftracker.helpers import PTJson, pt_is_valid_uuid
 from perftracker.rest import pt_rest_err, pt_rest_bad_req, pt_rest_ok
 
+logger = logging.getLogger(__name__)
+
 # Artifact is a file (tgz, txt, log, html, etc) which can be linked (many to many) to some object (Test, Job, Regression, Host, etc)
 
 CHUNK_SIZE = 256 << 10
 MAX_UNPACKED_SIZE = 1 << 30  # the ARTIFACTS_MAX_UNPACKED_SIZE setting changes it
+
+# The logs of a test: what the tested server and the load tool wrote while the test ran. The page of a job shows them
+# in the sidebar of a result
+LOG_KINDS = ('server_log', 'client_log')
+LOG_TTL_DAYS = 90            # the ARTIFACTS_LOG_TTL_DAYS setting changes it
+GC_PERIOD_SEC = 3600
+GC_MAX_FILES = 1000          # in one pass, an upload must not wait for more
+
+_gc_lock = threading.Lock()
+_gc_next = 0
 
 
 class _Chunks:
@@ -56,6 +71,12 @@ class ArtifactMetaModel(models.Model):
     size        = models.IntegerField(help_text="Artifact file size in bytes")
     inline      = models.BooleanField(help_text="View document in browser (do not download)", default=False)
     compression = models.BooleanField(help_text="Decompress on download/view", default=False)
+    kind        = models.CharField(max_length=16, default="", blank=True, db_index=True,
+                                   help_text="What the file is: server_log or client_log of a test, empty for any other file")
+
+    @staticmethod
+    def pt_log_ttl_days():
+        return getattr(settings, 'ARTIFACTS_LOG_TTL_DAYS', LOG_TTL_DAYS)
 
     @staticmethod
     def pt_artifacts_enabled():
@@ -101,7 +122,9 @@ class ArtifactMetaModel(models.Model):
 
         try:
             self.description = j.get_str('description', defval=self.description)
-            self.ttl_days = j.get_int('ttl_days', defval=self.ttl_days)
+            self.kind = j.get_str('kind', defval=self.kind)
+            # A new log lives for 90 days, any other new file for 180
+            self.ttl_days = j.get_int('ttl_days', defval=self.ttl_days if self.id or self.kind not in LOG_KINDS else self.pt_log_ttl_days())
             self.uploaded_dt = timezone.now()
             self.filename = j.get_str('filename', defval=self.filename, require=False if self.filename else True)
             self.mime = j.get_str('mime', defval=self.mime)
@@ -117,6 +140,9 @@ class ArtifactMetaModel(models.Model):
             self.mime = mimetypes.guess_type(self.filename)[0]
         if not self.mime:
             self.mime = 'application/octet-stream'
+
+        if self.kind and self.kind not in LOG_KINDS:
+            return pt_rest_bad_req("'kind' must be empty or one of: %s" % ', '.join(LOG_KINDS))
 
         for name in ('filename', 'description', 'mime'):
             max_length = self._meta.get_field(name).max_length
@@ -183,6 +209,36 @@ class ArtifactMetaModel(models.Model):
 
         return pt_rest_ok(message="Artifact has been deleted, uuid: %s" % self.uuid)
 
+    @staticmethod
+    def pt_delete_expired(kinds=LOG_KINDS, limit=None):
+        """Deletes the files that are older than their time to live. Returns the number of them.
+
+        kinds - only the files of these kinds, None for all files"""
+        qs = ArtifactMetaModel.objects.filter(deleted=False, expires_dt__lt=timezone.now())
+        if kinds is not None:
+            qs = qs.filter(kind__in=kinds)
+        count = 0
+        for artifact in qs.order_by('expires_dt')[:limit]:
+            try:
+                artifact.pt_delete()
+                count += 1
+            except OSError as e:
+                logger.warning("can't delete the expired artifact %s: %s", artifact.uuid, e)
+        return count
+
+    @staticmethod
+    def pt_gc_logs():
+        """Deletes the expired logs of the tests, not more often than once an hour. Called when a new log comes, so a
+        server needs no scheduled job for it"""
+        global _gc_next
+        with _gc_lock:
+            if time.monotonic() < _gc_next:
+                return
+            _gc_next = time.monotonic() + GC_PERIOD_SEC
+        count = ArtifactMetaModel.pt_delete_expired(limit=GC_MAX_FILES)
+        if count:
+            logger.info("deleted %d expired logs of tests", count)
+
     def pt_open(self):
         """The file, decompressed while it is read"""
         p = self._pt_gen_file_path()
@@ -228,6 +284,15 @@ class ArtifactLogErrorsModel(models.Model):
     artifact    = models.OneToOneField(ArtifactMetaModel, primary_key=True, related_name='log_errors', on_delete=models.CASCADE)
     uploaded_dt = models.DateTimeField(help_text="The artifact was uploaded at this time, another time means another file")
     times       = models.BinaryField(help_text="Sorted times of the lines with errors, 64-bit numbers of milliseconds")
+
+
+def pt_test_logs(test_uuid):
+    """The logs of a test for its page: the server ones, then the client ones"""
+    artifacts = ArtifactMetaModel.objects.filter(
+        deleted=False, kind__in=LOG_KINDS, artifactlinkmodel__linked_uuid=test_uuid, artifactlinkmodel__deleted=False)
+    return [{'uuid': str(a.uuid), 'kind': a.kind, 'filename': a.filename, 'description': a.description, 'mime': a.mime,
+             'size': a.size, 'uploaded_dt': a.uploaded_dt, 'expires_dt': a.expires_dt}
+            for a in sorted(set(artifacts), key=lambda a: (LOG_KINDS.index(a.kind), a.filename, a.id))]
 
 
 class ArtifactLinkSerializer(serializers.ModelSerializer):

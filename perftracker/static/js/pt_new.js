@@ -523,6 +523,26 @@ function currentPanel() {
 }
 setInterval(() => app.querySelectorAll('[data-since]').forEach(e => { e.textContent = sec(since(e.dataset.since)); }), 1000);
 const numbers = s => { try { const a = typeof s === 'string' ? JSON.parse(s) : s; return Array.isArray(a) ? a.filter(x => typeof x === 'number') : []; } catch (e) { return []; } };
+// What the tested server and the load tool wrote while the test ran. The suite attaches these files to the test
+const ARTS = new Map(), LOG_KINDS = [['server_log', 'Server logs'], ['client_log', 'Client logs']], LOG_MAX = 1e6, LOG_LINES = 300;
+const artOf = u => ARTS.get(u) || (META && META.artifacts || []).find(a => a.uuid === u);
+const logLines = ls => `<pre class="lg" tabindex="0">${ls.slice(0, LOG_LINES).map(x => x.lv ? `<span class="${x.lv === 'ERROR' ? 'c-w' : 'c-n'}">${esc(x.s)}</span>` : esc(x.s)).join('\n')}</pre>${ls.length > LOG_LINES ? `<div class="mu sm">The first ${num(LOG_LINES)} of ${num(ls.length)} lines are shown</div>` : ''}`;
+function logFile(a) {
+  ARTS.set(a.uuid, a); const small = a.size < LOG_MAX; if (small) readLog(a);
+  const l = logOf(a), ok = l && l.ls, errs = ok ? l.ls.filter(x => x.lv === 'ERROR').length : 0;
+  return `<div class="bar lgh"><b>${esc(a.filename)}</b>${ok ? `<span class="mu sm">${plural(l.ls.length, 'line')}${errs ? `, <b class="c-w">${plural(errs, 'error')}</b>` : ''}</span>` : ''}<span class="sp bar" title="${esc(a.description)}\nStored until ${time(a.expires_dt)}">${ok && l.ls.length ? btn('log', a.uuid, 'Errors and search', 'lnk') : ''}<a href="${artUrl(a)}" target="_blank" rel="noopener">Open the file</a></span></div>
+   ${!small ? '<div class="mu sm">The file is too large to show it here</div>' : !l || l.wait ? '<div class="mu sm">Loading…</div>' : l.error ? `<div class="warn">The log is not loaded: ${esc(l.error)}</div>` : l.ls.length ? logLines(l.ls) : '<div class="mu sm">The file is empty</div>'}`;
+}
+function testLogs(t, j) {
+  const files = t.logs || [], from = Date.parse(t.begin), to = Date.parse(t.end);
+  // A job of an older suite has only one log of the server, for the whole run
+  const whole = B.page === 'job' && META && META.id === j.id ? (META.artifacts || []).filter(isLog).map(logOf).find(l => l && l.ls) : null;
+  return LOG_KINDS.map(([kind, title]) => {
+    let body = files.filter(a => a.kind === kind).map(logFile).join('');
+    if (!body && kind === 'server_log' && whole) { const ls = whole.ls.filter(x => x.at >= from && x.at <= to); body = `<div class="mu sm">The test has no own log. The log of the job has ${plural(ls.length, 'line')} from the time of the test</div>${ls.length ? logLines(ls) : ''}`; }
+    return `<div class="tlg" data-k="tlg${kind}"><h4>${title}</h4>${body || `<div class="mu">${NOTE}them for the test</div>`}</div>`;
+  }).join('');
+}
 function testPanel() {
   const g = D.G[S.g], {k, i, q} = S, r = R(q, g, k, i), t = test(q, g, k, i), j = D.jobs[q], bv = D.base >= 0 && D.base !== q ? val(D.base, g, k, i) : null;
   const sibs = all().filter(p => p !== q).map(p => test(p, g, k, i)).filter(x => x && !x.wait && !x.error);
@@ -536,7 +556,7 @@ function testPanel() {
     ${descHtml(t.description, differs(o => o.description || ''))}
     ${S.json ? `<pre>${esc(JSON.stringify(t, null, 2))}</pre><div style="margin-top:8px">${btn('copy', 'json', 'Copy JSON', 'b sml')}</div>` : `
     ${sc.length ? `<div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Score</th>${sc.map((_, n) => `<th class="num">${n + 1}</th>`).join('')}</tr></thead><tbody><tr><td class="mu">${esc(g.metric)}</td>${sc.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join('')}</tr>${dv.some(Boolean) ? `<tr><td class="mu">Deviation</td>${sc.map((v, n) => `<td class="num mu">${dv[n] && v ? `±${Math.abs(dv[n] / v * 100).toFixed(1)}%` : ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>` : ''}
-    <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}`; };
+    <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}${testLogs(t, j)}`; };
   return `<div class="ph"><div><h3>${esc(g.title)}</h3><div class="mu">${esc([g.fl[k].name, g.n > 1 ? xl(g, i) + unit(g) : ''].filter(Boolean).join(', '))}</div></div><span class="sp nw">${g.n > 1 ? `<button class="ic" data-a="dstep" data-x="-1" aria-label="Previous point" title="Previous point">‹</button><button class="ic" data-a="dstep" data-x="1" aria-label="Next point" title="Next point">›</button>` : ''}${xBtn('dclose')}</span></div>
    ${D.jobs.length > 1 ? `<div class="tabs">${all().map(p => { const x = R(p, g, k, i), v = !x ? 'not run' : x.f ? 'failed' : x.v === null ? 'no result' : fmt(x.v); return `<button data-a="dtab" data-x="${p}" aria-pressed="${p === q}">${isCmp() ? J(p, v) : `${p === D.base ? 'Baseline' : 'This job'}: ${v}`}</button>`; }).join('')}</div>` : ''}${body()}`;
 }
@@ -617,7 +637,7 @@ function dataView(a) {
 }
 const logOf = a => S.logs && S.logs[a.uuid];
 const isLog = a => /^text\/plain/.test(a.mime) || /\.log$/i.test(a.filename);
-const artUrl = a => `/${META.project.id}/artifact_content/${a.uuid}`;
+const artUrl = a => `/${B.project}/artifact_content/${a.uuid}`;
 const gb = x => x >= 1024 ? `${+(x / 1024).toFixed(1)} GB` : `${x} MB`;
 // "a=1, b=[8, 64]" is a list of parameters, one per line. Any other text is shown as it is
 const paramLines = s => String(s).split(/,\s*(?=[\w.-]+=)/).map(q => { const m = /^([\w.-]+)=(.*)$/.exec(q); return `<div>${m ? `<span class="mu">${esc(m[1])}:</span> ${esc(m[2])}` : esc(q)}</div>`; }).join('');
@@ -849,25 +869,25 @@ function problemsPage() {
 
 /* ================= Logs ================= */
 const LV = /\b(FATAL|CRITICAL|PANIC|ERROR|WARNING|WARN)\b/i, TS = /\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?/;
-function parseLog(text) {
-  const from = Date.parse(META.begin), to = Date.parse(META.end), M = new Map(), ls = text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).filter(Boolean).map(s => {
+function parseLog(text, whole) {                           // whole: every line is from the time of the test
+  const from = whole ? NaN : Date.parse(META.begin), to = whole ? NaN : Date.parse(META.end), M = new Map(), ls = text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).filter(Boolean).map(s => {
     const m = s.slice(0, 400).match(LV), t = s.slice(0, 80).match(TS), lv = !m ? '' : /^W/i.test(m[1]) ? 'WARN' : 'ERROR';
-    const at = t ? Date.parse(t[0].replace(' ', 'T').replace(',', '.').replace(/(\.\d{3})\d+/, '$1').replace(/(T[\d:.]+)$/, '$1Z')) : NaN; return {s, lv, at, run: at >= from && at <= to, msg: t ? s.replace(t[0], '').trim() : s}; });
+    const at = t ? Date.parse(t[0].replace(' ', 'T').replace(',', '.').replace(/(\.\d{3})\d+/, '$1').replace(/(T[\d:.]+)$/, '$1Z')) : NaN; return {s, lv, at, run: whole || at >= from && at <= to, msg: t ? s.replace(t[0], '').trim() : s}; });
   ls.filter(x => x.lv).forEach(x => { const k = x.lv + x.run + x.msg.replace(/\d+/g, 'N').slice(0, 300), g = M.get(k) || {lv: x.lv, run: x.run, msg: x.msg, n: 0, a: x.at, ex: []}; g.n++; g.b = x.at; if (g.ex.length < 3) g.ex.push(x.s); M.set(k, g); });
   return {ls, gs: [...M.values()].sort((x, y) => (y.lv === 'ERROR') - (x.lv === 'ERROR') || y.run - x.run || y.n - x.n), run: ls.filter(x => x.lv === 'ERROR' && x.run).length};
 }
 async function readLog(a) {
   S.logs = S.logs || {}; const old = S.logs[a.uuid]; if (old && (old.wait || old.busy || old.at === a.uploaded_dt)) return;   // a suite uploads its log again and again
   if (old) old.busy = true; else S.logs[a.uuid] = {wait: 1};
-  try { const r = await fetch(artUrl(a)); if (!r.ok) throw new Error(`the server returned the error ${r.status}`); S.logs[a.uuid] = {...parseLog(await r.text()), at: a.uploaded_dt}; } catch (e) { if (old) old.busy = false; else S.logs[a.uuid] = {error: e.message, at: a.uploaded_dt}; }
+  try { const r = await fetch(artUrl(a)); if (!r.ok) throw new Error(`the server returned the error ${r.status}`); S.logs[a.uuid] = {...parseLog(await r.text(), !!a.kind), at: a.uploaded_dt}; } catch (e) { if (old) old.busy = false; else S.logs[a.uuid] = {error: e.message, at: a.uploaded_dt}; }
   render();
 }
 function logDlg(d) {
-  const a = META.artifacts.find(x => x.uuid === d.uuid), l = logOf(a), head = `<div class="ph"><div><h1>${esc(a.filename)}</h1><div class="mu">${esc(a.description)}</div></div><span class="sp bar"><a class="b sml" href="${artUrl(a)}" target="_blank" rel="noopener">Open the file</a>${xBtn('cancel')}</span></div>`;
+  const a = artOf(d.uuid), what = a.kind ? 'the test' : 'the job', l = logOf(a), head = `<div class="ph"><div><h1>${esc(a.filename)}</h1><div class="mu">${esc(a.description)}</div></div><span class="sp bar"><a class="b sml" href="${artUrl(a)}" target="_blank" rel="noopener">Open the file</a>${xBtn('cancel')}</span></div>`;
   if (!l || l.wait) return head + '<p class="mu">Loading…</p>'; if (l.error) return head + `<div class="warn">The log is not loaded: ${esc(l.error)}</div>`;
   const clock = t => isNaN(t) ? '' : time(t).slice(11) + ':' + two(new Date(t).getSeconds()), n = (lv, run) => l.ls.filter(x => x.lv === lv && x.run === run).length, total = lv => num(n(lv, true) + n(lv, false)), f = x => (d.f === 'all' || (d.f === 'run' ? x.run && x.lv : x.lv === d.f)) && (x.s || x.msg).toLowerCase().includes(d.q.toLowerCase()), gs = l.gs.filter(g => (d.f === 'all' || (d.f === 'run' ? g.run : g.lv === d.f)) && g.msg.toLowerCase().includes(d.q.toLowerCase())), rows = l.ls.filter(f);
-  return `${head}<p><b class="${l.run ? 'c-w' : ''}">${l.run ? plural(l.run, 'error') : 'No errors'} and ${plural(n('WARN', true), 'warning')} during the job.</b> <span class="mu">${plural(n('ERROR', false), 'error')} and ${plural(n('WARN', false), 'warning')} before or after it. ${plural(l.ls.length, 'line')} in the file.</span></p>
-   <div class="bar" style="margin:12px 0">${[['all', 'All'], ['run', 'During the job'], ['ERROR', `Errors ${total('ERROR')}`], ['WARN', `Warnings ${total('WARN')}`]].map(([k, t]) => btn('lf', k, t, 'b sml', d.f === k)).join('')}<span class="sp bar">${search('dlg.q', 'Find in the log', d.q)}${seg('lraw', [['', 'Grouped'], ['1', 'Lines']], d.raw ? '1' : '')}</span></div>
+  return `${head}<p><b class="${l.run ? 'c-w' : ''}">${l.run ? plural(l.run, 'error') : 'No errors'} and ${plural(n('WARN', true), 'warning')} during ${what}.</b> <span class="mu">${a.kind ? '' : `${plural(n('ERROR', false), 'error')} and ${plural(n('WARN', false), 'warning')} before or after it. `}${plural(l.ls.length, 'line')} in the file.</span></p>
+   <div class="bar" style="margin:12px 0">${[['all', 'All'], ...(a.kind ? [] : [['run', 'During the job']]), ['ERROR', `Errors ${total('ERROR')}`], ['WARN', `Warnings ${total('WARN')}`]].map(([k, t]) => btn('lf', k, t, 'b sml', d.f === k)).join('')}<span class="sp bar">${search('dlg.q', 'Find in the log', d.q)}${seg('lraw', [['', 'Grouped'], ['1', 'Lines']], d.raw ? '1' : '')}</span></div>
    ${d.raw ? `<pre style="max-height:460px">${esc(rows.slice(0, 2000).map(x => x.s).join('\n')) || 'No lines match'}</pre>${rows.length > 2000 ? '<p class="mu">Only the first 2,000 lines are shown</p>' : ''}` : gs.length ? `<div class="pn tw"><table><thead><tr><th>Level</th><th class="num">Lines</th><th>When</th><th>Message</th></tr></thead><tbody>${gs.slice(0, 200).map(g => `<tr><td><b class="${g.lv === 'ERROR' ? 'c-w' : 'c-n'}">${g.lv}</b></td><td class="num">${num(g.n)}</td><td class="nw">${clock(g.a)}${g.n > 1 && !isNaN(g.b) ? ' to ' + clock(g.b) : ''}${g.run ? '' : '<div class="mu sm">not during the job</div>'}</td><td class="wrap"><details><summary><code>${esc(clip(g.msg, 240))}</code></summary><pre>${esc(g.ex.join('\n'))}</pre></details></td></tr>`).join('')}</tbody></table></div>` : '<div class="pn pd mu">No errors or warnings here</div>'}`;
 }
 
@@ -1058,7 +1078,7 @@ const ACT = {
   copy: x => copy(x === 'json' ? JSON.stringify(test(S.q, D.G[S.g], S.k, S.i), null, 2) : app.querySelector(`[data-k="code${x}"]`).textContent),
   // job
   tab: x => { S.tab = x; render(); }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
-  log: x => { const a = META.artifacts.find(q => q.uuid === x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
+  log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
   jedit: () => { const j = META, l = Object.entries(object(j.links)).map(([a, u]) => [a, String(u)]); S.dlg = {type: 'job', title: j.title, product_name: j.product_name || '', product_ver: j.product_ver || '', suite_ver: j.suite_ver || '', rows: l.length ? l : [['', '']], was: JSON.stringify(l)}; render(); },

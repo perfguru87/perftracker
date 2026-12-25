@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.db import connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client, TestCase, TransactionTestCase, override_settings
@@ -1326,6 +1327,51 @@ class ArtifactTest(PTTestCase):
         self.assertEqual(self.content(), b'again')
         artifact = ArtifactMetaModel.objects.get()
         self.assertEqual((artifact.size, artifact.deleted, artifact.deleted_dt), (5, False, None))
+
+    def test_logs_of_a_test(self):
+        self.upload()
+        test = TestModel.objects.get()
+        linked = json.dumps([str(test.uuid)])
+        for name, kind in (('k6.log', 'client_log'), ('server.log', 'server_log'), ('report.txt', '')):
+            self.uuid = str(uuid.uuid1())
+            self.assertEqual(self.send(name, kind=kind, linked_uuids=linked).status_code, 200)
+        details = self.client.get('%s/job/%d/group/0/test/%d' % (self.api, test.job_id, test.id)).json()
+        self.assertEqual([(a['kind'], a['filename']) for a in details['logs']],
+                         [('server_log', 'server.log'), ('client_log', 'k6.log')])
+        log = ArtifactMetaModel.objects.get(filename='k6.log')
+        self.assertEqual((log.ttl_days, ArtifactMetaModel.objects.get(filename='report.txt').ttl_days), (90, 180))
+        self.assertEqual((log.expires_dt - log.uploaded_dt).days, 90)
+        self.assertFalse(ArtifactLogErrorsModel.objects.exclude(artifact__kind='').exists())  # only the log of a job is counted
+        self.assertEqual(self.send('k6.log', kind='other').status_code, 400)
+        self.assertEqual(self.send('k6.log', kind='client_log', ttl_days=7).status_code, 200)
+        self.assertEqual(ArtifactMetaModel.objects.get(uuid=self.uuid).ttl_days, 7)
+        with override_settings(ARTIFACTS_LOG_TTL_DAYS=30):
+            self.uuid = str(uuid.uuid1())
+            self.send('k6.log', kind='client_log')
+            self.assertEqual(ArtifactMetaModel.objects.get(uuid=self.uuid).ttl_days, 30)
+
+    def test_expired_logs_are_deleted(self):
+        uuids = {}
+        for name, kind in (('old.log', 'server_log'), ('new.log', 'client_log'), ('old.txt', '')):
+            self.uuid = uuids[name] = str(uuid.uuid1())
+            self.send(name, kind=kind)
+        long_ago = timezone.now() - timedelta(days=1)
+        ArtifactMetaModel.objects.filter(filename__startswith='old').update(expires_dt=long_ago)
+        with patch('perftracker.models.artifact._gc_next', 0):
+            self.uuid = str(uuid.uuid1())
+            self.send('next.log', kind='server_log')  # a new log starts the cleanup
+            self.assertEqual({a.filename for a in ArtifactMetaModel.objects.filter(deleted=True)}, {'old.log'})
+            ArtifactMetaModel.objects.filter(filename='new.log').update(expires_dt=long_ago)
+            self.send('next.log', kind='server_log')  # but not more often than once an hour
+            self.assertEqual(ArtifactMetaModel.objects.filter(deleted=True).count(), 1)
+        self.uuid = uuids['old.log']
+        self.assertEqual(self.get().status_code, 410)
+        out = io.StringIO()
+        call_command('pt_artifacts_gc', stdout=out)
+        self.assertEqual(out.getvalue(), 'deleted 1 expired artifacts\n')
+        self.assertFalse(ArtifactMetaModel.objects.get(filename='old.txt').deleted)
+        call_command('pt_artifacts_gc', '--all', stdout=out)
+        self.assertTrue(ArtifactMetaModel.objects.get(filename='old.txt').deleted)
 
 
 class KeepDataTest(PTTestCase):

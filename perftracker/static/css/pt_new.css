@@ -258,6 +258,10 @@ button:disabled {cursor: default; opacity: .5}
 
 /* charts */
 .abt h4, .abf {margin: 12px 0 2px; font-size: 13px}
+/* The logs of a test */
+.tlg h4 {margin: 14px 0 2px; font-size: 13px}
+.tlg .lgh {margin-top: 6px; gap: 8px}
+.tlg .lg {max-height: 280px; margin-top: 4px}
 .abf {margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--ln)}
 .abt {overflow-wrap: anywhere}
 .abt .cmdl {align-items: flex-start}
