@@ -523,6 +523,26 @@ function currentPanel() {
 }
 setInterval(() => app.querySelectorAll('[data-since]').forEach(e => { e.textContent = sec(since(e.dataset.since)); }), 1000);
 const numbers = s => { try { const a = typeof s === 'string' ? JSON.parse(s) : s; return Array.isArray(a) ? a.filter(x => typeof x === 'number') : []; } catch (e) { return []; } };
+// What the tested server and the load tool wrote while the test ran. The suite attaches these files to the test
+const ARTS = new Map(), LOG_KINDS = [['server_log', 'Server logs'], ['client_log', 'Client logs']], LOG_MAX = 1e6, LOG_LINES = 300;
+const artOf = u => ARTS.get(u) || (META && META.artifacts || []).find(a => a.uuid === u);
+const logLines = ls => `<pre class="lg" tabindex="0">${ls.slice(0, LOG_LINES).map(x => x.lv ? `<span class="${x.lv === 'ERROR' ? 'c-w' : 'c-n'}">${esc(x.s)}</span>` : esc(x.s)).join('\n')}</pre>${ls.length > LOG_LINES ? `<div class="mu sm">The first ${num(LOG_LINES)} of ${num(ls.length)} lines are shown</div>` : ''}`;
+function logFile(a) {
+  ARTS.set(a.uuid, a); const small = a.size < LOG_MAX; if (small) readLog(a);
+  const l = logOf(a), ok = l && l.ls, errs = ok ? l.ls.filter(x => x.lv === 'ERROR').length : 0;
+  return `<div class="bar lgh"><b>${esc(a.filename)}</b>${ok ? `<span class="mu sm">${plural(l.ls.length, 'line')}${errs ? `, <b class="c-w">${plural(errs, 'error')}</b>` : ''}</span>` : ''}<span class="sp bar" title="${esc(a.description)}\nStored until ${time(a.expires_dt)}">${ok && l.ls.length ? btn('log', a.uuid, 'Errors and search', 'lnk') : ''}<a href="${artUrl(a)}" target="_blank" rel="noopener">Open the file</a></span></div>
+   ${!small ? '<div class="mu sm">The file is too large to show it here</div>' : !l || l.wait ? '<div class="mu sm">Loading…</div>' : l.error ? `<div class="warn">The log is not loaded: ${esc(l.error)}</div>` : l.ls.length ? logLines(l.ls) : '<div class="mu sm">The file is empty</div>'}`;
+}
+function testLogs(t, j) {
+  const files = t.logs || [], from = Date.parse(t.begin), to = Date.parse(t.end);
+  // A job of an older suite has only one log of the server, for the whole run
+  const whole = B.page === 'job' && META && META.id === j.id ? (META.artifacts || []).filter(isLog).map(logOf).find(l => l && l.ls) : null;
+  return LOG_KINDS.map(([kind, title]) => {
+    let body = files.filter(a => a.kind === kind).map(logFile).join('');
+    if (!body && kind === 'server_log' && whole) { const ls = whole.ls.filter(x => x.at >= from && x.at <= to); body = `<div class="mu sm">The test has no own log. The log of the job has ${plural(ls.length, 'line')} from the time of the test</div>${ls.length ? logLines(ls) : ''}`; }
+    return `<div class="tlg" data-k="tlg${kind}"><h4>${title}</h4>${body || `<div class="mu">${NOTE}them for the test</div>`}</div>`;
+  }).join('');
+}
 function testPanel() {
   const g = D.G[S.g], {k, i, q} = S, r = R(q, g, k, i), t = test(q, g, k, i), j = D.jobs[q], bv = D.base >= 0 && D.base !== q ? val(D.base, g, k, i) : null;
   const sibs = all().filter(p => p !== q).map(p => test(p, g, k, i)).filter(x => x && !x.wait && !x.error);
@@ -536,7 +556,7 @@ function testPanel() {
     ${descHtml(t.description, differs(o => o.description || ''))}
     ${S.json ? `<pre>${esc(JSON.stringify(t, null, 2))}</pre><div style="margin-top:8px">${btn('copy', 'json', 'Copy JSON', 'b sml')}</div>` : `
     ${sc.length ? `<div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Score</th>${sc.map((_, n) => `<th class="num">${n + 1}</th>`).join('')}</tr></thead><tbody><tr><td class="mu">${esc(g.metric)}</td>${sc.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join('')}</tr>${dv.some(Boolean) ? `<tr><td class="mu">Deviation</td>${sc.map((v, n) => `<td class="num mu">${dv[n] && v ? `±${Math.abs(dv[n] / v * 100).toFixed(1)}%` : ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>` : ''}
-    <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}`; };
+    <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}${testLogs(t, j)}`; };
   return `<div class="ph"><div><h3>${esc(g.title)}</h3><div class="mu">${esc([g.fl[k].name, g.n > 1 ? xl(g, i) + unit(g) : ''].filter(Boolean).join(', '))}</div></div><span class="sp nw">${g.n > 1 ? `<button class="ic" data-a="dstep" data-x="-1" aria-label="Previous point" title="Previous point">‹</button><button class="ic" data-a="dstep" data-x="1" aria-label="Next point" title="Next point">›</button>` : ''}${xBtn('dclose')}</span></div>
    ${D.jobs.length > 1 ? `<div class="tabs">${all().map(p => { const x = R(p, g, k, i), v = !x ? 'not run' : x.f ? 'failed' : x.v === null ? 'no result' : fmt(x.v); return `<button data-a="dtab" data-x="${p}" aria-pressed="${p === q}">${isCmp() ? J(p, v) : `${p === D.base ? 'Baseline' : 'This job'}: ${v}`}</button>`; }).join('')}</div>` : ''}${body()}`;
 }
@@ -617,7 +637,7 @@ function dataView(a) {
 }
 const logOf = a => S.logs && S.logs[a.uuid];
 const isLog = a => /^text\/plain/.test(a.mime) || /\.log$/i.test(a.filename);
-const artUrl = a => `/${META.project.id}/artifact_content/${a.uuid}`;
+const artUrl = a => `/${B.project}/artifact_content/${a.uuid}`;
 const gb = x => x >= 1024 ? `${+(x / 1024).toFixed(1)} GB` : `${x} MB`;
 // "a=1, b=[8, 64]" is a list of parameters, one per line. Any other text is shown as it is
 const paramLines = s => String(s).split(/,\s*(?=[\w.-]+=)/).map(q => { const m = /^([\w.-]+)=(.*)$/.exec(q); return `<div>${m ? `<span class="mu">${esc(m[1])}:</span> ${esc(m[2])}` : esc(q)}</div>`; }).join('');
@@ -778,8 +798,9 @@ function comparisonsPage() {
 }
 
 /* ================= Comparison ================= */
-const VIEWS = {cols: 'Two columns', side: 'Sidebar'};
-const view = () => Object.hasOwn(VIEWS, S.view) ? S.view : Object.hasOwn(VIEWS, memory.get('view', '')) ? memory.get('view', '') : 'cols';
+// 'grid' shows the charts of all groups, the others show one group with its zones and history
+const VIEWS = {grid: 'All charts', cols: 'One group, two columns', side: 'One group, sidebar'};
+const view = () => Object.hasOwn(VIEWS, S.view) ? S.view : Object.hasOwn(VIEWS, memory.get('cview', '')) ? memory.get('cview', '') : 'grid';
 const mini = () => (S.lp || (view() === 'cols' ? 'mini' : 'full')) === 'mini';
 const ids = () => S.jobs ? S.jobs.split('.').map(Number).filter(Boolean) : META.jobs.map(j => j.id);
 const baseId = () => S.base === null ? META.baseline || 0 : S.base;
@@ -809,11 +830,31 @@ const grip = (id, n) => n > 1 ? `<button class="grip" data-k="gr${id}" data-a="g
 function topPanel() {
   const js = D.jobs, tests = all().map(q => sumOf(D.G.map(g => count(q, g).n))), errs = all().map(q => sumOf(D.G.map(g => count(q, g).e))), why = strength(tests, errs);
   return `<div class="top"><div class="bar">${S.edit !== null ? `<input type="text" data-k="edit" data-f="edit" value="${esc(S.edit)}" maxlength="512" aria-label="Title" style="font-size:18px;font-weight:600;flex:1;max-width:560px">${btn('tsave', '', 'Save', 'b pri')}${btn('tno', '', 'Cancel')}` : `<h1>${esc(META.title)}</h1><button class="ic" data-a="tedit" data-x="" aria-label="Edit the title" title="Edit the title"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.8 2.900a1.200 1.200 0 011.700 0l.6.6a1.200 1.200 0 010 1.700L5.500 12.800z"/></svg></button><span class="mu">#${META.id}, ${time(META.updated)}</span>${strB(why)}<span class="mu sm">${why}</span>${B.deleted ? `<b class="c-w">Deleted</b>${btn('restore', '', 'Restore', 'b sml')}` : ''}`}
-    <span class="sp bar"><label>View <select data-set="view" data-k="view">${options(Object.entries(VIEWS), view())}</select></label><a class="b" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Excel</a>${B.deleted ? '' : btn('del', B.id, 'Delete')}</span></div>
-   <div class="bar"><span class="dnd" data-dnd="cmp">${js.map((j, q) => `<span class="chip" data-job="${j.id}">${grip(j.id, js.length)}${J(q, `<b title="${esc(j.title)}">${esc(label(q)[0] === '#' ? clip(j.title, 42) : label(q))}</b>`)}<a class="sm" href="${jobUrl(j)}" title="Open the job">#${j.id}</a><span class="mu sm">${plural(tests[q], 'test')}${q === D.base ? ', baseline' : ''}</span>${js.length > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}">✕</button>` : ''}</span>`).join('')}</span>
-    ${picker('add', '+ Add job')}
-    <span class="bar sp" style="gap:6px 14px"><label>Baseline <select data-set="cbase" data-k="cbase"><option value="0">None, side by side</option>${options(js.map((j, q) => [j.id, `${letter(q)} ${label(q)}`]), D.base >= 0 ? js[D.base].id : 0)}</select></label>${thrSel('Ignore changes under')}</span></div>
-   ${changed() ? `<div class="bar"><span class="mu">The jobs or the baseline differ from the saved comparison. The address of this page keeps them.</span>${btn('csave', '', 'Save the changes', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</div>` : ''}</div>`;
+    <span class="sp bar"><a class="b" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Excel</a>${B.deleted ? '' : btn('del', B.id, 'Delete')}</span></div>
+   <div class="bar"><span class="dnd" data-dnd="cmp">${js.map((j, q) => `<span class="chip" data-job="${j.id}">${grip(j.id, js.length)}${J(q, `<b title="${esc(j.title)}">${esc(label(q)[0] === '#' ? clip(j.title, 34) : label(q))}</b>`)}<a class="sm" href="${jobUrl(j)}" title="Open the job">#${j.id}</a><span class="mu sm">${plural(tests[q], 'test')}${q === D.base ? ', baseline' : ''}</span>${js.length > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}">✕</button>` : ''}</span>`).join('')}</span>
+    ${picker('add', '+ Add job')}${changed() ? `<span class="bar uns" title="The jobs or the baseline differ from the saved comparison. The address of this page keeps them"><span class="v n">Not saved</span>${btn('csave', '', 'Save', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</span>` : ''}
+    <span class="bar sp" style="gap:6px 14px"><label>View <select data-set="view" data-k="view">${options(Object.entries(VIEWS), view())}</select></label><label>Baseline <select data-set="cbase" data-k="cbase"><option value="0">None, side by side</option>${options(js.map((j, q) => [j.id, `${letter(q)} ${label(q)}`]), D.base >= 0 ? js[D.base].id : 0)}</select></label>${thrSel('Ignore changes under')}</span></div></div>`;
+}
+// Which job is better on one chart: its letter, '=' they are equal, '~' not the same job in all zones, '-' nothing to compare
+function winner(g, k) {
+  const s = D.base >= 0 ? others().flatMap(q => zones(g, q, k).map(x => x === 'b' ? letter(q) : x === 'w' || x === 'x' ? letter(D.base) : x)) : zones(g, null, k), w = [...new Set(s.filter(isLet))];
+  return w.length > 1 ? '~' : w.length ? w[0] : s.includes('=') ? '=' : '-';
+}
+const WIN = {'=': ['Equal', '', 'No real difference between the jobs'], '~': ['Mixed', 'n', 'Not the same job is better in all parts of the chart']};
+const winKey = w => isLet(w) ? 'w' + w : w === '=' ? 'same' : w === '~' ? 'vary' : '';
+function gridView() {
+  const a = D.G.flatMap(g => g.fl.map((_, k) => ({g, k, w: winner(g, k)}))), n = key => a.filter(x => winKey(x.w) === key).length, many = D.jobs.length > 1;
+  const F = [['all', 'All', a.length], ...(many ? [...all().map(q => ['w' + letter(q), `${J(q, '')} is better`, n('w' + letter(q)), `${label(q)} is better than the other jobs on the whole chart`]), ['same', 'Equal', n('same'), WIN['='][2]], ...(n('vary') || S.v === 'vary' ? [['vary', 'Mixed', n('vary'), WIN['~'][2]]] : [])] : [])];
+  if (!F.some(f => f[0] === S.v)) S.v = 'all';
+  const words = S.gq.toLowerCase().split(/\s+/), rows = a.filter(x => (S.v === 'all' || winKey(x.w) === S.v) && words.every(w => hay(x).includes(w))), groups = [];
+  rows.forEach(x => { const last = groups[groups.length - 1]; if (last && last.g === x.g) last.a.push(x); else groups.push({g: x.g, a: [x]}); });
+  const badge = w => !many ? '' : isLet(w) ? `<span class="win" title="${esc(label(LET.indexOf(w)))} is better than the other jobs on the whole chart">${J(LET.indexOf(w), 'is better')}</span>` : WIN[w] ? `<span class="v ${WIN[w][1]}" title="${WIN[w][2]}">${WIN[w][0]}</span>` : '';
+  const card = ({g, k, w}) => { const id = `${g.id}.${k}`, e = others().reduce((t, q) => t + g.x.filter((_, i) => bad(R(q, g, k, i))).length, 0);
+    return `<div class="pc ${S.open && S.g === g.id && S.k === k ? 'on' : ''}" data-r="l1" data-x="${id}"><div><div class="h"><button class="nm" data-a="l1" data-x="${id}">${esc(fname(g, k))}</button>${badge(w)}</div></div><div>${chart(g, k, 150, 'card')}</div>
+     <div class="f mu sm bar">${many && g.n > 1 ? (D.base >= 0 ? others().map(q => `<span class="j">${others().length > 1 ? J(q, '') : ''}${strip(g, q, k)}</span>`).join('') : strip(g, null, k)) : ''}${e ? `<span class="c-w">${plural(e, 'result')} with errors</span>` : ''}</div>
+     <div class="bar low" style="gap:6px">${decide(g, k)}${tools(g, k)}</div></div>`; };
+  return `<div class="rt" data-k="r"><div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${esc(tip)}">${btn('v', k, `${t} ${num(c)}`, 'b sml', S.v === k)}</span>`).join('')}<span class="sp bar">${search('gq', 'Filter tests', S.gq, 'width:170px')}</span></div>
+   ${groups.length ? `<div class="pv">${groups.map(({g, a: c}) => `<section class="pg n${Math.min(3, c.length)}"><div class="pgh"><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3><div class="mu sub">${metric(g)}</div></div><div class="pgc">${c.map(card).join('')}</div></section>`).join('')}</div>` : `<div class="pn pd mu">No charts match. ${btn('reset', '', 'Show all', 'lnk')}</div>`}</div>`;
 }
 function comparisonPage() {
   if (!D || !META) return wait(); if (!D.G.length) return `${topPanel()}<div class="page"><div class="pn pd mu">These jobs have no results.</div></div>`;
@@ -824,8 +865,8 @@ function comparisonPage() {
    <div class="bar sm" style="gap:6px 14px;margin-top:10px">${legend(series(g, 0))}${b && g.n > 1 ? `<span class="mu">Shaded: within ${S.thr}% of the baseline</span>` : ''}</div>
    <div class="charts" style="--n:${c}">${g.fl.map((_, k) => `<div class="cc ${S.k === k && S.open ? 'on' : ''}"><div class="ct"><b>${esc(fname(g, k))}</b>${strips(k)}</div>${chart(g, k, h)}<div class="bar">${tools(g, k)}</div></div>`).join('')}</div>
    ${v === 'side' ? results(g) : S.open ? '' : `<div class="mu">${btn('l1', `${g.id}.${S.k}`, 'Show the results')} or click a chart</div>`}${history(g)}</div>`;
-  const panel = v === 'cols' && S.open ? aside('a', `<div class="ph"><div><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3></div><span class="sp">${xBtn('l1x')}</span></div>${results(g, true)}`, S.d) : '';
-  return `${topPanel()}<div class="shr">${listPanel()}${main}${panel}${S.d ? aside('t', testPanel(), !!panel) : ''}</div>`;
+  const panel = v !== 'side' && S.open ? aside('a', `<div class="ph"><div><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3></div><span class="sp">${xBtn('l1x')}</span></div>${results(g, true)}`, S.d) : '';
+  return `${topPanel()}<div class="shr">${v === 'grid' ? gridView() : listPanel() + main}${panel}${S.d ? aside('t', testPanel(), !!panel) : ''}</div>`;
 }
 
 /* ================= Problems ================= */
@@ -849,25 +890,25 @@ function problemsPage() {
 
 /* ================= Logs ================= */
 const LV = /\b(FATAL|CRITICAL|PANIC|ERROR|WARNING|WARN)\b/i, TS = /\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?/;
-function parseLog(text) {
-  const from = Date.parse(META.begin), to = Date.parse(META.end), M = new Map(), ls = text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).filter(Boolean).map(s => {
+function parseLog(text, whole) {                           // whole: every line is from the time of the test
+  const from = whole ? NaN : Date.parse(META.begin), to = whole ? NaN : Date.parse(META.end), M = new Map(), ls = text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).filter(Boolean).map(s => {
     const m = s.slice(0, 400).match(LV), t = s.slice(0, 80).match(TS), lv = !m ? '' : /^W/i.test(m[1]) ? 'WARN' : 'ERROR';
-    const at = t ? Date.parse(t[0].replace(' ', 'T').replace(',', '.').replace(/(\.\d{3})\d+/, '$1').replace(/(T[\d:.]+)$/, '$1Z')) : NaN; return {s, lv, at, run: at >= from && at <= to, msg: t ? s.replace(t[0], '').trim() : s}; });
+    const at = t ? Date.parse(t[0].replace(' ', 'T').replace(',', '.').replace(/(\.\d{3})\d+/, '$1').replace(/(T[\d:.]+)$/, '$1Z')) : NaN; return {s, lv, at, run: whole || at >= from && at <= to, msg: t ? s.replace(t[0], '').trim() : s}; });
   ls.filter(x => x.lv).forEach(x => { const k = x.lv + x.run + x.msg.replace(/\d+/g, 'N').slice(0, 300), g = M.get(k) || {lv: x.lv, run: x.run, msg: x.msg, n: 0, a: x.at, ex: []}; g.n++; g.b = x.at; if (g.ex.length < 3) g.ex.push(x.s); M.set(k, g); });
   return {ls, gs: [...M.values()].sort((x, y) => (y.lv === 'ERROR') - (x.lv === 'ERROR') || y.run - x.run || y.n - x.n), run: ls.filter(x => x.lv === 'ERROR' && x.run).length};
 }
 async function readLog(a) {
   S.logs = S.logs || {}; const old = S.logs[a.uuid]; if (old && (old.wait || old.busy || old.at === a.uploaded_dt)) return;   // a suite uploads its log again and again
   if (old) old.busy = true; else S.logs[a.uuid] = {wait: 1};
-  try { const r = await fetch(artUrl(a)); if (!r.ok) throw new Error(`the server returned the error ${r.status}`); S.logs[a.uuid] = {...parseLog(await r.text()), at: a.uploaded_dt}; } catch (e) { if (old) old.busy = false; else S.logs[a.uuid] = {error: e.message, at: a.uploaded_dt}; }
+  try { const r = await fetch(artUrl(a)); if (!r.ok) throw new Error(`the server returned the error ${r.status}`); S.logs[a.uuid] = {...parseLog(await r.text(), !!a.kind), at: a.uploaded_dt}; } catch (e) { if (old) old.busy = false; else S.logs[a.uuid] = {error: e.message, at: a.uploaded_dt}; }
   render();
 }
 function logDlg(d) {
-  const a = META.artifacts.find(x => x.uuid === d.uuid), l = logOf(a), head = `<div class="ph"><div><h1>${esc(a.filename)}</h1><div class="mu">${esc(a.description)}</div></div><span class="sp bar"><a class="b sml" href="${artUrl(a)}" target="_blank" rel="noopener">Open the file</a>${xBtn('cancel')}</span></div>`;
+  const a = artOf(d.uuid), what = a.kind ? 'the test' : 'the job', l = logOf(a), head = `<div class="ph"><div><h1>${esc(a.filename)}</h1><div class="mu">${esc(a.description)}</div></div><span class="sp bar"><a class="b sml" href="${artUrl(a)}" target="_blank" rel="noopener">Open the file</a>${xBtn('cancel')}</span></div>`;
   if (!l || l.wait) return head + '<p class="mu">Loading…</p>'; if (l.error) return head + `<div class="warn">The log is not loaded: ${esc(l.error)}</div>`;
   const clock = t => isNaN(t) ? '' : time(t).slice(11) + ':' + two(new Date(t).getSeconds()), n = (lv, run) => l.ls.filter(x => x.lv === lv && x.run === run).length, total = lv => num(n(lv, true) + n(lv, false)), f = x => (d.f === 'all' || (d.f === 'run' ? x.run && x.lv : x.lv === d.f)) && (x.s || x.msg).toLowerCase().includes(d.q.toLowerCase()), gs = l.gs.filter(g => (d.f === 'all' || (d.f === 'run' ? g.run : g.lv === d.f)) && g.msg.toLowerCase().includes(d.q.toLowerCase())), rows = l.ls.filter(f);
-  return `${head}<p><b class="${l.run ? 'c-w' : ''}">${l.run ? plural(l.run, 'error') : 'No errors'} and ${plural(n('WARN', true), 'warning')} during the job.</b> <span class="mu">${plural(n('ERROR', false), 'error')} and ${plural(n('WARN', false), 'warning')} before or after it. ${plural(l.ls.length, 'line')} in the file.</span></p>
-   <div class="bar" style="margin:12px 0">${[['all', 'All'], ['run', 'During the job'], ['ERROR', `Errors ${total('ERROR')}`], ['WARN', `Warnings ${total('WARN')}`]].map(([k, t]) => btn('lf', k, t, 'b sml', d.f === k)).join('')}<span class="sp bar">${search('dlg.q', 'Find in the log', d.q)}${seg('lraw', [['', 'Grouped'], ['1', 'Lines']], d.raw ? '1' : '')}</span></div>
+  return `${head}<p><b class="${l.run ? 'c-w' : ''}">${l.run ? plural(l.run, 'error') : 'No errors'} and ${plural(n('WARN', true), 'warning')} during ${what}.</b> <span class="mu">${a.kind ? '' : `${plural(n('ERROR', false), 'error')} and ${plural(n('WARN', false), 'warning')} before or after it. `}${plural(l.ls.length, 'line')} in the file.</span></p>
+   <div class="bar" style="margin:12px 0">${[['all', 'All'], ...(a.kind ? [] : [['run', 'During the job']]), ['ERROR', `Errors ${total('ERROR')}`], ['WARN', `Warnings ${total('WARN')}`]].map(([k, t]) => btn('lf', k, t, 'b sml', d.f === k)).join('')}<span class="sp bar">${search('dlg.q', 'Find in the log', d.q)}${seg('lraw', [['', 'Grouped'], ['1', 'Lines']], d.raw ? '1' : '')}</span></div>
    ${d.raw ? `<pre style="max-height:460px">${esc(rows.slice(0, 2000).map(x => x.s).join('\n')) || 'No lines match'}</pre>${rows.length > 2000 ? '<p class="mu">Only the first 2,000 lines are shown</p>' : ''}` : gs.length ? `<div class="pn tw"><table><thead><tr><th>Level</th><th class="num">Lines</th><th>When</th><th>Message</th></tr></thead><tbody>${gs.slice(0, 200).map(g => `<tr><td><b class="${g.lv === 'ERROR' ? 'c-w' : 'c-n'}">${g.lv}</b></td><td class="num">${num(g.n)}</td><td class="nw">${clock(g.a)}${g.n > 1 && !isNaN(g.b) ? ' to ' + clock(g.b) : ''}${g.run ? '' : '<div class="mu sm">not during the job</div>'}</td><td class="wrap"><details><summary><code>${esc(clip(g.msg, 240))}</code></summary><pre>${esc(g.ex.join('\n'))}</pre></details></td></tr>`).join('')}</tbody></table></div>` : '<div class="pn pd mu">No errors or warnings here</div>'}`;
 }
 
@@ -1058,7 +1099,7 @@ const ACT = {
   copy: x => copy(x === 'json' ? JSON.stringify(test(S.q, D.G[S.g], S.k, S.i), null, 2) : app.querySelector(`[data-k="code${x}"]`).textContent),
   // job
   tab: x => { S.tab = x; render(); }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
-  log: x => { const a = META.artifacts.find(q => q.uuid === x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
+  log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
   jedit: () => { const j = META, l = Object.entries(object(j.links)).map(([a, u]) => [a, String(u)]); S.dlg = {type: 'job', title: j.title, product_name: j.product_name || '', product_ver: j.product_ver || '', suite_ver: j.suite_ver || '', rows: l.length ? l : [['', '']], was: JSON.stringify(l)}; render(); },
@@ -1129,7 +1170,7 @@ document.addEventListener('change', ev => {
   if (k === 'thr') S.thr = +v; else if (k === 'wk') S.wk = e.checked;
   else if (k === 'lkind') d.kind = v; else if (k === 'luntil') { const t = Date.parse(v); if (!isNaN(t)) d.until = t; return; } else if (k === 'lhost') d.hosts = e.checked ? [...d.hosts, +v] : d.hosts.filter(x => x !== +v);
   else if (k === 'cbase') { S.base = +v === (META.baseline || 0) ? null : +v; S.v = 'all'; D.base = D.jobs.findIndex(j => j.id === +v); }
-  else if (k === 'view') { S.view = v; S.lp = ''; memory.set('view', v); }
+  else if (k === 'view') { S.view = v; S.lp = ''; memory.set('cview', v); }
   else if (k === 'kind') { if (!leave()) return render(); S.kind = v; S.page = 1; return reload(); } else if (k === 'fkind') { S.form.kind = v; S.form.dirty = true; }
   else if (k === 'cmode') d.base = v === 'base' ? d.jobs[0] : 0; else if (k === 'cb') d.base = +v; else if (k === 'dk') d.ks = e.checked ? [...d.ks, +v].sort((a, b) => a - b) : d.ks.filter(x => x !== +v);
   render();
@@ -1157,20 +1198,29 @@ function zoomed() {
 }
 // The order of the jobs of a comparison
 function moving(ev) {
-  const {el, box} = order; if (!order.on && Math.hypot(ev.clientX - order.x, ev.clientY - order.y) < 5) return; order.on = true; el.classList.add('mv');
-  const u = document.elementFromPoint(ev.clientX, ev.clientY), t = u && u.closest('[data-job]'); if (!t || t === el || t.parentNode !== box) return;
-  const r = t.getBoundingClientRect(), after = !!(el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING), row = Math.abs(el.getBoundingClientRect().top - r.top) > 8;
-  const pos = box.dataset.vert ? ev.clientY - r.top - r.height / 2 : row ? (after ? 1 : -1) : ev.clientX - r.left - r.width / 2; if (after ? pos > 0 : pos < 0) box.insertBefore(el, after ? t.nextSibling : t);
+  const {el, box} = order; if (!order.on && Math.hypot(ev.clientX - order.x, ev.clientY - order.y) < 5) return;
+  if (!order.on) { const r = el.getBoundingClientRect(); order.on = true; order.dx = order.x - r.left; order.dy = order.y - r.top; el.classList.add('mv'); }
+  const place = () => { el.style.transform = ''; const r = el.getBoundingClientRect(); el.style.transform = `translate(${ev.clientX - order.dx - r.left}px,${ev.clientY - order.dy - r.top}px)`; return r; };
+  const home = place(), u = document.elementFromPoint(ev.clientX, ev.clientY), t = u && u.closest('[data-job]'); if (!t || t === el || t.parentNode !== box || t._slide > Date.now()) return;
+  const r = t.getBoundingClientRect(), after = !!(el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING), row = Math.abs(home.top - r.top) > 8;
+  const pos = box.dataset.vert ? ev.clientY - r.top - r.height / 2 : row ? (after ? 1 : -1) : ev.clientX - r.left - r.width / 2; if (!(after ? pos > 0 : pos < 0)) return;
+  const others = [...box.querySelectorAll(':scope > [data-job]')].filter(e => e !== el), was = others.map(e => e.getBoundingClientRect());
+  box.insertBefore(el, after ? t.nextSibling : t); place();
+  others.forEach((e, n) => {                                // from the old place to the new one
+    const now = e.getBoundingClientRect(), x = was[n].left - now.left, y = was[n].top - now.top; if (!x && !y) return;
+    e._slide = Date.now() + SLIDE; e.style.transition = 'none'; e.style.transform = `translate(${x}px,${y}px)`; e.getBoundingClientRect();
+    e.style.transition = `transform ${SLIDE}ms ease`; e.style.transform = ''; });
 }
+const SLIDE = 160, settle = box => box.querySelectorAll(':scope > [data-job]').forEach(e => { e.style.transition = e.style.transform = ''; e.classList.remove('mv'); });
 function reorder(where, list) {
   if (where === 'dlg') { S.dlg.jobs = list; retitle(S.dlg); return render(); }
   if (list.join('.') === ids().join('.')) return render(); S.jobs = list.join('.') === META.jobs.map(j => j.id).join('.') ? '' : list.join('.'); S.v = 'all'; S.d = false; S.q = 0; reload();
 }
-function moved() { const {box, on} = order; order = null; if (!on) return; swallow(); reorder(box.dataset.dnd, [...box.querySelectorAll(':scope > [data-job]')].map(e => +e.dataset.job)); }
+function moved() { const {box, on} = order; order = null; if (!on) return; swallow(); settle(box); reorder(box.dataset.dnd, [...box.querySelectorAll(':scope > [data-job]')].map(e => +e.dataset.job)); }
 function resize(k, w) { w = Math.round(Math.max(k === 'l' ? 230 : 280, Math.min(1100, w))); memory.set('w' + k, w); const e = app.querySelector(`[data-w="${k}"]`); if (e) e.style.setProperty('--w', w + 'px'); }
 document.addEventListener('pointerdown', ev => { const h = ev.target.closest('.hd'); if (!h) return; ev.preventDefault(); const e = app.querySelector(`[data-w="${h.dataset.h}"]`); drag = {k: h.dataset.h, x: ev.clientX, w: e.offsetWidth}; h.setPointerCapture(ev.pointerId); });
 document.addEventListener('pointerup', () => { drag = null; if (zsel) zoomed(); if (order) moved(); });
-document.addEventListener('pointercancel', () => { const was = order && order.on; drag = zsel = order = null; if (was) render(); });
+document.addEventListener('pointercancel', () => { const was = order && order.on; if (was) settle(order.box); drag = zsel = order = null; if (was) render(); });
 document.addEventListener('pointermove', ev => {
   if (drag) return resize(drag.k, drag.w + (ev.clientX - drag.x) * (drag.k === 'l' ? 1 : -1));
   if (order) return moving(ev); if (zsel) { zooming(ev); if (zsel.on) return; }

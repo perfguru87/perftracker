@@ -258,6 +258,10 @@ button:disabled {cursor: default; opacity: .5}
 
 /* charts */
 .abt h4, .abf {margin: 12px 0 2px; font-size: 13px}
+/* The logs of a test */
+.tlg h4 {margin: 14px 0 2px; font-size: 13px}
+.tlg .lgh {margin-top: 6px; gap: 8px}
+.tlg .lg {max-height: 280px; margin-top: 4px}
 .abf {margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--ln)}
 .abt {overflow-wrap: anywhere}
 .abt .cmdl {align-items: flex-start}
@@ -361,7 +365,12 @@ details > summary {cursor: pointer}
 .grip {background: none; border: 0; padding: 0 3px; color: var(--mu); cursor: grab; touch-action: none}
 [data-job]:has(.grip) {cursor: grab}
 .mv, .mv * {cursor: grabbing !important}
-.mv {outline: 2px solid var(--ac); background: var(--sel)}
+/* The moved job follows the pointer above the others, which slide to their new places */
+.mv {outline: 2px solid var(--ac); background: var(--sel); position: relative; z-index: 5; pointer-events: none; box-shadow: 0 8px 22px #1b263240; opacity: .96}
+@media (prefers-reduced-motion: reduce) {[data-job] {transition: none !important}}
+/* A comparison: which job is better on a chart, and the mark of unsaved changes */
+.win {white-space: nowrap; font-size: 12.5px; font-weight: 600}
+.uns {gap: 6px}
 .jrow {margin: 4px 0; flex-wrap: nowrap; border-radius: var(--r)}
 .lrow {flex-wrap: nowrap; margin-bottom: 6px}
 .m .lrow input:first-child {width: 34%}

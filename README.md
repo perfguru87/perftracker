@@ -423,6 +423,16 @@ A compressed artifact is unpacked when somebody opens it. The download stops at 
 
  ARTIFACTS_MAX_UNPACKED_SIZE = 1073741824
 
+A suite can attach the logs of the tested server and of the load tool to every test. The page of a job shows them in the
+sidebar of a result, as "Server logs" and "Client logs". These logs are stored for 90 days, then the server deletes them
+when new logs come. To change the time (in days) set:
+
+ ARTIFACTS_LOG_TTL_DAYS = 90
+
+To delete the expired logs at any time, for example from cron, run:
+
+ python3.13 ./manage.py pt_artifacts_gc
+
 Tune the max allowed upload file size in the settings_local.py:
 
  DATA_UPLOAD_MAX_MEMORY_SIZE = 104857600

@@ -11,6 +11,7 @@ from django.db.models import Q
 from rest_framework import serializers
 
 from perftracker.helpers import PTDurationField, PTRoundedFloatField, PTRoundedFloatMKField, PTJson, pt_is_valid_uuid
+from perftracker.models.artifact import ArtifactMetaModel, pt_test_logs
 from perftracker.models.job import JobModel
 from perftracker.models.test_group import TestGroupModel, TEST_GROUP_TAG_LENGTH
 
@@ -227,7 +228,11 @@ class TestSimpleSerializer(serializers.ModelSerializer):
 
 
 class TestDetailedSerializer(TestSimpleSerializer):
+    logs = serializers.SerializerMethodField()
+
+    def get_logs(self, test):
+        return pt_test_logs(test.uuid) if ArtifactMetaModel.pt_artifacts_enabled() else []
 
     class Meta:
         model = TestModel
-        fields = [f.name for f in TestModel._meta.get_fields()]
+        fields = [f.name for f in TestModel._meta.get_fields()] + ['logs']
