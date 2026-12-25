@@ -38,6 +38,7 @@ mod rows;
 mod schema;
 mod security;
 mod server_log;
+mod starting;
 mod stats;
 mod table;
 mod templates;
