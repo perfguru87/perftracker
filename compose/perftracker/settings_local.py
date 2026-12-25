@@ -11,6 +11,9 @@ CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get('CSRF_TRUSTED_ORIGINS', '').sp
 
 TIME_ZONE = os.environ.get('TIME_ZONE', 'UTC')
 
+# The same VictoriaMetrics that Grafana reads, see docker-compose.yml
+METRICS_URL = os.environ.get('METRICS_URL', 'http://victoriametrics:8428')
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',

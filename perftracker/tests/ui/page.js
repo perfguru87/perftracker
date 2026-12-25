@@ -12,6 +12,8 @@ export const running = current_test => ({...IDLE, name: 'RUNNING', heartbeat_age
 // Two groups, 'Write' has 3 flavours and 'Read' has one, with two points each: 8 tests with ids from 1, 10 seconds each.
 // change: {id: {score, errors, status, log_errors}}, logs: {id: [{kind, filename, text}]} are the logs of the tests
 // output: [[stream, text]] is what the launcher has printed
+// The load of the environment is job.usage, see noUsage: a job has none until a test sets it
+export const noUsage = () => ({begin: 0, end: 600, step: 200, nodes: {}, vm: {}, host: {}, message: 'The job has no metrics'});
 export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs = {}, output = []} = {}) {
   const x = ['1000 events', '2000 events'], tests = [], groups = [];
   for (const [title, names, metrics, less] of [['Write', ['1 worker', '8 workers', '64 workers'], 'events/sec', false], ['Read', [''], 'ms, p95', true]]) {
@@ -27,7 +29,7 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs
     return {uuid, description: '', mime: 'text/plain', size: text.length, uploaded_dt: at(600), expires_dt: at(601), ...a}; });
   const info = {id, title: `Job ${id}`, status, suite_name: 'suite', suite_ver: '1', product_name: 'product', product_ver: '2', begin: at(0), end: at(600),
     upload: at(600), duration: 600, tests_total: tests.length, tests_completed: tests.length, tests_errors: failed, cmdline: ''};
-  return {tests, groups, files, output: output.map(([stream, text], n) => [n, stream, at(n), text]), meta: {...info, project: {id: 1, name: 'Project'}, log_errors: logErrors, env_node: [], artifacts: [], links: {}},
+  return {tests, groups, files, usage: noUsage(), output: output.map(([stream, text], n) => [n, stream, at(n), text]), meta: {...info, project: {id: 1, name: 'Project'}, log_errors: logErrors, env_node: [], artifacts: [], links: {}},
     row: {...info, project: 1, env: [], params: []}};
 }
 
@@ -39,6 +41,7 @@ export async function openJob(t, job, {hash = '', baseline} = {}) {
     if (path === `/job/${job.meta.id}`) return job.meta;
     const file = path.match(/^\/1\/artifact_content\/(.+)$/); if (file && file[1] in job.files) return {raw: job.files[file[1]]};
     if (path === `/job/${job.meta.id}/log/`) return {tests: [...job.tests].reverse()};
+    if (path === `/job/${job.meta.id}/usage/`) return job.usage;
     const out = path.match(/^\/job\/(\d+)\/output\/\?(tail|after)=(-?\d+)$/);
     if (out && +out[1] === job.meta.id) { const chunks = job.output.filter(c => out[2] === 'tail' || c[0] > +out[3]); asked.push(path);
       return {chunks, next: chunks.length ? chunks[chunks.length - 1][0] : +out[3], more: false, skipped: false, size: job.output.reduce((a, c) => a + c[3].length, 0), full: false}; }
@@ -49,6 +52,7 @@ export async function openJob(t, job, {hash = '', baseline} = {}) {
       ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))}))};
     if (path.startsWith('/problem/')) return {problems: []};
     if (path.startsWith('/comparison/')) return {data: []};
+    if (path.startsWith('/job/?')) return {data: [], recordsFiltered: 0};   // the selector of a job to compare with
     if (path.startsWith('/job/status/')) return {newest: job.meta.id, jobs: [{...job.meta}]};
     errors.push(`No answer for ${path}`); return null;
   };
@@ -74,6 +78,7 @@ export async function openJob(t, job, {hash = '', baseline} = {}) {
     view: x => page.click(`[data-a=tab][data-x=${x}]`),
     filter: x => page.click(`[data-a=jf][data-x=${x}]`),
     async search(s) { const e = d.querySelector('[data-f=jq]'); e.value = s; e.dispatchEvent(new window.Event('input', {bubbles: true})); await settle(); },
+    async hover(q) { const e = d.querySelector(q); if (!e) throw new Error(`No ${q} on the page`); e.dispatchEvent(new window.Event('pointerover', {bubbles: true})); await settle(); return d.getElementById('tp'); },
     async poll() { d.dispatchEvent(new window.Event('visibilitychange')); await settle(); },   // the page asks for the status of the job
     filters: () => texts('[data-a=jf]'),
     pressed: () => texts('[data-a=jf][aria-pressed=true]'),

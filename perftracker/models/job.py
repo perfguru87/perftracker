@@ -34,6 +34,9 @@ JOB_STALE = 'STALE'          # must be running, but does not report
 # The fields of the test that is running now, and their longest values
 CURRENT_TEST_FIELDS = (('tag', 512), ('group', 128), ('category', 128), ('cmdline', 4096), ('description', 4096))
 
+# The charts of the load of the environment that a suite can select for the page of its job, see JobModel.env_charts
+ENV_CHARTS = ('cpu', 'ram', 'disk', 'net', 'api')
+
 # Only heartbeats write these fields, see JobModel.save()
 JOB_STATUS_FIELDS = ('status', 'status_msg', 'heartbeat', 'heartbeat_session', 'progress_done', 'progress_total', 'eta',
                      'current_test')
@@ -111,6 +114,9 @@ class JobModel(models.Model):
                                         editable=False)
     current_test    = models.JSONField(help_text="The test that the client runs now", null=True, blank=True, editable=False)
 
+    env_charts      = models.JSONField(help_text="The charts of the load of the environment on the page of the job, in "
+                                       "this order: %s. Empty: cpu, ram, disk, net" % ', '.join(ENV_CHARTS),
+                                       null=True, blank=True, editable=False)
     planned_tests   = models.JSONField(help_text="What the job is going to test, for the X axis of its charts while it is running: "
                                        "[{'tag': 'Reads', 'group': 'Disk', 'categories': ['1 thread', '2 threads']}]",
                                        blank=True, default=list, editable=False)
@@ -185,6 +191,8 @@ class JobModel(models.Model):
 
         if 'planned_tests' in json_data or not append:
             self.planned_tests = self._pt_parse_planned_tests(json_data.get('planned_tests'))
+        if 'env_charts' in json_data or not (append or is_edited):
+            self.env_charts = self._pt_parse_env_charts(json_data.get('env_charts'))
 
         env_nodes_json = j.get_objects('env_nodes')
         tests_json = j.get_objects('tests')
@@ -308,6 +316,20 @@ class JobModel(models.Model):
         self.save()
         if old_regression and old_regression != self.regression_original:
             old_regression.pt_set_first_last_job()
+
+    @staticmethod
+    def _pt_parse_env_charts(charts):
+        """['CPU', 'ram', 'api'] -> ['cpu', 'ram', 'api'], None if the suite has not selected the charts"""
+        if not charts:
+            return None
+        if not isinstance(charts, list) or not all(isinstance(c, str) for c in charts):
+            raise SuspiciousOperation("job json: 'env_charts' must be a list like ['cpu', 'ram', 'disk', 'api']")
+        charts = list(dict.fromkeys(c.strip().lower() for c in charts))
+        unknown = [c for c in charts if c not in ENV_CHARTS]
+        if unknown:
+            raise SuspiciousOperation("job json: unknown 'env_charts': %s. The server has: %s" %
+                                      (', '.join(unknown), ', '.join(ENV_CHARTS)))
+        return charts
 
     @staticmethod
     def _pt_parse_planned_tests(planned):
@@ -640,7 +662,7 @@ class JobNestedSerializer(JobBaseSerializer):
     class Meta:
         model = JobModel
         fields = ('id', 'status', 'title', 'cmdline', 'uuid', 'suite_name', 'suite_ver', 'product_name', 'product_ver',
-                  'links', 'env_node', 'begin', 'end', 'duration', 'upload',
+                  'links', 'env_node', 'env_charts', 'begin', 'end', 'duration', 'upload',
                   'tests_total', 'tests_completed', 'tests_failed', 'tests_errors', 'tests_warnings',
                   'project', 'product_name', 'product_ver', 'artifacts', 'testcases_total', 'testcases_errors')
 

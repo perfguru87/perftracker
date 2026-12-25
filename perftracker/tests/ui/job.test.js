@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {makeJob, openJob, running} from './page.js';
+import {makeJob, noUsage, openJob, running} from './page.js';
 
 // Test 3 has errors, test 5 is failed, there are server errors during the tests 5 and 7
 const BROKEN = {3: {errors: 2}, 5: {status: 'FAILED', score: null, log_errors: 4}, 7: {log_errors: 1}};
@@ -142,19 +142,21 @@ const node = (name, type, more = {}) => ({name, display_name: name, node_type: {
   ram_mb: null, disk_gb: null, disk_iops: null, disk_mbps: null, links: '', hw_chassis: null, hw_node: null, children: [], ...more});
 const HOST = {cpus: 8, cpus_topology: 'Apple M5 Pro', ram_mb: 15957, params: 'profile=small'};
 const withNodes = (...children) => { const job = makeJob(); job.meta.env_node = [node('vm', 'Docker VM', {...HOST, children})]; return job; };
-const environment = p => p.texts('.envc tr');
+// A line of the table of the card: the name, what the node is, and for the CPU, the memory and the disk their limits
+const environment = p => p.texts('.envc tbody tr');
 // The title and the lines of each node of Job details, without the nodes inside of it
 const details = p => [...p.d.querySelectorAll('.jinfo .node')].map(n => `${p.text(n.querySelector('b'))}: ${p.text(n.querySelector('.kv'))}`);
 
 check('the Environment card and the job details have a link to the environment in Grafana', async open => {
-  const hrefs = p => [...p.d.querySelectorAll('.envc .t a, .jinfo a')].filter(a => /perf-env/.test(a.href)).map(a => a.href);
+  const hrefs = p => [...p.d.querySelectorAll('.envc .links a, .jinfo a')].filter(a => /perf-env/.test(a.href)).map(a => a.href);
   const job = (links) => { const j = withNodes(node('perf_server', 'Docker container')); j.meta.links = links; return j; };
   const run = 'http://grafana/d/perf-run?var-run=r1&from=1&to=2', env = 'http://grafana/d/perf-env?var-run=r1&from=1&to=2';
   // A new suite sends the link. A job of an older suite has the same run and time in the link of the whole run
   for (const links of [{Grafana: run, 'Grafana: environment': env}, JSON.stringify({Grafana: run})]) {
     const p = await open(job(links));
     assert.deepEqual(hrefs(p), [env]);
-    assert.equal(p.texts('.envc .t a')[0], 'Grafana');
+    const logo = p.d.querySelector('.envc .links a'); assert.equal(logo.className, 'gfl'); assert.equal(logo.getAttribute('aria-label'), 'Grafana');   // the logo is the link
+    assert.ok(p.texts('.menu a[target=_blank]').length, 'the menu of the job has all its links');
     await p.click('.envc [data-a=jd]');
     assert.ok(hrefs(p).length >= 2, 'the job details have the link too');
   }
@@ -165,13 +167,16 @@ check('the Environment card has a line for each node, with its limits', async op
   const p = await open(withNodes(node('perf_server', 'Docker container', {cpus: 4, ram_mb: 16384, disk_iops: 6000, disk_mbps: 145, params: 'build=release'}),
     node('perf_database', 'Docker container', {cpus: 2, ram_mb: 8192, disk_iops: 3600, software: {PostgreSQL: '18.7'}, files: [{uuid: 'f1', filename: 'postgresql.conf', description: 'Settings'}]}),
     node('perf_client', 'KVM VM', {ram_mb: 2048}), node('perf_redis', 'Component')));
-  assert.deepEqual(p.texts('.jc.cards > div > .t').map(t => t.replace(/(Grafana )?Details$/, '').trim()), ['Results', 'Product', 'Suite', 'Duration', 'Environment']);
-  // The names are without their common beginning
-  assert.deepEqual(environment(p), ['VMApple M5 Pro, 8 CPU, 15.6 GB RAM, IO unlim', '├─ServerDocker, 4 CPU, 16 GB RAM, IO 6000 iops, 145 MB/sec',
-    '├─DatabaseDocker, PostgreSQL 18.7, 2 CPU, 8 GB RAM, IO 3600 iops, unlim MB/sec', '├─ClientVM, unlim CPU, 2 GB RAM, IO unlim', '└─RedisComponent']);
+  // The names are without their common beginning. A limit that is not set is 'unlim' for a node that can have limits
+  assert.deepEqual(environment(p), ['VMApple M5 Pro815.6', 'ServerDocker4166,000145 MB/sec', 'DatabasePostgreSQL 18.7, Docker283,600', 'ClientVMunlim2', 'RedisComponent']);
+  // The bars have the containers with a limit, as wide as their part of the virtual machine
+  assert.deepEqual(p.texts('.envc .gr'), ['CPU4 CPUServer2 CPUDatabase75%6 of 8 given', 'RAM16 GBServer8 GBDatabase2 GBClient167%26 of 15.6 GB given']);
+  assert.deepEqual([...p.d.querySelectorAll('.gr:first-child .sg')].map(e => e.style.getPropertyValue('--w')), ['50.00', '25.00']);
+  assert.equal(p.d.querySelectorAll('.gr:first-child .fr').length, 1);   // a quarter of the CPU is not given to anyone
+  assert.match(p.text(p.d.querySelector('.envc > .bar')), /limits only, no load metrics/);
   await p.click('.envc [data-a=jd]');
   // Job details have the nodes once, not the tree of the card again. The title is what a node is, its name is a line
-  assert.equal(p.d.querySelector('.jinfo .envt'), null);
+  assert.equal(p.d.querySelector('.jinfo .z'), null);
   assert.equal(p.d.querySelectorAll('.jinfo .node > .kids > .node').length, 4);
   const nodes = details(p);
   assert.equal(nodes[0], 'VM: NamevmTypeDocker VMCPU8 Apple M5 ProRAM15.6 GB');   // its parameters are in the section Parameters, it has no limits of the disk
@@ -185,14 +190,21 @@ check('the Environment card has a line for each node, with its limits', async op
 check('the environment can be a host, a host with containers, or a host with a virtual machine and containers', async open => {
   const job = makeJob(), docker = name => node(name, 'Docker container', {cpus: 2, ram_mb: 8192}), mac = {cpus: 18, cpus_topology: 'Apple M5 Pro', ram_mb: 65536};
   job.meta.env_node = [node('mac', 'Host', mac)];
-  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro, 18 CPU, 64 GB RAM']);
+  const alone = await open(job);
+  assert.deepEqual(environment(alone), ['HostApple M5 Pro1864']);
+  // Nothing to show in the bars, so the table is always open
+  assert.equal(alone.d.querySelector('.envc .bars, .envc .tg'), null); assert.ok(alone.d.querySelector('.envc.open'));
   job.meta.env_node = [node('mac', 'Host', {...mac, children: [docker('eb_perf_server')]})];
-  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro, 18 CPU, 64 GB RAM', '└─eb_perf_serverDocker, 2 CPU, 8 GB RAM, IO unlim']);
+  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro1864', 'eb_perf_serverDocker28']);
   job.meta.env_node = [node('mac', 'Host', {...mac, children: [node('colima', 'Docker VM', {cpus: 16, ram_mb: 40027, children: [docker('eb_perf_server'), docker('eb_perf_client')]})]})];
-  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro, 18 CPU, 64 GB RAM', '└─VM16 CPU, 39.1 GB RAM, IO unlim', '├─ServerDocker, 2 CPU, 8 GB RAM, IO unlim', '└─ClientDocker, 2 CPU, 8 GB RAM, IO unlim']);
+  const p = await open(job);
+  assert.deepEqual(environment(p), ['HostApple M5 Pro1864', 'VM1639.1', 'ServerDocker28', 'ClientDocker28']);
+  // The lines of the tree: a node hangs on its parent, and the last one ends the line
+  assert.deepEqual([...p.d.querySelectorAll('.envc tbody tr')].map(r => [r.style.getPropertyValue('--d'), [...r.querySelectorAll('.eln, .eel')].map(e => e.className.replace('eln', '|').replace('eel', '-') + e.style.getPropertyValue('--x')).join(' ')]),
+    [['0', '| dn0'], ['1', '| up0 -0 | dn1'], ['2', '|1 -1'], ['2', '| up1 -1']]);
   // Two hosts have their names
   job.meta.env_node = [node('mac1', 'Host', mac), node('mac2', 'Host', {...mac, children: [docker('db')]})];
-  assert.deepEqual(environment(await open(job)), ['mac1Host, Apple M5 Pro, 18 CPU, 64 GB RAM', 'mac2Host, Apple M5 Pro, 18 CPU, 64 GB RAM', '└─dbDocker, 2 CPU, 8 GB RAM, IO unlim']);
+  assert.deepEqual(environment(await open(job)), ['mac1Host, Apple M5 Pro1864', 'mac2Host, Apple M5 Pro1864', 'dbDocker28']);
 });
 
 check('a virtual machine of a registered host is shown inside of this host', async open => {
@@ -201,7 +213,7 @@ check('a virtual machine of a registered host is shown inside of this host', asy
   Object.assign(job.meta.env_node[0], {name: 'colima on mac', display_name: 'colima on mac', hw_node: 7, version: 'Ubuntu 24.04', host: {id: 7, name: 'mac', hostname: 'mac.local', ip: '', os: 'macOS 26.5',
     vendor: 'Apple Inc.', model: 'Mac17,8', cpus_count: 18, cpu_info: 'Apple M5 Pro', ram_gb: 64, ram_info: '', storage_tb: 0.99, storage_info: ''}});
   const p = await open(job);
-  assert.deepEqual(environment(p), ['HostApple M5 Pro, 18 CPU, 64 GB RAM, 990 GB disk', '└─VMApple M5 Pro, 8 CPU, 15.6 GB RAM, IO unlim', '├─ServerDocker, 2 CPU, 8 GB RAM, IO unlim', '└─ClientDocker, no limits']);
+  assert.deepEqual(environment(p), ['HostApple M5 Pro, 990 GB disk1864', 'VMApple M5 Pro815.6', 'ServerDocker28', 'ClientDockerunlimunlim']);
   assert.equal(p.d.querySelector('.envc a[href="/1/hw_farm/7"]').textContent, 'Host');
   await p.click('.envc [data-a=jd]');
   const nodes = details(p);
@@ -215,20 +227,137 @@ check('a job of a server without the limits of the disk and the software looks t
   const old = ({disk_iops, disk_mbps, ...e}) => e, job = withNodes(old(node('server', 'Docker container', {cpus: 2, ram_mb: 8192})));
   job.meta.env_node = job.meta.env_node.map(old);
   const p = await open(job);
-  assert.deepEqual(environment(p), ['VMApple M5 Pro, 8 CPU, 15.6 GB RAM, IO unlim', '└─serverDocker, 2 CPU, 8 GB RAM, IO unlim']);
+  assert.deepEqual(environment(p), ['VMApple M5 Pro815.6', 'serverDocker28']);
   await p.click('[data-a=jd]');
   assert.equal(details(p)[1], 'server: NameserverTypeDocker containerCPU2RAM8 GB');
-  assert.equal(p.d.querySelector('.envc'), p.d.querySelector('.jc.cards > div:last-child'));
+  assert.equal(p.d.querySelector('.envc').previousElementSibling, p.d.querySelector('.jf'));   // under the facts of the job
   assert.equal((await open(makeJob())).d.querySelector('.envc'), null);   // no nodes, no card
 });
 
-check('the status is below the title, the buttons are to the right of them', async open => {
-  const job = makeJob({status: running(CURRENT)}); job.meta.artifacts = [{uuid: 'a1', filename: 'server.log', mime: 'text/plain', size: 2e6, description: '', uploaded_dt: 't1'}];
-  const p = await open(job), [title, buttons] = p.d.querySelector('.hdr').children;
-  assert.deepEqual([...title.children].map(e => e.tagName), ['H1', 'DIV']);
-  assert.match(p.text(title.children[1]), /^Running, 50%/);
-  assert.deepEqual([...buttons.children].map(p.text).slice(-7), ['Job details', 'Server log', 'JSON', 'Excel', 'Edit', 'Delete', 'New comparison']);
-  assert.match(p.texts('.jc.cards > div')[0], /View log$/);
+check('the title and the status are on one line, the facts are below, and all actions are in one menu', async open => {
+  const job = makeJob({status: running(CURRENT), change: BROKEN}); job.meta.artifacts = [{uuid: 'a1', filename: 'server.log', mime: 'text/plain', size: 2e6, description: '', uploaded_dt: 't1'}];
+  Object.assign(job.meta, {log_errors: 5, links: {Docs: 'http://docs/', Bad: 'javascript:alert(1)'}});
+  const p = await open(job), [title, status, actions] = p.d.querySelector('.hdr').children;
+  assert.equal(p.text(title), 'Job 7'); assert.match(p.text(status), /^Running, 50%/);
+  assert.deepEqual([...actions.children].map(e => e.tagName), ['DETAILS']);
+  const ended = new Date(job.meta.end).toLocaleString('sv-SE').slice(0, 16);   // in the time zone of this computer
+  assert.deepEqual(p.texts('.jf > *'), ['8 tests, 2 with errors', '5 server errors', p.text(p.d.querySelector('[data-live="7.duration"]')), `Last results ${ended}`, 'product 2', 'Suite suite, version 1']);
+  assert.equal(p.d.querySelector('.jf [data-a=log]').dataset.x, 'a1');                       // the server errors open the server log
+  assert.deepEqual(p.texts('.menu [role=menuitem]'), ['Compare with…', 'New comparison', 'Job details', 'Server log 5', 'Export as JSON', 'Export as Excel', 'Docs ↗', 'Edit', 'Delete']);
+  // The menu closes when an action is selected, and by a click beside it
+  const menu = p.d.querySelector('.menu');
+  menu.open = true; await p.click('.menu [data-a=jd]'); assert.equal(menu.open, false); assert.ok(p.d.querySelector('.side .jinfo'));
+  assert.equal(p.text(p.d.querySelector('.menu [data-a=jd]')), 'Hide job details');
+  menu.open = true; await p.click('.jf'); assert.equal(menu.open, false);
+  // The selector of the job to compare with appears next to the menu
+  assert.equal(p.d.querySelector('.hdr .pk'), null);
+  await p.click('.menu [data-a=pk]'); assert.ok(p.d.querySelector('.hdr .pk .pop'));
+});
+
+const LOAD = {begin: 0, end: 600, step: 200, message: '', vm: {cpu: [1, 2, 4, 1], ram: [4e9, 4e9, 8e9, 8e9]}, host: {}, nodes: {
+  perf_server: {cpu: [1, 2, 3.8, null], ram: [2 ** 33, 2 ** 33, 2 ** 33, 2 ** 33], thr: [0, .5, .5, 0], rx: [1e6, 1e6, 1e6, 1e6], tx: [2e3, 2e3, 2e3, 2e3], rd: [0, 0, 0, 0], wr: [3000, 6000, 3000, 0], wrb: [1e6, 3e6, 2e6, 0]},
+  perf_database: {cpu: [.5, .5, .5, .5], ram: [1e9, 1e9, 1e9, 1e9], wr: [36, 36, 36, 36]}, perf_redis: {cpu: [.1, .3, .2, .1], ram: [1e8, 1e8, 3e8, 1e8]}}};
+const loaded = () => { const job = withNodes(node('perf_server', 'Docker container', {cpus: 4, ram_mb: 16384, disk_iops: 6000, disk_mbps: 145}),
+  node('perf_database', 'Docker container', {cpus: 2, ram_mb: 8192, disk_iops: 3600, software: {PostgreSQL: '18.7'}}), node('perf_client', 'KVM VM', {ram_mb: 2048}), node('perf_redis', 'Component')); job.usage = LOAD; return job; };
+
+check('the Environment card shows the load of each node: the used part of its limit, with a chart', async open => {
+  const p = await open(loaded());
+  // The average of the points that are known, of the limit of the node itself
+  assert.deepEqual(p.texts('.envc .sg'), ['57%Server', '25%Database', '50%Server', '12%Database', '2 GBClient']);
+  assert.equal(p.d.querySelector('.sg[data-u=cpu]').getAttribute('aria-label'), 'Server, CPU: 57% of 4 CPU used');
+  assert.equal(p.d.querySelectorAll('.envc .sg svg').length, 4);                              // the client has no metrics
+  assert.doesNotMatch(p.text(p.d.querySelector('.envc > .bar')), /no load metrics/);
+  // The virtual machine has its own metrics. A node without a limit has the amounts, and the disk is the larger of reads and writes
+  assert.deepEqual(environment(p), ['VMApple M5 Pro825%peak 50%15.636%peak 48%', 'ServerDocker457%peak 95%1650%peak 50%3,000 of 6,0001.5 of 145 MB/sec50%peak 100%',
+    'DatabasePostgreSQL 18.7, Docker225%peak 25%812%peak 12%36 of 3,6001%peak 1%', 'ClientVMunlim2', 'RedisComponentunlim0.18 CPUpeak 0.3 CPUunlim143 MBpeak 286 MB']);
+  assert.deepEqual(p.texts('.envc .hot'), []);                                               // an average under 85% is not marked
+  const hot = loaded(); hot.usage = {...LOAD, nodes: {perf_database: {cpu: [1.8, 1.9, 2, 1.9]}}};
+  assert.deepEqual((await open(hot)).texts('.envc .hot'), ['95%', '95%']);                    // in the bar and in the table
+});
+
+check('the table of the Environment card opens by a click, and the address keeps it', async open => {
+  const p = await open(loaded()), card = p.d.querySelector('.envc'), button = card.querySelector('.tg');
+  assert.equal(card.classList.contains('open'), false); assert.equal(button.getAttribute('aria-expanded'), 'false');
+  await p.click('.envc .tg');
+  assert.equal(p.d.querySelector('.envc'), card);            // the same element, so that the table slides out
+  assert.ok(card.classList.contains('open')); assert.equal(button.getAttribute('aria-expanded'), 'true'); assert.match(p.hash(), /env=1/);
+  await p.click('.envc .bars'); assert.equal(card.classList.contains('open'), false);   // the whole card is the button
+  await p.click('.envc [data-a=jd]'); assert.equal(card.classList.contains('open'), false); assert.ok(p.d.querySelector('.side .jinfo'));
+  assert.ok((await open(loaded(), {hash: '#env=1'})).d.querySelector('.envc.open'));
+});
+
+const charts = p => [...p.d.querySelectorAll('.envc .ec')].map(c => `${p.text(c.querySelector('.et b'))}: ${[...c.querySelectorAll('.ya span')].map(p.text).join(' ')}: ${c.querySelectorAll('.ln').length}`);
+
+check('the switch in the corner of the Environment card shows the load as charts, a line for each node', async open => {
+  const p = await open(loaded()), pressed = () => p.d.querySelector('.envc .esw [aria-pressed=true]').dataset.x;
+  assert.equal(p.d.querySelector('.envc .links').lastElementChild.className, 'esw'); assert.equal(pressed(), 'bars'); assert.equal(p.d.querySelector('.envc .ecs'), null);
+  await p.click('.envc [data-a=ev][data-x=charts]');
+  assert.equal(pressed(), 'charts'); assert.equal(p.d.querySelector('.envc .bars'), null); assert.match(p.hash(), /envview=charts/);
+  // CPU and RAM are parts of the limit, from 0 to 100%. The disk and the network have their own units. The client has no metrics
+  assert.deepEqual(charts(p), ['CPU: 100% 50 0: 4', 'RAM: 100% 50 0: 4', 'Disk: 6,000 3,000 0: 2', 'Network: 1.2 MB 600 KB 0: 1']);
+  assert.deepEqual(p.texts('.envc .elg span'), ['VM', 'Server', 'Database', 'Redis']);
+  assert.equal(p.d.querySelector('.plot[data-ec=cpu] .ln[data-n="1"]').getAttribute('d'), 'M0 75.0h0L1 50.0L2 5.0');   // 1, 2 and 3.8 of 4 CPU, then a gap
+  assert.match(p.d.querySelector('.plot[data-ec=cpu]').getAttribute('aria-label'), /^CPU: VM peak 50%, Server peak 95%, Database peak 25%, Redis peak 4%$/);
+  // The card still opens the table of the nodes, and the switch does not
+  assert.equal(p.d.querySelector('.envc').classList.contains('open'), false);
+  await p.click('.envc .ecs'); assert.ok(p.d.querySelector('.envc.open')); assert.equal(environment(p).length, 5);
+  // The view is remembered, and the address has it
+  await p.click('.envc [data-a=ev][data-x=bars]'); assert.ok(p.d.querySelector('.envc .bars')); assert.ok(p.d.querySelector('.envc.open'));
+  assert.equal((await open(loaded(), {hash: '#envview=charts'})).d.querySelectorAll('.envc .ec').length, 4);
+});
+
+check('a moment under the mouse shows the load of every node: the used part of its limit and the amount', async open => {
+  const p = await open(loaded(), {hash: '#envview=charts'});
+  let tip = await p.hover('.plot[data-ec=cpu]');
+  assert.equal(tip.hidden, false); assert.equal(p.text(tip.querySelector('h5')), 'CPU0 s after the start');
+  // A node without a limit can use all the CPUs of its virtual machine
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['VM13% of 8 CPU1 CPU', 'Server25% of 4 CPU1 CPU', 'Database25% of 2 CPU0.5 CPU', 'Redis1% of 8 CPU of the VM0.1 CPU']);
+  assert.equal(p.d.querySelectorAll('.plot .cur:not([hidden])').length, 4);                   // the same moment in all charts
+  tip = await p.hover('.plot[data-ec=ram]');
+  assert.equal([...tip.querySelectorAll('.rw')].map(p.text)[1], 'Server50% of 16 GB8 GB');
+  tip = await p.hover('.plot[data-ec=disk]');
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Server3,000 iops', 'Database36 iops']);
+  tip = await p.hover('.plot[data-ec=net]');
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Server1 MB/sec']);
+  // A node of the legend marks its lines
+  await p.hover('.envc .elg [data-n="2"]');
+  assert.equal(p.d.querySelectorAll('.ln.hi').length, 3); assert.equal(p.d.querySelectorAll('.plot .cur:not([hidden])').length, 0);
+});
+
+check('a suite selects the charts of its jobs, and the chart of the API has the requests, the answers 5xx and the errors of the server log', async open => {
+  const job = loaded(); job.meta.env_charts = ['cpu', 'ram', 'disk', 'api', 'unknown'];
+  job.usage = {...LOAD, api: {req: [100, 400, 250, null], err: [0, 0, 2.5, null], log: [0, 3, 0, 1]}};
+  const p = await open(job, {hash: '#envview=charts'});
+  assert.deepEqual(charts(p), ['CPU: 100% 50 0: 4', 'RAM: 100% 50 0: 4', 'Disk: 6,000 3,000 0: 2', 'API: 400 200 0: 2']);
+  assert.deepEqual(p.texts('.envc .elg span').slice(-3), ['Requests', 'Errors 5xx', 'Errors in the server log']);   // after the nodes
+  assert.equal(p.d.querySelector('.plot[data-ec=api] .tk').getAttribute('d'), 'M1 100v-14M3 100v-14');   // a mark where the log has errors
+  assert.match(p.d.querySelector('.plot[data-ec=api]').getAttribute('aria-label'), /^API: Requests peak 400 per sec, Errors 5xx peak 2\.5 per sec, 4 errors in the server log$/);
+  const tip = await p.hover('.plot[data-ec=api]');
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Requests100 per sec', 'Errors 5xx0 per sec', 'Errors in the server log0in 3 min 20 s']);
+  // A job without the metrics has empty charts, and the log alone is enough for its marks
+  const none = loaded(); none.usage = {...noUsage(), api: {log: [0, 2, 0, 0]}}; none.meta.env_charts = ['api', 'cpu'];
+  const q = await open(none, {hash: '#envview=charts'});
+  assert.deepEqual(q.texts('.plot .no'), ['No load metrics']); assert.ok(q.d.querySelector('.plot[data-ec=api] .tk')); assert.equal(q.d.querySelector('.ecs').style.getPropertyValue('--c'), '2');
+});
+
+check('a node under the mouse shows its load, and is marked in the bars and in the table', async open => {
+  const p = await open(loaded()), marked = () => [...p.d.querySelectorAll('.envc .hi')].map(e => e.tagName);
+  let tip = await p.hover('.sg[data-u=cpu]');
+  assert.equal(tip.hidden, false); assert.deepEqual(marked(), ['DIV', 'DIV', 'TR']);
+  assert.equal(p.text(tip.querySelector('h5')), 'Server, CPUDocker');
+  assert.deepEqual([...tip.querySelectorAll('.st div')].map(p.text), ['57%average', '95%peak, 6 min 40 s after the start', '95%at the end']);
+  assert.match(p.text(tip), /Server may use up to 4 CPU, which is 50% of the VM\. On average it used 2\.27 CPU\. It came close to its limit at the peak\./);
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Throttled by its limit25% of the time, peak 50%', 'Network in / out1 MB/sec / 2 KB/sec']);
+  tip = await p.hover('tr[data-n="1"] td[data-u=io]');
+  assert.match(p.text(tip), /It did 3,000 of the 6,000 allowed disk operations per second on average\./);
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text).slice(0, 2), ['Reads / writes0 / 3,000 per second', 'Disk traffic1.5 MB/sec of 145 MB/sec']);
+  // Without a limit there are the amounts, without the metrics there is the limit
+  tip = await p.hover('tr[data-n="4"] td[data-u=cpu]');
+  assert.deepEqual([...tip.querySelectorAll('.st div')].map(p.text), ['0.18 CPUaverage', '0.3 CPUpeak, 3 min 20 s after the start']);
+  assert.match(p.text(tip), /No limit is set here/);
+  assert.match(p.text(await p.hover('tr[data-n="3"] td[data-u=ram]')), /Client may use up to 2 GB\.The job has no load metrics of this node\./);
+  assert.match(p.text(await p.hover('.fr[data-u=cpu]')), /^Not given, CPU2 CPU of 8 CPU on the VM \(25%\) is not given to any of these nodes\.The whole VM used 25% on average/);
+  await p.hover('.jf'); assert.equal(tip.hidden, true); assert.deepEqual(marked(), []);
 });
 
 check('the sidebar of a chart has the description, the command line and the errors of each result', async open => {
@@ -308,6 +437,7 @@ check('a test that is opened in the log shows its chart in the sidebar, with the
 });
 
 const PRINTED = [['stdout', 'building\n'], ['stderr', 'a <b>warning</b>\n'], ['stdout', '\x1b[32m10%\r50%\r100%\x1b[0m\ndone\n']];
+const LOGGED = [['stderr', '10:00:01 INF building\n10:00:02 WAR slow <disk>\n'], ['stderr', '10:00:03 ERR no server\nerror[E0425]: cannot find\n10:00:04 DBG x=1\n#1 DONE 0.0s\n']];
 
 check('the output of the launcher has a switch of the streams', async open => {
   const p = await open(makeJob({output: PRINTED}), {hash: '#tab=out'}), out = () => p.d.querySelector('[data-k=out]');
@@ -316,14 +446,32 @@ check('the output of the launcher has a switch of the streams', async open => {
   assert.deepEqual(p.texts('[data-a=os][aria-pressed=true]'), ['All']);
   // The colors of a terminal are removed, a line that was printed again and again has its last text, and nothing is HTML
   assert.equal(out().textContent, 'building\na <b>warning</b>\n100%\ndone\n');
-  assert.deepEqual(p.texts('[data-k=out] .e'), ['a <b>warning</b>']);
+  // A line of the standard error is not marked: most programs write their log there
+  assert.equal(p.d.querySelector('[data-k=out] [class]'), null);
   await p.click('[data-a=os][data-x=stderr]');
   assert.equal(out().textContent, 'a <b>warning</b>\n'); assert.equal(p.hash(), '#tab=out&out=stderr');
   assert.match(p.d.querySelector('a[download][href*=output]').getAttribute('href'), /\/job\/7\/output\/\?download=1&stream=stderr$/);
   await p.click('[data-a=os][data-x=stdout]');
-  assert.equal(out().textContent, 'building\n100%\ndone\n'); assert.equal(p.d.querySelector('[data-k=out] .e'), null);
+  assert.equal(out().textContent, 'building\n100%\ndone\n');
   // The filters of the tests are not for the output
   assert.deepEqual(p.filters(), []);
+});
+
+check('a line of a log in the output has the color of its severity', async open => {
+  const p = await open(makeJob({output: LOGGED}), {hash: '#tab=out'}), of = c => p.texts(`[data-k=out] .${c}`);
+  assert.equal(p.d.querySelector('[data-k=out]').textContent, LOGGED.map(c => c[1]).join(''));
+  assert.deepEqual([of('li'), of('lw'), of('le'), of('ld')], [['INF'], ['10:00:02 WAR slow <disk>'], ['10:00:03 ERR no server', 'error[E0425]: cannot find'], ['10:00:04 DBG x=1']]);
+});
+
+check('the output is at its end after a switch of the stream, and follows new lines only when it is at the end', async open => {
+  const job = makeJob({status: running(null), output: PRINTED}), p = await open(job, {hash: '#tab=out'}), out = () => p.d.querySelector('[data-k=out]');
+  const size = (e, top) => { Object.defineProperty(e, 'scrollHeight', {value: 1000, configurable: true}); Object.defineProperty(e, 'clientHeight', {value: 200, configurable: true}); e.scrollTop = top; };
+  size(out(), 0); await p.click('[data-a=os][data-x=stderr]'); assert.equal(out().scrollTop, 1000);
+  size(out(), 0); await p.click('[data-a=os][data-x=all]'); assert.equal(out().scrollTop, 1000);
+  // The reader is at the end: new lines move the view. The reader has scrolled up: the view stays
+  const print = async text => { job.output.push([job.output.length, 'stdout', '2024-04-30T10:00:09+00:00', text]); await new Promise(f => setTimeout(f, 1700)); };
+  size(out(), 790); await print('more\n'); assert.match(out().textContent, /more\n$/); assert.equal(out().scrollTop, 1000);
+  size(out(), 300); await print('and more\n'); assert.match(out().textContent, /and more\n$/); assert.equal(out().scrollTop, 300);
 });
 
 check('the output is asked for only when its view is open, and a job without it says so', async open => {

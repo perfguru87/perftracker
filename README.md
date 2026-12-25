@@ -12,7 +12,7 @@ This is the Python version, 0.5. Version 1.0 is rewritten in Rust and is develop
 [master](https://github.com/perfguru87/perftracker/tree/master).
 
 ## Features
-Version 0.5.0-alpha.1 (current):
+Version 0.5.1 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs
 - job details view
@@ -26,7 +26,7 @@ Version 0.5.0-alpha.1 (current):
 - problems: what people decided about the results of tests
 - download of jobs, comparisons and regressions as Excel files
 - REST API to read the results and to edit, delete and restore jobs and comparisons
-- links to Grafana
+- links to Grafana, and the load of the environment of a job from the same metrics
 - ...
 See [more details](http://www.perftracker.org/server/#Features_set)
 

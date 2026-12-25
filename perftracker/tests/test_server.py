@@ -594,6 +594,116 @@ class RegressionTest(PTTestCase):
         self.assertEqual(regression.jobs, 1)
 
 
+class UsageTest(PTTestCase):
+    """The load of the environment of a job is read from the metrics, see perftracker/usage.py"""
+    NODES = [{'name': 'vm', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker VM', 'children': [
+        {'name': 'perf_server', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker container', 'cpus': 2}]}]
+
+    def usage(self, series=None, error=None, **kwargs):
+        """Uploads a job of 10 minutes, and returns its usage and the queries that the server has sent to the metrics"""
+        asked = []
+
+        def urlopen(request, timeout):
+            if error:
+                raise error
+            query = dict(parse_qsl(request.data.decode()))
+            asked.append((request.full_url, query))
+            result = [{'metric': {'name': name} if name else {}, 'values': values}
+                      for name, values in (series or {}).items() if ('by (name)' in query['query']) == bool(name)]
+            return io.BytesIO(json.dumps({'status': 'success', 'data': {'result': result}}).encode())
+
+        self.assertContains(self.upload(env_nodes=self.NODES, begin='2024-04-30T10:00:00+00:00',
+                                        end='2024-04-30T10:10:00+00:00', **kwargs), 'created')
+        self.job = JobModel.objects.latest('id')
+        with patch('perftracker.usage.urlopen', urlopen):
+            response = self.client.get('%s/job/%d/usage/' % (self.api, self.job.id))
+        self.assertEqual(response.status_code, 200)
+        return response.json(), asked
+
+    @override_settings(METRICS_URL='http://metrics:8428/')
+    def test_series(self):
+        begin = 1714471200
+        usage, asked = self.usage({'perf_server': [[begin, '0.5'], [begin + 10, '1.23456'], [begin + 600, 'NaN']],
+                                   'perftracker_db': [[begin, '3']], '': [[begin + 5, '7']]},
+                                  links={'Grafana': 'http://grafana/d/perf-run?var-run=r1&from=1&to=2'})
+        self.assertEqual((usage['begin'], usage['end'], usage['step']), (begin, begin + 600, 5))
+        # A value for each step, the gaps are null. A container that is not a node of the job is not returned
+        self.assertEqual(list(usage['nodes']), ['perf_server'])
+        cpu = usage['nodes']['perf_server']['cpu']
+        self.assertEqual((len(cpu), cpu[:3], cpu[-1]), (121, [0.5, None, 1.235], None))
+        self.assertEqual(usage['vm']['cpu'][:2], [None, 7.0])
+        self.assertEqual(usage['host']['ram'][1], 7.0)
+        # The disk of the virtual machine and of the host, and the requests of the tests to the API
+        self.assertEqual((usage['vm']['wr'][1], usage['host']['rd'][1], usage['api']['req'][:3]), (7.0, 7.0, [None, 7.0, None]))
+        self.assertEqual(usage['api']['err'][:3], [None, 7.0, None])
+        queries = [query['query'] for _, query in asked]
+        self.assertIn('sum(increase_pure(k6_http_reqs{run="r1",status=~"5.."}[5s])) / 5', queries)
+        self.assertNotIn('log', usage['api'])  # the job has no server log
+        # The run is the one of the links to Grafana
+        url, query = asked[0]
+        self.assertEqual(url, 'http://metrics:8428/api/v1/query_range')
+        self.assertIn('{run="r1"}', query['query'])
+        self.assertEqual((query['start'], query['end'], query['step']), (str(begin), str(begin + 600), '5'))
+
+    @override_settings(METRICS_URL='http://metrics:8428')
+    def test_no_api_errors(self):
+        """The metrics have no series of the answers 5xx until the first one"""
+        asked = []
+
+        def urlopen(request, timeout):
+            query = dict(parse_qsl(request.data.decode()))['query']
+            asked.append(query)
+            found = 'k6_http_reqs{run="r1"}' in query
+            result = [{'metric': {}, 'values': [[1714471200, '50'], [1714471210, '60']]}] if found else []
+            return io.BytesIO(json.dumps({'status': 'success', 'data': {'result': result}}).encode())
+
+        self.upload(env_nodes=self.NODES, begin='2024-04-30T10:00:00+00:00', end='2024-04-30T10:10:00+00:00',
+                    links={'Grafana': 'http://grafana/d/perf-run?var-run=r1'})
+        with patch('perftracker.usage.urlopen', urlopen):
+            api = self.client.get('%s/job/%d/usage/' % (self.api, JobModel.objects.latest('id').id)).json()['api']
+        self.assertEqual((api['req'][:4], api['err'][:4]), ([50.0, None, 60.0, None], [0, None, 0, None]))
+
+    def test_env_charts(self):
+        """A suite selects the charts of the card Environment of its job"""
+        job_uuid = str(uuid.uuid1())
+
+        def charts(**kwargs):
+            self.assertContains(self.upload(uuid=job_uuid, **kwargs), 'ed')
+            job = JobModel.objects.get(uuid=job_uuid)
+            self.assertEqual(self.client.get('%s/job/%d' % (self.api, job.id)).json()['env_charts'], job.env_charts)
+            return job.env_charts
+
+        self.assertEqual(charts(env_charts=['CPU', 'ram', ' disk', 'api', 'cpu']), ['cpu', 'ram', 'disk', 'api'])
+        self.assertEqual(charts(append=True, tests=[]), ['cpu', 'ram', 'disk', 'api'])  # new results keep them
+        self.assertIsNone(charts())                                                     # a whole upload without them
+        for bad in ('cpu', ['cpu', 'gpu'], [1]):
+            self.assertEqual(self.upload(uuid=job_uuid, env_charts=bad).status_code, 400)
+
+    @override_settings(METRICS_URL='http://metrics:8428')
+    def test_run_of_a_job_without_links(self):
+        usage, asked = self.usage()
+        self.assertIn('{run="%s"}' % str(self.job.uuid)[:8], asked[0][1]['query'])
+        self.assertEqual(usage['nodes'], {})
+
+    @override_settings(METRICS_URL='http://metrics:8428')
+    def test_unsafe_run(self):
+        usage, asked = self.usage(links={'Grafana': 'http://grafana/d/perf-run?var-run=r1"} or up{x="'})
+        self.assertEqual((usage['nodes'], asked, usage['message']), ({}, [], 'The job has no metrics'))
+
+    @override_settings(METRICS_URL='http://metrics:8428')
+    def test_metrics_are_down(self):
+        usage, _ = self.usage(error=OSError('connection refused'))
+        self.assertEqual((usage['nodes'], usage['vm'], usage['message']), ({}, {}, 'The metrics are not available'))
+
+    @override_settings(METRICS_URL='')
+    def test_no_metrics_server(self):
+        usage, asked = self.usage()
+        self.assertEqual((usage['nodes'], asked, usage['message']), ({}, [], 'The server has no address of the metrics'))
+
+    def test_no_job(self):
+        self.assertEqual(self.client.get(self.api + '/job/12345/usage/').status_code, 404)
+
+
 class HostTest(PTTestCase):
     HW_UUID = str(uuid.uuid4())
     PROFILE = {'hw_uuid': HW_UUID, 'name': 'mac', 'hostname': 'mac.local', 'os': 'macOS 26', 'vendor': 'Apple',
@@ -1155,6 +1265,16 @@ class ServerLogTest(PTTestCase):
         artifact.save()
         ArtifactLinkModel.objects.create(artifact=artifact, linked_uuid=self.job.uuid)
         return artifact
+
+    def test_usage_has_the_errors_by_time(self):
+        """The chart of the API on the page of a job marks the moments with errors in the server log"""
+        usage = lambda: self.client.get('%s/job/%d/usage/' % (self.api, self.job.id)).json()  # noqa: E731
+        self.assertEqual(usage()['api'], {})
+        self.attach('2024-04-30T10:00:01Z ERROR a\n2024-04-30T10:00:02Z ERROR b\n2024-04-30T10:00:02Z INFO c\n'
+                    '2024-04-30T10:05:30Z ERROR d\n2024-04-30T12:00:00Z ERROR after the job\n')
+        found = usage()
+        log, at = found['api']['log'], lambda sec: (1714471200 + sec - found['begin']) // found['step']
+        self.assertEqual((sum(log), log[at(1)], log[at(330)]), (3, 2, 1))
 
     def counts(self):
         """The errors of the job in the list, in the status, and of its two tests"""

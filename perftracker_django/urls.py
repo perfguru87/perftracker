@@ -58,6 +58,7 @@ urlpatterns = [
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_uuid>[0-9a-fA-F-]{36})/heartbeat$', views.pt_job_heartbeat_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_uuid>[0-9a-fA-F-]{36})/output$', views.pt_job_output_append_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/output/$', views.pt_job_output_json),
+    re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_id>\d+)/usage/$', views.pt_job_usage_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/(?P<job_uuid>[0-9a-fA-F-]{36})$', views.pt_job_tests_patch_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/status/$', views.pt_job_status_json),
     re_path(r'^api/v(?P<api_ver>\d+.\d+)/(?P<project_id>\d+)/job/$', views.pt_job_all_json),

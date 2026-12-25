@@ -21,7 +21,7 @@ from django.template.response import TemplateResponse
 from django.views.decorators.csrf import csrf_exempt
 from django_datatables_view.base_datatable_view import BaseDatatableView
 
-from perftracker import __pt_version__, grafana
+from perftracker import __pt_version__, grafana, usage
 from perftracker.excel import XLSX_TYPE, pt_job_xlsx, pt_jobs_xlsx
 from perftracker.forms import PTCmpDialogForm, PTHwFarmNodeLockForm, PTJobUploadForm
 from perftracker.helpers import pt_dur2str, pt_is_valid_uuid
@@ -700,6 +700,14 @@ def pt_job_output_json(request, api_ver, project_id, job_id):
     except ValueError:
         return pt_rest_bad_req("'after' and 'tail' must be numbers")
     return pt_rest_ok(pt_job_output_read(jobs[0], after, tail))
+
+
+def pt_job_usage_json(request, api_ver, project_id, job_id):
+    """The load of the nodes of the environment while the job ran, for the card Environment: see usage.job_usage()"""
+    jobs = pt_get_jobs(project_id, [int(job_id)])
+    if not jobs:
+        return pt_rest_not_found("job %s doesn't exist" % job_id)
+    return pt_rest_ok(usage.job_usage(jobs[0]))
 
 
 def pt_job_status_json(request, api_ver, project_id):
