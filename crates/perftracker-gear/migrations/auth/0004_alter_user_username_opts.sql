@@ -1,0 +1,3 @@
+-- depends: auth.0003_alter_user_email_max_length
+--- up
+--- down

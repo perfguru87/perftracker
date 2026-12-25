@@ -5,7 +5,7 @@
 #
 # Settings, all are optional environment variables:
 #   PERFTRACKER_DIR      where to install, ~/perftracker by default
-#   PERFTRACKER_RELEASE  release to install, e.g. v0.5.0, the latest one by default
+#   PERFTRACKER_RELEASE  release to install, e.g. v1.0.0, the latest one by default
 #   HTTP_BIND, HTTP_PORT, GRAFANA_PORT, VICTORIAMETRICS_PORT, POSTGRES_PORT
 #                        saved to .env, see .env.example
 set -eu
@@ -77,7 +77,7 @@ backup() {
 }
 
 # .release has the files as they were released. A file that differs from it was changed by the user
-# (e.g. LDAP in settings_local.py), so it is kept, and the new version is put next to it
+# (e.g. more hosts in scrape.yml), so it is kept, and the new version is put next to it
 copy_files() {
     (cd "$new" && find . -type f ! -name .env) > "$tmp/files"
     while IFS= read -r file; do
@@ -107,6 +107,8 @@ remove_old_files() {
             rm "$dir/$file"
         else
             say "$file is not used by the new version, but has your changes and is kept"
+            [ "${file##*/}" != settings_local.py ] ||
+                say "Copy your settings from it to $dir/.env, for example the login via Active Directory (AUTH_LDAP_...)"
         fi
     done < "$tmp/files"
 }

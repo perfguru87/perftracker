@@ -27,7 +27,6 @@ services:
     cpus: ${PERFTRACKER_CPUS:-1}
     mem_limit: ${PERFTRACKER_MEMORY:-2g}
     volumes:
-      - ./compose/perftracker/settings_local.py:/usr/src/app/perftracker_django/settings_local.py:ro
       - static:/usr/src/app/static
     environment:
       SECRET_KEY: ${SECRET_KEY:?run compose/gen-env.sh to create .env}
@@ -47,7 +46,6 @@ services:
     cpus: ${PERFTRACKER_CPUS:-1}
     mem_limit: ${PERFTRACKER_MEMORY:-2g}
     volumes:
-      - ./compose/perftracker/settings_local.py:/usr/src/app/perftracker_django/settings_local.py:ro
       - artifacts:/var/perftracker/artifacts
     environment:
       SECRET_KEY: ${SECRET_KEY}
@@ -55,14 +53,21 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
       TIME_ZONE: ${TIME_ZONE:-UTC}
-      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
+      # The login via Active Directory
+      AUTH_LDAP_SERVER_URI: ${AUTH_LDAP_SERVER_URI:-}
+      AUTH_LDAP_START_TLS: ${AUTH_LDAP_START_TLS:-}
+      AUTH_LDAP_BIND_DN: ${AUTH_LDAP_BIND_DN:-}
+      AUTH_LDAP_BIND_PASSWORD: ${AUTH_LDAP_BIND_PASSWORD:-}
+      AUTH_LDAP_USER_SEARCH_BASE: ${AUTH_LDAP_USER_SEARCH_BASE:-}
+      AUTH_LDAP_USER_SEARCH_FILTER: ${AUTH_LDAP_USER_SEARCH_FILTER:-}
+      AUTH_LDAP_USER_DN_TEMPLATE: ${AUTH_LDAP_USER_DN_TEMPLATE:-}
     depends_on:
       db:
         condition: service_healthy
       init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1.0/auth', timeout=5)"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "--max-time", "5", "http://localhost:8000/readyz"]
       interval: 15s
       timeout: 10s
       retries: 5

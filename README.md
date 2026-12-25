@@ -8,8 +8,12 @@ for your R&D performance continuous integration (CI):
 
 Use the [perftracker-client](https://github.com/perfguru87/perftracker-client) to upload your jobs
 
+**Version 1.0 is rewritten in Rust**, on top of [gears-rust](https://github.com/constructorfabric/gears-rust). It has the same
+REST API, database and Docker installation as 0.5, so the clients do not change, see [Upgrading from 0.5](#upgrading-from-05).
+The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
+
 ## Features
-Version 0.5.0-alpha.1 (current):
+Version 1.0.0-alpha.1 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs
 - job details view
@@ -19,39 +23,33 @@ Version 0.5.0-alpha.1 (current):
 - automated regressions
 - hardware locking
 - home page with what needs attention
-- new skin of the UI, next to the classic one
 - problems: what people decided about the results of tests
 - download of jobs, comparisons and regressions as Excel files
 - REST API to read the results and to edit, delete and restore jobs and comparisons
+- admin panel, login via Active Directory
 - links to Grafana
 - ...
 See [more details](http://www.perftracker.org/server/#Features_set)
 
 ## Todo
-- authentication/authorisation
+- authorisation
 - fixtures
 - custom screens support
 - regressions AI
 - integration with JIRA
+- more than one tenant
 - ...
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-Versions before 1.0 are considered as early alpha and will not guarantee upgrade from each other
+The versions like 1.0.0-alpha.1 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
-
-Primary criteria for version 1.0 are:
-- REST API documentation
-- email notifications about newly detected regressions/improvements
-- integration with JIRA
-- CPU/RAM usage chart from Prometheus on the hosts view
-- Change SSH login message on a host when it is locked
 
 ## Requirements
 
 - Docker with Docker Compose v2 to run the whole stack, or
-- Python 3.12+ (3.14 is recommended) to run the server on its own. It uses Django 5.2 LTS
+- Rust 1.95+ and `protoc` to build and run the server on its own
 - PostgreSQL 14+ (16 is recommended) or SQLite
 
 ## Installation
@@ -77,7 +75,6 @@ same file, run `docker compose up -d` after changing them.
 
 **A new installation is available from its own host only**, because anybody who can reach it can read
 everything and upload results without a login. To open it to a trusted network set `HTTP_BIND=0.0.0.0` in `.env`.
-An installation without `HTTP_BIND` in its `.env` was open to the network before 0.5.0, now it is not.
 
 ### Installer
 
@@ -114,8 +111,8 @@ docker run -d --name perftracker-demo -p 127.0.0.1:8033:8000 -v perftracker-demo
 docker logs perftracker-demo     # shows the password of the admin panel
 ```
 
-Everything is in one container, and the data is in SQLite, in the volume `perftracker-demo`. It cannot be moved to the
-full stack later, so do not use it for the results you need.
+Everything is in one container, and the data is in SQLite, in the volume `perftracker-demo`. Only the commands
+`dumpdata` and `loaddata` can move it to the full stack later, so do not use it for the results you need.
 
 ### From the sources
 
@@ -125,7 +122,8 @@ cd perftracker
 make run
 ```
 
-It builds the image from the sources, starts everything and prints the URLs. Without `make` do the same with
+It builds the image from the sources, starts everything and prints the URLs. The first build compiles all dependencies, so it
+takes much longer than the next ones. Without `make` do the same with
 `./compose/gen-env.sh` (once) and `docker compose up -d --build`.
 
 ### Make targets
@@ -140,18 +138,15 @@ make logs       # follow logs of the perftracker server
 make urls       # print URLs of the running stack
 make test       # run all tests in docker, does not affect the running stack
 make test-server  # only the tests of the server and the REST API
-make test-ui      # only the tests of the pages of the new skin
+make test-ui      # only the tests of the pages of the UI
 ```
-
-The tests of the REST API are in `perftracker/tests/api`, a file for each category: jobs, comparisons, hosts, the runner and so on.
-The logs of the server are shown only for the tests that fail.
 
 ### What is inside
 
 | Service | Image | Purpose |
 |---|---|---|
 | `nginx` | nginx 1.30 | Web server: serves static files, proxies to `web` and `grafana` |
-| `web` | `ghcr.io/perfguru87/perftracker`, in a git clone built from `Dockerfile` | perftracker server (Python 3.14, gunicorn) |
+| `web` | `ghcr.io/perfguru87/perftracker`, in a git clone built from `Dockerfile` | perftracker server (Rust) |
 | `init` | same as `web` | Applies DB migrations, collects static files, creates the `admin` user and exits |
 | `db` | PostgreSQL 16 | perftracker database, `localhost:5433` on the docker host |
 | `victoriametrics` | VictoriaMetrics | Metrics storage, scrapes the perftracker server every 15 seconds |
@@ -159,15 +154,30 @@ The logs of the server are shown only for the tests that fail.
 
 The data is kept in the docker volumes `pgdata`, `artifacts`, `vmdata` and `grafana`.
 
+### Upgrading from 0.5
+
+The installer and `git pull && make run` upgrade an installation of 0.5 with its data, users and passwords.
+
+- **Make a backup first**, see [Common tasks](#common-tasks). The installer makes it on its own. The first start adds the column
+  `tenant_id` to the tables of PerfTracker
+- `compose/perftracker/settings_local.py` is not used any more. Copy your settings to `.env`: the login via
+  [Active Directory](#login-via-active-directory) is there now, see also [Configuration](#configuration). If `git pull` stops because
+  of your changes in this file, save a copy and run `git checkout compose/perftracker/settings_local.py`
+- `GUNICORN_WORKERS` is not needed, one process uses all CPUs that the container has
+- The classic skin of the UI is gone, the new one is the only one
+- `python manage.py <command>` is `perftracker-server <command>` now, see [Commands](#commands)
+- 0.5.0-alpha.1 works with the upgraded database too, so it is possible to go back. The backup is needed only if something is wrong with
+  the data
+- From a version before 0.5 upgrade to 0.5 first, its README has the steps
+
 ### Common tasks
 
 ```
 git pull && make run     # upgrade a git clone, DB migrations are applied automatically
 docker compose exec -T db pg_dump -U perftracker_user perftracker_db > backup.sql
+docker compose exec web perftracker-server changepassword admin
+docker compose exec web perftracker-server check --deploy --database     # looks for problems in the settings and the database
 ```
-
-Django settings (LDAP, etc) are in `compose/perftracker/settings_local.py`, run `docker compose restart web`
-after changing them.
 
 Grafana reloads the dashboards in `compose/grafana/dashboards` in about 15 seconds after a change.
 `perf-chart.json` and `perf-run.json` are generated: change `compose/grafana/generate.py` and run it, see its first lines.
@@ -193,7 +203,7 @@ client that does not send them is shown as completed.
 
 A heartbeat can also have the test that runs now: `current_test` with `tag`, and optionally `group`, `category`,
 `description`, `cmdline` and `begin`. perftrackerlib sends it on its own for the tests that run with `test.execute()`, for
-other tests call `suite.setCurrentTest()`. The page of the job in the new skin shows it with the time since its start.
+other tests call `suite.setCurrentTest()`. The page of the job shows it with the time since its start.
 Without it, the page shows the latest result of the running job.
 
 A running client also sends its new results, so they are visible before the upload of the whole job:
@@ -206,7 +216,7 @@ A running client also sends what its process prints to stdout and stderr:
 A chunk is a piece of one stream, and `first` is the number of the first chunk of the request. The server skips the
 chunks that it already has, so a request can be repeated, and answers with `next`, the number of the next chunk to
 send. It keeps up to 64 MB of the output of a job, and answers `"full": true` after that. The tab 'Test output' of the page
-of the job in the new skin shows the output while the job runs, both streams together or one of them. It reads
+of the job shows the output while the job runs, both streams together or one of them. It reads
 `GET /api/v1.0/<project id>/job/<job id>/output/?tail=<chunks>` and then `?after=<number of a chunk>`.
 `?download=1` gives the whole output as a text file, and `&stream=stdout` or `&stream=stderr` only one stream.
 
@@ -218,11 +228,8 @@ or call `suite.planTests()` of perftrackerlib. When the job ends, its charts sho
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
 
-### New skin, problems and Excel files
+### Problems, logs and Excel files
 
-The switcher on the top right selects the skin of the UI: `Classic` (the default) or `New`. A cookie keeps the choice.
-
-The new skin has its own pages of jobs, comparisons and hosts, and the page `Problems`:
 - charts with zoom and full screen, jobs side by side or against a baseline, the history of a test
 - server logs: an artifact of a job with the type `text/plain` or the name `*.log`, up to 1 MB, is a log. The errors in it
   are counted for the job and its tests by the time of their lines, a time without a zone is in UTC
@@ -236,7 +243,7 @@ address of their page.
 
 ### REST API
 
-The new skin takes the data from these addresses, `<project id>` 0 means all projects where it makes sense:
+The pages take the data from these addresses, `<project id>` 0 means all projects where it makes sense:
 
 | Method and address after `/api/v1.0/<project id>/` | What |
 |---|---|
@@ -260,113 +267,67 @@ a deleted job or comparison.
   `.env`, otherwise the admin panel login is rejected
 - Set `ALLOWED_HOSTS` to the real host name(s)
 - The `perftracker` container gets at most 1 CPU and 2 GB of memory, so that it does not disturb tests on the same computer.
-  For a server with many users set `PERFTRACKER_CPUS`, `PERFTRACKER_MEMORY` and `GUNICORN_WORKERS` in `.env`
+  For a server with many users set `PERFTRACKER_CPUS` and `PERFTRACKER_MEMORY` in `.env`
 - Editing and deleting of jobs, comparisons, problems and artifacts needs a login. Everything else does not: anybody who can
   reach the server can view the results, upload new ones, also over an existing job or artifact if they know its uuid, and
   create comparisons and problems. So do not expose the server to the internet
 - A script signs in with `POST /api/v1.0/auth` and `{"action": "login", "encoded_email": "<base64>", "encoded_password": "<base64>"}`,
   then sends the cookies of the answer
 
-### Upgrading from the previous docker-compose.yml
-
-- The UI has moved from port 80 to 8033. Set `HTTP_PORT=80` in `.env` to keep the old address
-- The database volume is reused, and it keeps its old password: set `POSTGRES_PASSWORD=perftracker_password` in `.env`.
-  The admin panel password does not change either
-- The PostgreSQL version was not pinned before. If `db` complains about incompatible database files, the volume was
-  created by another major version: dump it with that version and restore into 16
-- Artifacts used to be stored inside the container. Copy them out **before** the upgrade:
-  `docker cp perftracker_backend:/usr/src/app/perftracker/artifacts ./artifacts-backup`, and back after it:
-  `docker cp ./artifacts-backup/. perftracker_backend:/var/perftracker/artifacts/` followed by
-  `docker compose exec -u root web chown -R perftracker /var/perftracker/artifacts`
-
 ## Installation without Docker
 
-### Install system packages
+### Install Rust and protoc
 
-They are needed to build `python-ldap`.
+Rust 1.95 or newer comes from [rustup](https://rustup.rs). `protoc` with its standard files and a C compiler are needed for the build.
 
 Debian/Ubuntu:
 ```
-sudo apt-get install python3-venv python3-dev gcc libldap2-dev libsasl2-dev
+sudo apt-get install build-essential protobuf-compiler libprotobuf-dev
 ```
 
-RHEL/Fedora:
+Fedora:
 ```
-sudo dnf install python3-devel gcc openldap-devel cyrus-sasl-devel
+sudo dnf install gcc gcc-c++ protobuf-compiler protobuf-devel
 ```
 
-MacOS: the Xcode command line tools are enough
+MacOS:
 ```
 xcode-select --install
+brew install protobuf
 ```
 
-### Install Django and other requirements
+### Build and run
+
+In the root of the repository:
 
 ```
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
+cargo build --release
+export SECRET_KEY=$(openssl rand -hex 32)     # it signs the sessions, so keep it and use the same one every time
+export DATABASE_FILE=var/perftracker.sqlite3
+export ARTIFACTS_DIR=var/artifacts            # without it the server stores no artifacts
+target/release/perftracker-server migrate
+target/release/perftracker-server createsuperuser
+target/release/perftracker-server
 ```
 
-### Connecting to a database
-By default django uses the sqlite database, but you can define the connection to your database in the perftracker_django/settings_local.py file:
-```
-cat >> perftracker_django/settings_local.py << EOD
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'pt',
-        'USER': 'pt',
-        'PASSWORD': 'my secret password',
-        'HOST': '127.0.0.1',
-        'PORT': '5432',
-    }
-}
-EOD
-```
+The server is at http://localhost:8000/. It creates the database and applies new migrations at every start, so `migrate` is needed
+only to create the user before the first start. For development use `cargo run -- <command>` instead of
+`target/release/perftracker-server <command>`: it builds faster, but the server is slower.
 
-NOTE: please refer to Django [documentation](https://docs.djangoproject.com/en/5.2/ref/databases/) to see which databases are supported
+The server listens on this computer only. For a trusted network run `perftracker-server runserver 0.0.0.0:8000`.
 
-### Create DB schema (apply migrations)
-```
-python ./manage.py migrate
-```
-
-### Create Django admin panel superuser
+To use PostgreSQL, create an empty database and set these variables instead of `DATABASE_FILE`:
 
 ```
-python ./manage.py createsuperuser
+export DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=pt DB_USER=pt DB_PASSWORD='my secret password'
 ```
 
-### Authenticate via Active Directory
-In order to use AD `settings_local.py` should contain the following:
-```python
-import ldap
-from django_auth_ldap.config import LDAPSearch
+In production put a web server with TLS in front of it, see [perftracker.conf](compose/nginx/perftracker.conf) for an example.
+`STATIC_ROOT=<folder> perftracker-server collectstatic` copies the static files for it. The server exposes its own metrics in the
+Prometheus format at `/metrics`, close this URL on the web server if it is public. `/readyz` answers 200 when the server is ready.
 
-AUTH_LDAP_SERVER_URI = "ldap://ldap.example.com"
-AUTH_LDAP_BIND_DN = "username"
-AUTH_LDAP_BIND_PASSWORD = "password"
-AUTH_LDAP_USER_SEARCH = LDAPSearch(
-                        "ou=users,dc=example,dc=com",
-                        ldap.SCOPE_SUBTREE,
-                        "(uid=%(user)s)")
-```
-For more information please refer to [documentation](https://django-auth-ldap.readthedocs.io/en/latest/authentication.html).
-
-## Running the server
-
-For development:
-```
-python ./manage.py runserver 0.0.0.0:8000
-```
-
-In production use gunicorn behind a web server, see also the [Perftracker Configuration](#perftracker-configuration):
-```
-gunicorn --bind 127.0.0.1:8000 --workers 3 --timeout 120 perftracker_django.wsgi:application
-```
-
-The server exposes its own metrics in the Prometheus format at `/metrics`, close this URL on the web server if it is public.
+To run the server from another folder, set `PERFTRACKER_CONFIG` to the path of `config/perftracker.yaml` and `STATIC_DIR` to the
+path of `static`.
 
 ## Managing the contents
 
@@ -391,7 +352,7 @@ For example it can be useful to have the types like: Under maintenance; Autotest
 
 ### Managing the regressions
 
-1. Create a regression in Django admin panel with a TAGNAME:
+1. Create a regression in the admin panel with a TAGNAME:
 $PERF_TRACKER_URL/admin/perftracker/regressionmodel/
 
 2. Use --pt-regression-tag TAGNAME (or ptSuite(regression_name=TAGNAME, ...) in the perftracker client
@@ -405,73 +366,175 @@ TODO
 See [http://www.perftracker.org/server/#Release_Notes](http://www.perftracker.org/server/#Release_Notes)
 See [http://www.perftracker.org/server/#ToDo](http://www.perftracker.org/server/#ToDo)
 
-# Perftracker Configuration
+## Configuration
 
-There are two configuration files:
-- perftracker_django/settings.py - standard
-- perftracker_django/settings_local.py - custom settings file
+The settings are environment variables. In the Docker installation they are in `.env`, run `docker compose up -d` after a change.
 
-To keep the 'git' diff empty it's recommended to create and maintain all the custom parameters such as timezone
-or artifacts storage location in the perftracker_django/settings_local.py file
+| Variable | Meaning |
+|---|---|
+| `SECRET_KEY` | It signs the sessions. After a change of it everybody has to sign in again |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL. Docker Compose sets them on its own |
+| `DATABASE_FILE` | A file of SQLite instead of PostgreSQL |
+| `ALLOWED_HOSTS` | The names of the site, with commas between them: `perf.example.com,.example.org`. Other names get the status 400. `*` by default |
+| `CSRF_TRUSTED_ORIGINS` | When TLS ends in a proxy: `https://perftracker.example.com` |
+| `TIME_ZONE` | `Europe/London`, UTC by default |
+| `ARTIFACTS_DIR` | The folder of the artifacts. Empty: the artifacts are off |
+| `STATIC_DIR`, `STATIC_ROOT` | The static files, and where `collectstatic` copies them |
+| `AUTH_LDAP_...` | [Login via Active Directory](#login-via-active-directory) |
 
-## Timezone
+The other settings are in [perftracker.yaml](config/perftracker.yaml), in the image it is `/etc/perftracker.yaml`, and in `Config`
+in [app.rs](crates/perftracker-gear/src/app.rs). A variable overrides any of them. With Docker add it to `docker-compose.override.yml`:
 
-Add to the settings_local.py:
-TIME_ZONE = 'Europe/London'
+```yaml
+services:
+  web:
+    environment:
+      APP__GEARS__PERFTRACKER__CONFIG__ARTIFACTS_LOG_TTL_DAYS: "30"
+```
 
-## Artifacts storage
+Uploading and viewing need no login by default, `APP__GEARS__PERFTRACKER__CONFIG__ALLOW_ANONYMOUS: "false"` changes it for all requests.
 
-Perftracker can be configured to support artifacts (binary/text files) storage. It can be useful to store
+### Artifacts storage
+
+Perftracker can store artifacts (binary/text files). It can be useful to store
 logs or any arbitrary files and link them to the jobs or tests. Single artifact can be linked to multiple
-tests or jobs and vice versa
+tests or jobs and vice versa. The Docker installation keeps them in the volume `artifacts`.
 
 HTML artifacts open in a browser sandbox: their scripts work, but have no access to PerfTracker, cookies and local storage.
 
-To enable artifacts management add to the settings_local.py:
-
- ARTIFACTS_STORAGE_DIR = '/var/perftracker/pt-artifact'
-
-A compressed artifact is unpacked when somebody opens it. The download stops at 1 GB, to change the limit (in bytes) set:
-
- ARTIFACTS_MAX_UNPACKED_SIZE = 1073741824
+A compressed artifact is unpacked when somebody opens it. The download stops at 1 GB, `ARTIFACTS_MAX_UNPACKED_SIZE` (in bytes, with the
+prefix `APP__GEARS__PERFTRACKER__CONFIG__`) changes the limit.
 
 A suite can attach the logs of the tested server and of the load tool to every test. The page of a job shows them in the
 sidebar of a result, as "Server logs" and "Client logs". These logs are stored for 90 days, then the server deletes them
-when new logs come. To change the time (in days) set:
-
- ARTIFACTS_LOG_TTL_DAYS = 90
+when new logs come. `ARTIFACTS_LOG_TTL_DAYS` with the same prefix changes the time (in days).
 
 To delete the expired logs at any time, for example from cron, run:
 
- python3.13 ./manage.py pt_artifacts_gc
+```
+docker compose exec -T web perftracker-server pt_artifacts_gc
+```
 
-Tune the max allowed upload file size in the settings_local.py:
+A request can have up to 100 MB. To change it, change `client_max_body_size` in `compose/nginx/perftracker.conf`, and
+`body_limit_bytes` and `max_body_limit_bytes` in a copy of `perftracker.yaml` that is mounted as `/etc/perftracker.yaml`.
 
- DATA_UPLOAD_MAX_MEMORY_SIZE = 104857600
- MAX_UPLOAD_SIZE = 104857600
+### Login via Active Directory
 
-If you want to run Perftracker in production mode (behind apache or nginx), then configure static files routes
-and disable debug mode:
+| Variable | Meaning |
+|---|---|
+| `AUTH_LDAP_SERVER_URI` | `ldaps://dc.example.com`. Empty: only the local passwords work |
+| `AUTH_LDAP_BIND_DN`, `AUTH_LDAP_BIND_PASSWORD` | The account that searches for the users |
+| `AUTH_LDAP_USER_SEARCH_BASE` | Where the users are: `ou=users,dc=example,dc=com` |
+| `AUTH_LDAP_USER_SEARCH_FILTER` | `(sAMAccountName=%(user)s)` by default, for Active Directory. OpenLDAP usually needs `(uid=%(user)s)` |
+| `AUTH_LDAP_START_TLS` | `true`: encrypt a connection to `ldap://` |
+| `AUTH_LDAP_USER_DN_TEMPLATE` | `uid=%(user)s,ou=users,dc=example,dc=com`: the user signs in without a search |
 
- DEBUG = False
+In `settings_local.py` of 0.5 the base and the filter were together in `AUTH_LDAP_USER_SEARCH`.
 
-Note: if you set 'DEBUG = False' Django won't handle static files for you any more, your production web server
-(Apache or something) should take care of that: set STATIC_ROOT, run 'python ./manage.py collectstatic' and serve
-that directory as /static/. See compose/nginx/perftracker.conf for an example
+- Only the members of a group: `(&(sAMAccountName=%(user)s)(memberOf=cn=perf,ou=groups,dc=example,dc=com))`
+- The local password goes first, so `admin` can sign in when the directory does not work
+- The first login creates a user without any rights in the admin site. The name and the email are updated with every login
+- A user of the directory with the name of a local user is the same user, with the same rights. So don't give a local
+  administrator a name that somebody else has in the directory
+- A user who is not active here can't sign in, whatever the directory says
+- If the certificate of the directory is signed by a CA of your company, give the server a file with this CA: mount it and set
+  `SSL_CERT_FILE` to its path in the container. It replaces the list of the public CAs
+- `perftracker-server check --deploy` checks the settings, and warns if the passwords are sent without encryption. The reason why a
+  directory can't be used is in the log of the server
 
-## Publishing a release
+## Commands
+
+`perftracker-server --help` shows all commands, and `perftracker-server <command> --help` the options of one. They have the names of
+the commands of `manage.py` in 0.5.
+
+```
+docker compose exec web perftracker-server showmigrations
+docker exec -it perftracker-demo sh compose/demo/run.sh changepassword admin
+```
+
+| | |
+|---|---|
+| Server | `run` (the default), `runserver`, `testserver`, `check`, `diffsettings`, `print-config` |
+| Migrations | `migrate`, `showmigrations`, `sqlmigrate`, `makemigrations` |
+| Users | `createsuperuser`, `changepassword`, `clearsessions` |
+| Data | `dumpdata`, `loaddata`, `flush`, `sqlflush`, `sqlsequencereset`, `dbshell`, `inspectdb`, `remove_stale_contenttypes`, `createcachetable` |
+| Files | `collectstatic`, `findstatic`, `pt_artifacts_gc` |
+
+`dumpdata` and `loaddata` also move the data between PostgreSQL and SQLite, and from 0.5.
+
+## Development
+
+### Tests
+
+| Command | What it runs |
+|---|---|
+| `make test` | All tests in docker, with PostgreSQL, SQLite, OpenLDAP and Node.js |
+| `cargo test` | The tests of the server on this computer, with SQLite. `TEST_POSTGRES=postgres://user:password@host:port` adds PostgreSQL (its user must be able to create databases), `TEST_LDAP` the login via a directory, see `docker-compose.test.yml` |
+| `cd tests/ui && npm ci && npm test` | The tests of the pages on this computer, with Node.js 24 |
+
+`crates/perftracker-server/tests/e2e` starts the server for every test, with a database of its own, and sends requests to it. There is a
+file for each category: jobs, comparisons, hosts, the runner and so on.
+
+### How it is made
+
+A request goes through the API gateway to the gear `perftracker` (`crates/perftracker-gear`):
+
+1. `routes.rs` finds the view. `/openapi.json` and `/docs` describe the API.
+2. `identity.rs` finds the user: a session, or `Authorization: Bearer` for the AuthN resolver, or nobody.
+   The tenant resolver confirms the tenant, and the AuthZ resolver gives the scope: the rows that the user can see.
+3. `views.rs` and `pages.rs` answer. All queries go through the secure ORM of toolkit-db with this scope (`db.rs`), so
+   a query can't forget the tenant.
+
+`templates` has the pages, and `static` in the root of the repository has their CSS and JS.
+
+#### Tenants
+
+There is one tenant now, `00000000-df51-5b42-9538-d2b56b7ee953`, the default one of gears-rust. To have more:
+
+- replace `single-tenant-tr-plugin` and the static AuthN and AuthZ plugins with real ones, in
+  `crates/perftracker-server` and in the config
+- add the tenants to the table `perftracker_tenant`
+
+The local users and the requests without a user always belong to the default tenant. Only a token can have another one.
+
+#### Schema of the database
+
+The server has all migrations as SQL files (`migrations/<app>/<name>.sql`), in both directions and for both databases. It
+applies the new ones before it starts, like `migrate` does. The history is in the table `django_migrations`: the name is
+old, so that the databases of 0.5 continue to work.
+
+To change the tables:
+
+1. Change `crates/perftracker-gear/src/models.json`: it has every model with its fields.
+2. `cargo run -- makemigrations` (with any `SECRET_KEY` and `DATABASE_FILE`) compares it with the models of the last
+   migration and writes a new one. It applies the migration to an empty SQLite, undoes it and applies it again before it
+   writes the file. A field that can't be empty needs a
+   `default` for the rows that exist. `--rename projectmodel.name=title` renames a field and keeps its data, `--empty -n fill_titles`
+   makes an empty file for your own SQL, `--dry-run` only shows the changes.
+3. Read the file, it is SQL and you can edit it.
+4. Change `entity.rs` in the same way, `inspectdb` prints an entity. A new table also needs a line in the list in `rows.rs`.
+
+`cargo test` fails if `models.json`, the migrations and `entity.rs` differ, and `perftracker-server check --database` tells if
+the tables of a database differ from them.
+
+#### Admin panel
+
+`admin.rs` has the list of the models with their columns, filters and rules. The forms come from
+`models.json`. The permissions, the log of the actions and the sessions are in the tables that Django has made in 0.5.
+
+### Publishing a release
 
 A pushed tag `v*` starts [release.yml](.github/workflows/release.yml). It runs the tests, publishes the images for amd64 and
 arm64 to `ghcr.io/perfguru87/perftracker` (`<version>`, `latest`, `<version>-demo` and `demo`), and creates the GitHub release
 with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
-# set __pt_version__ in perftracker/__init__.py and the version in this file, commit and push them, then
-git tag v0.5.0
-git push origin v0.5.0
+# set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
+git tag v1.0.0-alpha.1
+git push origin v1.0.0-alpha.1
 ```
 
-The tag must be `v` and `__pt_version__`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
+The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
 the installer offers it to everybody.
 
 Only once, after the first release: GitHub creates the package as private, so make it public. Open the package on the
@@ -479,4 +542,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 0.5.0` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.1` and see `dist`.

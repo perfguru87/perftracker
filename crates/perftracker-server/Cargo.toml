@@ -1,0 +1,38 @@
+[package]
+name = "perftracker-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+perftracker-gear = { workspace = true }
+toolkit = { workspace = true, features = ["bootstrap"] }
+api-gateway = { workspace = true }
+service-discovery = { workspace = true }
+types-registry = { workspace = true }
+tenant-resolver = { workspace = true }
+single-tenant-tr-plugin = { workspace = true }
+authn-resolver = { workspace = true }
+static-authn-plugin = { workspace = true }
+authz-resolver = { workspace = true }
+static-authz-plugin = { workspace = true }
+license-resolver = { workspace = true }
+static-license-plugin = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+mimalloc = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+base64 = { workspace = true }
+bzip2 = { workspace = true }
+chrono = { workspace = true }
+ldap3 = { workspace = true, features = ["sync"] }
+regex = { workspace = true }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "multipart"] }
+sea-orm = { workspace = true }
+uuid = { workspace = true }
+zip = { version = "4", default-features = false, features = ["deflate"] }

@@ -17,10 +17,20 @@ concurrency:
 jobs:
   server:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: make test-server
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
+      - run: rustup toolchain install 1.95 --profile minimal --component clippy,rustfmt && rustup default 1.95
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
 
   ui:
     runs-on: ubuntu-latest

@@ -1,0 +1,386 @@
+//! What a running client sends: heartbeats, live results, the plan. And what the pages show from it
+use crate::common::*;
+
+struct Runner {
+    t: T,
+    uuid: String,
+    session: String,
+}
+
+impl Runner {
+    fn new() -> Runner {
+        Runner { t: T::new(), uuid: uuid(), session: uuid() }
+    }
+    fn beat(&self, fields: Value) -> R {
+        let data = json!({"session": self.session, "title": "My job", "suite_ver": "1", "begin": "2024-04-30T10:00:00+00:00"});
+        self.t.post(&format!("/job/{}/heartbeat", self.uuid), merge(data, fields))
+    }
+    /// The status of the only job, the same in the list and in the polling
+    fn status(&self) -> Value {
+        let rows = self.t.rows("/job/");
+        let job = only(&rows);
+        let polled = self.t.json(&format!("/job/status/?ids={}", job["id"]))["jobs"].clone();
+        eq!(only(&polled)["status"], job["status"]);
+        job["status"].clone()
+    }
+    fn silence(&self, seconds: i64) {
+        self.t.exec(&format!("UPDATE perftracker_jobmodel SET heartbeat = {}", quote(&time(-seconds))));
+    }
+    fn upload(&self, fields: Value) -> R {
+        self.t.upload(merge(json!({"uuid": self.uuid}), fields))
+    }
+    fn patch(&self, tests: Value) -> R {
+        self.t.patch(&format!("/job/{}", self.uuid), json!({"tests": tests}))
+    }
+    fn id(&self) -> i64 {
+        self.t.last("jobmodel")
+    }
+}
+
+fn a_test(category: &str, fields: Value) -> Value {
+    merge(json!({"uuid": uuid::Uuid::new_v4(), "tag": "latency", "group": "disk", "category": category, "scores": [1]}), fields)
+}
+
+fn tests(tag: &str, categories: &[&str]) -> Value {
+    categories.iter().enumerate().map(|(n, c)| json!({"tag": tag, "group": "disk", "scores": [n + 1], "category": c})).collect()
+}
+
+#[test]
+fn a_heartbeat_creates_the_job() {
+    let r = Runner::new();
+    let answer = r.beat(json!({"progress_done": 1, "progress_total": 4, "eta": 30, "cmdline": "x".repeat(5000)})).ok().json();
+    eq!(answer, {"id": r.id()});
+    eq!(r.status(), {"name": "RUNNING", "message": "", "heartbeat_age": 0, "percent": 25, "done": 1, "total": 4, "eta": 30, "current_test": null});
+    let job = r.t.json(&format!("/job/{}", r.id()));
+    eq!(pick(&job, "title uuid tests_total"), ["My job", r.uuid, 0]);
+    r.t.get(&format!("~/job/{}", r.id())).ok();
+}
+
+#[test]
+fn the_current_test() {
+    let r = Runner::new();
+    let current = json!({"tag": "Read", "group": "Disk", "category": "1 thread", "cmdline": "fio\0 -x", "description": null,
+                         "begin": "2024-04-30T10:00:05+00:00", "unknown": 1});
+    r.beat(json!({"current_test": current})).ok();
+    eq!(r.status()["current_test"], {"tag": "Read", "group": "Disk", "category": "1 thread", "cmdline": "fio -x", "description": "",
+                                     "begin": "2024-04-30T10:00:05+00:00"});
+    for wrong in [json!("Read"), json!({}), json!({"tag": "Read", "begin": "2024-04-30T10:00:05"})] {
+        r.beat(json!({"current_test": wrong})).is(400);
+    }
+    r.beat(json!({})).ok(); // between the tests
+    eq!(r.status()["current_test"], null);
+    r.beat(json!({"current_test": current})).ok();
+    r.beat(json!({"current_test": current, "status": "COMPLETED"})).ok();
+    eq!(r.status()["current_test"], null);
+}
+
+#[test]
+fn a_silent_job_is_stale() {
+    let r = Runner::new();
+    r.beat(json!({"eta": 30})).ok();
+    r.silence(13);
+    eq!(r.status()["name"], "RUNNING");
+    r.silence(15);
+    eq!(pick(&r.status(), "name eta"), ["STALE", null]);
+    r.beat(json!({})).ok();
+    eq!(r.status()["name"], "RUNNING");
+}
+
+#[test]
+fn the_end() {
+    let mut r = Runner::new();
+    for status in ["COMPLETED", "ABORTED", "CANCELLED"] {
+        r.session = uuid();
+        r.beat(json!({})).ok();
+        eq!(r.status()["name"], "RUNNING");
+        r.beat(json!({"status": status, "status_msg": "why"})).ok();
+        r.silence(1000);
+        r.beat(json!({})).ok(); // late
+        eq!(pick(&r.status(), "name message"), [status, "why"]);
+    }
+}
+
+#[test]
+fn uploads_keep_the_status() {
+    let r = Runner::new();
+    r.beat(json!({"progress_done": 1, "progress_total": 2})).ok();
+    r.upload(json!({"append": true})).ok().has("appended");
+    r.upload(json!({})).ok().has("updated");
+    let job = || pick(&r.t.json(&format!("/job/{}", r.id())), "tests_total duration end");
+    let before = job();
+    eq!([&before[0], &before[1]], [1, 3600]);
+    r.beat(json!({"status": "COMPLETED"})).ok();
+    eq!(r.status()["name"], "COMPLETED");
+    eq!(job(), before);
+}
+
+#[test]
+fn a_client_without_heartbeats() {
+    let r = Runner::new();
+    r.upload(json!({})).ok();
+    eq!(pick(&r.status(), "name heartbeat_age"), ["COMPLETED", null]);
+}
+
+#[test]
+fn sort_by_status() {
+    let mut r = Runner::new();
+    r.t.upload(json!({})).ok();
+    r.beat(json!({})).ok();
+    r.uuid = uuid();
+    r.beat(json!({"status": "ABORTED"})).ok();
+    let rows = r.t.rows("/job/?order[0][column]=2&order[0][dir]=desc");
+    eq!(each(&each(&rows, "status"), "name"), ["RUNNING", "COMPLETED", "ABORTED"]);
+}
+
+#[test]
+fn wrong_heartbeats() {
+    let mut r = Runner::new();
+    for wrong in [
+        json!({"session": null}),
+        json!({"status": "STALE"}),
+        json!({"progress_total": -1}),
+        json!({"progress_done": "x"}),
+        json!({"title": ""}),
+        json!({"begin": "2024-04-30T10:00:00"}),
+    ] {
+        r.beat(wrong).is(400);
+    }
+    let path = format!("/job/{}/heartbeat", r.uuid);
+    for eta in ["NaN", "Infinity"] {
+        r.t.post(&path, format!(r#"{{"session": "{}", "title": "My job", "eta": {eta}}}"#, r.session).as_str()).is(400);
+    }
+    for body in ["not json", "[]", "1"] {
+        r.t.post(&path, body).is(400);
+        r.t.patch(&format!("/job/{}", r.uuid), body).is(400);
+    }
+    r.t.post(&path, b"\xff".as_slice()).is(400);
+    r.t.get(&path).is(405);
+    r.t.get("/job/status/?ids=x").is(400);
+    eq!(r.t.count("jobmodel"), 0);
+    r.t.post(&format!("!/api/v1.0/0{path}"), json!({"session": r.session, "title": "x"})).is(404);
+    r.uuid = "-".repeat(36);
+    r.beat(json!({})).is(400).has("is not valid");
+    r.patch(json!([])).is(400).has("is not valid");
+}
+
+#[test]
+fn live_results() {
+    let r = Runner::new();
+    let (first, second) = (a_test("1", json!({})), a_test("2", json!({"errors": 1})));
+    r.patch(json!([first])).is(404);
+    r.beat(json!({"begin": time(-300).replace(' ', "T")})).ok();
+    eq!(r.patch(json!([first])).ok().json(), {"id": r.id()});
+    r.patch(json!([second])).ok();
+    r.patch(json!([merge(first.clone(), json!({"scores": [7, 9]}))])).ok();
+    r.patch(json!([])).ok();
+    eq!(
+        r.t.sql("SELECT seq_num, category, avg_score, scores FROM perftracker_testmodel ORDER BY seq_num"),
+        [[1, "1", 8, "[7, 9]"], [2, "2", 1, "[1]"]]
+    );
+    eq!(r.t.sql("SELECT tests_total, tests_completed, tests_errors, testcases_total, testcases_errors, regression_original_id FROM perftracker_jobmodel"),
+        [[2, 2, 1, 1, 1, null]]);
+    let polled = r.t.json(&format!("/job/status/?ids={}", r.id()))["jobs"].clone();
+    let duration = only(&polled)["duration"].as_f64().unwrap();
+    assert!((295.0..320.0).contains(&duration), "{duration}");
+    r.t.get(&format!("~/job/{}", r.id())).ok();
+    // The upload is the final word
+    r.upload(json!({"tests": [first]})).ok().has("updated");
+    let job = r.t.json(&format!("/job/{}", r.id()));
+    eq!(pick(&job, "tests_total tests_errors duration"), [1, 0, 3600]);
+    eq!(r.t.sql("SELECT scores FROM perftracker_testmodel"), [["[1]"]]);
+}
+
+#[test]
+fn live_results_of_an_uploaded_job() {
+    let r = Runner::new();
+    r.upload(json!({})).ok();
+    let job = || pick(&r.t.json(&format!("/job/{}", r.id())), "end duration upload tests_total");
+    let before = job();
+    let added = a_test("new", json!({}));
+    r.patch(json!([added])).ok();
+    let after = job();
+    eq!([&after[0], &after[1], &after[3]], [before[0], before[1], 2]);
+    assert!(after[2].as_str() > before[2].as_str(), "{after} {before}");
+    // The same tests again in the upload of the client that appends
+    r.upload(json!({"append": true, "tests": [added]})).ok().has("appended");
+    eq!(job()[3], 2);
+}
+
+#[test]
+fn wrong_live_results() {
+    let r = Runner::new();
+    r.upload(json!({})).ok();
+    let (other, good) = (a_test("x", json!({})), a_test("good", json!({})));
+    r.t.upload(json!({"tests": [other]})).ok();
+    for wrong in [
+        json!({"tag": "no uuid"}),
+        json!("x"),
+        a_test("1", json!({"scores": ["x"]})),
+        a_test("1", json!({"scores": null})),
+        other,
+        a_test("1", json!({"status": "X"})),
+        merge(good.clone(), json!({"uuid": uuid()})),
+        merge(good.clone(), json!({"uuid": "x"})),
+    ] {
+        r.patch(json!([good, wrong])).is(400);
+    }
+    r.patch(Value::Null).is(400);
+    eq!(r.t.count("testmodel"), 2); // all or nothing
+    r.t.get(&format!("/job/{}", r.uuid)).is(405);
+    let (api, _) = r.t.add_project("Other project");
+    r.t.patch(&format!("{api}/job/{}", r.uuid), json!({"tests": [good]})).is(404);
+}
+
+#[test]
+fn a_whole_run() {
+    let r = Runner::new();
+    let (first, second) = (a_test("read", json!({})), a_test("write", json!({})));
+    let id = r.beat(json!({"progress_done": 0, "progress_total": 2, "current_test": {"tag": "read"}})).ok().json()["id"].clone();
+    eq!(r.status()["current_test"]["tag"], "read");
+    r.patch(json!([first])).ok();
+    r.beat(json!({"progress_done": 1, "progress_total": 2})).ok();
+    eq!(pick(&r.status(), "name percent"), ["RUNNING", 50]);
+    r.upload(json!({"tests": [first, second]})).ok().has(&format!("job {id} has been updated"));
+    r.beat(json!({"status": "COMPLETED", "progress_done": 2, "progress_total": 2})).ok();
+    eq!(pick(&r.status(), "name percent"), ["COMPLETED", 100]);
+    eq!(each(&r.t.rows("/job/"), "tests_total"), [2]);
+}
+
+#[test]
+fn uuid_in_upper_case() {
+    let mut r = Runner::new();
+    r.beat(json!({})).ok();
+    r.uuid = r.uuid.to_uppercase();
+    r.beat(json!({})).ok();
+    r.patch(json!([a_test("read", json!({}))])).ok();
+    eq!(each(&r.t.rows("/job/"), "tests_total"), [1]);
+}
+
+#[test]
+fn texts_that_are_not_unicode() {
+    let r = Runner::new();
+    let body = format!(r#"{{"session": "{}", "title": "My \ud800job", "current_test": {{"tag": "read\udfff\u0000"}}}}"#, r.session);
+    r.t.post(&format!("/job/{}/heartbeat", r.uuid), body.as_str()).ok();
+    eq!(each(&r.t.rows("/job/"), "title"), ["My ?job"]);
+    eq!(r.status()["current_test"]["tag"], "read?");
+}
+
+/// The X axis of the first chart of a job: the names, and the numbers
+fn axis(t: &T, id: i64) -> (Value, Value) {
+    let family = t.json(&format!("/results/?jobs={id}"))["groups"][0].clone();
+    (family["x"].clone(), family["numbers"].clone())
+}
+
+#[test]
+fn the_plan_is_on_the_x_axis() {
+    let r = Runner::new();
+    r.beat(json!({})).ok();
+    let plan = ["0 events", "2000 events", "4000 events"];
+    let chart = |tag: &str, done: &[&str], plan: &[&str]| {
+        r.upload(json!({"tests": tests(tag, done), "planned_tests": [{"tag": "Reads", "group": "disk", "categories": plan},
+                                                                     {"tag": "Not started", "group": "cpu", "categories": plan}]}))
+            .ok();
+        axis(&r.t, r.id())
+    };
+    eq!(chart("Reads", &["0 events"], &plan).1, [0, 2000, 4000]);
+    eq!(chart("Reads", &["0 events", "3000 events"], &plan).1, [0, 2000, 3000, 4000]); // a test out of the plan
+    eq!(chart("Writes", &["0 events"], &plan).0, ["0 events"]);
+    eq!(chart("Reads", &["small"], &["small", "medium", "large"]).0, ["small", "medium", "large"]);
+    chart("Reads", &["0 events"], &plan);
+    r.upload(json!({"append": true, "tests": []})).ok(); // like the dialog 'Edit'
+    r.silence(1000);
+    eq!(axis(&r.t, r.id()).1, [0, 2000, 4000]); // it can come back
+    r.beat(json!({"status": "CANCELLED"})).ok();
+    eq!(axis(&r.t, r.id()).0, ["0 events"]);
+    r.upload(json!({})).ok();
+    eq!(r.t.one("SELECT CAST(planned_tests AS text) FROM perftracker_jobmodel"), "[]");
+}
+
+#[test]
+fn the_x_axis_of_the_previous_run() {
+    let mut r = Runner::new();
+    let mut run = |numbers: &[i32], status: &str, fields: Value| {
+        r.uuid = uuid();
+        r.beat(json!({"status": status})).ok();
+        let tests: Value =
+            numbers.iter().map(|n| json!({"tag": "Reads", "group": "disk", "scores": [1], "category": format!("{n} events")})).collect();
+        r.upload(merge(json!({"tests": tests, "suite_name": "s", "cmdline": "suite.py --quick"}), fields)).ok();
+        let names = axis(&r.t, r.id()).0;
+        names.as_array().unwrap().iter().map(|x| x.as_str().unwrap().trim_end_matches(" events").parse().unwrap()).collect::<Vec<i32>>()
+    };
+    let (running, sizes) = ("RUNNING", [0, 10, 20, 30, 40]);
+    eq!(run(&[0], running, json!({})), [0]); // the first run
+    run(&sizes, "COMPLETED", json!({}));
+    run(&[0, 10], "CANCELLED", json!({}));
+    eq!(run(&[0], running, json!({})), sizes);
+    eq!(run(&[0], "COMPLETED", json!({"suite_name": "ended"})), [0]);
+    eq!(run(&[0, 5], running, json!({})), [0, 5]); // the previous run was different
+    for other in [json!({"cmdline": "suite.py"}), json!({"cmdline": ""}), json!({"suite_name": "other"})] {
+        eq!(run(&[0], running, other), [0]);
+    }
+    let plan = json!({"planned_tests": [{"tag": "Reads", "group": "disk", "categories": ["0 events", "50 events"]}]});
+    eq!(run(&[0], running, plan), [0, 50]);
+}
+
+/// The running job has not come to the test that is compared, but this test is in its plan
+#[test]
+fn the_x_axis_of_a_comparison() {
+    let r = Runner::new();
+    let ended = r.t.job(json!({"tests": tests("Reads", &["0 events", "10 events"])}));
+    r.beat(json!({})).ok();
+    let plan: Value =
+        ["Writes", "Reads"].iter().map(|tag| json!({"tag": tag, "group": "disk", "categories": ["0 events", "50 events"]})).collect();
+    r.upload(json!({"planned_tests": plan, "tests": tests("Writes", &["0 events"])})).ok();
+    let axis = || {
+        let groups = r.t.json(&format!("/results/?jobs={ended},{}", r.id()))["groups"].clone();
+        groups
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| (g["title"].as_str().unwrap().to_owned(), g["numbers"].clone()))
+            .collect::<serde_json::Map<_, _>>()
+    };
+    eq!(axis(), {"Reads": [0, 10, 50], "Writes": [0, 50]});
+    r.beat(json!({"status": "CANCELLED"})).ok();
+    eq!(axis(), {"Reads": [0, 10], "Writes": [0]});
+}
+
+#[test]
+fn the_first_upload_and_heartbeats_at_the_same_time() {
+    let r = Runner::new();
+    if !r.t.is_postgres() {
+        return; // SQLite has one writer at a time
+    }
+    std::thread::scope(|s| {
+        for n in 0..6 {
+            let r = &r;
+            s.spawn(move || if n % 2 == 0 { r.upload(json!({})).ok() } else { r.beat(json!({})).ok() });
+        }
+    });
+    eq!(r.t.count("jobmodel"), 1);
+    eq!(r.t.count("testmodel"), 1);
+}
+
+/// While another upload is creating the job, a heartbeat does not wait for it
+#[test]
+fn a_heartbeat_of_a_job_that_is_being_created() {
+    use sea_orm::{ConnectionTrait, TransactionTrait};
+    let r = Runner::new();
+    if !r.t.is_postgres() {
+        return;
+    }
+    let key = uuid::Uuid::parse_str(&r.uuid).unwrap().as_u128() % (1 << 63);
+    let lock = r.t.block_on(async {
+        let lock = r.t.db().begin().await.unwrap();
+        lock.execute_unprepared(&format!("SELECT pg_advisory_xact_lock({key})")).await.unwrap();
+        lock
+    });
+    eq!(r.beat(json!({})).ok().json(), {"id": null});
+    std::thread::scope(|s| {
+        let upload = s.spawn(|| r.upload(json!({})).ok());
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(!upload.is_finished());
+        r.t.block_on(lock.commit()).unwrap();
+    });
+    eq!(r.t.count("jobmodel"), 1);
+}

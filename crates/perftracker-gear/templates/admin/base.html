@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} - PerfTracker administration</title>
+  <link rel="stylesheet" type="text/css" href="/static/css/pt_new.css"/>
+  <link rel="stylesheet" type="text/css" href="/static/css/pt_new_nav.css"/>
+  <style>
+    .adm {display: block; overflow: auto; padding: 14px 20px 40px}
+    .adm > * {max-width: 1200px}
+    .adm h1 {margin: 6px 0 14px}
+    .adm h2 {font-size: 15px; margin: 0; padding: 9px 12px; border-bottom: 1px solid var(--ln)}
+    .adm .box {background: var(--pn); border: 1px solid var(--ln); border-radius: var(--cr); margin-bottom: 16px; overflow-x: auto}
+    .adm table {border-collapse: collapse; width: 100%}
+    .adm th, .adm td {text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--ln); vertical-align: top; overflow-wrap: anywhere}
+    .adm th {color: var(--mu); font-weight: 600; white-space: nowrap}
+    .adm tr:last-child > td {border-bottom: 0}
+    .adm td.nw, .adm th.nw {width: 1%}
+    .adm .cols {display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start}
+    .adm .row {display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 14px; padding: 10px 14px; border-bottom: 1px solid var(--ln)}
+    .adm .row > label, .adm .row > .label {font-weight: 600; padding-top: 5px}
+    .adm .row.req > label::after {content: " *"; color: var(--wo)}
+    .adm input:not([type=checkbox]):not([type=submit]) {background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); padding: 0 8px; height: var(--ch); width: 460px; max-width: 100%}
+    .adm input.n {width: 160px}
+    .adm textarea {width: 100%; max-width: 720px; min-height: 90px}
+    .adm select[multiple] {height: 220px; width: 460px; padding: 4px; background-image: none}
+    .adm .help {color: var(--mu); font-size: 12.5px; margin-top: 3px}
+    .adm .err {color: var(--wo); font-weight: 600; margin-bottom: 3px}
+    .adm .note {padding: 9px 14px; border-radius: var(--r); border: 1px solid var(--ln); border-left: 4px solid var(--ac); background: var(--pn); margin-bottom: 10px}
+    .adm .note.success {border-left-color: var(--be)} .adm .note.error {border-left-color: var(--wo)}
+    .adm .side a {display: block; padding: 3px 12px}
+    .adm .side a[aria-current] {font-weight: 700; color: var(--ink)}
+    .adm .side h2:not(:first-child) {border-top: 1px solid var(--ln); margin-top: 8px}
+    .adm ul {margin: 6px 0; padding: 0 14px 0 32px}
+    .ptn-dd > div form {display: block; min-width: 0; padding: 6px 10px}
+    @media (max-width: 760px) {.adm .cols, .adm .row {grid-template-columns: minmax(0, 1fr)}}
+  </style>
+</head>
+<body>
+<header class="ptn">
+  <a class="ptn-logo" href="/admin/">PerfTracker administration</a>
+  <nav class="ptn-menu" aria-label="Pages"><a href="/">View site</a></nav>
+  <div class="ptn-right">
+    {% if user %}
+    <details class="ptn-dd">
+      <summary>{{ user }}</summary>
+      <div>
+        <a href="/admin/password_change/">Change password</a>
+        <form method="post" action="/admin/logout/"><input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf }}"><button>Log out</button></form>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</header>
+<main class="m adm">
+  {% if crumbs %}<nav class="mu sm" aria-label="Breadcrumbs">{% for c in crumbs %}{% if c[1] %}<a href="{{ c[1] }}">{{ c[0] }}</a> / {% else %}{{ c[0] }}{% endif %}{% endfor %}</nav>{% endif %}
+  <h1>{{ title }}</h1>
+  {% for m in messages %}<div class="note {{ m.level }}" role="status">{{ m.text }}{% if m.url %} <a href="{{ m.url }}">{{ m.url }}</a>{% endif %}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

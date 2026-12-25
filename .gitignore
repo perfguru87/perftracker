@@ -1,17 +1,9 @@
-db.sqlite3
-perftracker.log
-
-*__pycache__/
-*.py[cod]
-*$py.class
-local_settings.py
-
+/target/
+/var/
+/dist/
 
 .idea/
 .vscode/
 .venv/
 node_modules/
 .env
-/static/
-/perftracker_django/settings_local.py
-/dist/

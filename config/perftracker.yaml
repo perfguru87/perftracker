@@ -1,0 +1,129 @@
+# The configuration of the server. A variable like APP__GEARS__PERFTRACKER__CONFIG__TIME_ZONE overrides a value here,
+# for example APP__DATABASE__SERVERS__PERFTRACKER__HOST
+
+server:
+  home_dir: "var"
+
+database:
+  servers:
+    perftracker:
+      engine: "postgres"
+      host: "db"
+      port: 5432
+      user: "perftracker_user"
+      password: "${DB_PASSWORD}"
+      dbname: "perftracker_db"
+      pool:
+        max_conns: 20
+        acquire_timeout: "30s"
+    # Only the registry of types of the gears. It is filled again at every start, so it needs no backup
+    gears:
+      engine: "sqlite"
+      params:
+        WAL: "true"
+        busy_timeout: "5000"
+      pool:
+        max_conns: 2
+
+logging:
+  default:
+    console_level: info
+    file_level: "off"
+
+gears:
+  api-gateway:
+    config:
+      # Only this computer: uploads need no login. For a trusted network: perftracker-server runserver 0.0.0.0:8000
+      bind_addr: "127.0.0.1:8000"
+      # For the registry of the gears, which are all in this process
+      advertise_uri: "http://127.0.0.1:8000"
+      enable_docs: true
+      # The gear checks the user of a request itself: the test suites have no login, and the browsers have a session
+      require_auth_by_default: false
+      openapi:
+        title: "PerfTracker API"
+        version: "1.0"
+      defaults:
+        body_limit_bytes: 104857600
+        max_body_limit_bytes: 104857600
+        request_timeout: 120s
+        max_request_timeout: 120s
+
+  # Nothing needs gRPC when all gears are in one process
+  grpc-hub:
+    config:
+      listen_addr: "none"
+
+  service-discovery:
+    config: {}
+
+  types-registry:
+    database:
+      server: "gears"
+      file: "types_registry.db"
+    config: {}
+
+  # One static tenant. To have more, replace this plugin and add the tenants to the table perftracker_tenant
+  tenant-resolver:
+    config:
+      vendor: "constructorfabric"
+  single-tenant-tr-plugin:
+    config:
+      vendor: "constructorfabric"
+      priority: 100
+
+  # The tokens of the other services: "Authorization: Bearer <token>". There are none by default
+  authn-resolver:
+    config:
+      vendor: "constructorfabric"
+  static-authn-plugin:
+    config:
+      vendor: "constructorfabric"
+      priority: 100
+      mode: static_tokens
+      tokens: []
+
+  authz-resolver:
+    config:
+      vendor: "constructorfabric"
+  static-authz-plugin:
+    config:
+      vendor: "constructorfabric"
+      priority: 100
+
+  license-resolver:
+    config:
+      vendor: "constructorfabric"
+  static-license-plugin:
+    config:
+      vendor: "constructorfabric"
+      priority: 100
+      grants: []
+
+  perftracker:
+    database:
+      server: "perftracker"
+    config:
+      # It signs the sessions. After a change of it everybody has to sign in again
+      secret_key: "${SECRET_KEY}"
+      static_dir: "${STATIC_DIR:-static}"
+      artifacts_dir: "${ARTIFACTS_DIR:-}"
+      time_zone: "${TIME_ZONE:-UTC}"
+      # For collectstatic
+      static_root: "${STATIC_ROOT:-}"
+      # The names of the site, with commas between them. "web" is for VictoriaMetrics, "localhost" is for the healthcheck
+      allowed_hosts: "${ALLOWED_HOSTS:-*},web,localhost"
+      # When TLS ends in a proxy: https://perftracker.example.com
+      csrf_trusted_origins: "${CSRF_TRUSTED_ORIGINS:-}"
+      # The login via Active Directory, or another LDAP server. The names are the ones of django-auth-ldap
+      ldap:
+        server_uri: "${AUTH_LDAP_SERVER_URI:-}"
+        start_tls: "${AUTH_LDAP_START_TLS:-false}"
+        bind_dn: "${AUTH_LDAP_BIND_DN:-}"
+        bind_password: "${AUTH_LDAP_BIND_PASSWORD:-}"
+        user_search_base: "${AUTH_LDAP_USER_SEARCH_BASE:-}"
+        # %(user)s is what the user has typed. Empty: (sAMAccountName=%(user)s)
+        user_search_filter: "${AUTH_LDAP_USER_SEARCH_FILTER:-}"
+        user_dn_template: "${AUTH_LDAP_USER_DN_TEMPLATE:-}"
+      # False: every request needs a user
+      allow_anonymous: true

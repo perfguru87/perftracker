@@ -1,0 +1,15 @@
+{
+  "/admin/auth/group/": ["name", "permissions"],
+  "/admin/auth/user/": ["password1", "password2", "username"],
+  "/admin/perftracker/comparisonmodel/": ["_job_ids", "_jobs", "author", "baseline", "charts_type", "deleted", "is_public", "project", "tables_type", "tests_type", "title", "updated", "values_type"],
+  "/admin/perftracker/envnodemodel/": ["cpus", "cpus_topology", "disk_gb", "disk_iops", "disk_mbps", "hostname", "hw_chassis", "hw_node", "ip", "job", "links", "name", "node_type", "params", "parent", "ram_mb", "software", "uuid", "version"],
+  "/admin/perftracker/envnodetypemodel/": ["css", "name"],
+  "/admin/perftracker/hwfarmnodelockmodel/": ["begin", "deleted", "end", "hw_nodes", "manual", "owner", "planned_dur_hrs", "title"],
+  "/admin/perftracker/hwfarmnodelocktypemodel/": ["bg_color", "fg_color", "name"],
+  "/admin/perftracker/hwfarmnodemodel/": ["cpu_info", "cpu_score_smp", "cpu_score_up", "cpus_count", "dashboard", "description", "details_url", "disk_score_smp", "disk_score_up", "hidden", "hostname", "hw_uuid", "icon_url", "inv_id", "ip", "ipmi_ip", "ipmi_passwd", "ipmi_user", "locked_by", "model", "name", "network_gbs", "network_info", "network_score_smp", "network_score_up", "notes", "numa_nodes", "order", "os", "phys_location", "projects", "purpose", "ram_gb", "ram_info", "ram_score_smp", "ram_score_up", "ssh_passwd", "ssh_user", "storage_flush_per_sec_smp", "storage_flush_per_sec_up", "storage_info", "storage_tb", "vendor"],
+  "/admin/perftracker/jobmodel/": ["author", "begin", "cmdline", "deleted", "duration", "end", "links", "product_name", "product_ver", "project", "regression_linked", "regression_original", "suite_name", "suite_ver", "testcases_errors", "testcases_total", "tests_completed", "tests_errors", "tests_failed", "tests_total", "tests_warnings", "title", "upload"],
+  "/admin/perftracker/problemmodel/": ["author", "created", "description", "kind", "links", "project", "status", "title"],
+  "/admin/perftracker/projectmodel/": ["description", "name", "nav_prio", "nav_visible"],
+  "/admin/perftracker/regressionmodel/": ["deleted", "first_job", "jobs", "last_job", "project", "tag", "title"],
+  "/admin/perftracker/testgroupmodel/": ["glyphicon", "icon", "tag", "title"]
+}
