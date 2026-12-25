@@ -266,8 +266,8 @@ function drawLines(g, k, w, h, m) {
   const card = m === 'card', side = m === 'side';     // in a card of the list, and in the sidebar of a test: it marks its test
   const ss = series(g, k), L = 50, rr = ss.some(x => x.end) ? 26 : 10, top = 8, bot = 20, iw = w - L - rr, ih = h - top - bot, t = S.thr / 100, [za, zb] = zoomOf(g) || [0, g.n - 1], vis = (_, i) => i >= za && i <= zb, tail = zoomOf(g) ? 0 : g.tail; let s = '';
   const V = ss.map(x => g.x.map((_, i) => val(x.q, g, x.k, i))), ref = D.base >= 0 && k !== 'all' ? g.x.map((_, i) => val(D.base, g, +k, i)) : null;
-  const F = [...V.flatMap(v => v.filter(vis)), ...(ref || []).filter(vis).map(v => v === null ? null : v + Math.abs(v) * t)].filter(v => v !== null), mn = Math.min(0, ...F), lines = h > 330 ? 10 : 5, step = niceStep((Math.max(1e-9, ...F) * 1.02 - mn) / lines);
-  const hi = Math.ceil(Math.max(1e-9, ...F) * 1.02 / step) * step, lo = Math.floor(mn / step) * step;
+  const F = [...V.flatMap(v => v.filter(vis)), ...(ref || []).filter(vis).map(v => v === null ? null : v + Math.abs(v) * t)].filter(v => v !== null), mn = Math.min(0, ...F), lines = h > 330 ? 10 : 5, mx = Math.max(...F, 0) > 0 ? Math.max(...F) : mn < 0 ? 0 : 1, step = niceStep((mx * 1.02 - mn) / lines);   // a chart of zeroes has the axis from 0 to 1
+  const hi = Math.ceil(mx * 1.02 / step) * step, lo = Math.floor(mn / step) * step;
   const y = v => top + ih - (v - lo) / (hi - lo) * ih, xs = g.x.map((_, i) => zb - za + tail ? L + 6 + (i - za) * (iw - 12) / (zb - za + tail) : L + iw / 2), edge = z => z === 0 ? L : z === g.z ? w - rr : (xs[zr(g, z)[0]] + xs[zr(g, z)[0] - 1]) / 2;
   const ran = (q, k1, i) => R(q, g, k1, i) ? null : undefined;
   range(Math.round(lo / step), Math.round(hi / step)).map(n => +(n * step).toPrecision(12)).forEach(v => { s += `<line class="gl" x1="${L}" x2="${w - rr}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${tick(v)}</text>`; });
