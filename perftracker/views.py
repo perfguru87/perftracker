@@ -225,7 +225,7 @@ def pt_comparison_section_properties(request, api_ver, project_id, cmp_id, group
 
     try:
         job_id = ComparisonModel.objects.get(pk=cmp_id).pt_get_jobs()[0].id
-    except ComparisonModel.DoesNotExist:
+    except (ComparisonModel.DoesNotExist, IndexError):  # all jobs of a comparison can be gone
         return HttpResponseBadRequest()
 
     if request.method == 'GET':
@@ -248,13 +248,18 @@ def pt_comparison_section_properties(request, api_ver, project_id, cmp_id, group
 
     elif request.method == 'PUT':
         try:
-            data = json.loads(request.body.decode("utf-8"))
-        except json.JSONDecodeError:
+            data = json.loads(request.body)
+        except ValueError:
             return HttpResponseBadRequest("Wrong json")
 
-        data = data[str(section_id)]
+        data = data.get(str(section_id)) if isinstance(data, dict) else None
+        if not isinstance(data, dict):
+            return HttpResponseBadRequest("There is no data of the section %s" % section_id)
         TrainDataModel.pt_validate_json(data)
-        formatted_data, fails, less_better = TrainDataModel.pt_format_data(data)
+        try:
+            formatted_data, fails, less_better = TrainDataModel.pt_format_data(data)
+        except (ValueError, TypeError, LookupError):
+            return HttpResponseBadRequest("Wrong data of the section %s" % section_id)
 
         def get_type_or_none(types, json_data, type_name):
             return ComparisonModel._pt_get_type(types, json_data, type_name, not_found_rv=None)
@@ -281,11 +286,17 @@ def pt_comparison_section_properties(request, api_ver, project_id, cmp_id, group
 def pt_comparison_analyze_json(request, api_ver, project_id, cmp_id):
     from perftracker.series_analysis import pt_comparison_series_analyze
     try:
-        data = json.loads(request.body.decode("utf-8"))
-    except json.JSONDecodeError:
+        data = json.loads(request.body)
+    except ValueError:
         return HttpResponseBadRequest("Wrong json")
 
-    return JsonResponse(pt_comparison_series_analyze(data), safe=False)
+    if not isinstance(data, dict) or not data or not all(isinstance(serie, list) and serie for serie in data.values()):
+        return HttpResponseBadRequest("Series are expected: {'<id>': [[x, y], ...]}")
+    try:
+        return JsonResponse(pt_comparison_series_analyze(data), safe=False)
+    except (ValueError, TypeError, LookupError, RuntimeError) as e:
+        # Wrong points, or it is not possible to fit a curve to them, e.g. to a single one
+        return HttpResponseBadRequest("can't analyze the series: %s" % e)
 
 
 def pt_comparison_metrics(request):
@@ -678,8 +689,8 @@ def pt_job_id_json(request, api_ver, project_id, job_id):
 
     if request.method == 'PATCH':
         try:
-            data = json.loads(request.body.decode("utf-8"))
-        except json.JSONDecodeError:
+            data = json.loads(request.body)
+        except ValueError:
             return HttpResponseBadRequest("Wrong json")
 
         if isinstance(data, dict) and 'job_id' not in data and 'link' not in data:
@@ -688,8 +699,10 @@ def pt_job_id_json(request, api_ver, project_id, job_id):
         try:
             job_id = data['job_id']
             link = data['link']
-        except KeyError:
+        except (KeyError, TypeError):
             return HttpResponseBadRequest("Wrong data in json")
+        if type(job_id) is not int:
+            return HttpResponseBadRequest("'job_id' must be a number")
 
         try:
             JobModel.pt_change_regression_link(job_id, link)
@@ -960,9 +973,8 @@ def pt_comparison_all_json(request, api_ver, project_id):
             return ComparisonSimpleSerializer(qs, many=True).data
 
     if request.method == "POST":
-        body_unicode = request.body.decode('utf-8')
         try:
-            body = json.loads(body_unicode)
+            body = json.loads(request.body)
         except ValueError as ve:
             return HttpResponseBadRequest("unable to parse JSON data. Error : {0}".format(ve))
 
@@ -1002,9 +1014,8 @@ def pt_comparison_id_json(request, api_ver, project_id, cmp_id):
         if request.content_type != "application/json":
             return HttpResponseBadRequest("content_type must be 'application/json'")
 
-        body_unicode = request.body.decode('utf-8')
         try:
-            body = json.loads(body_unicode)
+            body = json.loads(request.body)
         except ValueError as ve:
             return HttpResponseBadRequest("unable to parse JSON data. Error : {0}".format(ve))
 
@@ -1272,9 +1283,8 @@ def pt_hwfarm_node_lock_all_json(request, api_ver, project_id):
         if not request.user.is_authenticated:
             return HttpResponse(status=401)
 
-        body_unicode = request.body.decode('utf-8')
         try:
-            body = json.loads(body_unicode)
+            body = json.loads(request.body)
         except ValueError as ve:
             return HttpResponseBadRequest("unable to parse JSON data. Error : {0}".format(ve))
 
@@ -1338,9 +1348,8 @@ def pt_hwfarm_node_lock_id_json(request, api_ver, project_id, id):
         if request.content_type != "application/json":
             return HttpResponseBadRequest("content_type must be 'application/json'")
 
-        body_unicode = request.body.decode('utf-8')
         try:
-            body = json.loads(body_unicode)
+            body = json.loads(request.body)
         except ValueError as ve:
             return HttpResponseBadRequest("unable to parse JSON data. Error : {0}".format(ve))
 

@@ -17,13 +17,14 @@ services:
       timeout: 5s
       retries: 60
 
+  # The logs of the server are shown only for the tests that fail, see perftracker/tests/runner.py
   test:
     build: .
     image: perftracker-test
     command: >
       sh -c "python manage.py check
       && python manage.py makemigrations --check --dry-run
-      && python manage.py test --noinput perftracker.tests"
+      && python manage.py test --noinput --buffer --testrunner perftracker.tests.runner.BufferedLogsRunner perftracker.tests"
     volumes:
       - ./compose/perftracker/settings_local.py:/usr/src/app/perftracker_django/settings_local.py:ro
     environment:

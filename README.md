@@ -143,6 +143,9 @@ make test-server  # only the tests of the server and the REST API
 make test-ui      # only the tests of the pages of the new skin
 ```
 
+The tests of the REST API are in `perftracker/tests/api`, a file for each category: jobs, comparisons, hosts, the runner and so on.
+The logs of the server are shown only for the tests that fail.
+
 ### What is inside
 
 | Service | Image | Purpose |
