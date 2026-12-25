@@ -157,7 +157,7 @@ check('the Environment card and the job details have a link to the environment i
     assert.deepEqual(hrefs(p), [env]);
     const logo = p.d.querySelector('.envc .links a'); assert.equal(logo.className, 'gfl'); assert.equal(logo.getAttribute('aria-label'), 'Grafana');   // the logo is the link
     assert.ok(p.texts('.menu a[target=_blank]').length, 'the menu of the job has all its links');
-    await p.click('.envc [data-a=jd]');
+    await p.click('.menu [data-a=jd]');
     assert.ok(hrefs(p).length >= 2, 'the job details have the link too');
   }
   assert.deepEqual(hrefs(await open(job({Docs: 'http://docs/'}))), []);
@@ -174,7 +174,7 @@ check('the Environment card has a line for each node, with its limits', async op
   assert.deepEqual([...p.d.querySelectorAll('.gr:first-child .sg')].map(e => e.style.getPropertyValue('--w')), ['50.00', '25.00']);
   assert.equal(p.d.querySelectorAll('.gr:first-child .fr').length, 1);   // a quarter of the CPU is not given to anyone
   assert.match(p.text(p.d.querySelector('.envc > .bar')), /limits only, no load metrics/);
-  await p.click('.envc [data-a=jd]');
+  await p.click('.menu [data-a=jd]');
   // Job details have the nodes once, not the tree of the card again. The title is what a node is, its name is a line
   assert.equal(p.d.querySelector('.jinfo .z'), null);
   assert.equal(p.d.querySelectorAll('.jinfo .node > .kids > .node').length, 4);
@@ -215,7 +215,7 @@ check('a virtual machine of a registered host is shown inside of this host', asy
   const p = await open(job);
   assert.deepEqual(environment(p), ['HostApple M5 Pro, 990 GB disk1864', 'VMApple M5 Pro815.6', 'ServerDocker28', 'ClientDockerunlimunlim']);
   assert.equal(p.d.querySelector('.envc a[href="/1/hw_farm/7"]').textContent, 'Host');
-  await p.click('.envc [data-a=jd]');
+  await p.click('.menu [data-a=jd]');
   const nodes = details(p);
   assert.equal(nodes[0], 'Host: NamemacTypeHostHostname, IPmac.localSystemmacOS 26.5CPU18 Apple M5 ProRAM64 GBDisk990 GBHardwareApple Inc. Mac17,8');
   assert.equal(nodes[1], 'VM: Namecolima on macTypeDocker VMSystemUbuntu 24.04CPU8 Apple M5 ProRAM15.6 GB');
@@ -282,7 +282,8 @@ check('the table of the Environment card opens by a click, and the address keeps
   assert.equal(p.d.querySelector('.envc'), card);            // the same element, so that the table slides out
   assert.ok(card.classList.contains('open')); assert.equal(button.getAttribute('aria-expanded'), 'true'); assert.match(p.hash(), /env=1/);
   await p.click('.envc .bars'); assert.equal(card.classList.contains('open'), false);   // the whole card is the button
-  await p.click('.envc [data-a=jd]'); assert.equal(card.classList.contains('open'), false); assert.ok(p.d.querySelector('.side .jinfo'));
+  assert.equal(p.d.querySelector('.envc [data-a=jd]'), null);   // the details are in the menu of the actions
+  await p.click('.menu [data-a=jd]'); assert.equal(card.classList.contains('open'), false); assert.ok(p.d.querySelector('.side .jinfo'));
   assert.ok((await open(loaded(), {hash: '#env=1'})).d.querySelector('.envc.open'));
 });
 
