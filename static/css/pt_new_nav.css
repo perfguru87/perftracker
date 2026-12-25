@@ -11,10 +11,6 @@
 .ptn-menu a {padding: 10px 13px 7px; border-bottom: 3px solid transparent; white-space: nowrap}
 .ptn-menu a[aria-current] {color: #fff; font-weight: 600; border-color: #7cc0f5}
 .ptn-run {display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #e3ebf5; color: #2b4f80; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; vertical-align: 1px; white-space: nowrap}
-/* The same ring as on the pages: something runs now */
-.ptn-run::before {content: ""; display: inline-block; box-sizing: border-box; width: 9px; height: 9px; margin-right: 4px; vertical-align: -1px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ptn-spin 2.4s linear infinite}
-@keyframes ptn-spin {to {transform: rotate(360deg)}}
-@media (prefers-reduced-motion: reduce) {.ptn-run::before {animation: none}}
 .ptn-run[hidden] {display: none}
 .ptn-right {display: flex; align-items: center; gap: 4px 12px; flex: none}
 .ptn-dd {position: relative}
