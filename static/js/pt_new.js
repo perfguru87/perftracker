@@ -68,7 +68,7 @@ const KEYS = {
   host: {page: ['page', 1]},
   problems: {find: ['q', ''], page: ['page', 1], status: ['status', 'open'], kind: ['type', ''], p: ['p', '']},
   job: {base: ['base', 0], tab: ['tab', 'prev'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], env: ['env', false], ev: ['envview', ''], ...VIEW},
-  comparison: {jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
+  comparison: {jo: ['jl', false], jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
 }[B.page];
 const S = {dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
 let D = null, P = [], LIST = null, META = null, TL = null, CMPS = [], USE = null, error = '';
@@ -394,7 +394,7 @@ function jobSt(s, full) {                                  // a cancelled or abo
   const x = STATUS[s.name] || [s.name, ''], part = s.name !== 'COMPLETED' && s.percent !== null, run = part && isLive(s), done = part ? `${about(s.done)} of ${about(s.total)} done` : '', last = s.heartbeat_age !== null && isLive(s) ? `last report ${sec(s.heartbeat_age)} ago` : '';
   if (s.name === 'COMPLETED' && !full) return `<span class="mu" title="${esc(s.message)}">${x[0]}</span>`;
   const more = [s.eta !== null ? sec(s.eta) + ' left' : '', s.name === 'STALE' && s.heartbeat_age !== null ? `silent for ${sec(s.heartbeat_age)}` : '', ...(full ? [done, s.name === 'RUNNING' ? last : ''] : [])].filter(Boolean).join(', ');
-  return `<span class="jst"><span class="v ${x[1]}" title="${esc([s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span>${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${full && s.message ? `<span class="mu sm">${esc(s.message)}</span>` : ''}</span>`;
+  return `<span class="jst"><span class="v ${x[1]}${s.name === 'RUNNING' ? ' spin' : ''}" title="${esc([s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span>${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${full && s.message ? `<span class="mu sm">${esc(s.message)}</span>` : ''}</span>`;
 }
 // What changes while a job is running. It is updated in place, so that nothing jumps under the mouse
 const LIVE = {status: j => jobSt(j.status, B.page === 'job'), tests: j => num(j.tests_total), errors: j => j.tests_errors ? `<b class="c-w">${num(j.tests_errors)}</b>` : B.page === 'job' ? '0' : '<span class="mu">0</span>', log: j => logN(j.log_errors), now: j => nowPanel(j), failed: j => `<span class="${j.tests_errors ? 'c-w' : ''}">${num(j.tests_errors)} with errors</span>`, srverr: j => isNum(j.log_errors) ? `<span class="${j.log_errors ? 'c-w' : ''}">${plural(j.log_errors, 'server error')}</span>` : `<span class="mu">server errors not known${isLive(j.status) ? ' yet' : ''}</span>`, duration: j => j.status.name === 'RUNNING' && j.begin && B.page === 'job' ? ticking(j.begin) : span(j.duration), end: j => time(j.end)};
@@ -510,7 +510,7 @@ function outLoad() {
     OUT.busy = false; OUT.done = true; if (more === null) return;
     // The view stays at its end, if it was there, so new lines are visible as in a terminal
     const o = app.querySelector('[data-k=out]'), stick = !o || o.scrollHeight - o.scrollTop - o.clientHeight < 40;
-    render(); const e = app.querySelector('[data-k=out]'); if (e && stick) e.scrollTop = e.scrollHeight;
+    render(); if (stick) outEnd(!o);
     if (more) outLoad();
   });
 }
@@ -518,7 +518,16 @@ function outPoll() {
   if (B.page !== 'job' || !META || S.tab !== 'out' || document.hidden || !OUT.done) return;
   const live = isLive(META.status); if (live || OUT.live) outLoad(); OUT.live = live;   // once more after the end of the job
 }
-// A terminal shows the last text of a line that was printed again and again, and no colors
+// The end of the output, like in a terminal. `page`: the page moves too, when the end is below the window
+function outEnd(page) {
+  const e = app.querySelector('[data-k=out]'); if (!e) return; e.scrollTop = e.scrollHeight;
+  if (page && e.scrollIntoView && e.getBoundingClientRect().bottom > innerHeight) e.scrollIntoView({block: 'end'});
+}
+// The severity of a line of a log, by the word that most loggers print: the line of a warning or an error has a color
+const OUT_LV = [['le', /\b(?:ERR|ERRO|ERROR|FTL|FATAL|PANIC|CRIT|CRITICAL)\b|\b(?:error|fatal|panicked)\b(?=[:\[( ])|\blevel=(?:error|fatal)\b/], ['lw', /\b(?:WAR|WRN|WARN|WARNING)\b|\bwarning\b(?=[:\[(])|\blevel=warn/], ['ld', /\b(?:DBG|DEBUG|TRC|TRACE)\b|\blevel=(?:debug|trace)\b/]];
+const outLine = t => { const lv = OUT_LV.find(([, re]) => re.test(t)); return lv ? `<i class="${lv[0]}">${esc(t)}</i>` : esc(t).replace(/\b(?:INF|INFO)\b/, '<i class="li">$&</i>'); };
+const outHtml = t => t.split(/(?<=\n)/).map(outLine).join('');
+// A terminal shows the last text of a line that was printed again and again. Its own colors are removed
 const outText = t => t.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b[()][A-B0-2]/g, '').replace(/\r\n/g, '\n').replace(/[^\n]*\r(?=[^\n])/g, '').replace(/\r/g, '');
 function outView() {
   if (!OUT.done) { outLoad(); return '<div class="pn pd mu">Loading the output…</div>'; }
@@ -527,7 +536,7 @@ function outView() {
   const dl = OUT.size ? `<span class="mu sm">${OUT.size >= 1e6 ? fmt(OUT.size / 1e6) + ' MB' : OUT.size >= 1e3 ? Math.round(OUT.size / 1e3) + ' KB' : OUT.size + ' B'}</span><a class="b sml" href="${B.api}/job/${META.id}/output/?download=1${f === 'all' ? '' : '&stream=' + f}" download title="Download the whole ${f === 'all' ? 'output' : f} as a text file">Download</a>` : '';
   const notes = (OUT.error ? `<div class="warn">The output is not loaded: ${esc(OUT.error)}</div>` : '') + (OUT.full ? '<div class="warn">The output has reached the limit of the server, the rest is not stored</div>' : '') + (OUT.cut && l.length ? '<div class="mu sm" style="margin-bottom:6px">Only the end of the output is shown. Download it to see everything</div>' : '');
   const none = !OUT.c.length ? (run ? 'The launcher of the suite has printed nothing yet.' : 'This job has no output. A suite sends its stdout and stderr with a perftrackerlib that has the live output, if it runs without --pt-no-live-output.') : !l.length ? `Nothing was printed to ${f}${run ? ' yet' : ''}.` : '';
-  const body = none ? `<div class="pn pd mu">${none}</div>` : `<pre class="out" data-k="out" tabindex="0" aria-label="The output of the launcher">${l.map(c => `<span${c[1] === 'stderr' && f === 'all' ? ' class="e"' : ''} title="${c[1]}, ${clock(c[2])}">${esc(outText(c[3]))}</span>`).join('')}</pre>`;
+  const body = none ? `<div class="pn pd mu">${none}</div>` : `<pre class="out" data-k="out" tabindex="0" aria-label="The output of the launcher">${l.map(c => `<span title="${c[1]}, ${clock(c[2])}">${outHtml(outText(c[3]))}</span>`).join('')}</pre>`;
   return `<div class="bar" style="margin-bottom:12px">${sw}${run ? '<span class="mu sm">the job is running, new lines appear here</span>' : ''}<span class="sp bar">${dl}</span></div>${notes}${body}`;
 }
 function cellOf(id) {                                      // where the test is in the results
@@ -546,20 +555,20 @@ function logTable() {                                      // the running test, 
   if (!l && !cur.length) return `<div class="pn pd mu">${TLOG.error ? esc(TLOG.error) : 'Loading…'}</div>`;
   const found = logRows(l || []); if (!found.length && !cur.length) return l.length ? noRes() : '<div class="pn pd mu">No test has finished yet</div>';
   const rows = found.slice(0, S.logn || 200), on = shownId(), name = t => `<div class="mu sm">${esc([t.group, t.category].filter(Boolean).join(' · '))}</div>`;
-  return `<div class="pn tw"><table><thead><tr><th>Test</th><th class="hide1">Started</th><th class="num">Duration</th><th>Status</th><th class="num">Score</th><th>Metric</th><th class="num wr" title="The errors that the test has reported">Test errors</th>${logTh('the test')}</tr></thead><tbody>${cur.map(t => `<tr class="rw ${S.cur ? 'on' : ''}" data-r="cur"><td class="wrap"><button class="nm" data-a="cur">${esc(t.tag)}</button>${name(t)}</td><td class="nw hide1" title="${esc(time(t.begin))}">${clock(t.begin)}</td><td class="num nw">${ticking(t.begin)}</td><td><span class="v r">In progress</span></td><td></td><td></td><td></td><td></td></tr>`).join('')}${rows.map(t => `<tr class="rw ${t.id === on ? 'on' : ''}" data-r="jt" data-x="${t.id}"><td class="wrap"><button class="nm" data-a="jt" data-x="${t.id}">${esc(t.tag)}</button>${name(t)}</td><td class="nw hide1" title="${esc(time(t.begin))}">${clock(t.begin)}</td><td class="num nw">${took(t)}</td><td><span class="v ${t.status === 'FAILED' ? 'x' : ''}">${esc(TEST_ST[t.status] || t.status)}</span></td><td class="num">${t.score === null ? '' : `<b>${fmt(t.score)}</b>`}</td><td class="mu">${esc(t.metrics)}</td><td class="num">${logN(t.errors)}</td><td class="num">${logN(t.log_errors)}</td></tr>`).join('')}</tbody></table></div>${found.length > rows.length ? `<p>${btn('logmore', rows.length + 200, `Show more, ${num(found.length - rows.length)} are left`, 'b')}</p>` : ''}`;
+  return `<div class="pn tw"><table><thead><tr><th>Test</th><th class="hide1">Started</th><th class="num">Duration</th><th>Status</th><th class="num">Score</th><th>Metric</th><th class="num wr" title="The errors that the test has reported">Test errors</th>${logTh('the test')}</tr></thead><tbody>${cur.map(t => `<tr class="rw ${S.cur ? 'on' : ''}" data-r="cur"><td class="wrap"><button class="nm" data-a="cur">${esc(t.tag)}</button>${name(t)}</td><td class="nw hide1" title="${esc(time(t.begin))}">${clock(t.begin)}</td><td class="num nw">${ticking(t.begin)}</td><td><span class="v u spin">In progress</span></td><td></td><td></td><td></td><td></td></tr>`).join('')}${rows.map(t => `<tr class="rw ${t.id === on ? 'on' : ''}" data-r="jt" data-x="${t.id}"><td class="wrap"><button class="nm" data-a="jt" data-x="${t.id}">${esc(t.tag)}</button>${name(t)}</td><td class="nw hide1" title="${esc(time(t.begin))}">${clock(t.begin)}</td><td class="num nw">${took(t)}</td><td><span class="v ${t.status === 'FAILED' ? 'x' : ''}">${esc(TEST_ST[t.status] || t.status)}</span></td><td class="num">${t.score === null ? '' : `<b>${fmt(t.score)}</b>`}</td><td class="mu">${esc(t.metrics)}</td><td class="num">${logN(t.errors)}</td><td class="num">${logN(t.log_errors)}</td></tr>`).join('')}</tbody></table></div>${found.length > rows.length ? `<p>${btn('logmore', rows.length + 200, `Show more, ${num(found.length - rows.length)} are left`, 'b')}</p>` : ''}`;
 }
 // What runs now. A client that does not report it, or between two tests, gets the latest finished one
 function nowPanel(j) {
   if (j.status.name !== 'RUNNING') return '';
   const c = j.status.current_test;
-  if (c) return `<div class="pn now"><div class="bar"><span class="v">Running now</span><b>${esc(c.tag)}</b><span class="mu">${esc([c.category, c.group].filter(Boolean).join(' · '))}</span><span class="sp bar"><span>for ${ticking(c.begin)}</span><span class="mu">started ${clock(c.begin)}</span>${btn('cur', '', 'Details', 'b sml', S.cur)}</span></div>${c.cmdline ? `<code title="${esc(c.cmdline)}">${esc(c.cmdline)}</code>` : ''}</div>`;
+  if (c) return `<div class="pn now"><div class="bar"><span class="v u spin">Running now</span><b>${esc(c.tag)}</b><span class="mu">${esc([c.category, c.group].filter(Boolean).join(' · '))}</span><span class="sp bar"><span>for ${ticking(c.begin)}</span><span class="mu">started ${clock(c.begin)}</span>${btn('cur', '', 'Details', 'b sml', S.cur)}</span></div>${c.cmdline ? `<code title="${esc(c.cmdline)}">${esc(c.cmdline)}</code>` : ''}</div>`;
   const l = testLog(), t = l && l[0]; if (!t) return '';
   return `<div class="pn now"><div class="bar"><span class="v n">Latest test</span><b>${esc(t.tag)}</b><span class="mu">${esc([t.category, t.group].filter(Boolean).join(' · '))}</span>${outcome(t)}<span class="sp bar"><span>finished ${ticking(t.end)} ago</span><span class="mu">at ${clock(t.end)}</span>${btn('jt', t.id, 'Details', 'b sml')}</span></div><div class="mu sm">The suite has not reported which test runs now</div></div>`;
 }
 function currentPanel() {
   const c = META.status.current_test;
   return `<div class="ph"><div><h3>${esc(c.tag)}</h3><div class="mu">${esc([c.category, c.group].filter(Boolean).join(', '))}</div></div><span class="sp">${xBtn('dclose')}</span></div>
-   <div class="bar" style="margin:8px 0"><span class="v">Running now</span><span>for ${ticking(c.begin)}</span><span class="mu">started ${clock(c.begin)}</span></div>
+   <div class="bar" style="margin:8px 0"><span class="v u spin">Running now</span><span>for ${ticking(c.begin)}</span><span class="mu">started ${clock(c.begin)}</span></div>
    ${descHtml(c.description)}<p class="mu sm">The result shows up when the test ends.</p>${cmdHtml(c.cmdline, META.cmdline, 'run')}`;
 }
 setInterval(() => app.querySelectorAll('[data-since]').forEach(e => { e.textContent = sec(since(e.dataset.since)); }), 1000);
@@ -915,12 +924,16 @@ function pickedBar(what, more = '') {
   return `<div class="warn bar" style="background:var(--sel);margin:0 0 12px"><b>${plural(sel.length, what)} selected:</b> ${sel.map(i => `<span class="chip" style="background:var(--pn)">#${i}<button class="ic" data-a="pick" data-x="${i}" aria-label="Remove #${i}">✕</button></span>`).join('')}<span class="sp bar">${btn('sel0', '', 'Clear')}${btn('del', sel.join('.'), 'Delete')}${more}</span></div>`;
 }
 const pickBox = (id, what) => `<td style="width:34px"><input type="checkbox" data-pick="${id}" ${picked().includes(id) ? 'checked' : ''} aria-label="Select ${what} #${id}"></td>`;
+// The jobs that run now are in a table of their own above the other ones, when the page of the list has such jobs
+const runs = j => !!j.status && j.status.name === 'RUNNING';
 function jobsPage() {
-  if (!LIST) return wait(); const sel = picked(), pages = Math.max(1, Math.ceil(LIST.total / PER));
+  if (!LIST) return wait(); const sel = picked(), pages = Math.max(1, Math.ceil(LIST.total / PER)), now = LIST.rows.filter(runs), rest = LIST.rows.filter(j => !runs(j));
+  const row = j => { const env = (j.env_node || []).map(e => e.display_name || e.name); return `<tr class="rw ${sel.includes(j.id) ? 'on' : ''}" data-go="${jobUrl(j)}">${pickBox(j.id, 'job')}<td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${jobUrl(j)}">${esc(j.title)}</a><div class="mu sm">${esc([j.suite_name, j.suite_ver].filter(Boolean).join(' '))}${B.project ? '' : `, ${esc(j.project.name)}`}</div></td><td class="wrap">${env.map(esc).join('<br>')}</td><td class="wrap hide1">${esc(j.product_name || '')}<div class="mu sm">${esc(j.product_ver || '')}</div></td><td class="num">${live(j, 'tests')}</td><td class="num">${live(j, 'errors')}</td><td class="num">${live(j, 'log')}</td><td class="num hide0">${live(j, 'duration')}</td><td class="nw hide2">${live(j, 'end')}</td><td>${live(j, 'status')}</td></tr>`; };
+  const table = (rows, k) => `<div class="pn tw" data-k="${k}"><table><thead><tr><th></th>${sorted('id', '#', 'num')}${sorted('title', 'Title')}<th>Env</th>${sorted('product_ver', 'Product', 'hide1')}${sorted('tests_total', 'Tests', 'num')}${sorted('tests_errors', 'Errors', 'num')}${logTh('the job')}${sorted('duration', 'Duration', 'num hide0')}${sorted('end', 'Finished', 'hide2')}${sorted('status', 'Status')}</tr></thead><tbody>
+   ${rows.map(row).join('') || `<tr><td colspan="11" class="mu">${S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>`;
   return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Jobs</h1><div class="bar">${S.fresh ? btn('fresh', '', 'Show the new jobs', 'b pri') : ''}${search('find', 'Search title, env, version, #', S.find, 'width:270px')}${B.project ? btn('upload', '', 'Upload results') : ''}</div></div>
    ${timeline()}${pickedBar('job', btn('cnew', sel.join('.'), 'Compare', 'b pri'))}
-   <div class="pn tw"><table><thead><tr><th></th>${sorted('id', '#', 'num')}${sorted('title', 'Title')}<th>Env</th>${sorted('product_ver', 'Product', 'hide1')}${sorted('tests_total', 'Tests', 'num')}${sorted('tests_errors', 'Errors', 'num')}${logTh('the job')}${sorted('duration', 'Duration', 'num hide0')}${sorted('end', 'Finished', 'hide2')}${sorted('status', 'Status')}</tr></thead><tbody>
-   ${LIST.rows.map(j => { const env = (j.env_node || []).map(e => e.display_name || e.name); return `<tr class="rw ${sel.includes(j.id) ? 'on' : ''}" data-go="${jobUrl(j)}">${pickBox(j.id, 'job')}<td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${jobUrl(j)}">${esc(j.title)}</a><div class="mu sm">${esc([j.suite_name, j.suite_ver].filter(Boolean).join(' '))}${B.project ? '' : `, ${esc(j.project.name)}`}</div></td><td class="wrap">${env.map(esc).join('<br>')}</td><td class="wrap hide1">${esc(j.product_name || '')}<div class="mu sm">${esc(j.product_ver || '')}</div></td><td class="num">${live(j, 'tests')}</td><td class="num">${live(j, 'errors')}</td><td class="num">${live(j, 'log')}</td><td class="num hide0">${live(j, 'duration')}</td><td class="nw hide2">${live(j, 'end')}</td><td>${live(j, 'status')}</td></tr>`; }).join('') || `<tr><td colspan="11" class="mu">${S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>${pager(S.page, pages, LIST.total, 'job')}</div></div>`;
+   ${now.length ? `<h2 class="jt"><span class="spin">Running jobs</span> <span class="mu">${num(now.length)}</span></h2>${table(now, 'jrun')}${rest.length ? `<h2 class="jt">Other jobs</h2>${table(rest, 'jrest')}` : ''}` : table(rest, 'jrest')}${pager(S.page, pages, LIST.total, 'job')}</div></div>`;
 }
 
 /* ================= Test infrastructure ================= */
@@ -1011,13 +1024,30 @@ function listPanel() {
   return `<div class="lf" data-w="l" data-k="l" style="--w:${width('l')}px"><div class="flt"><div class="bar" style="margin-bottom:8px"><b>Test groups</b><button class="ic sp" data-a="lp" data-x="mini" aria-label="Make the list small" title="Make the list small">«</button></div><div class="bar">${FL().map(([k, t, n]) => btn('v', k, `${t} ${n}`, 'b sml', S.v === k)).join('')}</div>${search('gq', 'Filter groups', S.gq)}</div>${shown().map(item).join('') || `<div class="pd mu">No groups match. ${btn('reset', '', 'Show all', 'lnk')}</div>`}<div class="pd mu sm">${D.base >= 0 ? '▲ better, ▼ worse, = no change, ~ varies between the flavours, ✕ failed, · nothing to compare.' : 'A letter is the best job, = no real difference, ~ varies between the flavours, · nothing to compare.'}</div></div>${handle('l', 'Resize the list')}`;
 }
 const grip = (id, n) => n > 1 ? `<button class="grip" data-k="gr${id}" data-a="grip" data-x="${id}" aria-label="Move job #${id}: use the arrow keys" title="Drag to change the order">⠿</button>` : '';
+// The header of a comparison: its title with the actions, a line of facts, and the jobs. The jobs are one line of
+// marks, and a click opens the table with the facts of each job, where a job can be moved, removed or added
+const jm = q => `<i class="jm" style="--c:${col(q)}">${letter(q)}</i>`;
+const UNLINK = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M6.6 4.6l1.7-1.700a2.900 2.900 0 0 1 4.100 4.100l-1.700 1.700M9.400 11.400l-1.700 1.700a2.900 2.900 0 0 1-4.100-4.100l1.700-1.700M2.600 4.400h1.600M4.400 2.600v1.600M13.400 11.600h-1.600M11.600 13.400v-1.600"/></svg>';
+const wins = () => D.G.flatMap(g => g.fl.map((_, k) => winner(g, k)));   // of every chart
+function cmpJobs(tests, errs, ch) {
+  const js = D.jobs, n = js.length, open = S.jo;
+  const st = j => { const s = j.status || (META.jobs.find(m => m.id === j.id) || {}).status, [t, c] = STATUS[s && s.name] || []; return t ? `<span class="cst ${c}"><i></i>${t}</span>` : '<span></span>'; };
+  const chips = () => `<span class="cxs" data-dnd="cmp">${js.map((j, q) => `<span class="cx" data-job="${j.id}" title="${esc(j.title)}${q === D.base ? ', baseline' : ''}">${grip(j.id, n)}${jm(q)}<a href="${jobUrl(j)}">#${j.id}</a></span>`).join('')}</span>`;
+  const row = (j, q) => { const b = ch.filter(w => w === letter(q)).length;
+    return `<div class="cjr" data-job="${j.id}">${grip(j.id, n) || '<span></span>'}${jm(q)}<span class="nm2"><b title="${esc(j.title)}">${esc(j.title)}</b> <a href="${jobUrl(j)}" title="Open the job">#${j.id}</a>${q === D.base ? ' <span class="mu sm">baseline</span>' : ''}</span><span class="r">${num(tests[q])}</span>${st(j)}<span class="r">${errs[q] ? `<a class="c-w" href="${jobUrl(j)}#tab=log&f=x" title="Open the tests with errors"><b>${num(errs[q])}</b></a>` : '0'}</span><span>${n > 1 && ch.length ? `<b>${Math.round(100 * b / ch.length)}%</b> <small>${num(b)} of ${num(ch.length)}</small>` : '–'}</span>${n > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}" title="Remove the job from the comparison">${UNLINK}</button>` : '<span></span>'}</div>`; };
+  const table = () => `<div class="cjb"><div class="cjs"><div class="cjr cjh" aria-hidden="true"><span></span><span></span><span>Job</span><span class="r">Tests</span><span>Status</span><span class="r">Errors</span><span>Better in</span><span></span></div><div data-dnd="cmp" data-vert="1">${js.map(row).join('')}</div></div>${B.deleted ? '' : `<div class="cja">${picker('add', '+ Add job')}</div>`}</div>`;
+  return `<section class="cj${open ? ' open' : ''}" data-k="cj" aria-label="Jobs"><div class="cj0" data-r="cj"><button class="tg" data-a="cj" data-k="cjt" aria-expanded="${open}" aria-controls="cjb">${plural(n, 'job')}</button>${open ? '' : chips()}</div>${open ? table() : ''}</section>`;
+}
 function topPanel() {
-  const js = D.jobs, tests = all().map(q => sumOf(D.G.map(g => count(q, g).n))), errs = all().map(q => sumOf(D.G.map(g => count(q, g).e))), why = strength(tests, errs);
-  return `<div class="top"><div class="bar">${S.edit !== null ? `<input type="text" data-k="edit" data-f="edit" value="${esc(S.edit)}" maxlength="512" aria-label="Title" style="font-size:18px;font-weight:600;flex:1;max-width:560px">${btn('tsave', '', 'Save', 'b pri')}${btn('tno', '', 'Cancel')}` : `<h1>${esc(META.title)}</h1><button class="ic" data-a="tedit" data-x="" aria-label="Edit the title" title="Edit the title"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.8 2.900a1.200 1.200 0 011.700 0l.6.6a1.200 1.200 0 010 1.700L5.500 12.800z"/></svg></button><span class="mu">#${META.id}, ${time(META.updated)}</span>${strB(why)}<span class="mu sm">${why}</span>${B.deleted ? `<b class="c-w">Deleted</b>${btn('restore', '', 'Restore', 'b sml')}` : ''}`}
-    <span class="sp bar"><a class="b" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Excel</a>${B.deleted ? '' : btn('del', B.id, 'Delete')}</span></div>
-   <div class="bar"><span class="dnd" data-dnd="cmp">${js.map((j, q) => `<span class="chip" data-job="${j.id}">${grip(j.id, js.length)}${J(q, `<b title="${esc(j.title)}">${esc(label(q)[0] === '#' ? clip(j.title, 34) : label(q))}</b>`)}<a class="sm" href="${jobUrl(j)}" title="Open the job">#${j.id}</a><span class="mu sm">${plural(tests[q], 'test')}${q === D.base ? ', baseline' : ''}</span>${js.length > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}">✕</button>` : ''}</span>`).join('')}</span>
-    ${picker('add', '+ Add job')}${changed() ? `<span class="bar uns" title="The jobs or the baseline differ from the saved comparison. The address of this page keeps them"><span class="v n">Not saved</span>${btn('csave', '', 'Save', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</span>` : ''}
-    <span class="bar sp" style="gap:6px 14px"><label>View <select data-set="view" data-k="view">${options(Object.entries(VIEWS), view())}</select></label><label>Baseline <select data-set="cbase" data-k="cbase"><option value="0">None, side by side</option>${options(js.map((j, q) => [j.id, `${letter(q)} ${label(q)}`]), D.base >= 0 ? js[D.base].id : 0)}</select></label>${thrSel('Ignore changes under')}</span></div></div>`;
+  const js = D.jobs, tests = all().map(q => sumOf(D.G.map(g => count(q, g).n))), errs = all().map(q => sumOf(D.G.map(g => count(q, g).e))), why = strength(tests, errs), ch = wins(), diff = ch.filter(w => w !== '=' && w !== '-').length;
+  const item = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`;
+  const menu = `<details class="menu" data-k="cacts"><summary class="b" data-k="cactb">Actions</summary><div role="menu">${B.deleted ? '' : item('cadd', '', 'Add job')}${item('tedit', '', 'Rename')}<hr><a role="menuitem" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Export as Excel</a><hr>${B.deleted ? item('restore', '', 'Restore') : item('del', B.id, 'Delete', 'del')}</div></details>`;
+  const uns = changed() ? `<span class="bar uns" title="The jobs or the baseline differ from the saved comparison. The address of this page keeps them"><span class="v n">Not saved</span>${btn('csave', '', 'Save', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</span>` : '';
+  const facts = [plural(js.length, 'job'), ch.length ? plural(ch.length, 'chart') + (js.length > 1 ? `, ${num(diff)} different` : '') : '', why, D.base >= 0 ? `Baseline ${letter(D.base)} #${js[D.base].id}` : '', `Updated ${time(META.updated)}`].filter(Boolean);
+  return `<div class="top ct"><div class="crumb mu sm"><a href="/${META.project.id}/comparison/">Comparisons</a> / #${META.id}</div>
+   <div class="hdr jh">${S.edit !== null ? `<input type="text" data-k="edit" data-f="edit" value="${esc(S.edit)}" maxlength="512" aria-label="Title" style="font-size:18px;font-weight:600;flex:1;max-width:560px">${btn('tsave', '', 'Save', 'b pri')}${btn('tno', '', 'Cancel')}` : `<h1>${esc(META.title)}</h1>${strB(why)}${B.deleted ? `<b class="c-w">Deleted</b>${btn('restore', '', 'Restore', 'b sml')}` : ''}`}<div class="bar acts">${uns}${menu}</div></div>
+   <div class="bar cf"><p class="jf">${facts.map(t => `<span>${t}</span>`).join('')}</p><span class="bar sp" style="gap:6px 14px"><label>View <select data-set="view" data-k="view">${options(Object.entries(VIEWS), view())}</select></label><label>Baseline <select data-set="cbase" data-k="cbase"><option value="0">None, side by side</option>${options(js.map((j, q) => [j.id, `${letter(q)} ${label(q)}`]), D.base >= 0 ? js[D.base].id : 0)}</select></label>${thrSel('Ignore changes under')}</span></div>
+   ${cmpJobs(tests, errs, ch)}</div>`;
 }
 // Which job is better on one chart: its letter, '=' they are equal, '~' not the same job in all zones, '-' nothing to compare
 function winner(g, k) {
@@ -1284,7 +1314,7 @@ const ACT = {
   zone: x => { const [g, z] = x.split('.').map(Number); if (S.g !== g) openG(g); if (S.z === z) { S.z = null; S.sc = ''; } else { S.z = z; S.i = zr(D.G[g], z)[1]; if (D.G[g].n > 5) S.sc = 'zone'; } render(); },
   copy: x => copy(x === 'json' ? JSON.stringify(test(S.q, D.G[S.g], S.k, S.i), null, 2) : app.querySelector(`[data-k="code${x}"]`).textContent),
   // job
-  tab: x => { S.tab = x; render(); if (x === 'out') { const e = app.querySelector('[data-k=out]'); if (e) e.scrollTop = e.scrollHeight; } }, os: x => { S.os = x; render(); const e = app.querySelector('[data-k=out]'); if (e) e.scrollTop = e.scrollHeight; }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
+  tab: x => { S.tab = x; render(); if (x === 'out') outEnd(true); }, os: x => { S.os = x; render(); outEnd(true); }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
   log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   env: () => { S.env = !S.env; render(); },
@@ -1304,6 +1334,7 @@ const ACT = {
   restore: async () => { try { await setDeleted([B.id], false); B.deleted = false; toast('Restored'); render(); reload(); } catch (e) { toast(e.message); } },
   // comparison
   grp: x => { openG(+x); S.d = false; render(true); }, lp: x => { S.lp = x; render(); }, v: x => { S.v = x; render(); }, reset: () => { S.v = 'all'; S.gq = ''; render(); },
+  cj: () => { S.jo = !S.jo; if (!S.jo && S.pk && S.pk.x === 'add') S.pk = null; render(); }, cadd: () => { S.jo = true; if (!(S.pk && S.pk.x === 'add')) ACT.pk('add'); else render(); },
   tedit: () => { S.edit = META.title; render(); const e = app.querySelector('[data-f=edit]'); e.focus(); e.select(); }, tno: () => { S.edit = null; render(); },
   tsave: async () => { try { await api('comparison/' + B.id, 'PATCH', {title: S.edit}); META.title = S.edit.trim(); S.edit = null; render(); } catch (e) { toast(e.message); } },
   drop: x => { S.jobs = ids().filter(i => i !== +x).join('.'); S.v = 'all'; S.d = false; S.q = 0; S.zm = ''; reload(); },
@@ -1483,13 +1514,15 @@ async function follow(now) {
   const list = B.page === 'jobs', js = watched(), run = js.some(j => isLive(j.status));
   if (document.hidden || following || drag || zsel || order || (S.dlg && S.dlg.type !== 'chart') || !(run || list) || (!run && now !== true && ++beat % 3)) return;
   following = true; let r; try { r = await api('job/status/?ids=' + js.map(j => j.id)); } catch (e) { return; } finally { following = false; }
+  if (window.ptRunning) window.ptRunning(r.running);        // the badge of the menu
   if (list && !LIST) return;                                // the table is still loading
-  if (js !== watched() && js.some((j, n) => watched()[n] !== j)) return; let more = false, ran = false;
+  if (js !== watched() && js.some((j, n) => watched()[n] !== j)) return; let more = false, ran = false, moved = false;
   r.jobs.forEach(n => {
-    const j = js.find(x => x.id === n.id); if (!j) return; if (['tests_total', 'tests_errors', 'log_errors'].some(k => j[k] !== n[k]) || ms(j.upload) !== ms(n.upload) || j.status.name !== n.status.name) more = true;
+    const j = js.find(x => x.id === n.id); if (!j) return; const ran0 = runs(j); if (['tests_total', 'tests_errors', 'log_errors'].some(k => j[k] !== n[k]) || ms(j.upload) !== ms(n.upload) || j.status.name !== n.status.name) more = true;
     if (B.page === 'job' && JSON.stringify(j.status.current_test) !== JSON.stringify(n.status.current_test)) ran = true;
-    Object.assign(j, n); Object.keys(LIVE).forEach(k => app.querySelectorAll(`[data-live="${n.id}.${k}"]`).forEach(e => { const h = LIVE[k](j); if (e._h !== h) { e._h = h; e.innerHTML = h; } }));
+    Object.assign(j, n); Object.keys(LIVE).forEach(k => app.querySelectorAll(`[data-live="${n.id}.${k}"]`).forEach(e => { const h = LIVE[k](j); if (e._h !== h) { e._h = h; e.innerHTML = h; } })); if (list && ran0 !== runs(j)) moved = true;
   });
+  if (moved) render();                                      // a job has started or ended: it is in the other table now
   if (list && LIST.rows.length && r.newest > Math.max(S.newest || 0, ...js.map(j => j.id))) {
     if (S.sort === '-id' && S.page === 1 && !S.find) reload(); else if (S.newest) { S.fresh = true; render(); } S.newest = r.newest;
   } else if (list) { S.newest = Math.max(S.newest || 0, r.newest); if (!LIST.rows.length && r.newest && !S.find) reload(); }

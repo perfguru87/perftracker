@@ -134,6 +134,27 @@ fn local_users_do_not_need_the_directory() {
 }
 
 #[test]
+fn a_local_administrator_is_not_the_one_from_the_directory() {
+    let Some(d) = Directory::new() else { return };
+    let uri = d.uri();
+    let t = d.server(&[("AUTH_LDAP_SERVER_URI", &uri)]);
+    t.add_user("Bob", json!({"is_staff": true, "is_superuser": true, "email": "local@example.com"}));
+    let web = t.browser();
+    web.sign_in("bob", "Bob-password").is(401);
+    web.form("!/admin/login/", &[("username", "bob"), ("password", "Bob-password")]).ok().has("for a staff account");
+    t.wait_log("'Bob' is an administrator with a local password");
+    eq!(users(&t), [["Bob", "", "", "local@example.com"]]);
+    t.browser().sign_in("Bob", PASSWORD).ok();
+    // They are the same person
+    t.run(&["changepassword", "--unusable", "Bob"]);
+    web.form("!/admin/login/", &[("username", "bob"), ("password", "Bob-password")]).is(302);
+    t.browser().sign_in("Bob", PASSWORD).is(401);
+    // Without the rights the name is enough, as before
+    t.exec("UPDATE auth_user SET is_staff = false, is_superuser = false, password = 'pbkdf2_sha256$1$salt$x'");
+    t.sign_in("bob", "Bob-password").ok();
+}
+
+#[test]
 fn unusual_names() {
     let Some(mut d) = Directory::new() else { return };
     let uri = d.uri();

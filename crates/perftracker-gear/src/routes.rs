@@ -450,8 +450,9 @@ async fn run(app: &Arc<App>, route: &Route, args: Args, mut req: Req, body: Body
     if flashes.changed {
         cx.set_cookie(django::flash_cookie(&app.config.secret_key, &flashes.list));
     }
+    let secure = if security::is_https(&app.trusted_origins, &cx.req) { "; Secure" } else { "" };
     for cookie in cx.cookies.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter() {
-        if let Ok(value) = http::HeaderValue::from_str(cookie) {
+        if let Ok(value) = http::HeaderValue::from_str(&format!("{cookie}{secure}")) {
             resp.headers.append(header::SET_COOKIE, value);
         }
     }

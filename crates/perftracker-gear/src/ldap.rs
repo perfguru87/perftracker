@@ -222,6 +222,15 @@ async fn save<R: DBRunner>(q: Q<'_, R>, person: Person) -> Res<Option<user::Mode
         }
     }
     let Some(mut user) = found.filter(|u| u.is_active) else { return Ok(None) };
+    if (user.is_staff || user.is_superuser) && auth::has_password(&user) {
+        // The same name does not mean the same person, and this one would get the admin site
+        tracing::warn!(
+            "a login via the directory is refused: '{0}' is an administrator with a local password. If it is the same person, \
+             run 'perftracker-server changepassword --unusable {0}'",
+            user.username
+        );
+        return Ok(None);
+    }
     let mut am = user::ActiveModel::default();
     let mut is_changed = false;
     let fields = [
