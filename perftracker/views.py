@@ -21,7 +21,7 @@ from django.template.response import TemplateResponse
 from django.views.decorators.csrf import csrf_exempt
 from django_datatables_view.base_datatable_view import BaseDatatableView
 
-from perftracker import __pt_version__, grafana, usage
+from perftracker import __pt_version__, dashboards, grafana, usage
 from perftracker.excel import XLSX_TYPE, pt_job_xlsx, pt_jobs_xlsx
 from perftracker.forms import PTCmpDialogForm, PTHwFarmNodeLockForm, PTJobUploadForm
 from perftracker.helpers import pt_dur2str, pt_is_valid_uuid
@@ -30,6 +30,7 @@ from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaModel, Ar
 from perftracker.models.comparison import ComparisonModel, ComparisonSimpleSerializer, ComparisonNestedSerializer, \
     PTComparisonServSideView
 from perftracker.models.comparison import PTCmpTableType, PTCmpChartType
+from perftracker.models.dashboard import DashboardModel
 from perftracker.models.hw_farm_node import HwFarmNodeModel, HwFarmNodeSimpleSerializer, HwFarmNodeNestedSerializer
 from perftracker.models.env_node import EnvNodeModel
 from perftracker.models.hw_farm_node_lock import HwFarmNodeLockModel, HwFarmNodeLockTypeModel
@@ -794,7 +795,7 @@ def pt_job_id_json(request, api_ver, project_id, job_id):
 
         elif request.method == 'GET':
             data, = pt_add_log_errors([job], [JobNestedSerializer(job).data])
-            return JsonResponse(data, safe=False)
+            return JsonResponse({**data, 'dashboards': dashboards.job_links(job)}, safe=False)
 
         elif request.method == 'DELETE':
             job.deleted = True
@@ -828,7 +829,10 @@ def pt_results_json(request, api_ver, project_id):
     cmp = ComparisonModel.objects.filter(pk__in=_pt_get_ids(request, 'comparison', 1)).first()
     # Grafana knows only the saved jobs, see pt_comparison_metrics(). The user can look at other ones before saving
     saved = cmp and [job.id for job in cmp.pt_get_jobs()] == [job.id for job in jobs]
-    return pt_rest_ok(pt_results(jobs, cmp.id if saved else 0, with_logs=True))
+    ret = pt_results(jobs, cmp.id if saved else 0, with_logs=True)
+    if cmp:
+        ret['dashboards'] = dashboards.comparison_links(jobs, grafana.comparison_filter(cmp.id, jobs) if saved else '')
+    return pt_rest_ok(ret)
 
 
 def pt_job_test_log_json(request, api_ver, project_id, job_id):
@@ -842,6 +846,41 @@ def pt_job_test_log_json(request, api_ver, project_id, job_id):
 def pt_history_json(request, api_ver, project_id):
     """The scores of the same tests as ?tests=1,2,3 in the latest jobs, and in ?jobs=1,2"""
     return pt_rest_ok(pt_history(project_id, _pt_get_ids(request, 'tests', 50), _pt_get_ids(request, 'jobs', 50)))
+
+
+@csrf_exempt
+def pt_dashboard_all_json(request, api_ver, project_id):
+    """
+    GET: the dashboards of Grafana that the suites have uploaded. They belong to all projects
+    POST: {"dashboard": <the JSON of a dashboard>}, a suite uploads it at every start, see perftracker/dashboards.py
+    """
+    if request.method == 'GET':
+        return pt_rest_ok(dashboards=[dashboards.dashboard_json(d) for d in DashboardModel.objects.order_by('title', 'id')])
+    if request.method != 'POST':
+        return pt_rest_method_not_allowed(request)
+    # Like the upload of a job, it needs no login
+    try:
+        dashboard, changed = dashboards.save(_pt_json_object(request).get('dashboard'))
+    except (ValueError, SuspiciousOperation, DataError) as e:
+        return pt_rest_bad_req(str(e))
+    dashboards.push(dashboard)
+    return pt_rest_ok(changed=changed, **dashboards.dashboard_json(dashboard))
+
+
+@csrf_exempt
+def pt_dashboard_uid_json(request, api_ver, project_id, uid):
+    """GET: one dashboard with its content. DELETE: removes it from here and from Grafana"""
+    if request.method == 'DELETE' and not request.user.is_authenticated:
+        return pt_rest_login_required()
+    dashboard = DashboardModel.objects.filter(uid=uid).first()
+    if dashboard is None:
+        return pt_rest_not_found("dashboard '%s' doesn't exist" % uid)
+    if request.method == 'GET':
+        return pt_rest_ok(dashboard=json.loads(dashboard.content), **dashboards.dashboard_json(dashboard))
+    if request.method == 'DELETE':
+        dashboard.delete()
+        return pt_rest_ok(uid=uid)
+    return pt_rest_method_not_allowed(request)
 
 
 @csrf_exempt

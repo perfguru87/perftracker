@@ -12,7 +12,7 @@ This is the Python version, 0.5. Version 1.0 is rewritten in Rust and is develop
 [master](https://github.com/perfguru87/perftracker/tree/master).
 
 ## Features
-Version 0.5.1 (current):
+Version 0.5.2 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs
 - job details view
@@ -26,7 +26,7 @@ Version 0.5.1 (current):
 - problems: what people decided about the results of tests
 - download of jobs, comparisons and regressions as Excel files
 - REST API to read the results and to edit, delete and restore jobs and comparisons
-- links to Grafana, and the load of the environment of a job from the same metrics
+- links to Grafana, with the dashboards that the test suites upload, and the load of the environment of a job from the same metrics
 - ...
 See [more details](http://www.perftracker.org/server/#Features_set)
 
@@ -175,10 +175,41 @@ after changing them.
 Grafana reloads the dashboards in `compose/grafana/dashboards` in about 15 seconds after a change.
 `perf-chart.json` and `perf-run.json` are generated: change `compose/grafana/generate.py` and run it, see its first lines.
 
+The dashboards of the product that you test don't belong to this folder, see [Dashboards of the test suites](#dashboards-of-the-test-suites).
+
 If a test has a link with the name `Grafana: this chart by data size` (or `Grafana chart`, the name before perftrackerlib 0.8.0), e.g. `http://localhost:8032/grafana/d/perf-chart?var-run=5cc0b364&var-chart=Reads`,
 its chart on the comparison page gets a Grafana icon. The dashboard shows one job (`var-run`), and PerfTracker
 adds the comparison to the link (`var-comparison`), so that the user can select another job of it. The jobs also need a link with
 `var-run`. The list of comparisons for the filters of Grafana is in the metric `perf_comparison`, from `/metrics/comparisons`.
+
+#### Dashboards of the test suites
+
+A test suite can bring its own Grafana dashboard, with the metrics of the product that it tests. It uploads the JSON of the
+dashboard to PerfTracker at every start, and needs no address and no password of Grafana:
+
+```
+curl -fsS -X POST -H "Content-Type: application/json" -d @upload.json http://localhost:8033/api/v1.0/1/dashboard/
+```
+
+`upload.json` is `{"dashboard": <the JSON of the dashboard, with its own "uid" and "title">}`, up to 1 MB. The job names its
+dashboards: `"dashboards": ["my-product"]`. With perftrackerlib 0.12.0 it is one line: `suite.addDashboard("grafana/my-product.json")`.
+
+- PerfTracker keeps the dashboard in its database and puts it into the folder `Test suites` of Grafana. If Grafana has this
+  version already, nothing happens. If Grafana was down or has lost the dashboard, the next upload or the next look at a page
+  with this dashboard brings it back. A change that you make in Grafana stays until a suite uploads another version.
+- The page of a job has links to its dashboards, in `Actions` and in the job details. The links have the variable `run`
+  (`var-run`, the label of the metrics of this job) and the time of the job.
+- The menu `Grafana` of a comparison has the dashboards of its jobs. If a dashboard has the variable `comparison` too, there is one
+  link for all jobs of a saved comparison: its value is a regular expression, use it like `{run=~"${comparison:raw}"}`.
+  Other dashboards have a link for each job.
+- The latest version wins, for all jobs. The uids `perftracker`, `perf-run`, `perf-chart` and `perf-env` belong to PerfTracker,
+  and a dashboard that somebody has made in Grafana is never replaced.
+- An administrator can see and delete the dashboards on the admin site, they disappear from Grafana too.
+
+PerfTracker signs in to Grafana as `admin` with `GRAFANA_ADMIN_PASSWORD` from `.env`. If you have changed the password in
+Grafana, put the new one into `.env` as `GRAFANA_PASSWORD`. The other settings: `GRAFANA_USER`, `GRAFANA_PUBLIC_URL` (the
+address of Grafana for the browsers, `/grafana` on the site of PerfTracker by default) and `GRAFANA_URL` (for the server, empty
+turns the feature off). They are in `settings_local.py`: if you have your own one, add the lines `GRAFANA_...` from the new version.
 
 A test suite can register its host on the page 'Test Infrastructure': `POST /api/v1.0/<project id>/hw_farm/` with a JSON that has `hw_uuid`, `name`,
 `hostname` and optionally `os`, `vendor`, `model`, `cpus_count`, `cpu_info`, `ram_gb`, `storage_tb`. Like the upload of a job, it needs no login.

@@ -173,6 +173,10 @@ button:disabled {cursor: default; opacity: .5}
 .menu > div > button, .m .menu > div > a {display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 6px 10px; color: var(--ink); white-space: nowrap}
 .menu > div > button:hover, .m .menu > div > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
 .menu .del {color: var(--wo)}
+.menu .mdj {display: flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; white-space: nowrap}
+.menu .mdj > span {margin-right: 8px}
+.m .menu .mdj > a {border-radius: 4px; padding: 6px 7px}
+.m .menu .mdj > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
 .menu hr {border: 0; border-top: 1px solid var(--ln); margin: 4px 0}
 
 /* The card Environment. The bars show what each container may use of its virtual machine or host, the chart inside of a
@@ -515,5 +519,5 @@ details > summary {cursor: pointer}
   .pk {position: static}
   .pop, .top .pop {left: 0; right: 0; top: auto; width: auto; max-width: 460px}
   .top .pop {left: 12px; right: 12px}
-  .top:has(.pop) {overflow: visible; z-index: 4}
+  .top:has(.pop), .top:has(.menu[open]) {overflow: visible; z-index: 4}
 }

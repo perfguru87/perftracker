@@ -7,6 +7,7 @@ from perftracker.models.problem import ProblemModel, ProblemTestModel
 from perftracker.models.job import JobModel
 from perftracker.models.regression import RegressionModel
 from perftracker.models.comparison import ComparisonModel
+from perftracker.models.dashboard import DashboardModel
 from perftracker.models.test_group import TestGroupModel
 from perftracker.models.env_node import EnvNodeModel, EnvNodeTypeModel
 from perftracker.models.hw_farm_node import HwFarmNodeModel
@@ -106,3 +107,19 @@ class ProblemModelAdmin(admin.ModelAdmin):
 
 
 admin.site.register(ProblemModel, ProblemModelAdmin)
+
+
+class DashboardModelAdmin(admin.ModelAdmin):
+    """The test suites upload the dashboards, here they can only be deleted. Grafana loses them too"""
+    list_display = ('uid', 'title', 'updated', 'error')
+    search_fields = ('uid', 'title')
+    fields = readonly_fields = ('uid', 'title', 'updated', 'error', 'hash', 'pushed', 'content')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+admin.site.register(DashboardModel, DashboardModelAdmin)
