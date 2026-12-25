@@ -453,7 +453,11 @@ impl T {
         c.stdin(Stdio::null()).stderr(log.try_clone().unwrap()).stdout(log);
         let mut child = c.spawn().unwrap();
         let deadline = Instant::now() + Duration::from_secs(60);
-        while !HTTP.get(format!("{}/api/v1.0/auth", self.web.base)).send().is_ok_and(|r| r.status().is_success()) {
+        // None: nobody listens on the port yet
+        let status = || HTTP.get(format!("{}/api/v1.0/auth", self.web.base)).send().ok().map(|r| r.status().as_u16());
+        while let Some(status) = Some(status()).filter(|s| *s != Some(200)) {
+            // A suite takes 404 for "the server is too old for this request", and never sends it again
+            assert!(matches!(status, None | Some(503)), "the server answers {status:?} while it starts");
             if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
                 _ = child.kill();
                 _ = child.wait();
@@ -464,7 +468,7 @@ impl T {
                 }
                 panic!("the server does not start, the last lines of its log are the first here:\n{}", end.join("\n"));
             }
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(2));
         }
         self.process = Some(child);
         true
