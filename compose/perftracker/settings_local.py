@@ -14,6 +14,12 @@ TIME_ZONE = os.environ.get('TIME_ZONE', 'UTC')
 # The same VictoriaMetrics that Grafana reads, see docker-compose.yml
 METRICS_URL = os.environ.get('METRICS_URL', 'http://victoriametrics:8428')
 
+# Grafana of docker-compose.yml, it gets the dashboards of the test suites
+GRAFANA_URL = os.environ.get('GRAFANA_URL', '')
+GRAFANA_USER = os.environ.get('GRAFANA_USER') or 'admin'
+GRAFANA_PASSWORD = os.environ.get('GRAFANA_PASSWORD', '')
+GRAFANA_PUBLIC_URL = os.environ.get('GRAFANA_PUBLIC_URL') or '/grafana'
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',

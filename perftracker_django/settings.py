@@ -209,6 +209,14 @@ ENV_NODE_DISPLAY_NAME_RE = ('', '')  # passed to re.sub() to replace parts of HW
 # shows the load of its environment from there. Without it the page shows only the limits of the environment
 METRICS_URL = ''
 
+# Grafana that gets the dashboards of the test suites, e.g. 'http://grafana:3000/grafana', and a user who can edit them.
+# GRAFANA_PUBLIC_URL is its address for the browsers, a path is on the site of PerfTracker. Without GRAFANA_URL the
+# dashboards are only saved, and the pages have no links to them
+GRAFANA_URL = ''
+GRAFANA_USER = 'admin'
+GRAFANA_PASSWORD = ''
+GRAFANA_PUBLIC_URL = '/grafana'
+
 curr_dir = os.path.abspath(os.path.dirname(__file__))
 if os.path.exists(os.path.join(curr_dir, "settings_local.py")):
     sys.path.append(curr_dir)

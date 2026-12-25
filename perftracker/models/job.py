@@ -12,6 +12,7 @@ from rest_framework import serializers
 
 from perftracker.helpers import PTDurationField, PTJson, pt_storable
 from perftracker.models.artifact import ArtifactLinkModel, ArtifactMetaSerializer, ArtifactMetaModel
+from perftracker.models.dashboard import pt_parse_dashboards
 from perftracker.models.env_node import EnvNodeModel, EnvNodeUploadSerializer, EnvNodeSimpleSerializer, \
     EnvNodeNestedSerializer
 from perftracker.models.project import ProjectModel, ProjectSerializer
@@ -117,6 +118,8 @@ class JobModel(models.Model):
     env_charts      = models.JSONField(help_text="The charts of the load of the environment on the page of the job, in "
                                        "this order: %s. Empty: cpu, ram, disk, net" % ', '.join(ENV_CHARTS),
                                        null=True, blank=True, editable=False)
+    dashboards      = models.JSONField(help_text="The uids of the dashboards of Grafana with the metrics of the job, "
+                                       "see DashboardModel", null=True, blank=True, editable=False)
     planned_tests   = models.JSONField(help_text="What the job is going to test, for the X axis of its charts while it is running: "
                                        "[{'tag': 'Reads', 'group': 'Disk', 'categories': ['1 thread', '2 threads']}]",
                                        blank=True, default=list, editable=False)
@@ -193,6 +196,8 @@ class JobModel(models.Model):
             self.planned_tests = self._pt_parse_planned_tests(json_data.get('planned_tests'))
         if 'env_charts' in json_data or not (append or is_edited):
             self.env_charts = self._pt_parse_env_charts(json_data.get('env_charts'))
+        if 'dashboards' in json_data or not (append or is_edited):
+            self.dashboards = pt_parse_dashboards(json_data.get('dashboards'))
 
         env_nodes_json = j.get_objects('env_nodes')
         tests_json = j.get_objects('tests')

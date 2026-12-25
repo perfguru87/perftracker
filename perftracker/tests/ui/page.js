@@ -35,8 +35,11 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs
 
 const settle = () => new Promise(r => setTimeout(r, 20));
 
-export async function openJob(t, job, {hash = '', baseline} = {}) {
-  const errors = [], asked = [], jobs = baseline ? [baseline, job] : [job];
+// comparison: {id, title, jobs: [the other jobs], dashboards} opens the page of a comparison of the job with these jobs instead
+// list: [more jobs] opens the list of jobs with the job and these jobs instead
+export async function openJob(t, job, {hash = '', baseline, comparison, list} = {}) {
+  const errors = [], asked = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
+  let jobs = all;
   const answer = path => {
     if (path === `/job/${job.meta.id}`) return job.meta;
     const file = path.match(/^\/1\/artifact_content\/(.+)$/); if (file && file[1] in job.files) return {raw: job.files[file[1]]};
@@ -48,18 +51,23 @@ export async function openJob(t, job, {hash = '', baseline} = {}) {
     const one = path.match(/^\/job\/(\d+)\/group\/0\/test\/(\d+)$/), found = one && jobs.find(j => j.meta.id === +one[1]);
     if (found) { asked.push(path); const t = found.tests[+one[2] - 1]; return {logs: [], warnings: 0, samples: 1, loops: 1, duration: 10, seq_num: t.id, uuid: `test-${t.id}`, ...t, description: `About ${t.tag}`, binary: 'k6', cmdline: `run ${t.id}`, scores: [t.score], deviations: [0], attribs: {}, links: {}}; }
     if (path.startsWith('/history/')) { asked.push(path); return {jobs: [], tags: {}}; }
+    if (comparison && path === `/comparison/${comparison.id}`) return {id: comparison.id, title: comparison.title, updated: at(700), project: {id: 1, name: 'Project'}, jobs: [job, ...comparison.jobs].map(j => j.meta), baseline: null, deleted: false};
+    if (path.startsWith('/results/')) jobs = shown(path);
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
-      ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))}))};
+      ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards})};
     if (path.startsWith('/problem/')) return {problems: []};
     if (path.startsWith('/comparison/')) return {data: []};
+    if (list && path.startsWith('/job/?')) return {data: [job, ...list].map(j => ({...j.meta, env_node: []})), recordsFiltered: list.length + 1};
+    if (list && path.startsWith('/hw_lock/timeline/')) return {hosts: [], locks: []};
+    if (list && path.startsWith('/job/status/')) return {newest: Math.max(job.meta.id, ...list.map(j => j.meta.id)), jobs: [job, ...list].map(j => ({...j.meta}))};
     if (path.startsWith('/job/?')) return {data: [], recordsFiltered: 0};   // the selector of a job to compare with
     if (path.startsWith('/job/status/')) return {newest: job.meta.id, jobs: [{...job.meta}]};
     errors.push(`No answer for ${path}`); return null;
   };
   const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.stack || e.message)); vc.on('error', e => errors.push(String(e)));
-  const boot = JSON.stringify({page: 'job', project: 1, id: job.meta.id, title: job.meta.title, api: API, deleted: false});
+  const boot = JSON.stringify(list ? {page: 'jobs', project: 1, api: API} : comparison ? {page: 'comparison', project: 1, id: comparison.id, title: comparison.title, api: API, deleted: false} : {page: 'job', project: 1, id: job.meta.id, title: job.meta.title, api: API, deleted: false});
   const {window} = new JSDOM(`<!DOCTYPE html><main id="app"></main><div id="tip" hidden></div><div id="toast" hidden></div><script id="boot" type="application/json">${boot}</script>`,
-    {url: `http://localhost/1/job/${job.meta.id}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc});
+    {url: `http://localhost/1/${list ? 'job/' : comparison ? 'comparison/' + comparison.id : 'job/' + job.meta.id}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc});
   // What jsdom does not have. It has no layout either, so the charts are not drawn
   Object.assign(window, {
     fetch: async url => { const r = answer(url.replace(API, '')); return {ok: r !== null, status: r === null ? 404 : 200, text: async () => r && 'raw' in r ? r.raw : JSON.stringify(r)}; },
