@@ -1722,3 +1722,88 @@ class ListsTest(PTTestCase):
         params = {'order[0][column]': 1, 'order[0][dir]': 'asc'}
         self.assertEqual([c['title'] for c in self.rows('/comparison/', start=1, length=1, **params)[0]], ['b'])
         self.assertEqual(len(self.client.get(self.api + '/comparison/').json()['data']), 3)
+
+
+class JobOutputTest(PTTestCase):
+    def setUp(self):
+        super().setUp()
+        self.uuid = str(uuid.uuid1())
+        heartbeat = {'session': str(uuid.uuid4()), 'title': 'My job', 'begin': '2024-04-30T10:00:00+00:00'}
+        self.job_id = self.client.post('%s/job/%s/heartbeat' % (self.api, self.uuid), json.dumps(heartbeat),
+                                       content_type='application/json').json()['id']
+
+    def append(self, first, *chunks, uuid=None):
+        data = {'first': first, 'chunks': [{'stream': stream, 'time': '2024-04-30T10:00:01+00:00', 'text': text}
+                                           for stream, text in chunks]}
+        return self.client.post('%s/job/%s/output' % (self.api, uuid or self.uuid), json.dumps(data),
+                                content_type='application/json')
+
+    def read(self, query=''):
+        return self.client.get('%s/job/%d/output/%s' % (self.api, self.job_id, query))
+
+    def texts(self, query=''):
+        return [(seq, stream, text) for seq, stream, _, text in self.read(query).json()['chunks']]
+
+    def test_append_and_read(self):
+        self.assertEqual(self.read().json(), {'chunks': [], 'next': -1, 'more': False, 'skipped': False, 'size': 0,
+                                              'full': False})
+        self.assertEqual(self.append(0, ('stdout', 'one\n'), ('stderr', 'bad\x00\n')).json(), {'next': 2, 'full': False})
+        self.assertEqual(self.append(2, ('stdout', 'two\n')).json(), {'next': 3, 'full': False})
+        self.assertEqual(self.texts(), [(0, 'stdout', 'one\n'), (1, 'stderr', 'bad\n'), (2, 'stdout', 'two\n')])
+        answer = self.read('?after=0').json()
+        self.assertEqual((answer['next'], answer['more'], answer['size']), (2, False, 12))
+        self.assertEqual([chunk[0] for chunk in answer['chunks']], [1, 2])
+        self.assertEqual(self.read('?after=2').json()['chunks'], [])
+        self.assertEqual(self.read('?after=2').json()['next'], 2)
+
+    def test_repeated_request_adds_nothing(self):
+        self.append(0, ('stdout', 'one\n'), ('stdout', 'two\n'))
+        # The answer of the first request was lost, and the client has one more chunk now
+        self.assertEqual(self.append(0, ('stdout', 'one\n'), ('stdout', 'two\n'), ('stdout', 'three\n')).json()['next'], 3)
+        self.assertEqual([text for _, _, text in self.texts()], ['one\n', 'two\n', 'three\n'])
+
+    def test_tail(self):
+        self.append(0, *[('stdout', '%d\n' % number) for number in range(10)])
+        answer = self.read('?tail=3').json()
+        self.assertEqual(([chunk[3] for chunk in answer['chunks']], answer['skipped'], answer['next']),
+                         (['7\n', '8\n', '9\n'], True, 9))
+        self.assertFalse(self.read('?tail=50').json()['skipped'])
+
+    def test_download(self):
+        self.append(0, ('stdout', 'one\n'), ('stderr', 'bad\n'), ('stdout', 'two\n'))
+        self.assertEqual(b''.join(self.read('?download=1').streaming_content), b'one\nbad\ntwo\n')
+        self.assertEqual(b''.join(self.read('?download=1&stream=stderr').streaming_content), b'bad\n')
+        self.assertEqual(self.read('?stream=other').status_code, 400)
+
+    def test_limit(self):
+        with patch('perftracker.models.job_output.MAX_JOB_OUTPUT_CHARS', 6):
+            self.assertEqual(self.append(0, ('stdout', 'one\n'), ('stdout', 'two\n'), ('stdout', 'three\n')).json(),
+                             {'next': 3, 'full': True})
+            self.assertEqual(self.append(3, ('stdout', 'four\n')).json(), {'next': 4, 'full': True})
+            self.assertEqual([text for _, _, text in self.texts()], ['one\n', 'two\n'])
+            self.assertTrue(self.read().json()['full'])
+
+    def test_wrong_requests(self):
+        self.assertEqual(self.append(0, ('stdout', 'one\n'), uuid=str(uuid.uuid1())).status_code, 404)
+        self.assertEqual(self.append(0, ('other', 'one\n')).status_code, 400)
+        self.assertEqual(self.append(-1, ('stdout', 'one\n')).status_code, 400)
+        self.assertEqual(self.client.get('%s/job/%s/output' % (self.api, self.uuid)).status_code, 405)
+        self.assertEqual(self.client.get('%s/job/%d/output/' % (self.api, self.job_id + 1)).status_code, 404)
+
+    def test_deleted_with_the_job(self):
+        from perftracker.models.job_output import JobOutputModel
+        self.append(0, ('stdout', 'one\n'))
+        JobModel.objects.get(id=self.job_id).delete()
+        self.assertEqual(JobOutputModel.objects.count(), 0)
+
+
+class SplitTagTest(TestCase):
+    def test_flavours(self):
+        from perftracker.results import pt_split_tag
+        for tag, expected in (
+                ('Deliver events, 8 workers, rate', ('Deliver events, rate', '8 workers', 8, 'worker')),
+                ('Warmup: clients that connected, 400 tenants in DB', ('Warmup: clients that connected', '400 tenants in DB', 400, 'tenant')),
+                ('Connect (64 threads)', ('Connect', '64 threads', 64, 'thread')),
+                ('Read', ('Read', '', 0, ''))):
+            with self.subTest(tag=tag):
+                self.assertEqual(pt_split_tag(tag), expected)

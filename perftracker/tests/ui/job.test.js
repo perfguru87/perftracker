@@ -13,9 +13,9 @@ const check = (name, f) => test(name, async t => {
   assert.deepEqual(pages.flatMap(p => p.errors), []);
 });
 
-check('the job has three views, and none has a selector of the order', async open => {
+check('the job has four views, and none has a selector of the order', async open => {
   const p = await open(makeJob({change: BROKEN}));
-  assert.deepEqual(p.texts('[data-a=tab]'), ['Results preview', 'Data view', 'Test log']);
+  assert.deepEqual(p.texts('[data-a=tab]'), ['Results preview', 'Data view', 'Test log', 'Test output']);
   assert.deepEqual(p.texts('[data-a=tab][aria-pressed=true]'), ['Results preview']);
   for (const v of VIEWS) {
     await p.view(v);
@@ -305,4 +305,41 @@ check('a test that is opened in the log shows its chart in the sidebar, with the
   // The results of a chart have this chart beside them already
   await p.view('prev'); await p.click('.pc .nm');
   assert.equal(chart(), null);
+});
+
+const PRINTED = [['stdout', 'building\n'], ['stderr', 'a <b>warning</b>\n'], ['stdout', '\x1b[32m10%\r50%\r100%\x1b[0m\ndone\n']];
+
+check('the output of the launcher has a switch of the streams', async open => {
+  const p = await open(makeJob({output: PRINTED}), {hash: '#tab=out'}), out = () => p.d.querySelector('[data-k=out]');
+  assert.deepEqual(p.texts('[data-a=tab][aria-pressed=true]'), ['Test output']);
+  assert.deepEqual(p.texts('[data-a=os]'), ['All', 'stdout', 'stderr •']);
+  assert.deepEqual(p.texts('[data-a=os][aria-pressed=true]'), ['All']);
+  // The colors of a terminal are removed, a line that was printed again and again has its last text, and nothing is HTML
+  assert.equal(out().textContent, 'building\na <b>warning</b>\n100%\ndone\n');
+  assert.deepEqual(p.texts('[data-k=out] .e'), ['a <b>warning</b>']);
+  await p.click('[data-a=os][data-x=stderr]');
+  assert.equal(out().textContent, 'a <b>warning</b>\n'); assert.equal(p.hash(), '#tab=out&out=stderr');
+  assert.match(p.d.querySelector('a[download][href*=output]').getAttribute('href'), /\/job\/7\/output\/\?download=1&stream=stderr$/);
+  await p.click('[data-a=os][data-x=stdout]');
+  assert.equal(out().textContent, 'building\n100%\ndone\n'); assert.equal(p.d.querySelector('[data-k=out] .e'), null);
+  // The filters of the tests are not for the output
+  assert.deepEqual(p.filters(), []);
+});
+
+check('the output is asked for only when its view is open, and a job without it says so', async open => {
+  const p = await open(makeJob());
+  assert.deepEqual(p.asked.filter(a => a.includes('/output/')), []);
+  await p.view('out');
+  assert.deepEqual(p.asked.filter(a => a.includes('/output/')), ['/job/7/output/?tail=1500']);
+  assert.match(p.text(p.d.body), /This job has no output/); assert.equal(p.d.querySelector('[data-k=out]'), null);
+});
+
+check('a running job without results shows its output', async open => {
+  const job = makeJob({status: running(null), output: [['stdout', 'starting the server\n']]}); job.groups = []; job.tests = [];
+  const p = await open(job);
+  assert.deepEqual(p.texts('[data-a=tab]'), ['Results', 'Test output']);
+  assert.match(p.text(p.d.body), /This job has no results yet/);
+  await p.view('out');
+  assert.equal(p.d.querySelector('[data-k=out]').textContent, 'starting the server\n');
+  assert.match(p.text(p.d.body), /the job is running, new lines appear here/);
 });

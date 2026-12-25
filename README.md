@@ -201,6 +201,15 @@ A running client also sends its new results, so they are visible before the uplo
 tests by `uuid`: it adds the new ones, updates the known ones, and keeps the rest. Only an upload changes everything else and
 removes tests.
 
+A running client also sends what its process prints to stdout and stderr:
+`POST /api/v1.0/<project id>/job/<job uuid>/output` with `{"first": 5, "chunks": [{"stream": "stdout", "time": "...", "text": "..."}]}`.
+A chunk is a piece of one stream, and `first` is the number of the first chunk of the request. The server skips the
+chunks that it already has, so a request can be repeated, and answers with `next`, the number of the next chunk to
+send. It keeps up to 64 MB of the output of a job, and answers `"full": true` after that. The tab 'Test output' of the page
+of the job in the new skin shows the output while the job runs, both streams together or one of them. It reads
+`GET /api/v1.0/<project id>/job/<job id>/output/?tail=<chunks>` and then `?after=<number of a chunk>`.
+`?download=1` gives the whole output as a text file, and `&stream=stdout` or `&stream=stderr` only one stream.
+
 While a job is running, its charts show the X axis of the whole run, with the points that are ready. PerfTracker takes it from
 the last completed job with the same `suite_name` and `cmdline`. To have it in the first run too, add the plan to the JSON of
 the job: `"planned_tests": [{"tag": "Reads", "group": "Disk", "categories": ["1 thread", "2 threads"]}]`,

@@ -11,7 +11,8 @@ export const running = current_test => ({...IDLE, name: 'RUNNING', heartbeat_age
 
 // Two groups, 'Write' has 3 flavours and 'Read' has one, with two points each: 8 tests with ids from 1, 10 seconds each.
 // change: {id: {score, errors, status, log_errors}}, logs: {id: [{kind, filename, text}]} are the logs of the tests
-export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs = {}} = {}) {
+// output: [[stream, text]] is what the launcher has printed
+export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs = {}, output = []} = {}) {
   const x = ['1000 events', '2000 events'], tests = [], groups = [];
   for (const [title, names, metrics, less] of [['Write', ['1 worker', '8 workers', '64 workers'], 'events/sec', false], ['Read', [''], 'ms, p95', true]]) {
     groups.push({title, group: `${title} group`, metrics, less_better: less, unit: 'worker', x, numbers: [1000, 2000], x_unit: 'events',
@@ -26,7 +27,7 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs
     return {uuid, description: '', mime: 'text/plain', size: text.length, uploaded_dt: at(600), expires_dt: at(601), ...a}; });
   const info = {id, title: `Job ${id}`, status, suite_name: 'suite', suite_ver: '1', product_name: 'product', product_ver: '2', begin: at(0), end: at(600),
     upload: at(600), duration: 600, tests_total: tests.length, tests_completed: tests.length, tests_errors: failed, cmdline: ''};
-  return {tests, groups, files, meta: {...info, project: {id: 1, name: 'Project'}, log_errors: logErrors, env_node: [], artifacts: [], links: {}},
+  return {tests, groups, files, output: output.map(([stream, text], n) => [n, stream, at(n), text]), meta: {...info, project: {id: 1, name: 'Project'}, log_errors: logErrors, env_node: [], artifacts: [], links: {}},
     row: {...info, project: 1, env: [], params: []}};
 }
 
@@ -38,6 +39,9 @@ export async function openJob(t, job, {hash = '', baseline} = {}) {
     if (path === `/job/${job.meta.id}`) return job.meta;
     const file = path.match(/^\/1\/artifact_content\/(.+)$/); if (file && file[1] in job.files) return {raw: job.files[file[1]]};
     if (path === `/job/${job.meta.id}/log/`) return {tests: [...job.tests].reverse()};
+    const out = path.match(/^\/job\/(\d+)\/output\/\?(tail|after)=(-?\d+)$/);
+    if (out && +out[1] === job.meta.id) { const chunks = job.output.filter(c => out[2] === 'tail' || c[0] > +out[3]); asked.push(path);
+      return {chunks, next: chunks.length ? chunks[chunks.length - 1][0] : +out[3], more: false, skipped: false, size: job.output.reduce((a, c) => a + c[3].length, 0), full: false}; }
     const one = path.match(/^\/job\/(\d+)\/group\/0\/test\/(\d+)$/), found = one && jobs.find(j => j.meta.id === +one[1]);
     if (found) { asked.push(path); const t = found.tests[+one[2] - 1]; return {logs: [], warnings: 0, samples: 1, loops: 1, duration: 10, seq_num: t.id, uuid: `test-${t.id}`, ...t, description: `About ${t.tag}`, binary: 'k6', cmdline: `run ${t.id}`, scores: [t.score], deviations: [0], attribs: {}, links: {}}; }
     if (path.startsWith('/history/')) { asked.push(path); return {jobs: [], tags: {}}; }

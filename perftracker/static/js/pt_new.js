@@ -67,7 +67,7 @@ const KEYS = {
   hosts: {find: ['q', ''], page: ['page', 1], sort: ['sort', ''], h: ['host', 0]},
   host: {page: ['page', 1]},
   problems: {find: ['q', ''], page: ['page', 1], status: ['status', 'open'], kind: ['type', ''], p: ['p', '']},
-  job: {base: ['base', 0], tab: ['tab', 'prev'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], ...VIEW},
+  job: {base: ['base', 0], tab: ['tab', 'prev'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], ...VIEW},
   comparison: {jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
 }[B.page];
 const S = {dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
@@ -390,7 +390,7 @@ function jobSt(s, full) {                                  // a cancelled or abo
   return `<span class="jst"><span class="v ${x[1]}" title="${esc([s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span>${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${full && s.message ? `<span class="mu sm">${esc(s.message)}</span>` : ''}</span>`;
 }
 // What changes while a job is running. It is updated in place, so that nothing jumps under the mouse
-const LIVE = {status: j => jobSt(j.status, B.page === 'job'), tests: j => num(j.tests_total), errors: j => j.tests_errors ? `<b class="c-w">${num(j.tests_errors)}</b>` : B.page === 'job' ? '0' : '<span class="mu">0</span>', log: j => logN(j.log_errors), now: j => nowPanel(j), failed: j => `<span class="${j.tests_errors ? 'c-w' : ''}">${num(j.tests_errors)} with errors</span>`, srverr: j => isNum(j.log_errors) ? `<span class="${j.log_errors ? 'c-w' : ''}">${plural(j.log_errors, 'server error')}</span>` : `<span class="mu">server errors not known${isLive(j.status) ? ' yet' : ''}</span>`, duration: j => span(j.duration), end: j => time(j.end)};
+const LIVE = {status: j => jobSt(j.status, B.page === 'job'), tests: j => num(j.tests_total), errors: j => j.tests_errors ? `<b class="c-w">${num(j.tests_errors)}</b>` : B.page === 'job' ? '0' : '<span class="mu">0</span>', log: j => logN(j.log_errors), now: j => nowPanel(j), failed: j => `<span class="${j.tests_errors ? 'c-w' : ''}">${num(j.tests_errors)} with errors</span>`, srverr: j => isNum(j.log_errors) ? `<span class="${j.log_errors ? 'c-w' : ''}">${plural(j.log_errors, 'server error')}</span>` : `<span class="mu">server errors not known${isLive(j.status) ? ' yet' : ''}</span>`, duration: j => j.status.name === 'RUNNING' && j.begin && B.page === 'job' ? ticking(j.begin) : span(j.duration), end: j => time(j.end)};
 const logTh = (what, cls = '') => `<th class="num wr ${cls}" title="Lines with errors in the server log, from the begin to the end of ${what}">Server errors</th>`;
 // Two numbers in one cell: the errors of the tests, and the errors in the server log while they ran
 const ERR_TH = `<th class="num"><span class="hlp" title="Test errors / server errors.\nThe first number is the errors that the test has reported, a failed test is at least one.\nThe second is the lines with errors in the server log while the test ran, – when the job has no server log">Errors</span></th>`;
@@ -489,6 +489,39 @@ function testLog() {
     api(`job/${META.id}/log/`).then(r => { TLOG.tests = r.tests; TLOG.error = ''; }, e => { TLOG.error = e.message; }).then(() => { TLOG.busy = false; render(); });
   }
   return TLOG.tests;
+}
+// What the launcher of the job of the page has printed: the chunks [number, stream, time, text], the oldest first.
+// A running job is asked for new chunks all the time, see outPoll. Only the end of a long output is kept
+const OUT = {c: [], next: -1, busy: false, done: false, error: '', cut: false, size: 0, full: false, live: false}, OUT_TAIL = 1500, OUT_CHARS = 1e6;
+function outLoad() {
+  if (OUT.busy || !META) return; OUT.busy = true; const first = !OUT.done;
+  api(`job/${META.id}/output/?` + (first ? `tail=${OUT_TAIL}` : `after=${OUT.next}`)).then(r => {
+    if (first) OUT.cut = r.skipped; OUT.c.push(...r.chunks); OUT.next = r.next; OUT.size = r.size; OUT.full = r.full; OUT.error = '';
+    let n = OUT.c.reduce((a, c) => a + c[3].length, 0); while (n > OUT_CHARS && OUT.c.length > 1) { n -= OUT.c.shift()[3].length; OUT.cut = true; }
+    return r.chunks.length || first ? r.more : null;
+  }, e => { const was = OUT.error; OUT.error = e.message; return was === OUT.error && !first ? null : false; }).then(more => {
+    OUT.busy = false; OUT.done = true; if (more === null) return;
+    // The view stays at its end, if it was there, so new lines are visible as in a terminal
+    const o = app.querySelector('[data-k=out]'), stick = !o || o.scrollHeight - o.scrollTop - o.clientHeight < 40;
+    render(); const e = app.querySelector('[data-k=out]'); if (e && stick) e.scrollTop = e.scrollHeight;
+    if (more) outLoad();
+  });
+}
+function outPoll() {
+  if (B.page !== 'job' || !META || S.tab !== 'out' || document.hidden || !OUT.done) return;
+  const live = isLive(META.status); if (live || OUT.live) outLoad(); OUT.live = live;   // once more after the end of the job
+}
+// A terminal shows the last text of a line that was printed again and again, and no colors
+const outText = t => t.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b[()][A-B0-2]/g, '').replace(/\r\n/g, '\n').replace(/[^\n]*\r(?=[^\n])/g, '').replace(/\r/g, '');
+function outView() {
+  if (!OUT.done) { outLoad(); return '<div class="pn pd mu">Loading the output…</div>'; }
+  const f = S.os === 'stdout' || S.os === 'stderr' ? S.os : 'all', run = isLive(META.status), l = OUT.c.filter(c => f === 'all' || c[1] === f), has = s => OUT.c.some(c => c[1] === s);
+  const sw = [['all', 'All', 'stdout and stderr together, in the order of the prints'], ['stdout', 'stdout', 'Only the standard output'], ['stderr', 'stderr', 'Only the standard error']].map(([k, t, tip]) => `<span title="${tip}">${btn('os', k, t + (k === 'stderr' && has('stderr') && f !== 'stderr' ? ' <b class="c-w">•</b>' : ''), 'b sml', f === k)}</span>`).join('');
+  const dl = OUT.size ? `<span class="mu sm">${OUT.size >= 1e6 ? fmt(OUT.size / 1e6) + ' MB' : OUT.size >= 1e3 ? Math.round(OUT.size / 1e3) + ' KB' : OUT.size + ' B'}</span><a class="b sml" href="${B.api}/job/${META.id}/output/?download=1${f === 'all' ? '' : '&stream=' + f}" download title="Download the whole ${f === 'all' ? 'output' : f} as a text file">Download</a>` : '';
+  const notes = (OUT.error ? `<div class="warn">The output is not loaded: ${esc(OUT.error)}</div>` : '') + (OUT.full ? '<div class="warn">The output has reached the limit of the server, the rest is not stored</div>' : '') + (OUT.cut && l.length ? '<div class="mu sm" style="margin-bottom:6px">Only the end of the output is shown. Download it to see everything</div>' : '');
+  const none = !OUT.c.length ? (run ? 'The launcher of the suite has printed nothing yet.' : 'This job has no output. A suite sends its stdout and stderr with a perftrackerlib that has the live output, if it runs without --pt-no-live-output.') : !l.length ? `Nothing was printed to ${f}${run ? ' yet' : ''}.` : '';
+  const body = none ? `<div class="pn pd mu">${none}</div>` : `<pre class="out" data-k="out" tabindex="0" aria-label="The output of the launcher">${l.map(c => `<span${c[1] === 'stderr' && f === 'all' ? ' class="e"' : ''} title="${c[1]}, ${clock(c[2])}">${esc(outText(c[3]))}</span>`).join('')}</pre>`;
+  return `<div class="bar" style="margin-bottom:12px">${sw}${run ? '<span class="mu sm">the job is running, new lines appear here</span>' : ''}<span class="sp bar">${dl}</span></div>${notes}${body}`;
 }
 function cellOf(id) {                                      // where the test is in the results
   const q = mine(); for (const g of D.G) for (let k = 0; k < g.fl.length; k++) { const c = g.fl[k].c[q] || [], i = c.findIndex(x => x && x[0] === id); if (i >= 0) return [q, g.id, k, i]; }
@@ -715,12 +748,12 @@ function jobPage() {
   const info = sec1('Parameters', params) + sec1('Links and files', links.map(([t, u]) => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></div>`).join('') + arts.map(a => { const l = logOf(a); return `<div>${isLog(a) ? btn('log', a.uuid, `${esc(a.filename)}${l && l.ls ? `, ${l.run ? `<b class="c-w">${plural(l.run, 'error')}</b> during the job` : 'no errors during the job'}` : ''}`, 'lnk') : `<a href="${artUrl(a)}">${esc(a.filename)}</a>`}</div>`; }).join('') + (isLive(j.status) && !log ? '<div class="mu">The server log is not uploaded yet. Some suites upload it only when the run ends</div>' : ''))
     + sec1('Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + sec1('In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + sec1('Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envList(rows) : '') + sec1('Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
   // The errors have filters if the job has any. The verdicts are only in a comparison with a baseline, and the log has none
-  const isLog1 = S.tab === 'log', l = isLog1 ? testLog() || [] : all1; if (isLog1 && !['all', 'x', 'srv'].includes(S.jf)) S.jf = 'all';
+  const isOut1 = S.tab === 'out', isLog1 = S.tab === 'log', l = isLog1 ? testLog() || [] : all1; if (isLog1 && !['all', 'x', 'srv'].includes(S.jf)) S.jf = 'all';
   const F = [['all', 'All', l.length], ...(errs || ['x', 'srv'].includes(S.jf) ? [['x', 'Test errors', l.filter(isLog1 ? failedTest : x => x.e).length, 'The tests with errors'], ['srv', 'Server errors', l.filter(x => (isLog1 ? x.log_errors : x.l) > 0).length, 'The tests with errors in the server log while they ran']] : []), ...(isLog1 ? [] : [...'wngs'].map(v => [v, VN[v][0], n(v)]).filter(f => f[2] || f[0] === S.jf))];
   const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}${S.tab === 'prev' && wkCan() ? `<label class="chkl"><input type="checkbox" data-set="wk" data-k="wk" ${S.wk ? 'checked' : ''}> Group by workers</label>` : ''}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}</span></div>`;
   const main = `<div class="page" data-k="m"><div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/job/">Jobs</a> / #${j.id}</div>${B.deleted ? `<div class="warn bar"><b>This job is deleted.</b> <span>The lists and the search do not show it</span>${btn('restore', '', 'Restore', 'b sml')}</div>` : ''}
    <div class="hdr"><div class="ttl"><h1>#${j.id} ${esc(j.title)}</h1><div class="bar">${live(j, 'status')}</div></div><div class="bar acts"><span>Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}${btn('jd', '', 'Job details', 'b', S.jd && !(S.open && D.G.length))}${log ? btn('log', log.uuid, 'Server log') : ''}<a class="b" href="?as_json=1" download title="Download all data as JSON">JSON</a><a class="b" href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download title="Download the tests as an Excel file">Excel</a>${btn('jedit', '', 'Edit')}${B.deleted ? '' : btn('del', B.id, 'Delete')}${j.tests_total ? btn('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison', 'b pri') : ''}</div></div>
-   ${cards}${live(j, 'now', 'div')}${D.G.length ? `<div class="tabsr">${btn('tab', 'prev', 'Results preview', '', S.tab === 'prev')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}</div>${flt}${isLog1 ? logTable() : S.tab === 'prev' ? preview(jobRows(all1)) : dataView(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
+   ${cards}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'prev', 'Results preview', '', S.tab === 'prev')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'prev', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? `${flt}${isLog1 ? logTable() : S.tab === 'prev' ? preview(jobRows(all1)) : dataView(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
   // Charts on the left, the table in the middle, the test on the right
   const det = S.jd && !(S.open && D.G.length) ? aside('j', `<div class="ph"><h2>Job details</h2><span class="sp">${xBtn('jd')}</span></div><div class="jinfo">${info}</div>`) : '';
   return `<div class="shr">${main}${det}${S.open && D.G.length ? aside('a', groupPanel(), S.d) : ''}${(S.open && S.d || S.jt) && D.G.length ? aside('t', testPanel(), true) : ''}${S.cur ? aside('t', currentPanel(), true) : ''}</div>`;
@@ -1101,7 +1134,7 @@ const ACT = {
   zone: x => { const [g, z] = x.split('.').map(Number); if (S.g !== g) openG(g); if (S.z === z) { S.z = null; S.sc = ''; } else { S.z = z; S.i = zr(D.G[g], z)[1]; if (D.G[g].n > 5) S.sc = 'zone'; } render(); },
   copy: x => copy(x === 'json' ? JSON.stringify(test(S.q, D.G[S.g], S.k, S.i), null, 2) : app.querySelector(`[data-k="code${x}"]`).textContent),
   // job
-  tab: x => { S.tab = x; render(); }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
+  tab: x => { S.tab = x; render(); if (x === 'out') { const e = app.querySelector('[data-k=out]'); if (e) e.scrollTop = e.scrollHeight; } }, os: x => { S.os = x; render(); const e = app.querySelector('[data-k=out]'); if (e) e.scrollTop = e.scrollHeight; }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
   log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
@@ -1282,7 +1315,7 @@ async function follow(now) {
   if (more && !list && B.page !== 'host') { expire(S.hist); expire(S.tests); TLOG.stale = true; reload(); }
   if (ran) render();
 }
-setInterval(follow, 5000); document.addEventListener('visibilitychange', () => follow(true));
+setInterval(follow, 5000); setInterval(outPoll, 1500); document.addEventListener('visibilitychange', () => follow(true));
 document.querySelectorAll('.flash').forEach(e => { toast(e.textContent); });
 load(); reload(); if (B.page === 'jobs' || B.page === 'hosts' || B.page === 'host') loadTL();
 if (B.page === 'job') api('comparison/?job=' + B.id).then(r => { CMPS = r.data; render(); }, () => {});

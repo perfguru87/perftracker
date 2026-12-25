@@ -13,7 +13,7 @@ from django.core.exceptions import SuspiciousOperation, ValidationError
 from django.db import DataError, transaction
 from django.db.models import Count
 from django.db.models import Case, OuterRef, Prefetch, Q, Subquery, Value, When
-from django.http import HttpResponse, HttpResponseRedirect, HttpResponseBadRequest, HttpResponseNotFound
+from django.http import HttpResponse, HttpResponseRedirect, HttpResponseBadRequest, HttpResponseNotFound, StreamingHttpResponse
 from django.http import JsonResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.template import RequestContext
@@ -37,6 +37,7 @@ from perftracker.models.hw_farm_node_lock import HwFarmNodeLockSimpleSerializer,
     HwFarmNodesLocksTimeline, pt_locks_timeline
 from perftracker.models.job import JobModel, JobSimpleSerializer, JobNestedSerializer, JobDetailedSerializer, \
     JobStatusSerializer, JOB_COMPLETED, pt_lock_job_uuid
+from perftracker.models.job_output import STREAMS, pt_job_output_append, pt_job_output_read, pt_job_output_text
 from perftracker.models.problem import ProblemModel, ProblemSerializer, PROBLEM_KINDS, PROBLEM_STATUSES
 from perftracker.models.project import ProjectModel
 from perftracker.models.regression import RegressionModel, RegressionSimpleSerializer, RegressionNestedSerializer, \
@@ -654,6 +655,51 @@ def pt_job_tests_patch_json(request, api_ver, project_id, job_uuid):
     if job_id is None:
         return pt_rest_not_found("job %s doesn't exist in project %s" % (job_uuid, project_id))
     return pt_rest_ok(id=job_id)
+
+
+@csrf_exempt
+def pt_job_output_append_json(request, api_ver, project_id, job_uuid):
+    """A running client adds what its launcher has printed, see pt_job_output_append()"""
+    if request.method != 'POST':
+        return pt_rest_method_not_allowed(request)
+    # Like the upload of a job, it needs no login
+    try:
+        data = json.loads(request.body)
+        if not isinstance(data, dict):
+            raise ValueError("a json object is expected")
+        job_uuid = job_uuid.lower()
+        if not pt_is_valid_uuid(job_uuid):
+            raise ValueError("job uuid '%s' is not valid" % job_uuid)
+        if not JobModel.objects.filter(uuid=job_uuid, project_id=project_id).exists():
+            return pt_rest_not_found("job %s doesn't exist in project %s" % (job_uuid, project_id))
+        result = pt_job_output_append(job_uuid, data)
+    except (ValueError, SuspiciousOperation, DataError) as e:
+        return pt_rest_bad_req(str(e))
+    if result is None:
+        return pt_rest_not_found("job %s doesn't exist in project %s" % (job_uuid, project_id))
+    return pt_rest_ok(**result)
+
+
+def pt_job_output_json(request, api_ver, project_id, job_id):
+    """
+    The output of the launcher of a job: ?after=<number of a chunk> gives the chunks after it, ?tail=<count> the last
+    ones, see pt_job_output_read(). ?download=1 gives the whole output as a text file, &stream=stdout|stderr one stream
+    """
+    jobs = pt_get_jobs(project_id, [int(job_id)])
+    if not jobs:
+        return pt_rest_not_found("job %s doesn't exist" % job_id)
+    stream = request.GET.get('stream') or None
+    if stream not in (None,) + STREAMS:
+        return pt_rest_bad_req("'stream' must be one of: %s" % ', '.join(STREAMS))
+    if request.GET.get('download'):
+        response = StreamingHttpResponse(pt_job_output_text(jobs[0], stream), content_type='text/plain; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="job-%s-%s.txt"' % (job_id, stream or 'output')
+        return response
+    try:
+        after, tail = int(request.GET.get('after', -1)), int(request.GET.get('tail', 0))
+    except ValueError:
+        return pt_rest_bad_req("'after' and 'tail' must be numbers")
+    return pt_rest_ok(pt_job_output_read(jobs[0], after, tail))
 
 
 def pt_job_status_json(request, api_ver, project_id):
