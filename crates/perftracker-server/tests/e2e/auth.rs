@@ -29,6 +29,29 @@ fn session() {
 }
 
 #[test]
+fn cookies_over_https() {
+    let t = T::with(&[("CSRF_TRUSTED_ORIGINS", "https://pt.example.com")]);
+    t.add_user("bob", json!({"is_staff": true}));
+    let cookies = |headers: &[(&'static str, &str)]| {
+        let mut web = t.browser();
+        web.headers.extend(headers.iter().map(|(k, v)| (*k, (*v).to_owned())));
+        let page = web.get("!/admin/login/").ok();
+        let login = web.form("!/admin/login/", &[("username", "bob"), ("password", PASSWORD)]).is(302);
+        let all = [page, login].map(|r| r.headers.get_all("set-cookie").iter().map(|c| c.to_str().unwrap().to_owned()).collect::<Vec<_>>());
+        all.concat()
+    };
+    let secure = |all: Vec<String>| {
+        assert!(["sessionid=", "csrftoken="].iter().all(|name| all.iter().any(|c| c.starts_with(name))), "{all:?}");
+        let count = all.iter().filter(|c| c.ends_with("; Secure")).count();
+        assert!(count == 0 || count == all.len(), "{all:?}");
+        count > 0
+    };
+    assert!(!secure(cookies(&[])));
+    assert!(secure(cookies(&[("Host", "pt.example.com")])));
+    assert!(secure(cookies(&[("X-Forwarded-Proto", "https")])));
+}
+
+#[test]
 fn wrong_logins() {
     let t = T::new();
     t.add_user("bob", json!({}));

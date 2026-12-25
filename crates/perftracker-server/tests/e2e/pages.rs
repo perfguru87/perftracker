@@ -6,12 +6,14 @@ fn menu() {
     let t = T::new();
     let page = t.get("~/home/").ok().text();
     let nav = &find1(r#"<nav class="ptn-menu"(.*?)</nav>"#, &page)[0];
-    let links = find(r#"<a href="([^"]*)"[^>]*>(.*?)</a>"#, nav);
+    // "Jobs" has a badge for the number of the running jobs, empty until the page asks the server
+    let links = find(r#"<a href="([^"]*)"[^>]*>([^<]*)(?:<b class="ptn-run" id="ptn_run" hidden></b>)?</a>"#, nav);
+    eq!(find(r#">([^<]*)<b class="ptn-run""#, nav), [["Jobs"]]);
     let names: Vec<_> = links.iter().map(|l| l[1].trim()).collect();
     eq!(names, ["Home", "Jobs", "Comparisons", "Regressions", "Problems", "Test Infrastructure"]);
     for link in &links {
         let page = t.get(&format!("!{}", link[0])).ok().text();
-        eq!(find(r#"<a href="([^"]*)" aria-current="page">([^<]*)</a>"#, &page), [[link[0], link[1].trim()]]);
+        eq!(find(r#"<a href="([^"]*)" aria-current="page">([^<]*)(?:<b[^>]*></b>)?</a>"#, &page), [[link[0], link[1].trim()]]);
     }
     eq!(t.get("!/").is(302).header("location"), "/1/home/");
     t.get("~/home/").ok().has("There are no jobs yet");
@@ -104,6 +106,23 @@ fn home_page_and_live_jobs() {
         t.exec(&format!("UPDATE perftracker_jobmodel SET heartbeat = {}", quote(&time(-seconds))));
         let (tiles, _) = home(&t, t.project);
         same(pick(&tiles, "running attention bars"), json!([running, problems, problems]), status);
+    }
+}
+
+/// Nobody else can change the scripts of the pages
+#[test]
+fn everything_on_the_pages_is_from_this_server() {
+    let t = T::new();
+    t.job(json!({"regression_tag": "r"}));
+    let regression = t.last("regressionmodel");
+    for path in ["~/home/", "~/regression/", &format!("~/regression/{regression}"), "~/job/", "!/admin/login/", "!/nothing/"] {
+        let page = t.get(path).text();
+        let links = find1(r#"<(?:script|link|img)[^>]* (?:src|href)="([^"]*)""#, &page);
+        assert!(!links.is_empty(), "{path}");
+        for link in links {
+            assert!(link.starts_with('/') && !link.starts_with("//"), "{path}: {link}");
+            t.get(&format!("!{link}")).ok();
+        }
     }
 }
 

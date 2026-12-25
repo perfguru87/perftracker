@@ -36,6 +36,11 @@ pub fn unusable_password() -> String {
     format!("!{}", random_text(40))
 }
 
+/// False: only a directory can check the password of this user
+pub fn has_password(user: &user::Model) -> bool {
+    !user.password.is_empty() && !user.password.starts_with('!')
+}
+
 /// `EmailValidator`, without the names of hosts that are not Latin
 pub fn is_email(text: &str) -> bool {
     static EMAIL: LazyLock<Regex> = LazyLock::new(|| {

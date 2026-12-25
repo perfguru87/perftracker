@@ -2,7 +2,7 @@
 <header class="ptn">
   <a class="ptn-logo" href="/{{ project.id|default(0) }}/home/" title="PerfTracker {{ pt_version }}">PerfTracker</a>
   <nav class="ptn-menu" aria-label="Pages">
-    {% for pair in screens %}<a href="{{ pair[1] }}" {% if pair[0] == page_name %}aria-current="page"{% endif %}>{{ pair[0] }}</a>{% endfor %}
+    {% for pair in screens %}<a href="{{ pair[1] }}" {% if pair[0] == page_name %}aria-current="page"{% endif %}>{{ pair[0] }}{% if pair[0] == 'Jobs' %}<b class="ptn-run" id="ptn_run" hidden></b>{% endif %}</a>{% endfor %}
   </nav>
   <div class="ptn-right">
     {% if projects|default([])|length > 1 %}
@@ -75,6 +75,31 @@
                     error.hidden = false;
                 });
         });
+
+    // The number of the jobs that run now, next to "Jobs". A page that asks the server itself can set it too
+    var run = document.getElementById('ptn_run');
+    window.ptRunning = function(count) {
+        if (!run || typeof count != 'number')
+            return;
+        run.hidden = !count;
+        run.textContent = count || '';
+        run.title = count == 1 ? '1 job runs now' : count + ' jobs run now';
+    };
+    function running() {
+        if (document.hidden)
+            return;
+        fetch('/api/v{{ api_ver }}/{{ project.id|default(0) }}/job/status/').then(function(response) {
+            return response.ok ? response.json() : null;
+        }).then(function(data) {
+            if (data)
+                window.ptRunning(data.running);
+        }, function() {});
+    }
+    if (run) {
+        running();
+        window.setInterval(running, 15000);
+        document.addEventListener('visibilitychange', running);
+    }
 
     // An open menu closes by a click outside of it, or by Esc
     function close(ev) {

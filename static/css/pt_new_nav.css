@@ -10,6 +10,8 @@
 .ptn-menu {display: flex; overflow-x: auto; flex: 1; min-width: 0}
 .ptn-menu a {padding: 10px 13px 7px; border-bottom: 3px solid transparent; white-space: nowrap}
 .ptn-menu a[aria-current] {color: #fff; font-weight: 600; border-color: #7cc0f5}
+.ptn-run {display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #e3ebf5; color: #2b4f80; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; vertical-align: 1px; white-space: nowrap}
+.ptn-run[hidden] {display: none}
 .ptn-right {display: flex; align-items: center; gap: 4px 12px; flex: none}
 .ptn-dd {position: relative}
 .ptn-dd summary {cursor: pointer; padding: 6px 4px; white-space: nowrap}

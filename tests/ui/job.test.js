@@ -383,6 +383,7 @@ check('a test that is opened in the log shows its chart in the sidebar, with the
 });
 
 const PRINTED = [['stdout', 'building\n'], ['stderr', 'a <b>warning</b>\n'], ['stdout', '\x1b[32m10%\r50%\r100%\x1b[0m\ndone\n']];
+const LOGGED = [['stderr', '10:00:01 INF building\n10:00:02 WAR slow <disk>\n'], ['stderr', '10:00:03 ERR no server\nerror[E0425]: cannot find\n10:00:04 DBG x=1\n#1 DONE 0.0s\n']];
 
 check('the output of the launcher has a switch of the streams', async open => {
   const p = await open(makeJob({output: PRINTED}), {hash: '#tab=out'}), out = () => p.d.querySelector('[data-k=out]');
@@ -391,14 +392,32 @@ check('the output of the launcher has a switch of the streams', async open => {
   assert.deepEqual(p.texts('[data-a=os][aria-pressed=true]'), ['All']);
   // The colors of a terminal are removed, a line that was printed again and again has its last text, and nothing is HTML
   assert.equal(out().textContent, 'building\na <b>warning</b>\n100%\ndone\n');
-  assert.deepEqual(p.texts('[data-k=out] .e'), ['a <b>warning</b>']);
+  // A line of the standard error is not marked: most programs write their log there
+  assert.equal(p.d.querySelector('[data-k=out] [class]'), null);
   await p.click('[data-a=os][data-x=stderr]');
   assert.equal(out().textContent, 'a <b>warning</b>\n'); assert.equal(p.hash(), '#tab=out&out=stderr');
   assert.match(p.d.querySelector('a[download][href*=output]').getAttribute('href'), /\/job\/7\/output\/\?download=1&stream=stderr$/);
   await p.click('[data-a=os][data-x=stdout]');
-  assert.equal(out().textContent, 'building\n100%\ndone\n'); assert.equal(p.d.querySelector('[data-k=out] .e'), null);
+  assert.equal(out().textContent, 'building\n100%\ndone\n');
   // The filters of the tests are not for the output
   assert.deepEqual(p.filters(), []);
+});
+
+check('a line of a log in the output has the color of its severity', async open => {
+  const p = await open(makeJob({output: LOGGED}), {hash: '#tab=out'}), of = c => p.texts(`[data-k=out] .${c}`);
+  assert.equal(p.d.querySelector('[data-k=out]').textContent, LOGGED.map(c => c[1]).join(''));
+  assert.deepEqual([of('li'), of('lw'), of('le'), of('ld')], [['INF'], ['10:00:02 WAR slow <disk>'], ['10:00:03 ERR no server', 'error[E0425]: cannot find'], ['10:00:04 DBG x=1']]);
+});
+
+check('the output is at its end after a switch of the stream, and follows new lines only when it is at the end', async open => {
+  const job = makeJob({status: running(null), output: PRINTED}), p = await open(job, {hash: '#tab=out'}), out = () => p.d.querySelector('[data-k=out]');
+  const size = (e, top) => { Object.defineProperty(e, 'scrollHeight', {value: 1000, configurable: true}); Object.defineProperty(e, 'clientHeight', {value: 200, configurable: true}); e.scrollTop = top; };
+  size(out(), 0); await p.click('[data-a=os][data-x=stderr]'); assert.equal(out().scrollTop, 1000);
+  size(out(), 0); await p.click('[data-a=os][data-x=all]'); assert.equal(out().scrollTop, 1000);
+  // The reader is at the end: new lines move the view. The reader has scrolled up: the view stays
+  const print = async text => { job.output.push([job.output.length, 'stdout', '2024-04-30T10:00:09+00:00', text]); await new Promise(f => setTimeout(f, 1700)); };
+  size(out(), 790); await print('more\n'); assert.match(out().textContent, /more\n$/); assert.equal(out().scrollTop, 1000);
+  size(out(), 300); await print('and more\n'); assert.match(out().textContent, /and more\n$/); assert.equal(out().scrollTop, 300);
 });
 
 check('the output is asked for only when its view is open, and a job without it says so', async open => {
