@@ -1,4 +1,6 @@
 //! What the test suites send: the results of a job, and forms with files
+use std::collections::HashMap;
+
 use bytes::Bytes;
 use http::header;
 use toolkit_db::secure::DBRunner;
@@ -6,11 +8,16 @@ use toolkit_db::secure::DBRunner;
 use crate::db::Q;
 use crate::dbtypes::Uuid;
 use crate::entity::job as entity;
-use crate::error::{Error, Res};
+use crate::error::{Error, Res, suspicious};
 use crate::job;
+use crate::limits::heavy;
 use crate::py::{self, Dict, J};
 use crate::tx;
 use crate::web::{Cx, Req, Resp};
+
+/// `DATA_UPLOAD_MAX_NUMBER_FIELDS` and `DATA_UPLOAD_MAX_NUMBER_FILES` of Django
+const MAX_FIELDS: usize = 1000;
+const MAX_FILES: usize = 100;
 
 /// Writes the results. The usual mistakes are already explained, the others are explained here
 pub async fn update_job<R: DBRunner>(q: Q<'_, R>, model: entity::Model, data: &Dict) -> Res<i32> {
@@ -35,7 +42,7 @@ pub fn explain(e: Error) -> Res<String> {
 
 /// (the status, the text for a person)
 pub async fn job(cx: &Cx, body: &[u8], title: &str, project: Option<&str>) -> Res<(u16, String)> {
-    let mut data = match py::loads(body) {
+    let mut data = match heavy(|| py::loads(body)) {
         Ok(J::Dict(d)) => d,
         Ok(_) => return Ok((400, "a json object is expected".into())),
         Err(e) => return Ok((415, format!("can't load json: {e}"))),
@@ -92,6 +99,8 @@ pub struct File {
 #[derive(Default)]
 pub struct Form {
     pub fields: Dict,
+    /// Where the names are in `fields`
+    index: HashMap<String, usize>,
     /// All values in their order: a list with several selected items sends its name several times
     pub all: Vec<(String, String)>,
     pub files: Vec<(String, File)>,
@@ -103,9 +112,19 @@ impl Form {
         Some(self.files.swap_remove(n).1)
     }
 
-    fn set(&mut self, name: &str, value: &str) {
-        self.fields.set(name, value);
+    fn set(&mut self, name: &str, value: &str) -> Res<()> {
+        if self.all.len() >= MAX_FIELDS {
+            return suspicious(format!("the form has more than {MAX_FIELDS} fields"));
+        }
+        match self.index.get(name) {
+            Some(n) => self.fields.0[*n].1 = value.into(),
+            None => {
+                self.index.insert(name.into(), self.fields.0.len());
+                self.fields.0.push((name.into(), value.into()));
+            }
+        }
         self.all.push((name.into(), value.into()));
+        Ok(())
     }
 
     /// The last value, or an empty text
@@ -126,7 +145,7 @@ impl Form {
         match req.content_type().as_str() {
             "application/x-www-form-urlencoded" => {
                 for (k, v) in form_urlencoded::parse(&req.body) {
-                    ret.set(&k, &v);
+                    ret.set(&k, &v)?;
                 }
             }
             "multipart/form-data" => {
@@ -135,7 +154,12 @@ impl Form {
                 let body = req.body.clone();
                 let stream = futures_util::stream::once(async move { Ok::<_, std::io::Error>(body) });
                 let mut form = multer::Multipart::new(stream, boundary);
+                let mut files = 0;
                 while let Some(field) = form.next_field().await.map_err(wrong)? {
+                    files += usize::from(field.file_name().is_some());
+                    if files > MAX_FILES {
+                        return suspicious(format!("the form has more than {MAX_FILES} files"));
+                    }
                     let name = field.name().unwrap_or("").to_owned();
                     // Like in Django: only the last part of the path, and a file without a name is not a file
                     let file = field.file_name().map(|f| f.rsplit(['/', '\\']).next().unwrap_or("").trim().to_owned());
@@ -148,7 +172,7 @@ impl Form {
                         }
                         None => {
                             let data = field.bytes().await.map_err(wrong)?;
-                            ret.set(&name, &String::from_utf8_lossy(&data));
+                            ret.set(&name, &String::from_utf8_lossy(&data))?;
                         }
                     }
                 }

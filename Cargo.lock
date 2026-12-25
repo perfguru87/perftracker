@@ -4123,6 +4123,7 @@ dependencies = [
  "sha2 0.10.9",
  "subtle",
  "sync_wrapper",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-stream",

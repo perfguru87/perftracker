@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::app::App;
 use crate::db::Q;
 use crate::error::{Error, Res, suspicious};
+use crate::limits::heavy;
 use crate::obj;
 use crate::py::{self, Dict, J};
 
@@ -58,7 +59,7 @@ impl Resp {
         Self::json_status(200, value)
     }
     pub fn json_status(status: u16, value: impl Into<J>) -> Self {
-        Self::new(status, "application/json", value.into().dumps())
+        Self::new(status, "application/json", heavy(|| value.into().dumps()))
     }
     /// An error of the newer views: `{"message": ...}`
     pub fn message(status: u16, message: impl Into<String>) -> Self {
@@ -107,6 +108,8 @@ pub struct Req {
     pub query: Vec<(String, String)>,
     pub headers: HeaderMap,
     pub body: Bytes,
+    /// The address of the client
+    pub address: String,
 }
 
 impl Req {
@@ -147,7 +150,7 @@ impl Req {
         cookies.filter_map(|c| c.trim().split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| v.trim_matches('"').to_owned())
     }
     pub fn json(&self) -> Res<J> {
-        py::loads(&self.body)
+        heavy(|| py::loads(&self.body))
     }
     pub fn object(&self) -> Res<Dict> {
         match self.json()? {

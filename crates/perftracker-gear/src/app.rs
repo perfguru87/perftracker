@@ -97,6 +97,8 @@ pub struct App {
     pub templates: Templates,
     pub regressions: Mutex<crate::home::Cache>,
     pub next_gc: tokio::sync::Mutex<Option<std::time::Instant>>,
+    pub bodies: crate::limits::Bodies,
+    pub logins: crate::limits::Logins,
     /// The test endpoint "contact" is slow on purpose
     pub contact: tokio::sync::Mutex<()>,
 }

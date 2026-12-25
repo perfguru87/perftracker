@@ -9,6 +9,7 @@ use regex::Regex;
 use sea_orm::sea_query::{Expr, ExprTrait, Func};
 use sea_orm::{ActiveValue::Set, ColumnTrait, Condition};
 use serde::{Deserialize, Serialize};
+use tokio::sync::OwnedSemaphorePermit;
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
@@ -242,8 +243,22 @@ async fn save<R: DBRunner>(q: Q<'_, R>, person: Person) -> Res<Option<user::Mode
 }
 
 /// The active user with this name and password: of this server, or of the directory
-pub async fn authenticate<R: DBRunner>(app: &App, q: Q<'_, R>, name: String, password: String) -> Res<Option<user::Model>> {
-    if let Some(user) = django::authenticate(q, name.clone(), password.clone()).await? {
+pub async fn authenticate<R: DBRunner>(app: &App, q: Q<'_, R>, address: &str, name: String, password: String) -> Res<Option<user::Model>> {
+    let login = app.logins.begin(&name, address)?;
+    let turn = login.turn().await?;
+    let found = check(app, q, name, password, turn).await?;
+    login.end(found.is_some());
+    Ok(found)
+}
+
+async fn check<R: DBRunner>(
+    app: &App,
+    q: Q<'_, R>,
+    name: String,
+    password: String,
+    turn: OwnedSemaphorePermit,
+) -> Res<Option<user::Model>> {
+    if let Some(user) = django::authenticate(q, name.clone(), password.clone(), turn).await? {
         return Ok(Some(user));
     }
     if !app.config.ldap.is_on() || !py::is_storable(&name) {

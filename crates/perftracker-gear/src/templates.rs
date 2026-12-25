@@ -4,6 +4,7 @@ use minijinja::value::Value;
 use minijinja::{AutoEscape, Environment, Output, State, UndefinedBehavior};
 
 use crate::error::{Error, Res};
+use crate::limits::heavy;
 use crate::py::{self, J, Time};
 
 pub struct Templates(Environment<'static>);
@@ -64,7 +65,7 @@ impl Templates {
     /// The names that end with `_json` are the scripts made by `script()`, all other texts are escaped
     pub fn render(&self, name: &str, params: &J) -> Res<String> {
         let render = || self.0.get_template(name)?.render(value(params));
-        render().map_err(|e| Error::Internal(anyhow::Error::new(e).context(format!("can't render {name}"))))
+        heavy(render).map_err(|e| Error::Internal(anyhow::Error::new(e).context(format!("can't render {name}"))))
     }
 }
 

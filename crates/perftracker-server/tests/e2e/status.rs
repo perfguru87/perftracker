@@ -57,6 +57,21 @@ fn a_heartbeat_creates_the_job() {
 }
 
 #[test]
+fn numbers_of_the_new_tests() {
+    let r = Runner::new();
+    r.beat(json!({})).ok();
+    let known = a_test("known", json!({"seq_num": 5}));
+    r.patch(json!([known, a_test("a", json!({})), a_test("own", json!({"seq_num": 20})), a_test("b", json!({}))])).ok();
+    let mut moved = known;
+    moved["seq_num"] = json!(30);
+    r.patch(json!([a_test("c", json!({})), moved, a_test("d", json!({}))])).ok();
+    eq!(
+        r.t.sql("SELECT category, seq_num FROM perftracker_testmodel ORDER BY seq_num"),
+        [["a", 6], ["own", 20], ["b", 21], ["c", 22], ["known", 30], ["d", 31]]
+    );
+}
+
+#[test]
 fn the_current_test() {
     let r = Runner::new();
     let current = json!({"tag": "Read", "group": "Disk", "category": "1 thread", "cmdline": "fio\0 -x", "description": null,

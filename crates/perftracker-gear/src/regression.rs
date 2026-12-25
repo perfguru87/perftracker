@@ -9,6 +9,7 @@ use crate::db::{Q, Set, all_of};
 use crate::entity::regression::{ActiveModel, Column, Entity, Model};
 use crate::entity::{job, project, test};
 use crate::error::Res;
+use crate::limits::heavy;
 use crate::py::{self, J};
 use crate::{job as jobs, obj, stats};
 
@@ -201,6 +202,7 @@ pub async fn view<R: DBRunner>(q: Q<'_, R>, id: i32) -> Res<View> {
     use test::Column as T;
     let jobs = linked_jobs(q, id).await?;
     let mut groups: Vec<(String, Vec<Series>)> = vec![];
+    let mut group_index: HashMap<String, usize> = HashMap::new();
     let mut index: HashMap<(String, String), (usize, usize)> = HashMap::new();
     for job in &jobs {
         let mut rows: Vec<Row> = q
@@ -209,24 +211,26 @@ pub async fn view<R: DBRunner>(q: Q<'_, R>, id: i32) -> Res<View> {
             })
             .await?;
         rows.sort_by_key(|t| (t.seq_num, t.id));
-        for t in rows {
-            let key = format!("{} {{{}}}", t.tag, t.category);
-            let (g, s) = *index.entry((t.group.clone(), key.clone())).or_insert_with(|| {
-                let g = groups.iter().position(|(tag, _)| *tag == t.group).unwrap_or_else(|| {
-                    groups.push((t.group.clone(), vec![]));
-                    groups.len() - 1
+        heavy(|| {
+            for t in rows {
+                let key = format!("{} {{{}}}", t.tag, t.category);
+                let (g, s) = *index.entry((t.group.clone(), key.clone())).or_insert_with(|| {
+                    let g = *group_index.entry(t.group.clone()).or_insert_with(|| {
+                        groups.push((t.group.clone(), vec![]));
+                        groups.len() - 1
+                    });
+                    groups[g].1.push(Series::new(key));
+                    (g, groups[g].1.len() - 1)
                 });
-                groups[g].1.push(Series::new(key));
-                (g, groups[g].1.len() - 1)
-            });
-            let Some(score) = t.avg_score.filter(|s| *s != 0.0) else { continue };
-            let series = &mut groups[g].1[s];
-            series.data.push((job.product_ver.clone().unwrap_or_else(|| "?".into()), py::round_float(score)));
-            if series.title.is_empty() || t.less_better != series.less_better {
-                series.title = format!("{} [{} is better]", t.metrics, if t.less_better { "lower" } else { "bigger" });
-                series.less_better = t.less_better;
+                let Some(score) = t.avg_score.filter(|s| *s != 0.0) else { continue };
+                let series = &mut groups[g].1[s];
+                series.data.push((job.product_ver.clone().unwrap_or_else(|| "?".into()), py::round_float(score)));
+                if series.title.is_empty() || t.less_better != series.less_better {
+                    series.title = format!("{} [{} is better]", t.metrics, if t.less_better { "lower" } else { "bigger" });
+                    series.less_better = t.less_better;
+                }
             }
-        }
+        });
     }
     groups.iter_mut().flat_map(|g| &mut g.1).for_each(Series::calc_trend);
 

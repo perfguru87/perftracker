@@ -229,6 +229,47 @@ fn change_and_unlock() {
 }
 
 #[test]
+fn deep_environment() {
+    let t = T::new();
+    let mut tree = json!({"name": "n100", "uuid": uuid()});
+    for n in (0..100).rev() {
+        tree = json!({"name": format!("n{n}"), "uuid": uuid(), "children": [tree, {"name": format!("leaf{n}"), "uuid": uuid()}]});
+    }
+    t.job(json!({"env_nodes": [tree.clone()]}));
+    let depth = "WITH RECURSIVE tree(id, depth) AS (SELECT id, 0 FROM perftracker_envnodemodel WHERE parent_id IS NULL
+                 UNION ALL SELECT n.id, depth + 1 FROM perftracker_envnodemodel n JOIN tree ON n.parent_id = tree.id)
+                 SELECT count(*), max(depth) FROM tree";
+    eq!(t.sql(depth), [[201, 100]]);
+    t.upload(json!({"env_nodes": [{"name": "top", "uuid": uuid(), "children": [tree]}]})).is(400);
+}
+
+#[test]
+fn locks_at_the_same_time() {
+    let (t, hosts) = locks();
+    t.login();
+    let back = [hosts[1], hosts[0], hosts[1]];
+    let work = |hosts: &[i64]| {
+        for _ in 0..25 {
+            let title = uuid();
+            let r = t.post("/hw_lock/", lock(hosts, json!({"title": title})));
+            if r.status != 200 {
+                r.is(400); // another user has them
+                continue;
+            }
+            let id = t.one(&format!("SELECT id FROM perftracker_hwfarmnodelockmodel WHERE title = {}", quote(&title)));
+            t.put(&format!("/hw_lock/{id}"), lock(&hosts[..1], json!({}))).ok();
+            t.delete(&format!("/hw_lock/{id}")).ok();
+        }
+    };
+    std::thread::scope(|s| {
+        for hosts in [&hosts[..], &back, &hosts, &back] {
+            s.spawn(move || work(hosts));
+        }
+    });
+    eq!(locked(&t), []);
+}
+
+#[test]
 fn wrong_locks() {
     let (t, hosts) = locks();
     t.login();

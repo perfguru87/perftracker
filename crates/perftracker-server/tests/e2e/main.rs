@@ -9,6 +9,7 @@ mod comparisons;
 mod hosts;
 mod jobs;
 mod ldap;
+mod limits;
 mod lists;
 mod output;
 mod pages;

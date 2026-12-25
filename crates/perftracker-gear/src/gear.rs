@@ -47,6 +47,8 @@ impl Gear for PerfTracker {
             templates: templates::Templates::new()?,
             regressions: Default::default(),
             next_gc: Default::default(),
+            bodies: Default::default(),
+            logins: Default::default(),
             contact: Default::default(),
             config,
         };

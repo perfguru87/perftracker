@@ -10,6 +10,7 @@ use crate::db::{NotSet, Q, Set, all_of, in_select, int4};
 use crate::entity::comparison::{Column, Entity, Model};
 use crate::entity::{comparison_job as link, env_node, job, project, test};
 use crate::error::{Error, Res, suspicious};
+use crate::limits::heavy;
 use crate::py::{self, Dict, J, time_drf};
 use crate::table::{self, Page, Sort};
 use crate::web::Req;
@@ -373,7 +374,7 @@ fn change(prev: &Cell, cell: &Cell) -> String {
 struct Section {
     rows: Vec<Row>,
     index: HashMap<String, usize>,
-    tags: Vec<String>,
+    tags: HashSet<String>,
 }
 
 /// `{id of the section: {"table_data": ..., ...}}`. `section` limits them to one
@@ -409,45 +410,50 @@ pub async fn tables<R: DBRunner>(q: Q<'_, R>, jobs: &[i32], section: Option<i64>
             })
             .await?;
         cells.sort_by_key(|t| (t.seq_num, t.id));
-        for t in cells {
-            let g = *group_index.entry(t.group.clone()).or_insert_with(|| {
-                groups.push(vec![]);
-                groups.len() - 1
-            });
-            let key = if t.category.is_empty() { String::new() } else { t.tag.clone() };
-            let s = *section_index.entry((g, key)).or_insert_with(|| {
-                groups[g].push(Section { rows: vec![], index: HashMap::new(), tags: vec![] });
-                groups[g].len() - 1
-            });
-            let section = &mut groups[g][s];
-            if !section.tags.contains(&t.tag) {
-                section.tags.push(t.tag.clone());
+        heavy(|| {
+            for t in cells {
+                let g = *group_index.entry(t.group.clone()).or_insert_with(|| {
+                    groups.push(vec![]);
+                    groups.len() - 1
+                });
+                let key = if t.category.is_empty() { String::new() } else { t.tag.clone() };
+                let s = *section_index.entry((g, key)).or_insert_with(|| {
+                    groups[g].push(Section { rows: vec![], index: HashMap::new(), tags: HashSet::new() });
+                    groups[g].len() - 1
+                });
+                let section = &mut groups[g][s];
+                if !section.tags.contains(&t.tag) {
+                    section.tags.insert(t.tag.clone());
+                }
+                let row = *section.index.entry(format!("{} {}", t.tag, t.category)).or_insert_with(|| {
+                    let title = if t.category.is_empty() { t.tag.clone() } else { t.category.clone() };
+                    section.rows.push(Row { id: t.id, seq_num: t.seq_num, title, cells: jobs.iter().map(|_| None).collect() });
+                    section.rows.len() - 1
+                });
+                section.rows[row].cells[n] = Some(t);
             }
-            let row = *section.index.entry(format!("{} {}", t.tag, t.category)).or_insert_with(|| {
-                let title = if t.category.is_empty() { t.tag.clone() } else { t.category.clone() };
-                section.rows.push(Row { id: t.id, seq_num: t.seq_num, title, cells: jobs.iter().map(|_| None).collect() });
-                section.rows.len() - 1
-            });
-            section.rows[row].cells[n] = Some(t);
-        }
+        });
     }
     let mut ret = Dict::default();
-    for s in groups.iter().flatten() {
-        let id = s.rows.iter().map(|r| (r.seq_num, r.id)).min().map_or(0, |r| r.1);
-        if section.is_some_and(|section| section != i64::from(id)) {
-            continue;
+    heavy(|| {
+        for s in groups.iter().flatten() {
+            let id = s.rows.iter().map(|r| (r.seq_num, r.id)).min().map_or(0, |r| r.1);
+            if section.is_some_and(|section| section != i64::from(id)) {
+                continue;
+            }
+            let J::Dict(mut d) = obj!(
+                "table_data" => s.rows.iter().map(Row::json).collect::<Vec<_>>(), "table_type" => SHOW_TABLE,
+                "pageable" => i32::from(s.rows.len() > 20), "add_title" => i32::from(s.tags.len() == 1),
+            ) else {
+                continue;
+            };
+            if s.tags.len() == 1 {
+                d.set("title", s.tags.iter().next());
+            }
+            // Not set(), which looks through all of them: a test is only in one section
+            ret.0.push((id.to_string(), d.into()));
         }
-        let J::Dict(mut d) = obj!(
-            "table_data" => s.rows.iter().map(Row::json).collect::<Vec<_>>(), "table_type" => SHOW_TABLE,
-            "pageable" => i32::from(s.rows.len() > 20), "add_title" => i32::from(s.tags.len() == 1),
-        ) else {
-            continue;
-        };
-        if let [tag] = s.tags.as_slice() {
-            d.set("title", tag);
-        }
-        ret.set(&id.to_string(), d);
-    }
+    });
     Ok(J::Dict(ret))
 }
 

@@ -8,6 +8,7 @@ use hmac::{Hmac, Mac};
 use sea_orm::{ColumnTrait, Condition};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
+use tokio::sync::OwnedSemaphorePermit;
 use toolkit_db::secure::DBRunner;
 
 use crate::db::{Q, Set};
@@ -192,14 +193,23 @@ pub async fn delete_session<R: DBRunner>(q: Q<'_, R>, key: &str) -> Res<()> {
 }
 
 /// The active user with this name and password
-pub async fn authenticate<R: DBRunner>(q: Q<'_, R>, name: String, password: String) -> Res<Option<user::Model>> {
+pub async fn authenticate<R: DBRunner>(
+    q: Q<'_, R>,
+    name: String,
+    password: String,
+    turn: OwnedSemaphorePermit,
+) -> Res<Option<user::Model>> {
     let found = if py::is_storable(&name) {
         q.first::<user::Entity>(Condition::all().add(user::Column::Username.eq(name)), user::Column::Id, sea_orm::Order::Asc).await?
     } else {
         None
     };
     let encoded = found.as_ref().map_or_else(String::new, |u| u.password.clone());
-    let ok = tokio::task::spawn_blocking(move || check_password(&password, &encoded)).await.map_err(anyhow::Error::new)?;
+    let check = move || {
+        let _turn = turn;
+        check_password(&password, &encoded)
+    };
+    let ok = tokio::task::spawn_blocking(check).await.map_err(anyhow::Error::new)?;
     Ok(found.filter(|u| ok && u.is_active))
 }
 

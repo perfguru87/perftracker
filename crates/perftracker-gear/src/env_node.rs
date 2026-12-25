@@ -18,9 +18,8 @@ use crate::{artifact, hosts, obj};
 const MAX_SOFTWARE: usize = 32;
 const MAX_DEPTH: usize = 100;
 
-/// Makes a list of the tree, the parents go first
-fn scan(node: &Dict, parent: Option<Uuid>, depth: usize, out: &mut Vec<(Dict, Option<Uuid>)>) -> Res<()> {
-    let mut own = node.clone();
+/// Makes a list of the tree, the parents go first. It takes the nodes apart: a copy of every level would need a lot of memory
+fn scan(mut own: Dict, parent: Option<Uuid>, depth: usize, out: &mut Vec<(Dict, Option<Uuid>)>) -> Res<()> {
     let children = own.remove("children");
     if !own.has("uuid") {
         return suspicious(format!("'uuid' is not set in: {}", J::Dict(own).repr()));
@@ -32,8 +31,8 @@ fn scan(node: &Dict, parent: Option<Uuid>, depth: usize, out: &mut Vec<(Dict, Op
         Some(J::List(l)) if depth < MAX_DEPTH => l,
         Some(_) => return Err(Error::Value("'children' of a node must be a list".into())),
     };
-    for child in &children {
-        let child = child.as_dict().ok_or_else(|| Error::Value("a child of a node must be an object".into()))?;
+    for child in children {
+        let J::Dict(child) = child else { return Err(Error::Value("a child of a node must be an object".into())) };
         scan(child, uuid, depth + 1, out)?;
     }
     Ok(())
@@ -86,7 +85,7 @@ fn software(v: &mut Validator, data: &Dict) -> J {
 }
 
 /// Replaces the nodes of the job. An upload without nodes keeps the old ones
-pub async fn replace<R: DBRunner>(q: Q<'_, R>, job: i32, tree: &[Dict]) -> Res<()> {
+pub async fn replace<R: DBRunner>(q: Q<'_, R>, job: i32, tree: Vec<Dict>) -> Res<()> {
     let mut nodes = vec![];
     for node in tree {
         scan(node, None, 0, &mut nodes)?;

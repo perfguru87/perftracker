@@ -119,7 +119,7 @@ pub async fn auth(cx: Arc<Cx>, _: Args) -> Answer {
     match action.as_str() {
         Some("login") => {
             let (Some(login), Some(password)) = (decode(&data, "encoded_email"), decode(&data, "encoded_password")) else { return wrong() };
-            let Some(user) = ldap::authenticate(&cx.app, q, login, password).await? else {
+            let Some(user) = ldap::authenticate(&cx.app, q, &cx.req.address, login, password).await? else {
                 return Ok(Resp::text(401, "Authentication failed"));
             };
             cx.set_cookie(django::login(q, secret, &user, old).await?);

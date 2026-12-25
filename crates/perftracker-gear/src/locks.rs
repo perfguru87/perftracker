@@ -1,5 +1,5 @@
 //! The locks of the hosts: nobody else runs tests there
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::Duration;
 use sea_orm::{ColumnTrait, Condition, Order};
@@ -67,8 +67,26 @@ pub fn parse(data: &J) -> Res<Change> {
     Ok(Change { title: title.into(), hosts, type_name, planned_dur_hrs: hours as i32 })
 }
 
+/// Locks the rows of these hosts and of the ones of the lock, so two users can't lock the same host at the same time.
+/// The order is always the same, otherwise two transactions could wait for each other
+async fn take_hosts<R: DBRunner>(q: Q<'_, R>, lock: i32, hosts: &[i64]) -> Res<HashMap<i64, host::Model>> {
+    let linked = q
+        .select::<lock_host::Entity>(lock_host::Column::HwfarmnodemodelId, all_of().add(lock_host::Column::HwfarmnodelockmodelId.eq(lock)));
+    let own = Condition::any().add(host::Column::LockedById.eq(lock)).add(in_select(host::Column::Id, linked));
+    let mut ids: BTreeSet<i32> = hosts.iter().map(|id| int4(*id)).collect();
+    ids.extend(q.all::<host::Entity>(own, &[]).await?.iter().map(|h| h.id));
+    let mut ret = HashMap::new();
+    for part in ids.into_iter().collect::<Vec<_>>().chunks(1000) {
+        let part = all_of().add(host::Column::Id.is_in(part.iter().copied()));
+        let found = q.find::<host::Entity>(part).order_by(host::Column::Id, Order::Asc).lock_exclusive().all(q.run).await?;
+        ret.extend(found.into_iter().map(|h| (i64::from(h.id), h)));
+    }
+    Ok(ret)
+}
+
 /// Sets which hosts are locked by this lock now
 pub async fn lock_hosts<R: DBRunner>(q: Q<'_, R>, lock: &Model) -> Res<()> {
+    take_hosts(q, lock.id, &[]).await?;
     let set = |id| host::ActiveModel { locked_by_id: Set(id), ..Default::default() };
     q.update::<host::Entity>(set(None), all_of().add(host::Column::LockedById.eq(lock.id))).await?;
     let now = py::now();
@@ -117,17 +135,18 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, lock: Option<Model>, change: &Chan
     }
     lock.planned_dur_hrs = change.planned_dur_hrs;
 
-    let mut ids: Vec<i32> = vec![];
+    if !is_new {
+        // Before its hosts, like in unlock()
+        q.find::<Entity>(all_of().add(Column::Id.eq(lock.id))).lock_exclusive().one(q.run).await?;
+    }
+    let hosts = take_hosts(q, lock.id, &change.hosts).await?;
+    let mut ids: BTreeSet<i32> = BTreeSet::new();
     for id in &change.hosts {
-        // The row is locked, so two users can't lock the same host at the same time
-        let found = q.find::<host::Entity>(all_of().add(host::Column::Id.eq(int4(*id)))).lock_exclusive().one(q.run).await?;
-        let Some(host) = found else { return suspicious(format!("Hw node #{id} doesn't exist")) };
+        let Some(host) = hosts.get(id) else { return suspicious(format!("Hw node #{id} doesn't exist")) };
         if let Some(other) = host.locked_by_id.filter(|other| *other != lock.id) {
             return suspicious(format!("Hw node #{id} is already locked by lock #{other}"));
         }
-        if !ids.contains(&host.id) {
-            ids.push(host.id);
-        }
+        ids.insert(host.id);
     }
     if is_new {
         let am = ActiveModel {

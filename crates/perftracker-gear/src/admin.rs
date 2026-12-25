@@ -436,7 +436,13 @@ pub async fn login(cx: Arc<Cx>, _: Args) -> Answer {
     let name = form.text("username").trim().to_owned();
     let conn = cx.conn()?;
     let q = users(cx.q(&conn));
-    let found = ldap::authenticate(&cx.app, q, name.clone(), form.text("password").to_owned()).await?;
+    let found = match ldap::authenticate(&cx.app, q, &cx.req.address, name.clone(), form.text("password").to_owned()).await {
+        Err(Error::Resp(busy)) if busy.status == http::StatusCode::TOO_MANY_REQUESTS => {
+            let page = obj! {"next" => next, "username" => name, "error" => busy.text};
+            return render(&cx, 429, "admin/login.html", "Log in", &[], page);
+        }
+        found => found?,
+    };
     let Some(user) = found.filter(|u| u.is_staff) else {
         tracing::warn!("a wrong login to the admin site");
         let error = "Please enter the correct username and password for a staff account. Note that both fields may be case-sensitive.";

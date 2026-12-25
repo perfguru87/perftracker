@@ -22,6 +22,7 @@ mod hosts;
 mod identity;
 mod job;
 mod ldap;
+mod limits;
 mod locks;
 mod metrics;
 mod migrations;

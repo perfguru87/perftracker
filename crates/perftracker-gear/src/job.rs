@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use chrono::Duration;
@@ -12,6 +12,7 @@ use crate::dbtypes::Uuid;
 use crate::entity::job::{ActiveModel, Column, Entity, Model};
 use crate::entity::{env_node, project, regression, test as test_entity};
 use crate::error::{Error, Res, suspicious};
+use crate::limits::heavy;
 use crate::py::{self, Dict, J, Parsed, PtJson, Time, time_drf};
 use crate::test::{self, Counters, Unique};
 use crate::{artifact, env_node as env, obj, project as projects, regression as regr};
@@ -225,7 +226,7 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
         job.planned_tests = (&parse_planned_tests(data.get("planned_tests"))?).into();
     }
     let env_nodes = j.objects("env_nodes")?;
-    let tests_json = j.objects("tests")?;
+    let tests_json = heavy(|| j.objects("tests"))?;
     test::create_groups(q, test::group_tags(tests_json.iter())).await?;
 
     // `tests` are the ones to keep, `saved` are the same tests as they are in the database
@@ -261,28 +262,31 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     }
     let new: Vec<Uuid> = given.iter().map(|(u, _)| *u).filter(|u| !index.contains_key(u) && !to_delete.contains_key(u)).collect();
     let others = test::known_uuids(q, &new).await?;
-    for (uuid, t) in given {
-        let n = match index.get(&uuid) {
-            Some(&n) => n,
-            None => {
-                if let Some(old) = to_delete.remove(&uuid) {
-                    tests.push(old.clone());
-                    saved.push(Some(old));
-                } else {
-                    if others.contains(&uuid) {
-                        return suspicious(format!("test {uuid} belongs to another job"));
+    heavy(|| {
+        for (uuid, t) in given {
+            let n = match index.get(&uuid) {
+                Some(&n) => n,
+                None => {
+                    if let Some(old) = to_delete.remove(&uuid) {
+                        tests.push(old.clone());
+                        saved.push(Some(old));
+                    } else {
+                        if others.contains(&uuid) {
+                            return suspicious(format!("test {uuid} belongs to another job"));
+                        }
+                        seq_num = test::int32(i64::from(seq_num) + 1)?;
+                        tests.push(test::new(uuid, seq_num, job.id));
+                        saved.push(None);
                     }
-                    seq_num = test::int32(i64::from(seq_num) + 1)?;
-                    tests.push(test::new(uuid, seq_num, job.id));
-                    saved.push(None);
+                    index.insert(uuid, tests.len() - 1);
+                    tests.len() - 1
                 }
-                index.insert(uuid, tests.len() - 1);
-                tests.len() - 1
-            }
-        };
-        test::update(&mut tests[n], t)?;
-        unique.check(&tests, n)?;
-    }
+            };
+            test::update(&mut tests[n], t)?;
+            unique.check(&tests, n)?;
+        }
+        Ok(())
+    })?;
 
     job.suite_name = j.str("suite_name");
     job.suite_ver = j.str("suite_ver");
@@ -323,7 +327,7 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     }
     // An existing job is saved only in the end: its locked row would block the heartbeats until then
 
-    env::replace(q, job.id, &env_nodes).await?;
+    env::replace(q, job.id, env_nodes).await?;
 
     set_counters(&mut job, &test::count(tests.iter()));
     test::delete(q, &extra).await?;
@@ -386,30 +390,31 @@ pub async fn patch_tests<R: DBRunner>(q: Q<'_, R>, project: i64, uuid: Uuid, dat
     for t in test::by_uuids(q, job.id, &known).await? {
         changed.insert(index[&t.uuid], t);
     }
-    for (uuid, t) in uuids.into_iter().zip(given) {
-        let n = match index.get(&uuid) {
-            Some(&n) => n,
-            None => {
-                if others.contains(&uuid) {
-                    return suspicious(format!("test {uuid} belongs to another job"));
+    heavy(|| {
+        let mut last = tests.iter().map(|t| t.seq_num).max().unwrap_or(0);
+        for (uuid, t) in uuids.into_iter().zip(given) {
+            let n = match index.get(&uuid) {
+                Some(&n) => n,
+                None => {
+                    if others.contains(&uuid) {
+                        return suspicious(format!("test {uuid} belongs to another job"));
+                    }
+                    let model = test::new(uuid, test::int32(i64::from(last) + 1)?, job.id);
+                    tests.push((&model).into());
+                    changed.insert(tests.len() - 1, model);
+                    index.insert(uuid, tests.len() - 1);
+                    tests.len() - 1
                 }
-                let seq_num = test::int32(i64::from(tests.iter().map(|t| t.seq_num).max().unwrap_or(0)) + 1)?;
-                let model = test::new(uuid, seq_num, job.id);
-                tests.push((&model).into());
-                changed.insert(tests.len() - 1, model);
-                index.insert(uuid, tests.len() - 1);
-                tests.len() - 1
+            };
+            if let Some(model) = changed.get_mut(&n) {
+                test::update(model, t)?;
+                tests[n] = (&*model).into();
+                last = last.max(model.seq_num); // the test can have its own number
             }
-        };
-        if let Some(model) = changed.get_mut(&n) {
-            test::update(model, t)?;
-            tests[n] = (&*model).into();
         }
-    }
-    let mut unique = Unique::default();
-    for n in 0..tests.len() {
-        unique.check(&tests, n)?;
-    }
+        let mut unique = Unique::default();
+        (0..tests.len()).try_for_each(|n| unique.check(&tests, n))
+    })?;
     test::save(q, changed.into_values().collect()).await?;
 
     let now = py::now();
@@ -652,20 +657,22 @@ pub fn safe_name(name: &str) -> String {
 
 /// The categories of the tests that the charts of a running job are going to have
 pub struct Planned {
-    plan: Vec<(String, String, Vec<String>)>,
+    /// The categories by the group and the tag
+    plan: HashMap<(String, String), Vec<String>>,
     previous: HashMap<(String, String), Vec<String>>,
 }
 
 impl Planned {
     pub async fn load<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<Self> {
-        let mut ret = Planned { plan: vec![], previous: HashMap::new() };
+        let mut ret = Planned { plan: HashMap::new(), previous: HashMap::new() };
         if !matches!(status(job).name.as_str(), RUNNING | STALE) {
             return Ok(ret); // it will not run the rest of its plan
         }
         let text = |v: &serde_json::Value, key: &str| v.get(key).and_then(|v| v.as_str()).unwrap_or("").to_owned();
         for p in job.planned_tests.as_array().into_iter().flatten() {
             let categories = p.get("categories").and_then(|c| c.as_array()).into_iter().flatten();
-            ret.plan.push((text(p, "group"), text(p, "tag"), categories.filter_map(|c| c.as_str().map(str::to_owned)).collect()));
+            let categories = categories.filter_map(|c| c.as_str().map(str::to_owned)).collect();
+            ret.plan.entry((text(p, "group"), text(p, "tag"))).or_insert(categories);
         }
         let Some(cmdline) = job.cmdline.as_ref().filter(|c| !c.is_empty()) else { return Ok(ret) };
         // If the client has not sent the plan, it is the same as in the last completed run of the same command
@@ -693,11 +700,13 @@ impl Planned {
 
     /// `tested` are the categories that the chart already has. If the previous run had no such ones, it was a different run
     pub fn categories(&self, group: &str, tag: &str, tested: &[&str]) -> Vec<String> {
-        if let Some((_, _, categories)) = self.plan.iter().find(|(g, t, _)| g == group && t == tag) {
+        let key = (group.to_owned(), tag.to_owned());
+        if let Some(categories) = self.plan.get(&key) {
             return categories.clone();
         }
-        let known = self.previous.get(&(group.to_owned(), tag.to_owned()));
-        known.filter(|known| tested.iter().all(|t| known.iter().any(|k| k == t))).cloned().unwrap_or_default()
+        let Some(previous) = self.previous.get(&key) else { return vec![] };
+        let known: HashSet<&str> = previous.iter().map(String::as_str).collect();
+        if tested.iter().all(|t| known.contains(t)) { previous.clone() } else { vec![] }
     }
 }
 

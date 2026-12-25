@@ -1,13 +1,16 @@
 //! The addresses. They are the same as the Python server (0.5) had, and are checked by the same rules
 use std::collections::BTreeMap;
+use std::net::{IpAddr, SocketAddr};
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use axum::Router;
-use axum::extract::Request;
+use axum::body::Body;
+use axum::extract::{ConnectInfo, Request};
 use axum::response::{IntoResponse, Response};
+use bytes::Bytes;
 use futures_util::FutureExt;
 use http::{Method, StatusCode, header};
 use toolkit::api::OpenApiRegistry;
@@ -18,7 +21,7 @@ use crate::app::App;
 use crate::error::{Error, Res};
 use crate::metrics::Record;
 use crate::web::{Cx, Flashes, Req, Resp};
-use crate::{admin, django, identity, pages, py, security, views};
+use crate::{admin, django, identity, limits, pages, py, security, views};
 
 /// The parts of the address of a request
 #[derive(Debug, Default, Clone)]
@@ -357,20 +360,14 @@ async fn handle(app: Arc<App>, request: Request) -> Response {
                 (String::new(), Err(Error::Http404))
             }
         }
-        Some((route, args)) => match axum::body::to_bytes(body, usize::MAX).await {
-            Err(e) => {
-                tracing::warn!("can't read the body of a request: {e}");
-                let too_large = std::error::Error::source(&e).is_some_and(|e| e.to_string().contains("limit"));
-                (view_name(route, &args), Ok(Resp::text(if too_large { 413 } else { 400 }, "Can't read the request, it can be too large")))
-            }
-            Ok(body) => {
-                let query = form_urlencoded::parse(raw_query.as_bytes()).into_owned().collect();
-                // The body of an answer to HEAD is dropped by the server
-                let method = if method == Method::HEAD { Method::GET } else { method.clone() };
-                let req = Req { method, path: path.clone(), raw_query, query, headers: parts.headers, body };
-                (view_name(route, &args), run(&app, route, args, req).await)
-            }
-        },
+        Some((route, args)) => {
+            let query = form_urlencoded::parse(raw_query.as_bytes()).into_owned().collect();
+            // The body of an answer to HEAD is dropped by the server
+            let method = if method == Method::HEAD { Method::GET } else { method.clone() };
+            let address = address(&parts);
+            let req = Req { method, path: path.clone(), raw_query, query, headers: parts.headers, body: Bytes::new(), address };
+            (view_name(route, &args), run(&app, route, args, req, body).await)
+        }
     };
     let resp = resp.unwrap_or_else(|e| error_page(&app, &method, &path, e));
     app.metrics.add(&Record {
@@ -409,10 +406,31 @@ fn percent(path: &str) -> String {
         .map_or_else(String::new, |(k, _)| k.into_owned())
 }
 
-async fn run(app: &Arc<App>, route: &Route, args: Args, req: Req) -> Res<Resp> {
-    let who =
-        identity::identify(app, &req, ["/metrics", "/admin/"].iter().any(|p| route.path.starts_with(p)) || route.path.ends_with("/auth"))
-            .await?;
+/// The address of the client. nginx tells it in a header, which counts only from a local network. Docker shows all clients of
+/// a published port as local ones, so without nginx the header can be false there
+fn address(parts: &http::request::Parts) -> String {
+    let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_canonical());
+    let is_proxy = peer.is_none_or(|ip| match ip {
+        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private(),
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local(),
+    });
+    let told = parts.headers.get("x-real-ip").and_then(|v| v.to_str().ok()?.trim().parse::<IpAddr>().ok());
+    told.filter(|_| is_proxy).or(peer).map_or_else(String::new, |ip| ip.to_string())
+}
+
+async fn run(app: &Arc<App>, route: &Route, args: Args, mut req: Req, body: Body) -> Res<Resp> {
+    let is_auth = route.path.ends_with("/auth");
+    let who = match identity::identify(app, &req, ["/metrics", "/admin/"].iter().any(|p| route.path.starts_with(p)) || is_auth).await {
+        Ok(who) => who,
+        Err(e) => {
+            limits::skip(body).await;
+            return Err(e);
+        }
+    };
+    // Only a name and a password. The gateway has a limit for the others
+    let max = if is_auth || route.path == "/admin/login/" { limits::SMALL_BODY } else { usize::MAX };
+    let (body, _permit) = app.bodies.read(body, max).await?;
+    req.body = body;
     let list = req.cookie(django::FLASH_COOKIE).map_or_else(Vec::new, |c| django::read_flashes(&app.config.secret_key, &c));
     let cx = Arc::new(Cx {
         app: app.clone(),

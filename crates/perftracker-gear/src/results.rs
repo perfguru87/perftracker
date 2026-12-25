@@ -4,6 +4,7 @@
 //!           'Submit events, 8 workers'
 //! Flavour : one of them, a line of a chart. It has the same tag in all jobs
 //! X axis  : the categories of the tests
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
@@ -16,6 +17,7 @@ use crate::db::{Q, all_of, in_select, int4};
 use crate::entity::{env_node, job, test};
 use crate::error::Res;
 use crate::job::{self as jobs, Planned};
+use crate::limits::heavy;
 use crate::py::{self, Dict, J, Time, time_json};
 use crate::server_log::LogErrors;
 use crate::{grafana, obj};
@@ -248,50 +250,58 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
     for (n, job) in jobs.iter().enumerate() {
         let mut tests = rows(q, all_of().add(test::Column::JobId.eq(job.id))).await?;
         tests.sort_by_key(|t| (t.seq_num, t.id));
-        for t in tests {
-            let mut tag = split_tag(&t.tag);
-            let mut key: Key = (t.group.clone(), tag.title.clone(), t.metrics.clone(), t.less_better, tag.unit.clone(), None);
-            let mut found = index.get(&key).copied();
-            if found.is_some_and(|f| list[f].flavours.get(&tag.number).is_some_and(|f| f.tag != t.tag)) {
-                // Another test looks the same without the number, e.g. 'Read, 8 threads' and 'Read 8 threads'
-                key.5 = Some(t.tag.clone());
-                tag.title.clone_from(&t.tag);
-                found = index.get(&key).copied();
+        // Where the categories of the flavours of this job are
+        let mut known: HashMap<(usize, i64, String), usize> = HashMap::new();
+        heavy(|| {
+            for t in tests {
+                let mut tag = split_tag(&t.tag);
+                let mut key: Key = (t.group.clone(), tag.title.clone(), t.metrics.clone(), t.less_better, tag.unit.clone(), None);
+                let mut found = index.get(&key).copied();
+                if found.is_some_and(|f| list[f].flavours.get(&tag.number).is_some_and(|f| f.tag != t.tag)) {
+                    // Another test looks the same without the number, e.g. 'Read, 8 threads' and 'Read 8 threads'
+                    key.5 = Some(t.tag.clone());
+                    tag.title.clone_from(&t.tag);
+                    found = index.get(&key).copied();
+                }
+                let found = found.unwrap_or_else(|| {
+                    let title = [&tag.title, &t.group, &tag.name].into_iter().find(|t| !t.is_empty()).cloned().unwrap_or_default();
+                    let family = Family {
+                        title,
+                        group: t.group.clone(),
+                        metrics: t.metrics.clone(),
+                        less_better: t.less_better,
+                        unit: tag.unit.clone(),
+                        flavours: vec![],
+                        x: vec![],
+                        numbers: None,
+                        x_unit: String::new(),
+                    };
+                    list.push(Building { family, flavours: BTreeMap::new() });
+                    index.insert(key, list.len() - 1);
+                    list.len() - 1
+                });
+                let place = known.entry((found, tag.number, t.category.clone()));
+                let flavour = list[found].flavours.entry(tag.number).or_insert_with(|| Flavour {
+                    name: tag.name.clone(),
+                    tag: t.tag.clone(),
+                    grafana: vec![String::new(); jobs.len()],
+                    tests: jobs.iter().map(|_| vec![]).collect(),
+                    cells: vec![],
+                });
+                let cell = Cell::new(&t, logs.as_ref().and_then(|l| l.count(job, t.begin, t.end)));
+                let own = &mut flavour.tests[n];
+                match place {
+                    Entry::Occupied(place) => own[*place.get()].1 = cell,
+                    Entry::Vacant(place) => {
+                        place.insert(own.len());
+                        own.push((t.category, cell));
+                    }
+                }
+                if flavour.grafana[n].is_empty() {
+                    flavour.grafana[n] = grafana::chart_url(&t.links, &comparison);
+                }
             }
-            let found = found.unwrap_or_else(|| {
-                let title = [&tag.title, &t.group, &tag.name].into_iter().find(|t| !t.is_empty()).cloned().unwrap_or_default();
-                let family = Family {
-                    title,
-                    group: t.group.clone(),
-                    metrics: t.metrics.clone(),
-                    less_better: t.less_better,
-                    unit: tag.unit.clone(),
-                    flavours: vec![],
-                    x: vec![],
-                    numbers: None,
-                    x_unit: String::new(),
-                };
-                list.push(Building { family, flavours: BTreeMap::new() });
-                index.insert(key, list.len() - 1);
-                list.len() - 1
-            });
-            let flavour = list[found].flavours.entry(tag.number).or_insert_with(|| Flavour {
-                name: tag.name.clone(),
-                tag: t.tag.clone(),
-                grafana: vec![String::new(); jobs.len()],
-                tests: jobs.iter().map(|_| vec![]).collect(),
-                cells: vec![],
-            });
-            let cell = Cell::new(&t, logs.as_ref().and_then(|l| l.count(job, t.begin, t.end)));
-            let own = &mut flavour.tests[n];
-            match own.iter_mut().find(|(category, _)| *category == t.category) {
-                Some((_, old)) => *old = cell,
-                None => own.push((t.category, cell)),
-            }
-            if flavour.grafana[n].is_empty() {
-                flavour.grafana[n] = grafana::chart_url(&t.links, &comparison);
-            }
-        }
+        });
     }
 
     let mut planned = vec![];
@@ -321,7 +331,7 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
         (family.x, family.numbers, family.x_unit) = (x.categories, x.numbers, x.unit);
         family
     };
-    Ok(list.into_iter().map(build).collect())
+    Ok(heavy(|| list.into_iter().map(build).collect()))
 }
 
 pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp: i32) -> Res<J> {
@@ -339,7 +349,7 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
             "flavours" => flavours, "x" => f.x, "numbers" => f.numbers, "x_unit" => f.x_unit,
         }
     });
-    let groups = J::List(groups.collect());
+    let groups = J::List(heavy(|| groups.collect()));
     let info = jobs.iter().map(|j| job_info(app, j, env.get(&j.id).map_or(&[], Vec::as_slice)));
     Ok(obj! {"jobs" => J::List(info.collect()), "groups" => groups})
 }
@@ -378,15 +388,18 @@ pub async fn history<R: DBRunner>(q: Q<'_, R>, tests: &[i64], jobs: &[i64]) -> R
     let mut ret: BTreeMap<&str, Vec<(String, Vec<J>)>> = tags.iter().map(|t| (t.as_str(), vec![])).collect();
     let mut found = rows(q, own().add(T::JobId.is_in(ids.iter().copied()))).await?;
     found.sort_by_key(|t| t.id);
-    for t in &found {
-        let Some(categories) = ret.get_mut(t.tag.as_str()) else { continue };
-        let n = categories.iter().position(|(c, _)| *c == t.category).unwrap_or_else(|| {
-            categories.push((t.category.clone(), vec![J::Null; ids.len()]));
-            categories.len() - 1
-        });
-        let cell = Cell::new(t, None);
-        categories[n].1[index[&t.job_id]] = cell.score.filter(|_| !cell.failed).into();
-    }
+    let mut known: HashMap<(&str, &str), usize> = HashMap::new();
+    heavy(|| {
+        for t in &found {
+            let Some(categories) = ret.get_mut(t.tag.as_str()) else { continue };
+            let n = *known.entry((&t.tag, &t.category)).or_insert_with(|| {
+                categories.push((t.category.clone(), vec![J::Null; ids.len()]));
+                categories.len() - 1
+            });
+            let cell = Cell::new(t, None);
+            categories[n].1[index[&t.job_id]] = cell.score.filter(|_| !cell.failed).into();
+        }
+    });
     let cond = all_of().add(job::Column::Id.is_in(ids.iter().copied()));
     let list = q.all::<job::Entity>(cond, &[(job::Column::Id, Order::Asc)]).await?;
     let list = list

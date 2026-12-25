@@ -179,7 +179,8 @@ pub async fn job(cx: Arc<Cx>, args: Args) -> Answer {
     let job = q.get::<job_entity::Entity>(args.id(0)).await?.ok_or(Error::Http404)?;
     if cx.req.has("as_json").is_some() {
         let name = format!("attachment; filename={}.json", jobs_db::filename(&job));
-        let json = jobs_db::detailed_json(q, &job).await?.dumps_pretty();
+        let json = jobs_db::detailed_json(q, &job).await?;
+        let json = crate::limits::heavy(|| json.dumps_pretty());
         return Ok(Resp::new(200, "application/json", json).with(header::CONTENT_DISPOSITION, &name));
     }
     if cx.req.has("as_xlsx").is_some() {

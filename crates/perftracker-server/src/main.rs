@@ -73,8 +73,18 @@ async fn serve(config: AppConfig) -> Result<()> {
     run_server(config).await
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+/// One CPU gives one thread by default. With several ones a long request does not stop the others: the system shares the CPU
+const MIN_THREADS: usize = 4;
+
+fn main() -> Result<()> {
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
+        runtime.worker_threads(std::thread::available_parallelism().map_or(1, usize::from).max(MIN_THREADS));
+    }
+    runtime.enable_all().build()?.block_on(run())
+}
+
+async fn run() -> Result<()> {
     let cli = Cli::parse();
     let path = cli.config.or_else(|| Some(PathBuf::from("config/perftracker.yaml")).filter(|p| p.is_file()));
     let mut config = AppConfig::load_or_default(path.as_ref())?;
