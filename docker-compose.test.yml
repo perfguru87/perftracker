@@ -1,36 +1,62 @@
-# Runs the tests against a throwaway PostgreSQL 16, see 'make test'.
+# 'make test-server': the tests of the server with PostgreSQL, SQLite and OpenLDAP.
 # It does not touch the containers and the data of docker-compose.yml
-name: perftracker-test
+name: perftracker-tests
 
 services:
   db:
     image: postgres:16
+    # Every test has a database of its own. They live as long as the container, so they need no disk
+    command: postgres -c max_connections=1000 -c fsync=off
     environment:
-      POSTGRES_USER: perftracker_user
       POSTGRES_PASSWORD: test
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
       # -h: the server listens on TCP only when it is completely initialized
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 1s
       timeout: 5s
       retries: 60
 
-  # The logs of the server are shown only for the tests that fail, see perftracker/tests/runner.py
-  test:
-    build: .
-    image: perftracker-test
-    command: >
-      sh -c "python manage.py check
-      && python manage.py makemigrations --check --dry-run
-      && python manage.py test --noinput --buffer --testrunner perftracker.tests.runner.BufferedLogsRunner perftracker.tests"
+  ldap:
+    build: tests/ldap
+    image: perftracker-test-ldap
     volumes:
-      - ./compose/perftracker/settings_local.py:/usr/src/app/perftracker_django/settings_local.py:ro
+      - ldap:/shared
+
+  test:
+    build:
+      context: .
+      target: tools
+    image: perftracker-test
+    working_dir: /src
+    # The unit tests, then the server as a whole: on PostgreSQL, then on SQLite
+    command:
+      - sh
+      - -c
+      - |
+        rc=0
+        cargo test --locked ${TESTS:-} || rc=1
+        TEST_POSTGRES= TEST_LDAP= cargo test --locked -p perftracker-server ${TESTS:-} || rc=1
+        exit $$rc
+    volumes:
+      - .:/src:ro
+      - target:/target
+      - registry:/usr/local/cargo/registry
+      - ldap:/shared:ro
     environment:
-      SECRET_KEY: test
-      DB_NAME: perftracker_user
-      DB_PASSWORD: test
+      CARGO_TARGET_DIR: /target
+      TEST_POSTGRES: postgres://postgres:test@db:5432
+      TEST_LDAP: ldap
+      TEST_LDAP_CA: /shared/ca.crt
     depends_on:
       db:
         condition: service_healthy
+      ldap:
+        condition: service_healthy
+
+volumes:
+  ldap:
+  # They make the next run faster
+  target:
+  registry:

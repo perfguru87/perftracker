@@ -1,0 +1,3 @@
+-- depends: perftracker.0048_envnodemodel_cpus_topology
+--- up
+--- down

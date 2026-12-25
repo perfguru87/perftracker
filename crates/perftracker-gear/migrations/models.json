@@ -1,0 +1,2905 @@
+[
+ {
+  "app": "admin",
+  "app_verbose": "Administration",
+  "model": "logentry",
+  "object": "LogEntry",
+  "table": "django_admin_log",
+  "verbose": "log entry",
+  "verbose_plural": "log entries",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "action_time",
+    "column": "action_time",
+    "type": "DateTimeField",
+    "verbose": "action time",
+    "readonly": true,
+    "default": "@now"
+   },
+   {
+    "name": "user",
+    "column": "user_id",
+    "type": "ForeignKey",
+    "verbose": "user",
+    "to": "auth.user",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "content_type",
+    "column": "content_type_id",
+    "type": "ForeignKey",
+    "verbose": "content type",
+    "null": true,
+    "blank": true,
+    "to": "contenttypes.contenttype",
+    "on_delete": "SET_NULL"
+   },
+   {
+    "name": "object_id",
+    "column": "object_id",
+    "type": "TextField",
+    "verbose": "object id",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "object_repr",
+    "column": "object_repr",
+    "type": "CharField",
+    "verbose": "object repr",
+    "max_length": 200
+   },
+   {
+    "name": "action_flag",
+    "column": "action_flag",
+    "type": "PositiveSmallIntegerField",
+    "verbose": "action flag",
+    "choices": [
+     [
+      1,
+      "Addition"
+     ],
+     [
+      2,
+      "Change"
+     ],
+     [
+      3,
+      "Deletion"
+     ]
+    ]
+   },
+   {
+    "name": "change_message",
+    "column": "change_message",
+    "type": "TextField",
+    "verbose": "change message",
+    "blank": true
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "auth",
+  "app_verbose": "Authentication and Authorization",
+  "model": "permission",
+  "object": "Permission",
+  "table": "auth_permission",
+  "verbose": "permission",
+  "verbose_plural": "permissions",
+  "unique_together": [
+   [
+    "content_type",
+    "codename"
+   ]
+  ],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "max_length": 255
+   },
+   {
+    "name": "content_type",
+    "column": "content_type_id",
+    "type": "ForeignKey",
+    "verbose": "content type",
+    "to": "contenttypes.contenttype",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "codename",
+    "column": "codename",
+    "type": "CharField",
+    "verbose": "codename",
+    "max_length": 100
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "auth",
+  "app_verbose": "Authentication and Authorization",
+  "model": "group",
+  "object": "Group",
+  "table": "auth_group",
+  "verbose": "group",
+  "verbose_plural": "groups",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "unique": true,
+    "max_length": 150
+   }
+  ],
+  "many": [
+   {
+    "name": "permissions",
+    "verbose": "permissions",
+    "help": "",
+    "to": "auth.permission",
+    "blank": true,
+    "table": "auth_group_permissions",
+    "from_column": "group_id",
+    "to_column": "permission_id",
+    "readonly": false
+   }
+  ]
+ },
+ {
+  "app": "auth",
+  "app_verbose": "Authentication and Authorization",
+  "model": "user",
+  "object": "User",
+  "table": "auth_user",
+  "verbose": "user",
+  "verbose_plural": "users",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "password",
+    "column": "password",
+    "type": "CharField",
+    "verbose": "password",
+    "max_length": 128
+   },
+   {
+    "name": "last_login",
+    "column": "last_login",
+    "type": "DateTimeField",
+    "verbose": "last login",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "is_superuser",
+    "column": "is_superuser",
+    "type": "BooleanField",
+    "verbose": "superuser status",
+    "help": "Designates that this user has all permissions without explicitly assigning them.",
+    "default": false
+   },
+   {
+    "name": "username",
+    "column": "username",
+    "type": "CharField",
+    "verbose": "username",
+    "help": "Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
+    "unique": true,
+    "max_length": 150
+   },
+   {
+    "name": "first_name",
+    "column": "first_name",
+    "type": "CharField",
+    "verbose": "first name",
+    "blank": true,
+    "max_length": 150
+   },
+   {
+    "name": "last_name",
+    "column": "last_name",
+    "type": "CharField",
+    "verbose": "last name",
+    "blank": true,
+    "max_length": 150
+   },
+   {
+    "name": "email",
+    "column": "email",
+    "type": "CharField",
+    "verbose": "email address",
+    "blank": true,
+    "max_length": 254
+   },
+   {
+    "name": "is_staff",
+    "column": "is_staff",
+    "type": "BooleanField",
+    "verbose": "staff status",
+    "help": "Designates whether the user can log into this admin site.",
+    "default": false
+   },
+   {
+    "name": "is_active",
+    "column": "is_active",
+    "type": "BooleanField",
+    "verbose": "active",
+    "help": "Designates whether this user should be treated as active. Unselect this instead of deleting accounts.",
+    "default": true
+   },
+   {
+    "name": "date_joined",
+    "column": "date_joined",
+    "type": "DateTimeField",
+    "verbose": "date joined",
+    "default": "@now"
+   }
+  ],
+  "many": [
+   {
+    "name": "groups",
+    "verbose": "groups",
+    "help": "The groups this user belongs to. A user will get all permissions granted to each of their groups.",
+    "to": "auth.group",
+    "blank": true,
+    "table": "auth_user_groups",
+    "from_column": "user_id",
+    "to_column": "group_id",
+    "readonly": false
+   },
+   {
+    "name": "user_permissions",
+    "verbose": "user permissions",
+    "help": "Specific permissions for this user.",
+    "to": "auth.permission",
+    "blank": true,
+    "table": "auth_user_user_permissions",
+    "from_column": "user_id",
+    "to_column": "permission_id",
+    "readonly": false
+   }
+  ]
+ },
+ {
+  "app": "contenttypes",
+  "app_verbose": "Content Types",
+  "model": "contenttype",
+  "object": "ContentType",
+  "table": "django_content_type",
+  "verbose": "content type",
+  "verbose_plural": "content types",
+  "unique_together": [
+   [
+    "app_label",
+    "model"
+   ]
+  ],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "app_label",
+    "column": "app_label",
+    "type": "CharField",
+    "verbose": "app label",
+    "max_length": 100
+   },
+   {
+    "name": "model",
+    "column": "model",
+    "type": "CharField",
+    "verbose": "python model class name",
+    "max_length": 100
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "sessions",
+  "app_verbose": "Sessions",
+  "model": "session",
+  "object": "Session",
+  "table": "django_session",
+  "verbose": "session",
+  "verbose_plural": "sessions",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "session_key",
+    "column": "session_key",
+    "type": "CharField",
+    "verbose": "session key",
+    "primary_key": true,
+    "max_length": 40
+   },
+   {
+    "name": "session_data",
+    "column": "session_data",
+    "type": "TextField",
+    "verbose": "session data"
+   },
+   {
+    "name": "expire_date",
+    "column": "expire_date",
+    "type": "DateTimeField",
+    "verbose": "expire date",
+    "index": true
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "projectmodel",
+  "object": "ProjectModel",
+  "table": "perftracker_projectmodel",
+  "verbose": "PerfTracker Project",
+  "verbose_plural": "PerfTracker Projects",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "help": "Project name: Browsers, Clients, Servers...",
+    "max_length": 64
+   },
+   {
+    "name": "description",
+    "column": "description",
+    "type": "CharField",
+    "verbose": "description",
+    "help": "Project description",
+    "max_length": 256
+   },
+   {
+    "name": "nav_prio",
+    "column": "nav_prio",
+    "type": "IntegerField",
+    "verbose": "nav prio",
+    "help": "Priority in the navigation dropdown list (1 - top, 100 - bottom)"
+   },
+   {
+    "name": "nav_visible",
+    "column": "nav_visible",
+    "type": "BooleanField",
+    "verbose": "nav visible",
+    "help": "Do display in the navigation bar",
+    "default": true
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "artifactmetamodel",
+  "object": "ArtifactMetaModel",
+  "table": "perftracker_artifactmetamodel",
+  "verbose": "artifact meta model",
+  "verbose_plural": "artifact meta models",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "uuid",
+    "column": "uuid",
+    "type": "UUIDField",
+    "verbose": "uuid",
+    "help": "Artifact file uuid",
+    "readonly": true,
+    "index": true
+   },
+   {
+    "name": "filename",
+    "column": "filename",
+    "type": "CharField",
+    "verbose": "filename",
+    "help": "Artifact file name (for download)",
+    "max_length": 128,
+    "default": "artifact"
+   },
+   {
+    "name": "description",
+    "column": "description",
+    "type": "CharField",
+    "verbose": "description",
+    "help": "Artifact description",
+    "max_length": 256
+   },
+   {
+    "name": "mime",
+    "column": "mime",
+    "type": "CharField",
+    "verbose": "mime",
+    "help": "Artifact file mime type",
+    "max_length": 255,
+    "default": ""
+   },
+   {
+    "name": "deleted",
+    "column": "deleted",
+    "type": "BooleanField",
+    "verbose": "deleted",
+    "help": "Artifact is deleted",
+    "blank": true,
+    "default": false,
+    "index": true
+   },
+   {
+    "name": "uploaded_dt",
+    "column": "uploaded_dt",
+    "type": "DateTimeField",
+    "verbose": "uploaded dt",
+    "help": "Datetime when artifact was uploaded",
+    "default": "@now"
+   },
+   {
+    "name": "ttl_days",
+    "column": "ttl_days",
+    "type": "IntegerField",
+    "verbose": "ttl days",
+    "help": "Artifact time to live (days)",
+    "default": 180
+   },
+   {
+    "name": "deleted_dt",
+    "column": "deleted_dt",
+    "type": "DateTimeField",
+    "verbose": "deleted dt",
+    "help": "Datetime when artifact was deleted by garbage collector",
+    "null": true,
+    "blank": true,
+    "default": null
+   },
+   {
+    "name": "expires_dt",
+    "column": "expires_dt",
+    "type": "DateTimeField",
+    "verbose": "expires dt",
+    "help": "Datetime when artifact can be deleted by GC",
+    "index": true
+   },
+   {
+    "name": "size",
+    "column": "size",
+    "type": "IntegerField",
+    "verbose": "size",
+    "help": "Artifact file size in bytes"
+   },
+   {
+    "name": "inline",
+    "column": "inline",
+    "type": "BooleanField",
+    "verbose": "inline",
+    "help": "View document in browser (do not download)",
+    "default": false
+   },
+   {
+    "name": "compression",
+    "column": "compression",
+    "type": "BooleanField",
+    "verbose": "compression",
+    "help": "Decompress on download/view",
+    "default": false
+   },
+   {
+    "name": "kind",
+    "column": "kind",
+    "type": "CharField",
+    "verbose": "kind",
+    "help": "What the file is: server_log or client_log of a test, empty for any other file",
+    "blank": true,
+    "max_length": 16,
+    "default": "",
+    "index": true
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "artifactlinkmodel",
+  "object": "ArtifactLinkModel",
+  "table": "perftracker_artifactlinkmodel",
+  "verbose": "artifact link model",
+  "verbose_plural": "artifact link models",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "artifact",
+    "column": "artifact_id",
+    "type": "ForeignKey",
+    "verbose": "artifact",
+    "help": "Artifact",
+    "to": "perftracker.artifactmetamodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "linked_uuid",
+    "column": "linked_uuid",
+    "type": "UUIDField",
+    "verbose": "linked uuid",
+    "help": "any object uuid",
+    "readonly": true,
+    "index": true
+   },
+   {
+    "name": "deleted",
+    "column": "deleted",
+    "type": "BooleanField",
+    "verbose": "deleted",
+    "help": "Artifact link is deleted",
+    "blank": true,
+    "default": false,
+    "index": true
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "artifactlogerrorsmodel",
+  "object": "ArtifactLogErrorsModel",
+  "table": "perftracker_artifactlogerrorsmodel",
+  "verbose": "artifact log errors model",
+  "verbose_plural": "artifact log errors models",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "artifact",
+    "column": "artifact_id",
+    "type": "OneToOneField",
+    "verbose": "artifact",
+    "primary_key": true,
+    "to": "perftracker.artifactmetamodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "uploaded_dt",
+    "column": "uploaded_dt",
+    "type": "DateTimeField",
+    "verbose": "uploaded dt",
+    "help": "The artifact was uploaded at this time, another time means another file"
+   },
+   {
+    "name": "times",
+    "column": "times",
+    "type": "BinaryField",
+    "verbose": "times",
+    "help": "Sorted times of the lines with errors, 64-bit numbers of milliseconds",
+    "readonly": true
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "hwfarmnodemodel",
+  "object": "HwFarmNodeModel",
+  "table": "perftracker_hwfarmnodemodel",
+  "verbose": "Hw Node",
+  "verbose_plural": "Hw Nodes",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "help": "s1",
+    "max_length": 64
+   },
+   {
+    "name": "hostname",
+    "column": "hostname",
+    "type": "CharField",
+    "verbose": "hostname",
+    "help": "s1.perfteam.example.com",
+    "max_length": 256
+   },
+   {
+    "name": "hw_uuid",
+    "column": "hw_uuid",
+    "type": "UUIDField",
+    "verbose": "hw uuid",
+    "help": "Set by test suites that register their host",
+    "null": true,
+    "blank": true,
+    "unique": true
+   },
+   {
+    "name": "purpose",
+    "column": "purpose",
+    "type": "CharField",
+    "verbose": "purpose",
+    "help": "a test server",
+    "null": true,
+    "blank": true,
+    "max_length": 256,
+    "default": null
+   },
+   {
+    "name": "ip",
+    "column": "ip",
+    "type": "CharField",
+    "verbose": "ip",
+    "help": "10.0.0.1",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "hidden",
+    "column": "hidden",
+    "type": "BooleanField",
+    "verbose": "hidden",
+    "help": "Set to True to hide from the nodes list",
+    "default": false
+   },
+   {
+    "name": "order",
+    "column": "order",
+    "type": "IntegerField",
+    "verbose": "order",
+    "help": "Node order on the dashboard",
+    "blank": true,
+    "default": 10
+   },
+   {
+    "name": "ssh_user",
+    "column": "ssh_user",
+    "type": "CharField",
+    "verbose": "ssh user",
+    "help": "user",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "ssh_passwd",
+    "column": "ssh_passwd",
+    "type": "CharField",
+    "verbose": "ssh passwd",
+    "help": "passwd",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "ipmi_ip",
+    "column": "ipmi_ip",
+    "type": "CharField",
+    "verbose": "ipmi ip",
+    "help": "10.0.0.1",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "ipmi_user",
+    "column": "ipmi_user",
+    "type": "CharField",
+    "verbose": "ipmi user",
+    "help": "user",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "ipmi_passwd",
+    "column": "ipmi_passwd",
+    "type": "CharField",
+    "verbose": "ipmi passwd",
+    "help": "passwd",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "locked_by",
+    "column": "locked_by_id",
+    "type": "ForeignKey",
+    "verbose": "locked by",
+    "help": "Host is locked by given lock",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.hwfarmnodelockmodel",
+    "on_delete": "SET_NULL"
+   },
+   {
+    "name": "icon_url",
+    "column": "icon_url",
+    "type": "CharField",
+    "verbose": "icon url",
+    "help": "HW node icon URL",
+    "blank": true,
+    "max_length": 512
+   },
+   {
+    "name": "dashboard",
+    "column": "dashboard",
+    "type": "CharField",
+    "verbose": "dashboard",
+    "help": "Node dashboard link (e.g. Grafana)",
+    "blank": true,
+    "max_length": 512
+   },
+   {
+    "name": "details_url",
+    "column": "details_url",
+    "type": "CharField",
+    "verbose": "details url",
+    "help": "Node details URL",
+    "blank": true,
+    "max_length": 512
+   },
+   {
+    "name": "notes",
+    "column": "notes",
+    "type": "CharField",
+    "verbose": "notes",
+    "help": "HW node notes",
+    "blank": true,
+    "max_length": 512
+   },
+   {
+    "name": "description",
+    "column": "description",
+    "type": "TextField",
+    "verbose": "description",
+    "help": "HW node description",
+    "blank": true
+   },
+   {
+    "name": "inv_id",
+    "column": "inv_id",
+    "type": "CharField",
+    "verbose": "inv id",
+    "help": "Inventory ID",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "phys_location",
+    "column": "phys_location",
+    "type": "CharField",
+    "verbose": "phys location",
+    "help": "4-2-1-15",
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "vendor",
+    "column": "vendor",
+    "type": "CharField",
+    "verbose": "vendor",
+    "help": "HP",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "model",
+    "column": "model",
+    "type": "CharField",
+    "verbose": "model",
+    "help": "Proliant DL380",
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "os",
+    "column": "os",
+    "type": "CharField",
+    "verbose": "os",
+    "help": "ESXi",
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "numa_nodes",
+    "column": "numa_nodes",
+    "type": "IntegerField",
+    "verbose": "numa nodes",
+    "help": "2",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "cpus_count",
+    "column": "cpus_count",
+    "type": "IntegerField",
+    "verbose": "cpus count",
+    "help": "16",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "ram_gb",
+    "column": "ram_gb",
+    "type": "FloatField",
+    "verbose": "ram gb",
+    "help": "32",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "network_gbs",
+    "column": "network_gbs",
+    "type": "FloatField",
+    "verbose": "network gbs",
+    "help": "10",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "storage_tb",
+    "column": "storage_tb",
+    "type": "FloatField",
+    "verbose": "storage tb",
+    "help": "3.2",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "cpu_info",
+    "column": "cpu_info",
+    "type": "CharField",
+    "verbose": "cpu info",
+    "help": "16 (2Sx4Cx2T) @ 2.5GHz, Intel E5450 v2",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "ram_info",
+    "column": "ram_info",
+    "type": "CharField",
+    "verbose": "ram info",
+    "help": "32G (1333 GHz)",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "network_info",
+    "column": "network_info",
+    "type": "CharField",
+    "verbose": "network info",
+    "help": "10GBit X710-DA2",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "storage_info",
+    "column": "storage_info",
+    "type": "CharField",
+    "verbose": "storage info",
+    "help": "RAID0, 4x SATA 7200rpm",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "cpu_score_up",
+    "column": "cpu_score_up",
+    "type": "FloatField",
+    "verbose": "cpu score up",
+    "help": "1.01",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "ram_score_up",
+    "column": "ram_score_up",
+    "type": "FloatField",
+    "verbose": "ram score up",
+    "help": "1.85",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "disk_score_up",
+    "column": "disk_score_up",
+    "type": "FloatField",
+    "verbose": "disk score up",
+    "help": "0.92",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "network_score_up",
+    "column": "network_score_up",
+    "type": "FloatField",
+    "verbose": "network score up",
+    "help": "1.21",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "storage_flush_per_sec_up",
+    "column": "storage_flush_per_sec_up",
+    "type": "IntegerField",
+    "verbose": "storage flush per sec up",
+    "help": "20124",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "cpu_score_smp",
+    "column": "cpu_score_smp",
+    "type": "FloatField",
+    "verbose": "cpu score smp",
+    "help": "1.01",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "ram_score_smp",
+    "column": "ram_score_smp",
+    "type": "FloatField",
+    "verbose": "ram score smp",
+    "help": "1.85",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "disk_score_smp",
+    "column": "disk_score_smp",
+    "type": "FloatField",
+    "verbose": "disk score smp",
+    "help": "0.92",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "network_score_smp",
+    "column": "network_score_smp",
+    "type": "FloatField",
+    "verbose": "network score smp",
+    "help": "1.21",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "storage_flush_per_sec_smp",
+    "column": "storage_flush_per_sec_smp",
+    "type": "IntegerField",
+    "verbose": "storage flush per sec smp",
+    "help": "20124",
+    "null": true,
+    "blank": true
+   }
+  ],
+  "many": [
+   {
+    "name": "projects",
+    "verbose": "projects",
+    "help": "Project",
+    "to": "perftracker.projectmodel",
+    "blank": false,
+    "table": "perftracker_hwfarmnodemodel_projects",
+    "from_column": "hwfarmnodemodel_id",
+    "to_column": "projectmodel_id",
+    "readonly": false
+   }
+  ]
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "hwchassismodel",
+  "object": "HwChassisModel",
+  "table": "perftracker_hwchassismodel",
+  "verbose": "Host",
+  "verbose_plural": "Hosts",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "model",
+    "column": "model",
+    "type": "CharField",
+    "verbose": "model",
+    "help": "Dell Rx730, Azure D3v2",
+    "null": true,
+    "blank": true,
+    "max_length": 64,
+    "index": true
+   },
+   {
+    "name": "hw_uuid",
+    "column": "hw_uuid",
+    "type": "CharField",
+    "verbose": "hw uuid",
+    "help": "80A21512-79BA-12C3-0083-E12089140FA2",
+    "null": true,
+    "blank": true,
+    "max_length": 64,
+    "index": true
+   },
+   {
+    "name": "serial_num",
+    "column": "serial_num",
+    "type": "CharField",
+    "verbose": "serial num",
+    "help": "123456-789",
+    "null": true,
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "numa_nodes",
+    "column": "numa_nodes",
+    "type": "IntegerField",
+    "verbose": "numa nodes",
+    "help": "Number of numa nodes",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "ram_info",
+    "column": "ram_info",
+    "type": "CharField",
+    "verbose": "ram info",
+    "help": "DDR3 @ 1333MHz",
+    "null": true,
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "cpu_info",
+    "column": "cpu_info",
+    "type": "CharField",
+    "verbose": "cpu info",
+    "help": "Intel Xeon Processor E5450 12M Cache, 3.00 GHz, 1333 MHz FSB",
+    "blank": true,
+    "max_length": 128
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "envnodetypemodel",
+  "object": "EnvNodeTypeModel",
+  "table": "perftracker_envnodetypemodel",
+  "verbose": "Environment type",
+  "verbose_plural": "Environment types",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "help": "Host, KVM VM, k8s pod, docker image, cluster",
+    "max_length": 64,
+    "index": true
+   },
+   {
+    "name": "css",
+    "column": "css",
+    "type": "CharField",
+    "verbose": "css",
+    "help": "glyphicon glyphicon-tasks",
+    "null": true,
+    "blank": true,
+    "max_length": 256
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "envnodemodel",
+  "object": "EnvNodeModel",
+  "table": "perftracker_envnodemodel",
+  "verbose": "env node model",
+  "verbose_plural": "env node models",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "help": "server1",
+    "max_length": 128,
+    "index": true
+   },
+   {
+    "name": "uuid",
+    "column": "uuid",
+    "type": "UUIDField",
+    "verbose": "uuid",
+    "help": "env node uuid",
+    "index": true
+   },
+   {
+    "name": "version",
+    "column": "version",
+    "type": "CharField",
+    "verbose": "version",
+    "help": "CentOS7, 3.10.0-693.17.1.el7.x86_64",
+    "blank": true,
+    "max_length": 128,
+    "index": true
+   },
+   {
+    "name": "node_type",
+    "column": "node_type_id",
+    "type": "ForeignKey",
+    "verbose": "node type",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.envnodetypemodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "ip",
+    "column": "ip",
+    "type": "CharField",
+    "verbose": "ip",
+    "help": "192.168.0.1",
+    "blank": true,
+    "max_length": 32,
+    "index": true
+   },
+   {
+    "name": "hostname",
+    "column": "hostname",
+    "type": "CharField",
+    "verbose": "hostname",
+    "help": "server1.intranet.localdomain",
+    "blank": true,
+    "max_length": 256,
+    "index": true
+   },
+   {
+    "name": "params",
+    "column": "params",
+    "type": "CharField",
+    "verbose": "params",
+    "help": "DMA disabled",
+    "null": true,
+    "blank": true,
+    "max_length": 512
+   },
+   {
+    "name": "cpus",
+    "column": "cpus",
+    "type": "IntegerField",
+    "verbose": "cpus",
+    "help": "32",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "cpus_topology",
+    "column": "cpus_topology",
+    "type": "CharField",
+    "verbose": "cpus topology",
+    "help": "32 (2S x 8C x 2T)",
+    "null": true,
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "ram_mb",
+    "column": "ram_mb",
+    "type": "IntegerField",
+    "verbose": "ram mb",
+    "help": "131072",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "disk_gb",
+    "column": "disk_gb",
+    "type": "IntegerField",
+    "verbose": "disk gb",
+    "help": "4096",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "disk_iops",
+    "column": "disk_iops",
+    "type": "IntegerField",
+    "verbose": "disk iops",
+    "help": "Limit of disk operations per second, empty: no limit",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "disk_mbps",
+    "column": "disk_mbps",
+    "type": "IntegerField",
+    "verbose": "disk mbps",
+    "help": "Limit of disk throughput in MB/sec, empty: no limit",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "links",
+    "column": "links",
+    "type": "CharField",
+    "verbose": "links",
+    "help": "{'grafana': 'http://192.168.100.1/grafana'}",
+    "blank": true,
+    "max_length": 512
+   },
+   {
+    "name": "software",
+    "column": "software",
+    "type": "JSONField",
+    "verbose": "software",
+    "help": "Installed software and its versions: {\"PostgreSQL\": \"18.7\"}",
+    "blank": true,
+    "default": "@dict"
+   },
+   {
+    "name": "parent",
+    "column": "parent_id",
+    "type": "ForeignKey",
+    "verbose": "parent",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.envnodemodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "hw_chassis",
+    "column": "hw_chassis_id",
+    "type": "ForeignKey",
+    "verbose": "hw chassis",
+    "null": true,
+    "blank": true,
+    "default": null,
+    "to": "perftracker.hwchassismodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "hw_node",
+    "column": "hw_node_id",
+    "type": "ForeignKey",
+    "verbose": "hw node",
+    "help": "The registered host",
+    "null": true,
+    "blank": true,
+    "default": null,
+    "to": "perftracker.hwfarmnodemodel",
+    "on_delete": "SET_NULL"
+   },
+   {
+    "name": "job",
+    "column": "job_id",
+    "type": "ForeignKey",
+    "verbose": "job",
+    "help": "Job",
+    "to": "perftracker.jobmodel",
+    "on_delete": "CASCADE"
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "testgroupmodel",
+  "object": "TestGroupModel",
+  "table": "perftracker_testgroupmodel",
+  "verbose": "Test group",
+  "verbose_plural": "Test groups",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "tag",
+    "column": "tag",
+    "type": "CharField",
+    "verbose": "tag",
+    "help": "Test group tag: pagetests",
+    "unique": true,
+    "max_length": 128,
+    "default": ""
+   },
+   {
+    "name": "title",
+    "column": "title",
+    "type": "CharField",
+    "verbose": "title",
+    "help": "Test group name: Web page tests",
+    "max_length": 128,
+    "index": true
+   },
+   {
+    "name": "glyphicon",
+    "column": "glyphicon",
+    "type": "CharField",
+    "verbose": "glyphicon",
+    "help": "Bootstrap 3 glyphicon to use: glyphicon glyphicon-hdd",
+    "max_length": 128
+   },
+   {
+    "name": "icon",
+    "column": "icon",
+    "type": "CharField",
+    "verbose": "icon",
+    "help": "URL of the icon to be used",
+    "max_length": 256
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "jobmodel",
+  "object": "JobModel",
+  "table": "perftracker_jobmodel",
+  "verbose": "Job",
+  "verbose_plural": "Jobs",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "title",
+    "column": "title",
+    "type": "CharField",
+    "verbose": "title",
+    "help": "Job title",
+    "max_length": 512
+   },
+   {
+    "name": "cmdline",
+    "column": "cmdline",
+    "type": "CharField",
+    "verbose": "cmdline",
+    "help": "Job cmdline",
+    "null": true,
+    "blank": true,
+    "max_length": 1024
+   },
+   {
+    "name": "uuid",
+    "column": "uuid",
+    "type": "UUIDField",
+    "verbose": "uuid",
+    "help": "job uuid",
+    "readonly": true,
+    "default": "@uuid1",
+    "index": true
+   },
+   {
+    "name": "suite_name",
+    "column": "suite_name",
+    "type": "CharField",
+    "verbose": "suite name",
+    "help": "Test suite name",
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "suite_ver",
+    "column": "suite_ver",
+    "type": "CharField",
+    "verbose": "suite ver",
+    "help": "Test suite version",
+    "max_length": 128
+   },
+   {
+    "name": "author",
+    "column": "author",
+    "type": "CharField",
+    "verbose": "author",
+    "help": "Job author: user@mycompany.localdomain",
+    "null": true,
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "product_name",
+    "column": "product_name",
+    "type": "CharField",
+    "verbose": "product name",
+    "help": "Tested product name",
+    "null": true,
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "product_ver",
+    "column": "product_ver",
+    "type": "CharField",
+    "verbose": "product ver",
+    "help": "Tested product version",
+    "null": true,
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "begin",
+    "column": "begin",
+    "type": "DateTimeField",
+    "verbose": "begin",
+    "help": "Job begin datetime",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "end",
+    "column": "end",
+    "type": "DateTimeField",
+    "verbose": "end",
+    "help": "Job end datetime",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "duration",
+    "column": "duration",
+    "type": "DurationField",
+    "verbose": "duration",
+    "help": "total execution time (sec)"
+   },
+   {
+    "name": "upload",
+    "column": "upload",
+    "type": "DateTimeField",
+    "verbose": "upload",
+    "help": "Job upload datetime",
+    "default": "@now"
+   },
+   {
+    "name": "links",
+    "column": "links",
+    "type": "CharField",
+    "verbose": "links",
+    "help": "{'link name': 'link url', 'link2': 'url2'}",
+    "null": true,
+    "blank": true,
+    "max_length": 1024
+   },
+   {
+    "name": "tests_total",
+    "column": "tests_total",
+    "type": "IntegerField",
+    "verbose": "tests total",
+    "help": "Total number of tests in the job"
+   },
+   {
+    "name": "tests_completed",
+    "column": "tests_completed",
+    "type": "IntegerField",
+    "verbose": "tests completed",
+    "help": "Number of tests completed"
+   },
+   {
+    "name": "tests_failed",
+    "column": "tests_failed",
+    "type": "IntegerField",
+    "verbose": "tests failed",
+    "help": "Number of failed tests",
+    "default": 0
+   },
+   {
+    "name": "tests_errors",
+    "column": "tests_errors",
+    "type": "IntegerField",
+    "verbose": "tests errors",
+    "help": "Number of tests with errors (includes failed)",
+    "default": 0
+   },
+   {
+    "name": "tests_warnings",
+    "column": "tests_warnings",
+    "type": "IntegerField",
+    "verbose": "tests warnings",
+    "help": "Number of tests with warnings",
+    "default": 0
+   },
+   {
+    "name": "testcases_total",
+    "column": "testcases_total",
+    "type": "IntegerField",
+    "verbose": "testcases total",
+    "help": "Total number of test cases in the job"
+   },
+   {
+    "name": "testcases_errors",
+    "column": "testcases_errors",
+    "type": "IntegerField",
+    "verbose": "testcases errors",
+    "help": "Number of test cases with test errors/failures"
+   },
+   {
+    "name": "project",
+    "column": "project_id",
+    "type": "ForeignKey",
+    "verbose": "project",
+    "help": "Job project",
+    "to": "perftracker.projectmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "regression_original",
+    "column": "regression_original_id",
+    "type": "ForeignKey",
+    "verbose": "regression original",
+    "help": "Original regression of this job",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.regressionmodel",
+    "on_delete": "SET_NULL"
+   },
+   {
+    "name": "regression_linked",
+    "column": "regression_linked_id",
+    "type": "ForeignKey",
+    "verbose": "regression linked",
+    "help": "Regression this job linked to",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.regressionmodel",
+    "on_delete": "SET_NULL"
+   },
+   {
+    "name": "deleted",
+    "column": "deleted",
+    "type": "BooleanField",
+    "verbose": "deleted",
+    "help": "True means the Job was deleted",
+    "default": false,
+    "index": true
+   },
+   {
+    "name": "status",
+    "column": "status",
+    "type": "CharField",
+    "verbose": "status",
+    "help": "Last reported status: RUNNING, COMPLETED, ABORTED, CANCELLED, or empty if the client doesn't report",
+    "blank": true,
+    "readonly": true,
+    "max_length": 16,
+    "default": ""
+   },
+   {
+    "name": "status_msg",
+    "column": "status_msg",
+    "type": "CharField",
+    "verbose": "status msg",
+    "help": "Why the job was aborted or cancelled",
+    "blank": true,
+    "readonly": true,
+    "max_length": 256,
+    "default": ""
+   },
+   {
+    "name": "heartbeat",
+    "column": "heartbeat",
+    "type": "DateTimeField",
+    "verbose": "heartbeat",
+    "help": "Time of the last report, by the server clock",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
+    "name": "heartbeat_session",
+    "column": "heartbeat_session",
+    "type": "UUIDField",
+    "verbose": "heartbeat session",
+    "help": "The run of the client that has sent the last report",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
+    "name": "progress_done",
+    "column": "progress_done",
+    "type": "FloatField",
+    "verbose": "progress done",
+    "help": "Completed amount of work",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
+    "name": "progress_total",
+    "column": "progress_total",
+    "type": "FloatField",
+    "verbose": "progress total",
+    "help": "Total amount of work",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
+    "name": "eta",
+    "column": "eta",
+    "type": "FloatField",
+    "verbose": "eta",
+    "help": "Remaining time (sec), estimated by the client",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
+    "name": "current_test",
+    "column": "current_test",
+    "type": "JSONField",
+    "verbose": "current test",
+    "help": "The test that the client runs now",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
+    "name": "planned_tests",
+    "column": "planned_tests",
+    "type": "JSONField",
+    "verbose": "planned tests",
+    "help": "What the job is going to test, for the X axis of its charts while it is running: [{'tag': 'Reads', 'group': 'Disk', 'categories': ['1 thread', '2 threads']}]",
+    "blank": true,
+    "readonly": true,
+    "default": "@list"
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "problemmodel",
+  "object": "ProblemModel",
+  "table": "perftracker_problemmodel",
+  "verbose": "Problem",
+  "verbose_plural": "Problems",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "project",
+    "column": "project_id",
+    "type": "ForeignKey",
+    "verbose": "project",
+    "help": "Problem project",
+    "to": "perftracker.projectmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "kind",
+    "column": "kind",
+    "type": "CharField",
+    "verbose": "kind",
+    "help": "Type of the problem",
+    "max_length": 16,
+    "choices": [
+     [
+      "bug",
+      "Bug"
+     ],
+     [
+      "expected",
+      "Expected"
+     ],
+     [
+      "rerun",
+      "Rerun"
+     ]
+    ],
+    "default": "bug"
+   },
+   {
+    "name": "status",
+    "column": "status",
+    "type": "CharField",
+    "verbose": "status",
+    "help": "Problem status",
+    "max_length": 16,
+    "choices": [
+     [
+      "open",
+      "Open"
+     ],
+     [
+      "closed",
+      "Closed"
+     ]
+    ],
+    "default": "open",
+    "index": true
+   },
+   {
+    "name": "title",
+    "column": "title",
+    "type": "CharField",
+    "verbose": "title",
+    "help": "Problem title",
+    "max_length": 512
+   },
+   {
+    "name": "description",
+    "column": "description",
+    "type": "TextField",
+    "verbose": "description",
+    "help": "Problem description, markdown",
+    "blank": true,
+    "default": ""
+   },
+   {
+    "name": "links",
+    "column": "links",
+    "type": "JSONField",
+    "verbose": "links",
+    "help": "Issues in GitHub, GitLab, Jira, YouTrack: ['https://...', ...]",
+    "blank": true,
+    "default": "@list"
+   },
+   {
+    "name": "author",
+    "column": "author",
+    "type": "CharField",
+    "verbose": "author",
+    "help": "Who has reported the problem",
+    "blank": true,
+    "max_length": 150,
+    "default": ""
+   },
+   {
+    "name": "created",
+    "column": "created",
+    "type": "DateTimeField",
+    "verbose": "created",
+    "help": "Problem created datetime",
+    "default": "@now"
+   },
+   {
+    "name": "updated",
+    "column": "updated",
+    "type": "DateTimeField",
+    "verbose": "updated",
+    "help": "Problem updated datetime",
+    "blank": true,
+    "readonly": true,
+    "auto": "now"
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "problemtestmodel",
+  "object": "ProblemTestModel",
+  "table": "perftracker_problemtestmodel",
+  "verbose": "Test with a problem",
+  "verbose_plural": "Tests with problems",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "problem",
+    "column": "problem_id",
+    "type": "ForeignKey",
+    "verbose": "problem",
+    "to": "perftracker.problemmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "job",
+    "column": "job_id",
+    "type": "ForeignKey",
+    "verbose": "job",
+    "to": "perftracker.jobmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "group",
+    "column": "group",
+    "type": "CharField",
+    "verbose": "group",
+    "help": "Test group tag",
+    "blank": true,
+    "max_length": 128,
+    "default": ""
+   },
+   {
+    "name": "tag",
+    "column": "tag",
+    "type": "CharField",
+    "verbose": "tag",
+    "help": "Test tag",
+    "max_length": 512
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "testmodel",
+  "object": "TestModel",
+  "table": "perftracker_testmodel",
+  "verbose": "Test result",
+  "verbose_plural": "Tests results",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "seq_num",
+    "column": "seq_num",
+    "type": "IntegerField",
+    "verbose": "seq num",
+    "help": "Test sequence number in the job",
+    "index": true
+   },
+   {
+    "name": "uuid",
+    "column": "uuid",
+    "type": "UUIDField",
+    "verbose": "uuid",
+    "help": "test run uuid",
+    "readonly": true,
+    "default": "@uuid1",
+    "index": true
+   },
+   {
+    "name": "tag",
+    "column": "tag",
+    "type": "CharField",
+    "verbose": "tag",
+    "help": "Test tag used for resuts comparisons: Disk sequential read",
+    "max_length": 512,
+    "index": true
+   },
+   {
+    "name": "binary",
+    "column": "binary",
+    "type": "CharField",
+    "verbose": "binary",
+    "help": "Test binary: hdd_seq_read.exe",
+    "max_length": 128
+   },
+   {
+    "name": "cmdline",
+    "column": "cmdline",
+    "type": "TextField",
+    "verbose": "cmdline",
+    "help": "Test cmdline: -f /root/file/ -O 100M -s 1"
+   },
+   {
+    "name": "group",
+    "column": "group",
+    "type": "CharField",
+    "verbose": "group",
+    "help": "Test group tag",
+    "max_length": 128
+   },
+   {
+    "name": "description",
+    "column": "description",
+    "type": "TextField",
+    "verbose": "description",
+    "help": "Test description: disk sequential read test by 1M blocks"
+   },
+   {
+    "name": "scores",
+    "column": "scores",
+    "type": "TextField",
+    "verbose": "scores",
+    "help": "Raw test scores: [12.21, 14.23, 12.94]"
+   },
+   {
+    "name": "scores_rejected",
+    "column": "scores_rejected",
+    "type": "IntegerField",
+    "verbose": "scores rejected",
+    "help": "Number of scores rejected",
+    "default": 0
+   },
+   {
+    "name": "deviations",
+    "column": "deviations",
+    "type": "TextField",
+    "verbose": "deviations",
+    "help": "Test deviations: [0.02, 0.03, 0.01]"
+   },
+   {
+    "name": "deviations_rejected",
+    "column": "deviations_rejected",
+    "type": "IntegerField",
+    "verbose": "deviations rejected",
+    "help": "Number of deviations rejected",
+    "default": 0
+   },
+   {
+    "name": "samples",
+    "column": "samples",
+    "type": "IntegerField",
+    "verbose": "samples",
+    "help": "Number of test samples (iterations)",
+    "default": 1
+   },
+   {
+    "name": "category",
+    "column": "category",
+    "type": "CharField",
+    "verbose": "category",
+    "help": "Test category: 1-thread",
+    "max_length": 128
+   },
+   {
+    "name": "metrics",
+    "column": "metrics",
+    "type": "CharField",
+    "verbose": "metrics",
+    "help": "Test result metrics: MB/s",
+    "max_length": 64
+   },
+   {
+    "name": "links",
+    "column": "links",
+    "type": "TextField",
+    "verbose": "links",
+    "help": "Test links json: {'test logs': 'http://logs.localdomain/231241.log'}"
+   },
+   {
+    "name": "attribs",
+    "column": "attribs",
+    "type": "TextField",
+    "verbose": "attribs",
+    "help": "Custom test attributes json: {'version': '12.3'}"
+   },
+   {
+    "name": "less_better",
+    "column": "less_better",
+    "type": "BooleanField",
+    "verbose": "less better",
+    "help": "Set to True if 'less' score is better"
+   },
+   {
+    "name": "errors",
+    "column": "errors",
+    "type": "IntegerField",
+    "verbose": "errors",
+    "help": "Number of test errors"
+   },
+   {
+    "name": "warnings",
+    "column": "warnings",
+    "type": "IntegerField",
+    "verbose": "warnings",
+    "help": "Number of test warnings"
+   },
+   {
+    "name": "begin",
+    "column": "begin",
+    "type": "DateTimeField",
+    "verbose": "begin",
+    "help": "Test begin time",
+    "null": true
+   },
+   {
+    "name": "end",
+    "column": "end",
+    "type": "DateTimeField",
+    "verbose": "end",
+    "help": "Test end time",
+    "null": true
+   },
+   {
+    "name": "loops",
+    "column": "loops",
+    "type": "IntegerField",
+    "verbose": "loops",
+    "help": "Test loops",
+    "null": true
+   },
+   {
+    "name": "duration",
+    "column": "duration",
+    "type": "DurationField",
+    "verbose": "duration",
+    "help": "total execution time (sec)"
+   },
+   {
+    "name": "status",
+    "column": "status",
+    "type": "CharField",
+    "verbose": "status",
+    "help": "Test status: ['NOTTESTED', 'SKIPPED', 'INPROGRESS', 'SUCCESS', 'FAILED']",
+    "max_length": 16
+   },
+   {
+    "name": "job",
+    "column": "job_id",
+    "type": "ForeignKey",
+    "verbose": "job",
+    "help": "Job instance",
+    "to": "perftracker.jobmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "avg_score",
+    "column": "avg_score",
+    "type": "FloatField",
+    "verbose": "Test average score: 13.02",
+    "null": true
+   },
+   {
+    "name": "min_score",
+    "column": "min_score",
+    "type": "FloatField",
+    "verbose": "Test min score: 12.21",
+    "null": true
+   },
+   {
+    "name": "max_score",
+    "column": "max_score",
+    "type": "FloatField",
+    "verbose": "Test max score: 14.23",
+    "null": true
+   },
+   {
+    "name": "avg_dev",
+    "column": "avg_dev",
+    "type": "FloatField",
+    "verbose": "Test average deviation: 0.02",
+    "null": true
+   },
+   {
+    "name": "min_dev",
+    "column": "min_dev",
+    "type": "FloatField",
+    "verbose": "Test min deviation: 0.01",
+    "null": true
+   },
+   {
+    "name": "max_dev",
+    "column": "max_dev",
+    "type": "FloatField",
+    "verbose": "Test max deviation: 0.03",
+    "null": true
+   },
+   {
+    "name": "avg_plusmin",
+    "column": "avg_plusmin",
+    "type": "FloatField",
+    "verbose": "Deviation in % of average score: 0.02",
+    "null": true
+   },
+   {
+    "name": "min_plusmin",
+    "column": "min_plusmin",
+    "type": "FloatField",
+    "verbose": "Deviation in % of min score: 0.01",
+    "null": true
+   },
+   {
+    "name": "max_plusmin",
+    "column": "max_plusmin",
+    "type": "FloatField",
+    "verbose": "Deviation in % of max score: 0.03",
+    "null": true
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "regressionmodel",
+  "object": "RegressionModel",
+  "table": "perftracker_regressionmodel",
+  "verbose": "regression model",
+  "verbose_plural": "regression models",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "title",
+    "column": "title",
+    "type": "CharField",
+    "verbose": "title",
+    "help": "Job title",
+    "max_length": 512
+   },
+   {
+    "name": "tag",
+    "column": "tag",
+    "type": "CharField",
+    "verbose": "tag",
+    "help": "MyProduct-2.0 regression",
+    "max_length": 512,
+    "index": true
+   },
+   {
+    "name": "project",
+    "column": "project_id",
+    "type": "ForeignKey",
+    "verbose": "project",
+    "help": "Job project",
+    "to": "perftracker.projectmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "jobs",
+    "column": "jobs",
+    "type": "IntegerField",
+    "verbose": "jobs",
+    "help": "Number of jobs in regression",
+    "blank": true
+   },
+   {
+    "name": "first_job",
+    "column": "first_job_id",
+    "type": "ForeignKey",
+    "verbose": "first job",
+    "help": "First job",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.jobmodel",
+    "on_delete": "SET_NULL"
+   },
+   {
+    "name": "last_job",
+    "column": "last_job_id",
+    "type": "ForeignKey",
+    "verbose": "last job",
+    "help": "Last job",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.jobmodel",
+    "on_delete": "SET_NULL"
+   },
+   {
+    "name": "deleted",
+    "column": "deleted",
+    "type": "BooleanField",
+    "verbose": "deleted",
+    "help": "True means the Job was deleted",
+    "default": false,
+    "index": true
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "comparisonmodel",
+  "object": "ComparisonModel",
+  "table": "perftracker_comparisonmodel",
+  "verbose": "Comparison",
+  "verbose_plural": "Comparisons",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "title",
+    "column": "title",
+    "type": "CharField",
+    "verbose": "title",
+    "help": "Comparison title",
+    "max_length": 512
+   },
+   {
+    "name": "author",
+    "column": "author",
+    "type": "CharField",
+    "verbose": "author",
+    "help": "Comparison author: user@mycompany.localdomain",
+    "null": true,
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "project",
+    "column": "project_id",
+    "type": "ForeignKey",
+    "verbose": "project",
+    "help": "Comparison project",
+    "to": "perftracker.projectmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "updated",
+    "column": "updated",
+    "type": "DateTimeField",
+    "verbose": "updated",
+    "help": "Comparison updated datetime",
+    "default": "@now"
+   },
+   {
+    "name": "deleted",
+    "column": "deleted",
+    "type": "BooleanField",
+    "verbose": "deleted",
+    "help": "True means the Comparison was deleted",
+    "default": false,
+    "index": true
+   },
+   {
+    "name": "is_public",
+    "column": "is_public",
+    "type": "BooleanField",
+    "verbose": "is public",
+    "help": "Seen to everybody",
+    "blank": true,
+    "default": false
+   },
+   {
+    "name": "charts_type",
+    "column": "charts_type",
+    "type": "IntegerField",
+    "verbose": "charts type",
+    "help": "Charts type",
+    "choices": [
+     [
+      0,
+      "Auto"
+     ],
+     [
+      1,
+      "No charts"
+     ],
+     [
+      2,
+      "XY-line"
+     ],
+     [
+      3,
+      "XY-line + trend"
+     ],
+     [
+      4,
+      "Bar charts"
+     ],
+     [
+      5,
+      "Bar + trend"
+     ]
+    ],
+    "default": 0
+   },
+   {
+    "name": "tables_type",
+    "column": "tables_type",
+    "type": "IntegerField",
+    "verbose": "tables type",
+    "help": "Tables type",
+    "choices": [
+     [
+      0,
+      "Auto"
+     ],
+     [
+      1,
+      "Hide all tables"
+     ],
+     [
+      2,
+      "Show all tables"
+     ]
+    ],
+    "default": 0
+   },
+   {
+    "name": "tests_type",
+    "column": "tests_type",
+    "type": "IntegerField",
+    "verbose": "tests type",
+    "help": "Tests type",
+    "choices": [
+     [
+      0,
+      "Auto"
+     ],
+     [
+      1,
+      "Tests w/o warnings"
+     ],
+     [
+      2,
+      "Tests w/o errors"
+     ],
+     [
+      3,
+      "All tests"
+     ]
+    ],
+    "default": 0
+   },
+   {
+    "name": "values_type",
+    "column": "values_type",
+    "type": "IntegerField",
+    "verbose": "values type",
+    "help": "Values type",
+    "choices": [
+     [
+      0,
+      "Auto"
+     ],
+     [
+      1,
+      "Average values"
+     ],
+     [
+      2,
+      "Min values"
+     ],
+     [
+      3,
+      "Max values"
+     ]
+    ],
+    "default": 0
+   },
+   {
+    "name": "_job_ids",
+    "column": "_job_ids",
+    "type": "TextField",
+    "verbose": " job ids",
+    "help": "Id's of the jobs (needed for proper jobs ordering)"
+   },
+   {
+    "name": "baseline",
+    "column": "baseline_id",
+    "type": "ForeignKey",
+    "verbose": "baseline",
+    "help": "The job to compare the others with, or empty to show the jobs side by side",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.jobmodel",
+    "on_delete": "SET_NULL"
+   }
+  ],
+  "many": [
+   {
+    "name": "_jobs",
+    "verbose": " jobs",
+    "help": "Jobs",
+    "to": "perftracker.jobmodel",
+    "blank": false,
+    "table": "perftracker_comparisonmodel__jobs",
+    "from_column": "comparisonmodel_id",
+    "to_column": "jobmodel_id",
+    "readonly": false
+   }
+  ]
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "hwfarmnodelocktypemodel",
+  "object": "HwFarmNodeLockTypeModel",
+  "table": "perftracker_hwfarmnodelocktypemodel",
+  "verbose": "Hw Node Lock Type",
+  "verbose_plural": "Hw Node Lock Types",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "help": "Lock type name",
+    "max_length": 128
+   },
+   {
+    "name": "bg_color",
+    "column": "bg_color",
+    "type": "CharField",
+    "verbose": "bg color",
+    "help": "The background color: #003399",
+    "max_length": 7
+   },
+   {
+    "name": "fg_color",
+    "column": "fg_color",
+    "type": "CharField",
+    "verbose": "fg color",
+    "help": "The foreground color: #ffffff",
+    "max_length": 7
+   },
+   {
+    "name": "order",
+    "column": "order",
+    "type": "IntegerField",
+    "verbose": "order",
+    "help": "Priority in the list",
+    "default": 1
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "hwfarmnodelockmodel",
+  "object": "HwFarmNodeLockModel",
+  "table": "perftracker_hwfarmnodelockmodel",
+  "verbose": "Hw Node Lock",
+  "verbose_plural": "Hw Node Locks",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "title",
+    "column": "title",
+    "type": "CharField",
+    "verbose": "title",
+    "help": "My product perf job #123",
+    "blank": true,
+    "max_length": 128
+   },
+   {
+    "name": "owner",
+    "column": "owner",
+    "type": "CharField",
+    "verbose": "owner",
+    "help": "Jenkins",
+    "blank": true,
+    "max_length": 64
+   },
+   {
+    "name": "begin",
+    "column": "begin",
+    "type": "DateTimeField",
+    "verbose": "begin",
+    "help": "2018-07-01 12:21:10",
+    "default": "@now",
+    "index": true
+   },
+   {
+    "name": "end",
+    "column": "end",
+    "type": "DateTimeField",
+    "verbose": "end",
+    "help": "2018-07-01 18:03:45",
+    "null": true,
+    "blank": true,
+    "index": true
+   },
+   {
+    "name": "manual",
+    "column": "manual",
+    "type": "BooleanField",
+    "verbose": "manual",
+    "help": "True means it was manually locked",
+    "default": true
+   },
+   {
+    "name": "deleted",
+    "column": "deleted",
+    "type": "BooleanField",
+    "verbose": "deleted",
+    "help": "Lock deleted",
+    "default": false,
+    "index": true
+   },
+   {
+    "name": "planned_dur_hrs",
+    "column": "planned_dur_hrs",
+    "type": "IntegerField",
+    "verbose": "planned dur hrs",
+    "help": "Planned lock duration (hours)",
+    "default": 24
+   },
+   {
+    "name": "lock_type",
+    "column": "lock_type_id",
+    "type": "ForeignKey",
+    "verbose": "lock type",
+    "help": "Lock type",
+    "null": true,
+    "blank": true,
+    "default": null,
+    "to": "perftracker.hwfarmnodelocktypemodel",
+    "on_delete": "SET_NULL"
+   }
+  ],
+  "many": [
+   {
+    "name": "hw_nodes",
+    "verbose": "hw nodes",
+    "help": "Host",
+    "to": "perftracker.hwfarmnodemodel",
+    "blank": false,
+    "table": "perftracker_hwfarmnodelockmodel_hw_nodes",
+    "from_column": "hwfarmnodelockmodel_id",
+    "to_column": "hwfarmnodemodel_id",
+    "readonly": false
+   }
+  ]
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "joboutputmodel",
+  "object": "JobOutputModel",
+  "table": "perftracker_joboutputmodel",
+  "verbose": "job output model",
+  "verbose_plural": "job output models",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "job",
+    "column": "job_id",
+    "type": "ForeignKey",
+    "verbose": "job",
+    "to": "perftracker.jobmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "seq",
+    "column": "seq",
+    "type": "IntegerField",
+    "verbose": "seq",
+    "help": "Number of the chunk in the job, from 0"
+   },
+   {
+    "name": "stream",
+    "column": "stream",
+    "type": "CharField",
+    "verbose": "stream",
+    "help": "stdout or stderr",
+    "max_length": 6
+   },
+   {
+    "name": "time",
+    "column": "time",
+    "type": "DateTimeField",
+    "verbose": "time",
+    "help": "The launcher printed it at this time"
+   },
+   {
+    "name": "text",
+    "column": "text",
+    "type": "TextField",
+    "verbose": "text"
+   },
+   {
+    "name": "end",
+    "column": "end",
+    "type": "BigIntegerField",
+    "verbose": "end",
+    "help": "Characters in the output of the job until the end of this chunk"
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "traindatamodel",
+  "object": "TrainDataModel",
+  "table": "perftracker_traindatamodel",
+  "verbose": "train data model",
+  "verbose_plural": "train data models",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "data",
+    "column": "data",
+    "type": "TextField",
+    "verbose": "data"
+   },
+   {
+    "name": "section_id",
+    "column": "section_id",
+    "type": "IntegerField",
+    "verbose": "section id",
+    "index": true
+   },
+   {
+    "name": "job_id",
+    "column": "job_id",
+    "type": "IntegerField",
+    "verbose": "job id",
+    "index": true
+   },
+   {
+    "name": "less_better",
+    "column": "less_better",
+    "type": "TextField",
+    "verbose": "less better"
+   },
+   {
+    "name": "chart_is_ok",
+    "column": "chart_is_ok",
+    "type": "IntegerField",
+    "verbose": "chart is ok",
+    "choices": [
+     [
+      0,
+      "False"
+     ],
+     [
+      1,
+      "True"
+     ]
+    ],
+    "default": null
+   },
+   {
+    "name": "fails",
+    "column": "fails",
+    "type": "TextField",
+    "verbose": "fails",
+    "null": true
+   },
+   {
+    "name": "function_type",
+    "column": "function_type",
+    "type": "IntegerField",
+    "verbose": "function type",
+    "null": true,
+    "choices": [
+     [
+      0,
+      "Not specified"
+     ],
+     [
+      1,
+      "Constant"
+     ],
+     [
+      2,
+      "Linear"
+     ],
+     [
+      3,
+      "Logarithm"
+     ],
+     [
+      4,
+      "Square or exp"
+     ],
+     [
+      5,
+      "Hyperbola"
+     ]
+    ]
+   },
+   {
+    "name": "outliers",
+    "column": "outliers",
+    "type": "IntegerField",
+    "verbose": "outliers",
+    "null": true,
+    "choices": [
+     [
+      0,
+      "0"
+     ],
+     [
+      1,
+      "1"
+     ],
+     [
+      2,
+      "Many"
+     ]
+    ]
+   },
+   {
+    "name": "deviation",
+    "column": "deviation",
+    "type": "IntegerField",
+    "verbose": "deviation",
+    "null": true,
+    "choices": [
+     [
+      0,
+      "False"
+     ],
+     [
+      1,
+      "True"
+     ]
+    ]
+   },
+   {
+    "name": "anomaly",
+    "column": "anomaly",
+    "type": "IntegerField",
+    "verbose": "anomaly",
+    "null": true,
+    "choices": [
+     [
+      0,
+      "False"
+     ],
+     [
+      1,
+      "True"
+     ]
+    ]
+   }
+  ],
+  "many": []
+ }
+]

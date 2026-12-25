@@ -1,0 +1,62 @@
+[package]
+name = "perftracker-gear"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "perftracker"
+
+[dependencies]
+toolkit = { workspace = true }
+toolkit-canonical-errors = { workspace = true }
+toolkit-db = { workspace = true }
+toolkit-macros = { workspace = true }
+toolkit-security = { workspace = true }
+tenant-resolver = { workspace = true }
+tenant-resolver-sdk = { workspace = true }
+authn-resolver = { workspace = true }
+authn-resolver-sdk = { workspace = true }
+authz-resolver = { workspace = true }
+authz-resolver-sdk = { workspace = true, features = ["rest-client"] }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+aws-lc-rs = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+bzip2 = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+clap = { workspace = true }
+flate2 = { workspace = true }
+form_urlencoded = { workspace = true }
+futures-util = { workspace = true }
+hmac = { workspace = true }
+http = { workspace = true }
+ldap3 = { workspace = true }
+mime_guess = { workspace = true }
+minijinja = { workspace = true }
+multer = { workspace = true }
+rand = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true }
+rpassword = { workspace = true }
+rust_xlsxwriter = { workspace = true }
+sea-orm = { workspace = true }
+sea-orm-migration = { workspace = true }
+secrecy = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+sync_wrapper = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }

@@ -40,12 +40,12 @@ urls: ## Print URLs of the running stack
 
 test: test-ui test-server ## Run all tests in docker, does not affect the running stack
 
-test-server: ## Run the tests of the server and the REST API
-	$(TEST_COMPOSE) build test
-	@$(TEST_COMPOSE) run --rm test; rc=$$?; $(TEST_COMPOSE) down -v; exit $$rc
+test-server: ## Run the tests of the server and the REST API, on PostgreSQL and on SQLite
+	$(TEST_COMPOSE) build
+	@$(TEST_COMPOSE) run --rm test; rc=$$?; $(TEST_COMPOSE) down; exit $$rc
 
-test-ui: ## Run the tests of the pages of the new skin
-	$(DOCKER) build -f perftracker/tests/ui/Dockerfile -t perftracker-test-ui .
+test-ui: ## Run the tests of the pages of the UI
+	$(DOCKER) build -f tests/ui/Dockerfile -t perftracker-test-ui .
 	$(DOCKER) run --rm --network none perftracker-test-ui
 
 # Settings and random passwords, created once

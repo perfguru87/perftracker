@@ -1,0 +1,3 @@
+-- depends: admin.0002_logentry_remove_auto_add
+--- up
+--- down

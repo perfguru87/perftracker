@@ -1,0 +1,3 @@
+-- depends: auth.0006_require_contenttypes_0002
+--- up
+--- down

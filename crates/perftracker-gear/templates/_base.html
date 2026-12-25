@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %}</title>
+  <link href="/static/bootstrap3/css/bootstrap.min.css" rel="stylesheet">
+  <link href="/static/bootstrap3/css/bootstrap-theme.min.css" rel="stylesheet">
+  <script src="//code.jquery.com/jquery.min.js"></script>
+  <script crossorigin="anonymous" integrity="sha384-aJ21OjlMXNL5UyIl/XNwTMqvzeRMZH2w8c5cRVpzpU8Y5bApTppSuUkhZXN0VxHd" src="https://stackpath.bootstrapcdn.com/bootstrap/3.4.1/js/bootstrap.min.js"></script>
+</head>
+<body>
+  <link rel="stylesheet" type="text/css" href="/static/datatables/datatables.min.css">
+  <link rel="stylesheet" type="text/css" href="/static/jquery-treetable/jquery.treetable.theme.default.css">
+  <link rel="stylesheet" type="text/css" href="/static/jquery-treetable/jquery.treetable.css">
+  <link rel="stylesheet" type="text/css" href="/static/datatables/datatables.css">
+  <link rel="stylesheet" type="text/css" href="/static/css/jquery.dataTables.min.css"/>
+
+  <script type="text/javascript" charset="utf8" src="/static/datatables/datatables.min.js"></script>
+  <script type="text/javascript" charset="utf8" src="/static/echarts/echarts-en.min.js"></script>
+  <script type="text/javascript" charset="utf8" src="/static/js/perftracker.js"></script>
+  <script type="text/javascript" charset="utf8" src="/static/jquery-treetable/jquery.treetable.js"></script>
+  <script type="text/javascript" charset="utf8" src="/static/jquery-ui/jquery-ui.min.js"></script>
+  <script type="text/javascript" charset="utf8" src="/static/ecstat/ecstat.min.js"></script>
+
+  <link rel="stylesheet" type="text/css" href="/static/css/bs3-custom.css"/>
+  <link rel="stylesheet" type="text/css" href="/static/css/datatable.css"/>
+  <link rel="stylesheet" type="text/css" href="/static/css/perftracker.css"/>
+
+  {% include '_nav.html' %}
+  <link rel="stylesheet" type="text/css" href="/static/css/pt_new_pages.css"/>
+
+  <div class="container">
+    <h1>{{ self.title() }}</h1>
+
+        {% for message in messages %}<div class="alert alert-{{ message.css }} alert-dismissable"><button type="button" class="close" data-dismiss="alert" aria-hidden="true">&#215;</button>{{ message.text }}</div>{% endfor %}
+
+        {% block content %}(no content){% endblock %}
+  </div>
+</body>
+</html>

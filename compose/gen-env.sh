@@ -11,7 +11,7 @@ fi
 umask 077
 while IFS= read -r line; do
     case "$line" in
-        [A-Z]*=) echo "$line$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" ;;
+        [A-Z]*=) echo "$line$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" ;;
         *) echo "$line" ;;
     esac
 done < .env.example > .env

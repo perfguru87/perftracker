@@ -1,0 +1,25 @@
+{% extends 'admin/base.html' %}
+{% block content %}
+<div class="cols">
+  <div>
+    {% for app in apps %}
+    <section class="box">
+      <h2><a href="{{ app.url }}">{{ app.name }}</a></h2>
+      <table>
+        {% for m in app.models %}
+        <tr><td>{% if m.url %}<a href="{{ m.url }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}</td>
+          <td class="nw">{% if m.add %}<a href="{{ m.add }}">Add</a>{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </section>
+    {% else %}<p>You don’t have permission to view or edit anything.</p>{% endfor %}
+  </div>
+  {% if log is not none and log is defined %}
+  <aside class="box">
+    <h2>My recent actions</h2>
+    {% if log %}<ul>{% for e in log %}<li>{% if e.url %}<a href="{{ e.url }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}<div class="mu sm">{{ e.action }}{% if e.model %}, {{ e.model }}{% endif %}</div></li>{% endfor %}</ul>
+    {% else %}<div class="pd mu">None available</div>{% endif %}
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

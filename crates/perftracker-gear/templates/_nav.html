@@ -1,0 +1,89 @@
+<link rel="stylesheet" type="text/css" href="/static/css/pt_new_nav.css"/>
+<header class="ptn">
+  <a class="ptn-logo" href="/{{ project.id|default(0) }}/home/" title="PerfTracker {{ pt_version }}">PerfTracker</a>
+  <nav class="ptn-menu" aria-label="Pages">
+    {% for pair in screens %}<a href="{{ pair[1] }}" {% if pair[0] == page_name %}aria-current="page"{% endif %}>{{ pair[0] }}</a>{% endfor %}
+  </nav>
+  <div class="ptn-right">
+    {% if projects|default([])|length > 1 %}
+    <details class="ptn-dd">
+      <summary>{{ project.name }}</summary>
+      <div>
+        {% for p in projects %}<a href="/{{ p.id }}/{{ verb }}/">{{ p.name }}</a>{% endfor %}
+        <a href="/0/{{ verb }}/">All projects</a>
+      </div>
+    </details>
+    {% endif %}
+    {% if user %}
+    <details class="ptn-dd">
+      <summary>{{ user }}</summary>
+      <div><a href="#" id="ptn_logout">Sign out</a></div>
+    </details>
+    {% else %}
+    <details class="ptn-dd">
+      <summary>Sign in</summary>
+      <div>
+        <form id="ptn_login">
+          <label>Email or user name <input name="email" autocomplete="username" required></label>
+          <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+          <span class="ptn-err" role="alert" hidden></span>
+          <button>Sign in</button>
+        </form>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+</header>
+<script>
+(function() {
+    'use strict';
+    // The parameter is for the other server, it must not get into the links that people copy
+    var url = new URL(window.location.href);
+    if (url.searchParams.has('skin')) {
+        url.searchParams.delete('skin');
+        window.history.replaceState(null, '', url);
+    }
+
+    function utf8(text) {   // btoa() fails on the letters that are not Latin
+        return window.btoa(String.fromCharCode.apply(null, new TextEncoder().encode(text)));
+    }
+
+    function auth(data) {
+        return fetch('/api/v{{ api_ver }}/auth', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+    }
+
+    var logout = document.getElementById('ptn_logout'), login = document.getElementById('ptn_login');
+    if (logout)
+        logout.addEventListener('click', function(ev) {
+            ev.preventDefault();
+            auth({action: 'logout'}).then(function() { window.location.reload(); });
+        });
+    if (login)
+        login.addEventListener('submit', function(ev) {
+            ev.preventDefault();
+            var error = login.querySelector('.ptn-err');
+            error.hidden = true;
+            auth({action: 'login', encoded_email: utf8(login.email.value), encoded_password: utf8(login.password.value)})
+                .then(function(response) {
+                    if (response.ok)
+                        return window.location.reload();
+                    error.textContent = response.status == 401 ? 'Wrong name or password' : 'The server returned the error ' + response.status;
+                    error.hidden = false;
+                }, function() {
+                    error.textContent = 'The server does not respond';
+                    error.hidden = false;
+                });
+        });
+
+    // An open menu closes by a click outside of it, or by Esc
+    function close(ev) {
+        document.querySelectorAll('.ptn-dd[open]').forEach(function(menu) {
+            if (ev.type == 'keydown' ? ev.key == 'Escape' : !menu.contains(ev.target))
+                menu.open = false;
+        });
+    }
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', close);
+})();
+</script>

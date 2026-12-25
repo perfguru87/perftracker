@@ -1,0 +1,8 @@
+{% extends 'admin/base.html' %}
+{% block content %}
+<div class="box"><table><thead><tr><th class="nw">Date/time</th><th class="nw">User</th><th>Action</th></tr></thead><tbody>
+  {% for e in log %}<tr><td class="nw">{{ e.time }}</td><td class="nw">{{ e.user }}</td><td>{{ e.action }}</td></tr>
+  {% else %}<tr><td colspan="3" class="mu">This object doesn’t have a change history. It probably wasn’t added via this admin site.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if next %}<p class="mu">Only the latest {{ next }} actions are shown.</p>{% endif %}
+{% endblock %}

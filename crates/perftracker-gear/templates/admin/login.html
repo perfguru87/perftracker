@@ -1,0 +1,10 @@
+{% extends 'admin/base.html' %}
+{% block content %}
+{% if error %}<div class="note error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="box">
+  <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+  <div class="row"><label for="id_username">Username</label><div><input id="id_username" name="username" value="{{ username }}" autocomplete="username" autofocus required></div></div>
+  <div class="row"><label for="id_password">Password</label><div><input id="id_password" name="password" type="password" autocomplete="current-password" required></div></div>
+  <div class="pd"><button class="b pri">Log in</button></div>
+</form>
+{% endblock %}

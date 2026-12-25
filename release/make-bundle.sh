@@ -1,6 +1,6 @@
 #!/bin/sh
 # Creates the files of a GitHub release in dist/: perftracker.tar.gz and install.sh
-# Usage: release/make-bundle.sh <version, e.g. 0.5.0> [<owner>/<repository>]
+# Usage: release/make-bundle.sh <version, e.g. 1.0.0> [<owner>/<repository>]
 set -e
 cd "$(dirname "$0")/.."
 
