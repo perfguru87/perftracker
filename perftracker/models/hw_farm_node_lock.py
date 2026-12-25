@@ -111,14 +111,26 @@ class HwFarmNodeLockModel(models.Model):
     # Fixme. This is bad idea to write own validator
     @staticmethod
     def pt_validate_json(json_data):
+        if not isinstance(json_data, dict):
+            raise SuspiciousOperation("a json object is expected")
         if 'title' not in json_data:
             raise SuspiciousOperation("'title' is not specified: it must be 'title': '...'")
+        title = json_data['title']
+        if not isinstance(title, str) or '\0' in title or len(title) > 128:
+            raise SuspiciousOperation("'title' must be a text of up to 128 characters")
         if 'planned_dur_hrs' not in json_data:
             raise SuspiciousOperation("'planned_dur_hrs' is not specified: it must be 'planned_dur_hrs': 12")
-        if type(json_data['hw_nodes']) is not list:
-            raise SuspiciousOperation("'hw_nodes' must be a list: 'hw_nodes': [1, 3, ...] ")
-        if (type(json_data['lock_type']) is not dict) or 'name' not in json_data['lock_type']:
+        try:
+            if type(json_data.get('hw_nodes')) is not list:
+                raise TypeError
+            [int(id) for id in json_data['hw_nodes']]
+        except (TypeError, ValueError, OverflowError):
+            raise SuspiciousOperation("'hw_nodes' must be a list of numbers: 'hw_nodes': [1, 3, ...] ")
+        if (type(json_data.get('lock_type')) is not dict) or 'name' not in json_data['lock_type']:
             raise SuspiciousOperation("'lock_type.name' is not set")
+        name = json_data['lock_type']['name']
+        if name is not None and (not isinstance(name, str) or '\0' in name):
+            raise SuspiciousOperation("'lock_type.name' must be a text")
         try:
             x = int(json_data['planned_dur_hrs'])
         except (TypeError, ValueError, OverflowError):

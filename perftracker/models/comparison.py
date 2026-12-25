@@ -97,8 +97,13 @@ class ComparisonModel(models.Model):
 
     @staticmethod
     def pt_validate_json(json_data):
+        if not isinstance(json_data, dict):
+            raise SuspiciousOperation("a json object is expected")
         if 'title' not in json_data:
             raise SuspiciousOperation("Comparison title is not specified: it must be 'title': '...'")
+        title = json_data['title']
+        if not isinstance(title, str) or '\0' in title or len(title) > 512:
+            raise SuspiciousOperation("Comparison title must be a text of up to 512 characters")
         if 'jobs' not in json_data:
             raise SuspiciousOperation("Comparison jobs are not specified: it must be 'jobs': [1, 3, ...] ")
         if type(json_data['jobs']) is not list:
