@@ -239,7 +239,7 @@ function band(xs, ref, y) {
 }
 function draw(el) {
   const w = el.clientWidth, h = el.clientHeight, g = D && D.G[+el.dataset.g]; if (!w || !g) return; clipId = 'cp' + el.dataset.k.replace(/\W/g, '_');
-  const r = el.dataset.ch === 'hist' ? drawHist(g, +el.dataset.f, w, h) : g.n === 1 ? drawBars(g, el.dataset.f, w, h) : drawLines(g, el.dataset.f, w, h, el.dataset.m === 'card');
+  const r = el.dataset.ch === 'hist' ? drawHist(g, +el.dataset.f, w, h) : g.n === 1 ? drawBars(g, el.dataset.f, w, h) : drawLines(g, el.dataset.f, w, h, el.dataset.m);
   const svg = `<svg width="${w}" height="${h}" aria-hidden="true">${r.s}<rect class="zr" y="8" height="${Math.max(0, h - 28)}"/><line class="xh" y1="8" y2="${h - 20}"/></svg>`;
   if (el._s !== svg) { el.innerHTML = svg; el._s = svg; } el._x = r;   // the same chart is not drawn again
 }
@@ -255,7 +255,8 @@ function drawBars(g, k, w, h) {                            // the tests with one
   return {s, xs: [w / 2], rows: () => [k === 'all' ? g.title : tname(g, +k), ...ss.map((x, n) => [x.name, v[n] === null ? 'no result' : `${fmt(v[n])} ${g.metric}`])], pick: (i, y) => ss[Math.max(0, Math.min(ss.length - 1, Math.floor((y - 4) / (bh + 10))))].k};
 }
 let clipId = 'cp';                                         // of the chart that is drawn now, the same every time
-function drawLines(g, k, w, h, card) {
+function drawLines(g, k, w, h, m) {
+  const card = m === 'card', side = m === 'side';     // in a card of the list, and in the sidebar of a test: it marks its test
   const ss = series(g, k), L = 50, rr = ss.some(x => x.end) ? 26 : 10, top = 8, bot = 20, iw = w - L - rr, ih = h - top - bot, t = S.thr / 100, [za, zb] = zoomOf(g) || [0, g.n - 1], vis = (_, i) => i >= za && i <= zb, tail = zoomOf(g) ? 0 : g.tail; let s = '';
   const V = ss.map(x => g.x.map((_, i) => val(x.q, g, x.k, i))), ref = D.base >= 0 && k !== 'all' ? g.x.map((_, i) => val(D.base, g, +k, i)) : null;
   const F = [...V.flatMap(v => v.filter(vis)), ...(ref || []).filter(vis).map(v => v === null ? null : v + Math.abs(v) * t)].filter(v => v !== null), mn = Math.min(0, ...F), lines = h > 330 ? 10 : 5, step = niceStep((Math.max(1e-9, ...F) * 1.02 - mn) / lines);
@@ -266,8 +267,8 @@ function drawLines(g, k, w, h, card) {
   const clip0 = clipId; s += `<clipPath id="${clip0}"><rect x="${L - 2}" y="0" width="${iw + 8}" height="${top + ih + 4}"/></clipPath><g clip-path="url(#${clip0})">`;
   if (ref) s += band(xs, ref.map((v, i) => v === null ? ran(D.base, +k, i) : v), y);
   for (let z = 1; z < g.z; z++) s += `<line class="zl" x1="${edge(z)}" x2="${edge(z)}" y1="${top}" y2="${top + ih}"/>`;
-  const sel = !card && (isCmp() || S.d || S.open);
-  if (S.z !== null && S.z < g.z && sel) s += `<rect class="zs" x="${edge(S.z)}" width="${edge(S.z + 1) - edge(S.z)}" y="${top}" height="${ih}"/>` + [S.z, S.z + 1].map(z => `<line class="zb" x1="${edge(z)}" x2="${edge(z)}" y1="${top}" y2="${top + ih}"/>`).join('');
+  const sel = side || (!card && (isCmp() || S.d || S.open));
+  if (S.z !== null && S.z < g.z && sel && !side) s += `<rect class="zs" x="${edge(S.z)}" width="${edge(S.z + 1) - edge(S.z)}" y="${top}" height="${ih}"/>` + [S.z, S.z + 1].map(z => `<line class="zb" x1="${edge(z)}" x2="${edge(z)}" y1="${top}" y2="${top + ih}"/>`).join('');
   else if (sel || (card && S.d && S.g === g.id && (k === 'all' || +k === S.k))) s += `<line class="cu" x1="${xs[S.i]}" x2="${xs[S.i]}" y1="${top}" y2="${top + ih}"/>`;
   const count = Math.min(lines, zb - za + 1), ticks = count > 1 ? range(0, count - 1).map(n => Math.round(za + n * (zb - za) / (count - 1))) : [za];
   const marks = ticks.map(i => [xs[i], clip(xl(g, i), 18)]), right = w - rr - 6;
@@ -548,6 +549,8 @@ function testPanel() {
   const sibs = all().filter(p => p !== q).map(p => test(p, g, k, i)).filter(x => x && !x.wait && !x.error);
   const row = (n, v, f) => v === '' || v === null || v === undefined ? '' : `<tr><td>${n}</td><td>${v}${f && sibs.some(o => JSON.stringify(o[f]) !== JSON.stringify(t[f])) ? ' <span class="v" title="Not the same in the other jobs">differs</span>' : ''}</td></tr>`;
   const kv = o => Object.entries(object(o)).map(([a, v]) => isUrl(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(a)}</a>` : `${esc(a)}=${esc(typeof v === 'object' ? JSON.stringify(v) : v)}`).join(', ');
+  // A test that was opened in the log has no chart beside it, so the sidebar shows where the test is on its chart
+  const where = S.jt && g.n > 1 ? `<div class="onch" title="The chart of this test, the line marks it. Click another point to see its test">${chart(g, k, 150, 'side')}</div>` : '';
   const body = () => {
     if (!r) return `<p class="mu">Job #${j.id} did not run this test.</p>`; if (t.wait) return '<p class="mu">Loading…</p>'; if (t.error) return `<div class="warn">The test is not loaded: ${esc(t.error)}</div>`;
     const sc = numbers(t.scores), dv = numbers(t.deviations), c = chg(r.v, bv), cmd = cmdOf(t), differs = f => sibs.some(o => f(o) !== f(t)) ? ' <span class="v" title="Not the same in the other jobs">differs</span>' : '';
@@ -558,7 +561,7 @@ function testPanel() {
     ${sc.length ? `<div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Score</th>${sc.map((_, n) => `<th class="num">${n + 1}</th>`).join('')}</tr></thead><tbody><tr><td class="mu">${esc(g.metric)}</td>${sc.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join('')}</tr>${dv.some(Boolean) ? `<tr><td class="mu">Deviation</td>${sc.map((v, n) => `<td class="num mu">${dv[n] && v ? `±${Math.abs(dv[n] / v * 100).toFixed(1)}%` : ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>` : ''}
     <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}${testLogs(t, j)}`; };
   return `<div class="ph"><div><h3>${esc(g.title)}</h3><div class="mu">${esc([g.fl[k].name, g.n > 1 ? xl(g, i) + unit(g) : ''].filter(Boolean).join(', '))}</div></div><span class="sp nw">${g.n > 1 ? `<button class="ic" data-a="dstep" data-x="-1" aria-label="Previous point" title="Previous point">‹</button><button class="ic" data-a="dstep" data-x="1" aria-label="Next point" title="Next point">›</button>` : ''}${xBtn('dclose')}</span></div>
-   ${D.jobs.length > 1 ? `<div class="tabs">${all().map(p => { const x = R(p, g, k, i), v = !x ? 'not run' : x.f ? 'failed' : x.v === null ? 'no result' : fmt(x.v); return `<button data-a="dtab" data-x="${p}" aria-pressed="${p === q}">${isCmp() ? J(p, v) : `${p === D.base ? 'Baseline' : 'This job'}: ${v}`}</button>`; }).join('')}</div>` : ''}${body()}`;
+   ${D.jobs.length > 1 ? `<div class="tabs">${all().map(p => { const x = R(p, g, k, i), v = !x ? 'not run' : x.f ? 'failed' : x.v === null ? 'no result' : fmt(x.v); return `<button data-a="dtab" data-x="${p}" aria-pressed="${p === q}">${isCmp() ? J(p, v) : `${p === D.base ? 'Baseline' : 'This job'}: ${v}`}</button>`; }).join('')}</div>` : ''}${where}${body()}`;
 }
 
 /* ================= Selector of a job, with a search in all jobs ================= */
@@ -1147,7 +1150,9 @@ const ACT = {
 
 /* ================= Events ================= */
 function choose(c, i, y) {                                 // a click on a point of a chart
-  if (c.dataset.ch !== 'ln') return; const g = D.G[+c.dataset.g]; S.g = g.id; S.k = c._x.pick(i, y); S.i = i; S.z = g.n > 25 && B.page === 'job' ? zoneOf(g, i) : null; if (S.sc === 'zone') S.sc = '';
+  if (c.dataset.ch !== 'ln') return; const g = D.G[+c.dataset.g];
+  if (c.dataset.m === 'side') { S.i = i; return render(); }   // the sidebar goes to the test of this point
+  S.g = g.id; S.k = c._x.pick(i, y); S.i = i; S.z = g.n > 25 && B.page === 'job' ? zoneOf(g, i) : null; if (S.sc === 'zone') S.sc = '';
   S.open = true; if (S.dlg) ACT.cancel(); else render();
 }
 let skip = false;                                          // the click at the end of a drag
