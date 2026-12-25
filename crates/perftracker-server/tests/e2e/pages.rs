@@ -6,12 +6,14 @@ fn menu() {
     let t = T::new();
     let page = t.get("~/home/").ok().text();
     let nav = &find1(r#"<nav class="ptn-menu"(.*?)</nav>"#, &page)[0];
-    let links = find(r#"<a href="([^"]*)"[^>]*>(.*?)</a>"#, nav);
+    // "Jobs" has a badge for the number of the running jobs, empty until the page asks the server
+    let links = find(r#"<a href="([^"]*)"[^>]*>([^<]*)(?:<b class="ptn-run" id="ptn_run" hidden></b>)?</a>"#, nav);
+    eq!(find(r#">([^<]*)<b class="ptn-run""#, nav), [["Jobs"]]);
     let names: Vec<_> = links.iter().map(|l| l[1].trim()).collect();
     eq!(names, ["Home", "Jobs", "Comparisons", "Regressions", "Problems", "Test Infrastructure"]);
     for link in &links {
         let page = t.get(&format!("!{}", link[0])).ok().text();
-        eq!(find(r#"<a href="([^"]*)" aria-current="page">([^<]*)</a>"#, &page), [[link[0], link[1].trim()]]);
+        eq!(find(r#"<a href="([^"]*)" aria-current="page">([^<]*)(?:<b[^>]*></b>)?</a>"#, &page), [[link[0], link[1].trim()]]);
     }
     eq!(t.get("!/").is(302).header("location"), "/1/home/");
     t.get("~/home/").ok().has("There are no jobs yet");

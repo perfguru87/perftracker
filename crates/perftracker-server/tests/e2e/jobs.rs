@@ -42,7 +42,7 @@ fn delete() {
     let jobs = [t.job(json!({})), t.job(json!({}))];
     t.delete(&format!("/job/{}", jobs[0])).ok();
     eq!(each(&t.rows("/job/"), "id"), [jobs[1]]);
-    eq!(t.json("/job/status/"), {"newest": jobs[1], "jobs": []});
+    eq!(t.json("/job/status/"), {"newest": jobs[1], "running": 0, "jobs": []});
 }
 
 #[test]

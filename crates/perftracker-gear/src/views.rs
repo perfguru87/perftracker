@@ -622,14 +622,17 @@ pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
     if args.project != 0 {
         cond = cond.add(C::ProjectId.eq(int4(args.project)));
     }
-    let newest: Vec<(Option<i32>,)> = q.columns::<job_entity::Entity, _>(cond, |s| s.column_as(C::Id.max(), "newest")).await?;
+    let newest: Vec<(Option<i32>,)> = q.columns::<job_entity::Entity, _>(cond.clone(), |s| s.column_as(C::Id.max(), "newest")).await?;
     let newest = newest.first().and_then(|r| r.0).unwrap_or(0);
+    // The jobs that run now, for the menu. A job that does not report is stale, it does not count
+    let alive = py::now() - chrono::Duration::seconds(jobs_db::STALE_SEC);
+    let running = q.count::<job_entity::Entity>(cond.add(C::Status.eq(jobs_db::RUNNING)).add(C::Heartbeat.gt(alive))).await?;
     // A comparison can have jobs of several projects
     let cond = all_of().add(C::Deleted.eq(false)).add(C::Id.is_in(ids.into_iter().map(int4)));
     let list = q.all::<job_entity::Entity>(cond, &[(C::Id, Order::Asc)]).await?;
     let rows = list.iter().map(jobs_db::changes_json).collect();
     let rows = server_log::add_log_errors(&cx.app, q, &list, rows).await?;
-    Ok(Resp::json(obj! {"newest" => newest, "jobs" => J::List(rows)}))
+    Ok(Resp::json(obj! {"newest" => newest, "running" => running as i64, "jobs" => J::List(rows)}))
 }
 
 async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {

@@ -101,6 +101,22 @@ fn a_silent_job_is_stale() {
     eq!(r.status()["name"], "RUNNING");
 }
 
+/// The menu shows how many jobs run now: a job that does not report any more does not count
+#[test]
+fn the_number_of_running_jobs() {
+    let r = Runner::new();
+    let running = |r: &Runner| r.t.json("/job/status/")["running"].clone();
+    eq!(running(&r), 0);
+    r.beat(json!({})).ok();
+    eq!(running(&r), 1);
+    r.silence(15);
+    eq!(running(&r), 0);
+    r.beat(json!({})).ok();
+    eq!(running(&r), 1);
+    r.beat(json!({"status": "COMPLETED"})).ok();
+    eq!(running(&r), 0);
+}
+
 #[test]
 fn the_end() {
     let mut r = Runner::new();
