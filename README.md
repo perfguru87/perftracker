@@ -182,6 +182,9 @@ docker compose exec web perftracker-server check --deploy --database     # looks
 Grafana reloads the dashboards in `compose/grafana/dashboards` in about 15 seconds after a change.
 `perf-chart.json` and `perf-run.json` are generated: change `compose/grafana/generate.py` and run it, see its first lines.
 
+The main chart of `perf-chart` is the chart of PerfTracker. Its X-axis is the size of the data. A test can have another X-axis, for example the number of clients:
+perftrackerlib 0.10.0 sends it in the labels `x` and `x_name` of `perf_result`, and the size of the data in the label `line`, as the name of a line of the chart.
+
 If a test has a link with the name `Grafana: this chart by data size` (or `Grafana chart`, the name before perftrackerlib 0.8.0), e.g. `http://localhost:8032/grafana/d/perf-chart?var-run=5cc0b364&var-chart=Reads`,
 its chart on the comparison page gets a Grafana icon. The dashboard shows one job (`var-run`), and PerfTracker
 adds the comparison to the link (`var-comparison`), so that the user can select another job of it. The jobs also need a link with

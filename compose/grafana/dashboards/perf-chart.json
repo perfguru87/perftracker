@@ -117,6 +117,24 @@
         }
       },
       {
+        "name": "x_name",
+        "label": "x_name",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "refresh": 2,
+        "regex": "/x_name=\"([^\"]+)\"/",
+        "query": {
+          "query": "query_result(label_match(last_over_time(perf_result{run=\"$run\",chart=\"$chart\"}[60d] offset -30d), \"x_name\", \".+\") or label_set(label_mismatch(last_over_time(perf_result{run=\"$run\",chart=\"$chart\"}[60d] offset -30d), \"x_name\", \".+\"), \"x_name\", \"size of the data\"))",
+          "refId": "x_name"
+        },
+        "definition": "query_result(label_match(last_over_time(perf_result{run=\"$run\",chart=\"$chart\"}[60d] offset -30d), \"x_name\", \".+\") or label_set(label_mismatch(last_over_time(perf_result{run=\"$run\",chart=\"$chart\"}[60d] offset -30d), \"x_name\", \".+\"), \"x_name\", \"size of the data\"))",
+        "sort": 7,
+        "hide": 2
+      },
+      {
         "name": "begin",
         "label": "begin",
         "type": "query",
@@ -170,7 +188,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "last_over_time(perf_result{run=\"$run\",chart=\"$chart\",size=~\"$size\"}[60d] offset -30d) or label_set(last_over_time(perf_errors{run=\"$run\",chart=\"$chart\",size=~\"$size\"}[60d] offset -30d), \"chart\", \"test errors\")",
+          "expr": "(label_match((label_match(last_over_time(perf_result{run=\"$run\",chart=\"$chart\",size=~\"$size\"}[60d] offset -30d), \"x\", \".+\") or label_copy(label_mismatch(last_over_time(perf_result{run=\"$run\",chart=\"$chart\",size=~\"$size\"}[60d] offset -30d), \"x\", \".+\"), \"size\", \"x\")), \"line\", \".+\") or label_copy(label_mismatch((label_match(last_over_time(perf_result{run=\"$run\",chart=\"$chart\",size=~\"$size\"}[60d] offset -30d), \"x\", \".+\") or label_copy(label_mismatch(last_over_time(perf_result{run=\"$run\",chart=\"$chart\",size=~\"$size\"}[60d] offset -30d), \"x\", \".+\"), \"size\", \"x\")), \"line\", \".+\"), \"chart\", \"line\")) or label_set(sum((label_match(last_over_time(perf_errors{run=\"$run\",chart=\"$chart\",size=~\"$size\"}[60d] offset -30d), \"x\", \".+\") or label_copy(label_mismatch(last_over_time(perf_errors{run=\"$run\",chart=\"$chart\",size=~\"$size\"}[60d] offset -30d), \"x\", \".+\"), \"size\", \"x\"))) by (x), \"line\", \"test errors\")",
           "instant": true,
           "range": false,
           "format": "table"
@@ -180,8 +198,8 @@
         {
           "id": "groupingToMatrix",
           "options": {
-            "rowField": "size",
-            "columnField": "chart",
+            "rowField": "x",
+            "columnField": "line",
             "valueField": "Value"
           }
         },
@@ -190,7 +208,7 @@
           "options": {
             "conversions": [
               {
-                "targetField": "size\\chart",
+                "targetField": "x\\line",
                 "destinationType": "number"
               }
             ]
@@ -201,7 +219,7 @@
           "options": {
             "sort": [
               {
-                "field": "size\\chart"
+                "field": "x\\line"
               }
             ]
           }
@@ -224,7 +242,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "size\\chart"
+              "options": "x\\line"
             },
             "properties": [
               {
@@ -233,7 +251,7 @@
               },
               {
                 "id": "displayName",
-                "value": "size of the data"
+                "value": "$x_name"
               }
             ]
           },
