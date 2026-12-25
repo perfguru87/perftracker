@@ -240,7 +240,8 @@ check('the title and the status are on one line, the facts are below, and all ac
   const p = await open(job), [title, status, actions] = p.d.querySelector('.hdr').children;
   assert.equal(p.text(title), 'Job 7'); assert.match(p.text(status), /^Running, 50%/);
   assert.deepEqual([...actions.children].map(e => e.tagName), ['DETAILS']);
-  assert.deepEqual(p.texts('.jf > *'), ['8 tests, 2 with errors', '5 server errors', p.text(p.d.querySelector('[data-live="7.duration"]')), 'Last results 2026-01-01 12:10', 'product 2', 'Suite suite, version 1']);
+  const ended = new Date(job.meta.end).toLocaleString('sv-SE').slice(0, 16);   // in the time zone of this computer
+  assert.deepEqual(p.texts('.jf > *'), ['8 tests, 2 with errors', '5 server errors', p.text(p.d.querySelector('[data-live="7.duration"]')), `Last results ${ended}`, 'product 2', 'Suite suite, version 1']);
   assert.equal(p.d.querySelector('.jf [data-a=log]').dataset.x, 'a1');                       // the server errors open the server log
   assert.deepEqual(p.texts('.menu [role=menuitem]'), ['Compare with…', 'New comparison', 'Job details', 'Server log 5', 'Export as JSON', 'Export as Excel', 'Docs ↗', 'Edit', 'Delete']);
   // The menu closes when an action is selected, and by a click beside it
