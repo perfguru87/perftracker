@@ -182,6 +182,16 @@ docker compose exec web perftracker-server check --deploy --database     # looks
 Grafana reloads the dashboards in `compose/grafana/dashboards` in about 15 seconds after a change.
 `perf-chart.json` and `perf-run.json` are generated: change `compose/grafana/generate.py` and run it, see its first lines.
 
+The dashboards of the product that you test don't belong to this folder. Upload them to Grafana, e.g. at the start of the test suite:
+
+```
+docker exec -i perftracker_grafana sh -c 'curl -fsS -u "admin:$GF_SECURITY_ADMIN_PASSWORD" \
+    -H "Content-Type: application/json" -d @- http://localhost:3000/grafana/api/dashboards/db' < upload.json
+```
+
+`upload.json` is `{"overwrite": true, "dashboard": <the JSON of the dashboard, with its own "uid" and without "id">}`. Grafana keeps it in its
+volume, and the next upload replaces it. If the dashboard has the tag `perf-gear`, the dashboard of a whole run has a link to it.
+
 The main chart of `perf-chart` is the chart of PerfTracker. Its X-axis is the size of the data. A test can have another X-axis, for example the number of clients:
 perftrackerlib 0.10.0 sends it in the labels `x` and `x_name` of `perf_result`, and the size of the data in the label `line`, as the name of a line of the chart.
 
