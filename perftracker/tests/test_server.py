@@ -778,6 +778,23 @@ class NewSkinApiTest(PTTestCase):
         first, second = [cells[0] for cells in group['flavours'][1]['cells']]
         self.assertEqual((first[1], second[1], second[3]), (80, 160, 2))
 
+    def test_lines_by_the_size_of_the_data(self):
+        """The X axis is the number of clients, and each size of the data is a line of the same chart."""
+        tests = [{'tag': 'Search, %d events in DB' % size, 'group': 'Search by clients', 'category': '%d clients' % clients,
+                  'scores': [size + clients], 'status': 'SUCCESS'} for size in (100000, 1000) for clients in (8, 1)]
+        tests.append({'tag': 'Search, 2 workers', 'group': 'Search by clients', 'category': '1000 events in DB',
+                      'scores': [1], 'status': 'SUCCESS'})
+        self.assertEqual(self.upload(tests=tests).status_code, 200)
+        results = self.client.get('%s/results/?jobs=%d' % (self.api, JobModel.objects.get().id)).json()
+        by_size, by_workers = results['groups']
+        self.assertEqual((by_size['title'], by_size['unit']), ('Search', 'events in DB'))
+        self.assertEqual((by_size['x'], by_size['numbers'], by_size['x_unit']), (['1 clients', '8 clients'], [1, 8], 'clients'))
+        self.assertEqual([flavour['name'] for flavour in by_size['flavours']], ['1000 events in DB', '100000 events in DB'])
+        self.assertEqual([[cell[1] for cell in flavour['cells'][0]] for flavour in by_size['flavours']],
+                         [[1001, 1008], [100001, 100008]])
+        # The number of workers wins, and the size stays the X axis
+        self.assertEqual((by_workers['unit'], by_workers['x']), ('worker', ['1000 events in DB']))
+
     def test_test_log(self):
         tests = [{'tag': 'read %d' % n, 'group': 'disk', 'category': 'c', 'scores': [n], 'status': 'SUCCESS',
                   'begin': '2024-04-30T10:%02d:00+00:00' % n, 'end': '2024-04-30T10:%02d:30+00:00' % n}
@@ -791,7 +808,9 @@ class NewSkinApiTest(PTTestCase):
 
     def test_grafana_links(self):
         for run in ('r1', 'r2', ''):
-            link = {'Grafana chart': 'http://grafana/d/perf-chart?var-run=%s&var-chart=a%%2Fb' % run} if run else {}
+            # The name of perftrackerlib 0.8.0 for the first job, and the older one for the second
+            name = 'Grafana: this chart by data size' if run == 'r1' else 'Grafana chart'
+            link = {name: 'http://grafana/d/perf-chart?var-run=%s&var-chart=a%%2Fb' % run} if run else {}
             self.upload(tests=[{'tag': 'read', 'group': 'disk', 'scores': [1], 'links': link}],
                         links={'Grafana': 'http://grafana/d/perf-run?var-run=%s' % run} if run else {})
         jobs = list(JobModel.objects.order_by('id').values_list('id', flat=True))

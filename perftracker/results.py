@@ -2,6 +2,8 @@
 
 Family  : the tests that differ only by the number of workers, threads, etc: 'Submit events, 1 worker' and
           'Submit events, 8 workers'
+          Or the tests that differ only by the size of the data: 'Search, 1000 events in DB' and
+          'Search, 100000 events in DB'. Their X axis is something else, for example the number of clients
 Flavour : one of them, a line of a chart. It has the same tag in all jobs
 X axis  : the categories of the tests
 """
@@ -17,6 +19,8 @@ from perftracker.server_log import PTServerLogErrors
 HISTORY_JOBS = 16
 
 FLAVOUR_RE = re.compile(r'\b(\d+)[ -]?(worker|thread|client|user|connection|process(?:e(?=s))?|stream|tenant)s?\b', re.IGNORECASE)
+# The size of the data in a tag: '100000 events in DB'
+SIZE_RE = re.compile(r'\b(\d+) ([a-z][a-z ]*? in DB)\b', re.IGNORECASE)
 NUMERIC_RE = re.compile(r'^\s*(-?\d+(?:\.\d+)?)\s*(.*?)\s*$')
 
 TEST_FIELDS = ('id', 'job_id', 'seq_num', 'tag', 'group', 'category', 'metrics', 'less_better', 'avg_score', 'avg_dev', 'errors',
@@ -24,15 +28,20 @@ TEST_FIELDS = ('id', 'job_id', 'seq_num', 'tag', 'group', 'category', 'metrics',
 
 
 def pt_split_tag(tag):
-    """'Deliver events, 8 workers, rate' -> ('Deliver events, rate', '8 workers', 8, 'worker')"""
+    """
+    'Deliver events, 8 workers, rate' -> ('Deliver events, rate', '8 workers', 8, 'worker')
+    'Search, 1000 events in DB'       -> ('Search', '1000 events in DB', 1000, 'events in DB')
+    """
     found = FLAVOUR_RE.search(tag)
+    size = None if found else SIZE_RE.search(tag)
+    found = found or size
     if not found:
         return tag, '', 0, ''
     title = tag[:found.start()] + tag[found.end():]
     title = re.sub(r'\(\s*\)|\[\s*\]', '', title)
     title = re.sub(r'\s*([,;:])(\s*[,;:])+', r'\1', title)  # what was around the flavour
     title = re.sub(r'\s+', ' ', title).strip(' ,;:-')
-    return title, found.group(0), int(found.group(1)), found.group(2).lower()
+    return title, found.group(0), int(found.group(1)), found.group(2) if size else found.group(2).lower()
 
 
 def pt_x_axis(categories):
