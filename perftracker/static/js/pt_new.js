@@ -798,8 +798,9 @@ function comparisonsPage() {
 }
 
 /* ================= Comparison ================= */
-const VIEWS = {cols: 'Two columns', side: 'Sidebar'};
-const view = () => Object.hasOwn(VIEWS, S.view) ? S.view : Object.hasOwn(VIEWS, memory.get('view', '')) ? memory.get('view', '') : 'cols';
+// 'grid' shows the charts of all groups, the others show one group with its zones and history
+const VIEWS = {grid: 'All charts', cols: 'One group, two columns', side: 'One group, sidebar'};
+const view = () => Object.hasOwn(VIEWS, S.view) ? S.view : Object.hasOwn(VIEWS, memory.get('cview', '')) ? memory.get('cview', '') : 'grid';
 const mini = () => (S.lp || (view() === 'cols' ? 'mini' : 'full')) === 'mini';
 const ids = () => S.jobs ? S.jobs.split('.').map(Number).filter(Boolean) : META.jobs.map(j => j.id);
 const baseId = () => S.base === null ? META.baseline || 0 : S.base;
@@ -829,11 +830,31 @@ const grip = (id, n) => n > 1 ? `<button class="grip" data-k="gr${id}" data-a="g
 function topPanel() {
   const js = D.jobs, tests = all().map(q => sumOf(D.G.map(g => count(q, g).n))), errs = all().map(q => sumOf(D.G.map(g => count(q, g).e))), why = strength(tests, errs);
   return `<div class="top"><div class="bar">${S.edit !== null ? `<input type="text" data-k="edit" data-f="edit" value="${esc(S.edit)}" maxlength="512" aria-label="Title" style="font-size:18px;font-weight:600;flex:1;max-width:560px">${btn('tsave', '', 'Save', 'b pri')}${btn('tno', '', 'Cancel')}` : `<h1>${esc(META.title)}</h1><button class="ic" data-a="tedit" data-x="" aria-label="Edit the title" title="Edit the title"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 13.5l.7-3L10.8 2.900a1.200 1.200 0 011.700 0l.6.6a1.200 1.200 0 010 1.700L5.500 12.800z"/></svg></button><span class="mu">#${META.id}, ${time(META.updated)}</span>${strB(why)}<span class="mu sm">${why}</span>${B.deleted ? `<b class="c-w">Deleted</b>${btn('restore', '', 'Restore', 'b sml')}` : ''}`}
-    <span class="sp bar"><label>View <select data-set="view" data-k="view">${options(Object.entries(VIEWS), view())}</select></label><a class="b" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Excel</a>${B.deleted ? '' : btn('del', B.id, 'Delete')}</span></div>
-   <div class="bar"><span class="dnd" data-dnd="cmp">${js.map((j, q) => `<span class="chip" data-job="${j.id}">${grip(j.id, js.length)}${J(q, `<b title="${esc(j.title)}">${esc(label(q)[0] === '#' ? clip(j.title, 42) : label(q))}</b>`)}<a class="sm" href="${jobUrl(j)}" title="Open the job">#${j.id}</a><span class="mu sm">${plural(tests[q], 'test')}${q === D.base ? ', baseline' : ''}</span>${js.length > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}">✕</button>` : ''}</span>`).join('')}</span>
-    ${picker('add', '+ Add job')}
-    <span class="bar sp" style="gap:6px 14px"><label>Baseline <select data-set="cbase" data-k="cbase"><option value="0">None, side by side</option>${options(js.map((j, q) => [j.id, `${letter(q)} ${label(q)}`]), D.base >= 0 ? js[D.base].id : 0)}</select></label>${thrSel('Ignore changes under')}</span></div>
-   ${changed() ? `<div class="bar"><span class="mu">The jobs or the baseline differ from the saved comparison. The address of this page keeps them.</span>${btn('csave', '', 'Save the changes', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</div>` : ''}</div>`;
+    <span class="sp bar"><a class="b" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Excel</a>${B.deleted ? '' : btn('del', B.id, 'Delete')}</span></div>
+   <div class="bar"><span class="dnd" data-dnd="cmp">${js.map((j, q) => `<span class="chip" data-job="${j.id}">${grip(j.id, js.length)}${J(q, `<b title="${esc(j.title)}">${esc(label(q)[0] === '#' ? clip(j.title, 34) : label(q))}</b>`)}<a class="sm" href="${jobUrl(j)}" title="Open the job">#${j.id}</a><span class="mu sm">${plural(tests[q], 'test')}${q === D.base ? ', baseline' : ''}</span>${js.length > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}">✕</button>` : ''}</span>`).join('')}</span>
+    ${picker('add', '+ Add job')}${changed() ? `<span class="bar uns" title="The jobs or the baseline differ from the saved comparison. The address of this page keeps them"><span class="v n">Not saved</span>${btn('csave', '', 'Save', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</span>` : ''}
+    <span class="bar sp" style="gap:6px 14px"><label>View <select data-set="view" data-k="view">${options(Object.entries(VIEWS), view())}</select></label><label>Baseline <select data-set="cbase" data-k="cbase"><option value="0">None, side by side</option>${options(js.map((j, q) => [j.id, `${letter(q)} ${label(q)}`]), D.base >= 0 ? js[D.base].id : 0)}</select></label>${thrSel('Ignore changes under')}</span></div></div>`;
+}
+// Which job is better on one chart: its letter, '=' they are equal, '~' not the same job in all zones, '-' nothing to compare
+function winner(g, k) {
+  const s = D.base >= 0 ? others().flatMap(q => zones(g, q, k).map(x => x === 'b' ? letter(q) : x === 'w' || x === 'x' ? letter(D.base) : x)) : zones(g, null, k), w = [...new Set(s.filter(isLet))];
+  return w.length > 1 ? '~' : w.length ? w[0] : s.includes('=') ? '=' : '-';
+}
+const WIN = {'=': ['Equal', '', 'No real difference between the jobs'], '~': ['Mixed', 'n', 'Not the same job is better in all parts of the chart']};
+const winKey = w => isLet(w) ? 'w' + w : w === '=' ? 'same' : w === '~' ? 'vary' : '';
+function gridView() {
+  const a = D.G.flatMap(g => g.fl.map((_, k) => ({g, k, w: winner(g, k)}))), n = key => a.filter(x => winKey(x.w) === key).length, many = D.jobs.length > 1;
+  const F = [['all', 'All', a.length], ...(many ? [...all().map(q => ['w' + letter(q), `${J(q, '')} is better`, n('w' + letter(q)), `${label(q)} is better than the other jobs on the whole chart`]), ['same', 'Equal', n('same'), WIN['='][2]], ...(n('vary') || S.v === 'vary' ? [['vary', 'Mixed', n('vary'), WIN['~'][2]]] : [])] : [])];
+  if (!F.some(f => f[0] === S.v)) S.v = 'all';
+  const words = S.gq.toLowerCase().split(/\s+/), rows = a.filter(x => (S.v === 'all' || winKey(x.w) === S.v) && words.every(w => hay(x).includes(w))), groups = [];
+  rows.forEach(x => { const last = groups[groups.length - 1]; if (last && last.g === x.g) last.a.push(x); else groups.push({g: x.g, a: [x]}); });
+  const badge = w => !many ? '' : isLet(w) ? `<span class="win" title="${esc(label(LET.indexOf(w)))} is better than the other jobs on the whole chart">${J(LET.indexOf(w), 'is better')}</span>` : WIN[w] ? `<span class="v ${WIN[w][1]}" title="${WIN[w][2]}">${WIN[w][0]}</span>` : '';
+  const card = ({g, k, w}) => { const id = `${g.id}.${k}`, e = others().reduce((t, q) => t + g.x.filter((_, i) => bad(R(q, g, k, i))).length, 0);
+    return `<div class="pc ${S.open && S.g === g.id && S.k === k ? 'on' : ''}" data-r="l1" data-x="${id}"><div><div class="h"><button class="nm" data-a="l1" data-x="${id}">${esc(fname(g, k))}</button>${badge(w)}</div></div><div>${chart(g, k, 150, 'card')}</div>
+     <div class="f mu sm bar">${many && g.n > 1 ? (D.base >= 0 ? others().map(q => `<span class="j">${others().length > 1 ? J(q, '') : ''}${strip(g, q, k)}</span>`).join('') : strip(g, null, k)) : ''}${e ? `<span class="c-w">${plural(e, 'result')} with errors</span>` : ''}</div>
+     <div class="bar low" style="gap:6px">${decide(g, k)}${tools(g, k)}</div></div>`; };
+  return `<div class="rt" data-k="r"><div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${esc(tip)}">${btn('v', k, `${t} ${num(c)}`, 'b sml', S.v === k)}</span>`).join('')}<span class="sp bar">${search('gq', 'Filter tests', S.gq, 'width:170px')}</span></div>
+   ${groups.length ? `<div class="pv">${groups.map(({g, a: c}) => `<section class="pg n${Math.min(3, c.length)}"><div class="pgh"><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3><div class="mu sub">${metric(g)}</div></div><div class="pgc">${c.map(card).join('')}</div></section>`).join('')}</div>` : `<div class="pn pd mu">No charts match. ${btn('reset', '', 'Show all', 'lnk')}</div>`}</div>`;
 }
 function comparisonPage() {
   if (!D || !META) return wait(); if (!D.G.length) return `${topPanel()}<div class="page"><div class="pn pd mu">These jobs have no results.</div></div>`;
@@ -844,8 +865,8 @@ function comparisonPage() {
    <div class="bar sm" style="gap:6px 14px;margin-top:10px">${legend(series(g, 0))}${b && g.n > 1 ? `<span class="mu">Shaded: within ${S.thr}% of the baseline</span>` : ''}</div>
    <div class="charts" style="--n:${c}">${g.fl.map((_, k) => `<div class="cc ${S.k === k && S.open ? 'on' : ''}"><div class="ct"><b>${esc(fname(g, k))}</b>${strips(k)}</div>${chart(g, k, h)}<div class="bar">${tools(g, k)}</div></div>`).join('')}</div>
    ${v === 'side' ? results(g) : S.open ? '' : `<div class="mu">${btn('l1', `${g.id}.${S.k}`, 'Show the results')} or click a chart</div>`}${history(g)}</div>`;
-  const panel = v === 'cols' && S.open ? aside('a', `<div class="ph"><div><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3></div><span class="sp">${xBtn('l1x')}</span></div>${results(g, true)}`, S.d) : '';
-  return `${topPanel()}<div class="shr">${listPanel()}${main}${panel}${S.d ? aside('t', testPanel(), !!panel) : ''}</div>`;
+  const panel = v !== 'side' && S.open ? aside('a', `<div class="ph"><div><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3></div><span class="sp">${xBtn('l1x')}</span></div>${results(g, true)}`, S.d) : '';
+  return `${topPanel()}<div class="shr">${v === 'grid' ? gridView() : listPanel() + main}${panel}${S.d ? aside('t', testPanel(), !!panel) : ''}</div>`;
 }
 
 /* ================= Problems ================= */
@@ -1149,7 +1170,7 @@ document.addEventListener('change', ev => {
   if (k === 'thr') S.thr = +v; else if (k === 'wk') S.wk = e.checked;
   else if (k === 'lkind') d.kind = v; else if (k === 'luntil') { const t = Date.parse(v); if (!isNaN(t)) d.until = t; return; } else if (k === 'lhost') d.hosts = e.checked ? [...d.hosts, +v] : d.hosts.filter(x => x !== +v);
   else if (k === 'cbase') { S.base = +v === (META.baseline || 0) ? null : +v; S.v = 'all'; D.base = D.jobs.findIndex(j => j.id === +v); }
-  else if (k === 'view') { S.view = v; S.lp = ''; memory.set('view', v); }
+  else if (k === 'view') { S.view = v; S.lp = ''; memory.set('cview', v); }
   else if (k === 'kind') { if (!leave()) return render(); S.kind = v; S.page = 1; return reload(); } else if (k === 'fkind') { S.form.kind = v; S.form.dirty = true; }
   else if (k === 'cmode') d.base = v === 'base' ? d.jobs[0] : 0; else if (k === 'cb') d.base = +v; else if (k === 'dk') d.ks = e.checked ? [...d.ks, +v].sort((a, b) => a - b) : d.ks.filter(x => x !== +v);
   render();
@@ -1177,20 +1198,29 @@ function zoomed() {
 }
 // The order of the jobs of a comparison
 function moving(ev) {
-  const {el, box} = order; if (!order.on && Math.hypot(ev.clientX - order.x, ev.clientY - order.y) < 5) return; order.on = true; el.classList.add('mv');
-  const u = document.elementFromPoint(ev.clientX, ev.clientY), t = u && u.closest('[data-job]'); if (!t || t === el || t.parentNode !== box) return;
-  const r = t.getBoundingClientRect(), after = !!(el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING), row = Math.abs(el.getBoundingClientRect().top - r.top) > 8;
-  const pos = box.dataset.vert ? ev.clientY - r.top - r.height / 2 : row ? (after ? 1 : -1) : ev.clientX - r.left - r.width / 2; if (after ? pos > 0 : pos < 0) box.insertBefore(el, after ? t.nextSibling : t);
+  const {el, box} = order; if (!order.on && Math.hypot(ev.clientX - order.x, ev.clientY - order.y) < 5) return;
+  if (!order.on) { const r = el.getBoundingClientRect(); order.on = true; order.dx = order.x - r.left; order.dy = order.y - r.top; el.classList.add('mv'); }
+  const place = () => { el.style.transform = ''; const r = el.getBoundingClientRect(); el.style.transform = `translate(${ev.clientX - order.dx - r.left}px,${ev.clientY - order.dy - r.top}px)`; return r; };
+  const home = place(), u = document.elementFromPoint(ev.clientX, ev.clientY), t = u && u.closest('[data-job]'); if (!t || t === el || t.parentNode !== box || t._slide > Date.now()) return;
+  const r = t.getBoundingClientRect(), after = !!(el.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING), row = Math.abs(home.top - r.top) > 8;
+  const pos = box.dataset.vert ? ev.clientY - r.top - r.height / 2 : row ? (after ? 1 : -1) : ev.clientX - r.left - r.width / 2; if (!(after ? pos > 0 : pos < 0)) return;
+  const others = [...box.querySelectorAll(':scope > [data-job]')].filter(e => e !== el), was = others.map(e => e.getBoundingClientRect());
+  box.insertBefore(el, after ? t.nextSibling : t); place();
+  others.forEach((e, n) => {                                // from the old place to the new one
+    const now = e.getBoundingClientRect(), x = was[n].left - now.left, y = was[n].top - now.top; if (!x && !y) return;
+    e._slide = Date.now() + SLIDE; e.style.transition = 'none'; e.style.transform = `translate(${x}px,${y}px)`; e.getBoundingClientRect();
+    e.style.transition = `transform ${SLIDE}ms ease`; e.style.transform = ''; });
 }
+const SLIDE = 160, settle = box => box.querySelectorAll(':scope > [data-job]').forEach(e => { e.style.transition = e.style.transform = ''; e.classList.remove('mv'); });
 function reorder(where, list) {
   if (where === 'dlg') { S.dlg.jobs = list; retitle(S.dlg); return render(); }
   if (list.join('.') === ids().join('.')) return render(); S.jobs = list.join('.') === META.jobs.map(j => j.id).join('.') ? '' : list.join('.'); S.v = 'all'; S.d = false; S.q = 0; reload();
 }
-function moved() { const {box, on} = order; order = null; if (!on) return; swallow(); reorder(box.dataset.dnd, [...box.querySelectorAll(':scope > [data-job]')].map(e => +e.dataset.job)); }
+function moved() { const {box, on} = order; order = null; if (!on) return; swallow(); settle(box); reorder(box.dataset.dnd, [...box.querySelectorAll(':scope > [data-job]')].map(e => +e.dataset.job)); }
 function resize(k, w) { w = Math.round(Math.max(k === 'l' ? 230 : 280, Math.min(1100, w))); memory.set('w' + k, w); const e = app.querySelector(`[data-w="${k}"]`); if (e) e.style.setProperty('--w', w + 'px'); }
 document.addEventListener('pointerdown', ev => { const h = ev.target.closest('.hd'); if (!h) return; ev.preventDefault(); const e = app.querySelector(`[data-w="${h.dataset.h}"]`); drag = {k: h.dataset.h, x: ev.clientX, w: e.offsetWidth}; h.setPointerCapture(ev.pointerId); });
 document.addEventListener('pointerup', () => { drag = null; if (zsel) zoomed(); if (order) moved(); });
-document.addEventListener('pointercancel', () => { const was = order && order.on; drag = zsel = order = null; if (was) render(); });
+document.addEventListener('pointercancel', () => { const was = order && order.on; if (was) settle(order.box); drag = zsel = order = null; if (was) render(); });
 document.addEventListener('pointermove', ev => {
   if (drag) return resize(drag.k, drag.w + (ev.clientX - drag.x) * (drag.k === 'l' ? 1 : -1));
   if (order) return moving(ev); if (zsel) { zooming(ev); if (zsel.on) return; }
