@@ -594,6 +594,76 @@ class RegressionTest(PTTestCase):
         self.assertEqual(regression.jobs, 1)
 
 
+class UsageTest(PTTestCase):
+    """The load of the environment of a job is read from the metrics, see perftracker/usage.py"""
+    NODES = [{'name': 'vm', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker VM', 'children': [
+        {'name': 'perf_server', 'uuid': str(uuid.uuid1()), 'node_type': 'Docker container', 'cpus': 2}]}]
+
+    def usage(self, series=None, error=None, **kwargs):
+        """Uploads a job of 10 minutes, and returns its usage and the queries that the server has sent to the metrics"""
+        asked = []
+
+        def urlopen(request, timeout):
+            if error:
+                raise error
+            query = dict(parse_qsl(request.data.decode()))
+            asked.append((request.full_url, query))
+            result = [{'metric': {'name': name} if name else {}, 'values': values}
+                      for name, values in (series or {}).items() if ('by (name)' in query['query']) == bool(name)]
+            return io.BytesIO(json.dumps({'status': 'success', 'data': {'result': result}}).encode())
+
+        self.assertContains(self.upload(env_nodes=self.NODES, begin='2024-04-30T10:00:00+00:00',
+                                        end='2024-04-30T10:10:00+00:00', **kwargs), 'created')
+        self.job = JobModel.objects.latest('id')
+        with patch('perftracker.usage.urlopen', urlopen):
+            response = self.client.get('%s/job/%d/usage/' % (self.api, self.job.id))
+        self.assertEqual(response.status_code, 200)
+        return response.json(), asked
+
+    @override_settings(METRICS_URL='http://metrics:8428/')
+    def test_series(self):
+        begin = 1714471200
+        usage, asked = self.usage({'perf_server': [[begin, '0.5'], [begin + 10, '1.23456'], [begin + 600, 'NaN']],
+                                   'perftracker_db': [[begin, '3']], '': [[begin + 5, '7']]},
+                                  links={'Grafana': 'http://grafana/d/perf-run?var-run=r1&from=1&to=2'})
+        self.assertEqual((usage['begin'], usage['end'], usage['step']), (begin, begin + 600, 5))
+        # A value for each step, the gaps are null. A container that is not a node of the job is not returned
+        self.assertEqual(list(usage['nodes']), ['perf_server'])
+        cpu = usage['nodes']['perf_server']['cpu']
+        self.assertEqual((len(cpu), cpu[:3], cpu[-1]), (121, [0.5, None, 1.235], None))
+        self.assertEqual(usage['vm']['cpu'][:2], [None, 7.0])
+        self.assertEqual(usage['host']['ram'][1], 7.0)
+        # The run is the one of the links to Grafana
+        url, query = asked[0]
+        self.assertEqual(url, 'http://metrics:8428/api/v1/query_range')
+        self.assertIn('{run="r1"}', query['query'])
+        self.assertEqual((query['start'], query['end'], query['step']), (str(begin), str(begin + 600), '5'))
+
+    @override_settings(METRICS_URL='http://metrics:8428')
+    def test_run_of_a_job_without_links(self):
+        usage, asked = self.usage()
+        self.assertIn('{run="%s"}' % str(self.job.uuid)[:8], asked[0][1]['query'])
+        self.assertEqual(usage['nodes'], {})
+
+    @override_settings(METRICS_URL='http://metrics:8428')
+    def test_unsafe_run(self):
+        usage, asked = self.usage(links={'Grafana': 'http://grafana/d/perf-run?var-run=r1"} or up{x="'})
+        self.assertEqual((usage['nodes'], asked, usage['message']), ({}, [], 'The job has no metrics'))
+
+    @override_settings(METRICS_URL='http://metrics:8428')
+    def test_metrics_are_down(self):
+        usage, _ = self.usage(error=OSError('connection refused'))
+        self.assertEqual((usage['nodes'], usage['vm'], usage['message']), ({}, {}, 'The metrics are not available'))
+
+    @override_settings(METRICS_URL='')
+    def test_no_metrics_server(self):
+        usage, asked = self.usage()
+        self.assertEqual((usage['nodes'], asked, usage['message']), ({}, [], 'The server has no address of the metrics'))
+
+    def test_no_job(self):
+        self.assertEqual(self.client.get(self.api + '/job/12345/usage/').status_code, 404)
+
+
 class HostTest(PTTestCase):
     HW_UUID = str(uuid.uuid4())
     PROFILE = {'hw_uuid': HW_UUID, 'name': 'mac', 'hostname': 'mac.local', 'os': 'macOS 26', 'vendor': 'Apple',

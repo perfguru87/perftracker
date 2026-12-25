@@ -67,11 +67,11 @@ const KEYS = {
   hosts: {find: ['q', ''], page: ['page', 1], sort: ['sort', ''], h: ['host', 0]},
   host: {page: ['page', 1]},
   problems: {find: ['q', ''], page: ['page', 1], status: ['status', 'open'], kind: ['type', ''], p: ['p', '']},
-  job: {base: ['base', 0], tab: ['tab', 'prev'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], ...VIEW},
+  job: {base: ['base', 0], tab: ['tab', 'prev'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], env: ['env', false], ...VIEW},
   comparison: {jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
 }[B.page];
 const S = {dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
-let D = null, P = [], LIST = null, META = null, TL = null, CMPS = [], error = '';
+let D = null, P = [], LIST = null, META = null, TL = null, CMPS = [], USE = null, error = '';
 const PER = 50, KNOWN = new Map();                         // rows on a page, the jobs that the server has already sent
 const remember = js => { js.forEach(j => KNOWN.set(j.id, {...KNOWN.get(j.id), ...j})); return js; };
 
@@ -381,7 +381,7 @@ const options = (o, cur) => o.map(([v, t]) => `<option value="${esc(v)}" ${Strin
 const jobUrl = j => `/${j.project && j.project.id !== undefined ? j.project.id : j.project || B.project}/job/${j.id}`;
 const thrSel = t => `<label>${t} <select data-set="thr" data-k="thr">${options([...new Set([2, 5, 10, 20, S.thr])].sort((a, b) => a - b).map(x => [x, x + '%']), S.thr)}</select></label>`;
 const search = (key, ph, v, st = '') => `<input type="search" data-k="${key}" data-f="${key}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}" style="${st}">`;
-const STATUS = {COMPLETED: ['Completed', 'g'], RUNNING: ['Running', ''], ABORTED: ['Aborted', 'w'], CANCELLED: ['Cancelled', 'n'], STALE: ['No heartbeat', 'n']};
+const STATUS = {COMPLETED: ['Completed', 'g'], RUNNING: ['Running', 'u'], ABORTED: ['Aborted', 'w'], CANCELLED: ['Cancelled', 'n'], STALE: ['No heartbeat', 'n']};
 const isLive = s => s && (s.name === 'RUNNING' || s.name === 'STALE'), about = x => num(Math.round(x * 100) / 100), sec = x => span(Math.max(0, Math.round(x)));
 function jobSt(s, full) {                                  // a cancelled or aborted job keeps its percentage, only the bar is for the running ones
   const x = STATUS[s.name] || [s.name, ''], part = s.name !== 'COMPLETED' && s.percent !== null, run = part && isLive(s), done = part ? `${about(s.done)} of ${about(s.total)} done` : '', last = s.heartbeat_age !== null && isLive(s) ? `last report ${sec(s.heartbeat_age)} ago` : '';
@@ -705,20 +705,94 @@ function withHosts(env) {
       ram_mb: h.ram_gb ? Math.round(h.ram_gb * 1024) : null, disk_gb: h.storage_tb ? Math.round(h.storage_tb * 1000) : null, disk_iops: null, disk_mbps: null, params: e.params, links: '',   // the parameters of the run stay at the top
       hw_chassis: h.model || h.ram_info ? {model: [h.vendor, h.model].filter(Boolean).join(' '), ram_info: h.ram_info} : null, hw_node: h.id, children: [{...e, hw_node: null, params: null}]}; });
 }
-function nodeFacts(e, kind) {                              // 'Apple M5 Pro, 18 CPU, 64 GB RAM' of a host, the limits of the others
-  const cpu = esc(e.cpus_topology || (e.hw_chassis && e.hw_chassis.cpu_info) || ''), ram = e.ram_mb ? `${gb(e.ram_mb)} RAM` : '';
-  if (kind === 'Host') return [cpu, isSet(e.cpus) ? `${esc(e.cpus)} CPU` : '', ram, e.disk_gb ? `${num(e.disk_gb)} GB disk` : ''].filter(Boolean).join(', ');
-  if (!hasLimits(e)) return [cpu, ['VM', 'Docker', 'Pod'].includes(kind) ? 'no limits' : ''].filter(Boolean).join(', ');
-  return [cpu, `${lim(e.cpus)} CPU`, ram || 'unlim RAM', hasIo(e) ? `IO ${ioLimits(e)}` : 'IO unlim'].filter(Boolean).join(', ');
-}
-const branch = l => l.length < 2 ? '' : `<span class="trl" aria-hidden="true">${l.slice(1, -1).map(last => last ? '&nbsp;&nbsp;&nbsp;' : '│&nbsp;&nbsp;').join('')}${l[l.length - 1] ? '└─' : '├─'}</span>`;
 // The dashboard of Grafana with the load of each node and the used part of its limits. A job of an older suite has only
 // the link to the dashboard of the whole run, the same run and time are in it
 const envGf = j => { const l = object(j.links), u = l['Grafana: environment'] || (isUrl(l.Grafana) && /\/d\/perf-run\b/.test(l.Grafana) ? l.Grafana.replace('/d/perf-run', '/d/perf-env') : ''); return isUrl(u) ? u : ''; };
 const envGfLink = (j, text) => { const u = envGf(j); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="Open the load of the client, the server and the database in Grafana, with the used part of their limits: it shows which of them is saturated">${text}</a>` : ''; };
-function envTree(rows) {                                   // a line for each node
-  return `<table class="envt"><tbody>${rows.map(({e, l, name, kind, byKind}) => { const full = e.display_name || e.name || '', what = [byKind ? '' : esc(kind), ...softOf(e), nodeFacts(e, kind)].filter(Boolean).join(', ');
-    return `<tr title="${esc([kind, full].filter(Boolean).join(': '))}"><td class="nw">${branch(l)}<b>${byKind ? (e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}">${esc(kind)}</a>` : esc(kind)) : esc(name)}</b></td><td>${what}</td></tr>`; }).join('')}</tbody></table>`;
+/* ---- The card Environment: what each node may use, and what it used while the job ran ---- */
+const MB = 1048576, cpuN = x => `${about(x)} CPU`, bytes = x => x >= 2 ** 30 ? `${+(x / 2 ** 30).toFixed(1)} GB` : `${Math.round(x / MB)} MB`, perSec = x => x >= 1e6 ? `${+(x / 1e6).toFixed(1)} MB/sec` : `${Math.round(x / 1e3)} KB/sec`;
+// Docker limits the reads and the writes separately, so the load of a disk is the larger of them: the same as in Grafana
+const larger = (a, b) => a && b ? a.map((x, i) => x === null ? b[i] : b[i] === null ? x : Math.max(x, b[i])) : a || b || null;
+// A resource: its name, the limit of a node, the series of its usage in the unit of the limit, and how to write an amount
+const RES = {
+  cpu: {t: 'CPU', lim: e => +e.cpus > 0 ? +e.cpus : null, ser: s => s.cpu, amt: cpuN},
+  ram: {t: 'RAM', lim: e => e.ram_mb ? e.ram_mb * MB : null, ser: s => s.ram, amt: bytes},
+  io: {t: 'Disk IO', lim: e => +e.disk_iops > 0 ? +e.disk_iops : null, ser: s => larger(s.rd, s.wr), amt: x => `${num(Math.round(x))} iops`},
+};
+let ENV = [];                                              // the rows of the card that is on the screen
+const rowName = r => r.byKind ? r.kind : r.name, isLeaf = r => !(r.e.children || []).length;
+// The series of a node: of a container by its name, of the only virtual machine and of the only host by what they are
+function useOf(r) {
+  if (!USE) return null; const own = USE.nodes[r.e.name], only = k => ENV.filter(q => q.kind === k && !isLeaf(q)).length === 1;
+  return own || (isLeaf(r) && ENV.length > 1 ? null : r.kind === 'Host' && (only('Host') || ENV.length === 1) ? USE.host : r.kind === 'VM' && only('VM') ? USE.vm : null);
+}
+const stat = a => { const v = (a || []).filter(x => x !== null && x !== undefined); if (!v.length) return null; const max = Math.max(...v); return {avg: v.reduce((x, y) => x + y, 0) / v.length, max, at: a.indexOf(max), last: v[v.length - 1]}; };
+// raw: the usage in the unit of the limit, pc: in percents of the limit of the node. Both are null when they are not known
+function loadOf(r, u) {
+  const s = useOf(r), series = s ? RES[u].ser(s) || null : null, raw = stat(series) ? series : null, lim = RES[u].lim(r.e), pc = raw && lim ? raw.map(v => v === null ? null : v / lim * 100) : null;
+  return {s, raw, lim, pc, st: stat(pc), abs: stat(raw)};
+}
+// A small chart of a series, 100 is its top. The dot is the peak
+function spark(a, top = 100) {
+  const n = Math.max(1, a.length - 1), p = a.map((v, i) => v === null || v === undefined ? null : [i, 100 - Math.max(0, Math.min(100, v / top * 100))]).filter(Boolean); if (p.length < 2) return '<div class="spk"></div>';
+  const t = p.map(q => `${q[0]},${q[1].toFixed(1)}`).join(' '), m = p.reduce((x, q) => q[1] < x[1] ? q : x);
+  return `<div class="spk"><svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${p[0][0]},100 ${t} ${p[p.length - 1][0]},100"/><polyline points="${t}"/></svg><i style="left:${(m[0] / n * 100).toFixed(1)}%;top:${m[1].toFixed(1)}%"></i></div>`;
+}
+const HOT = 85, hot = x => x >= HOT ? ' hot' : '', pc0 = x => `${Math.round(x)}%`;
+const tint = n => { const leaves = ENV.filter(isLeaf); return ENV.length > 1 && isLeaf(ENV[n]) ? 1 + leaves.indexOf(ENV[n]) % 5 : 0; };
+// The bars: a node with containers is a track, and each container takes the part of it that its limit allows
+function envBars() {
+  const out = [], tracks = ENV.map((r, n) => [r, n]).filter(([r]) => (r.e.children || []).some(c => !(c.children || []).length)), many = tracks.length > 1;
+  tracks.forEach(([r, n]) => ['cpu', 'ram'].forEach(u => {
+    const R1 = RES[u], kids = ENV.map((q, m) => [q, m]).filter(([q]) => (r.e.children || []).includes(q.e) && isLeaf(q) && R1.lim(q.e)); if (!kids.length) return;
+    const given = kids.reduce((x, [q]) => x + R1.lim(q.e), 0), cap = R1.lim(r.e) || given, tot = Math.max(cap, given), short = x => u === 'cpu' ? about(x) : +(x / 2 ** 30).toFixed(1);
+    const segs = kids.map(([q, m]) => { const L = loadOf(q, u), name = esc(rowName(q));
+      return `<div class="sg k${tint(m)}" data-n="${m}" data-u="${u}" tabindex="0" aria-label="${name}, ${R1.t}: ${L.st ? `${pc0(L.st.avg)} of ${R1.amt(L.lim)} used` : `up to ${R1.amt(L.lim)}`}" style="--w:${(L.lim / tot * 100).toFixed(2)}">${L.pc ? spark(L.pc) : ''}<span class="lb"><b class="${L.st ? hot(L.st.avg).trim() : ''}">${L.st ? pc0(L.st.avg) : R1.amt(L.lim)}</b><span class="nm">${name}</span></span></div>`; }).join('');
+    out.push(`<div class="gr"><b>${R1.t}${many ? `<span class="sub">${esc(rowName(r))}</span>` : ''}</b><div class="trk">${segs}${given < tot ? `<div class="fr" data-u="${u}" data-free="${n}"></div>` : ''}</div><div class="gv"><b class="big">${pc0(given / cap * 100)}</b><small>${short(given)} of ${short(cap)}${u === 'cpu' ? '' : ' GB'} given</small></div></div>`);
+  }));
+  return out.length ? `<div class="bars">${out.join('')}</div>` : '';
+}
+// The table: a line for each node, from the host to the containers, with the limit, the chart and the used part of each resource
+function envTable() {
+  const cell = (r, n, u) => {
+    const L = loadOf(r, u), R1 = RES[u], io = u === 'io', e = r.e, tr = L.s ? stat(larger(L.s.rdb, L.s.wrb)) : null;
+    const lim = io ? (L.abs ? `<b class="big">${num(Math.round(L.abs.avg))}</b>${L.lim ? ` <small>of ${num(L.lim)}</small>` : ''}` : L.lim ? `<b class="big">${num(L.lim)}</b>` : hasIo(e) ? '<small>unlim</small>' : '')
+      + (tr || isSet(e.disk_mbps) ? `<span class="sub">${tr ? +(tr.avg / 1e6).toFixed(1) : ''}${tr && isSet(e.disk_mbps) ? ' of ' : ''}${isSet(e.disk_mbps) ? esc(e.disk_mbps) : ''} MB/sec</span>` : '')
+      : L.lim ? `<b class="big">${u === 'cpu' ? about(L.lim) : +(L.lim / 2 ** 30).toFixed(1)}</b>` : L.abs || ['VM', 'Docker', 'Pod'].includes(r.kind) ? '<small>unlim</small>' : '';
+    const used = L.st ? `<b class="big${hot(L.st.avg)}">${pc0(L.st.avg)}</b><span class="sub">peak ${pc0(L.st.max)}</span>` : L.abs && !io ? `<b>${R1.amt(L.abs.avg)}</b><span class="sub">peak ${R1.amt(L.abs.max)}</span>` : L.abs ? `<span class="sub">peak ${num(Math.round(L.abs.max))}</span>` : '';
+    const tip = L.lim || L.abs ? `data-n="${n}" data-u="${u}"` : '';
+    return `<td class="g" ${tip}>${lim}</td><td class="c" ${tip}>${L.pc ? spark(L.pc) : L.raw ? spark(L.raw, nice(L.abs.max) || 1) : ''}</td><td class="n" ${tip}>${used}</td>`; };
+  return `<div class="tw"><table class="num z"><thead><tr><th></th><th></th><th colspan="2">CPU</th><th></th><th colspan="2">RAM, GB</th><th></th><th colspan="2">Disk IO, iops</th></tr></thead><tbody>${ENV.map((r, n) => {
+    const {e, l, kind, byKind} = r, d = l.length - 1, kids = (e.children || []).length, full = e.display_name || e.name || '', name = esc(rowName(r));
+    const sub = [...softOf(e), byKind ? '' : esc(kind), kind === 'Host' || !softOf(e).length ? esc(e.cpus_topology || '') : '', kind === 'Host' && e.disk_gb ? `${num(e.disk_gb)} GB disk` : ''].filter(Boolean).join(', ');
+    const lines = `${l.slice(1, -1).map((last, a) => last ? '' : `<i class="eln" style="--x:${a}"></i>`).join('')}${d ? `<i class="eln${l[d] ? ' up' : ''}" style="--x:${d - 1}"></i><i class="eel" style="--x:${d - 1}"></i>` : ''}${kids ? `<i class="eln dn" style="--x:${d}"></i>` : ''}`;
+    return `<tr class="k${tint(n)}" data-n="${n}" style="--d:${d}" title="${esc([kind, full].filter(Boolean).join(': '))}"><th scope="row">${lines}<i class="emk"></i><span class="nd">${e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}" title="Open the host in Test Infrastructure">${name}</a>` : name}${sub ? `<span class="sub">${sub}</span>` : ''}</span></th>${cell(r, n, 'cpu')}${cell(r, n, 'ram')}${cell(r, n, 'io')}</tr>`; }).join('')}</tbody></table></div>`;
+}
+function envCard(j, rows) {
+  ENV = rows; if (!rows.length) return ''; const bars = envBars(), open = S.env || !bars, none = USE && !Object.keys(USE.nodes).length && !USE.vm.cpu && !USE.host.cpu && !USE.host.ram;
+  return `<div class="pn envc${open ? ' open' : ''}" data-k="env" ${bars ? 'data-r="env" data-x=""' : ''}><div class="bar"><h3>${bars ? `<button class="tg" data-a="env" data-x="" data-k="envb" aria-expanded="${open}" aria-controls="envm" title="Where the tests ran: the hosts, the virtual machines on them and the containers in them, with their CPU, memory and disk limits and their load during the job">Environment</button>` : 'Environment'}</h3>${none ? `<span class="mu sm" title="${esc(USE.message || 'The test suite did not send the metrics of this run')}">limits only, no load metrics</span>` : ''}<span class="sp bar links">${envGfLink(j, 'Grafana')}${btn('jd', '1', 'Details', 'lnk')}</span></div>${bars}<div class="more" id="envm"><div>${envTable()}</div></div></div>`;
+}
+// What is under the mouse: a container in the bars, or a resource of a node in the table
+const when = i => `${span(Math.round(i * USE.step))} after the start`;
+function envTip(n, u) {
+  const r = ENV[n], L = loadOf(r, u), R1 = RES[u], e = r.e, name = esc(rowName(r)), up = ENV.find(q => (q.e.children || []).includes(e)), s = L.s || {}, av = k => stat(s[k]);
+  const head = `<h5>${name}, ${R1.t}<span>${softOf(e).join(', ') || esc(r.byKind ? '' : r.kind)}</span></h5>`, limit = L.lim ? R1.amt(L.lim) : '';
+  if (!L.raw) return `${head}<p>${limit ? `${name} may use up to ${limit}.` : 'No limit is set.'}</p><p class="mu">${USE ? 'The job has no load metrics of this node.' : 'The load is loading…'}</p>`;
+  const st = L.st, a = L.abs, top = st ? 100 : nice(a.max) || 1, end = USE.end - USE.begin, live1 = isLive(META.status);
+  const big = `<div class="st">${st ? `<div><b class="${hot(st.avg).trim()}">${pc0(st.avg)}</b>average</div><div><b>${pc0(st.max)}</b>peak, ${when(st.at)}</div><div><b>${pc0(st.last)}</b>${live1 ? 'now' : 'at the end'}</div>` : `<div><b>${R1.amt(a.avg)}</b>average</div><div><b>${R1.amt(a.max)}</b>peak, ${when(a.at)}</div>`}</div>`;
+  const pic = `<div class="pcx"><div class="ya">${st ? '<span>100%</span><span>50</span><span>0</span>' : `<span>${R1.amt(top)}</span><span></span><span>0</span>`}</div>${spark(st ? L.pc : L.raw, top)}<div class="xa"><span>start</span><span>${span(end)}</span></div></div>`;
+  const share = up && L.lim && RES[u].lim(up.e) ? `, which is ${pc0(L.lim / RES[u].lim(up.e) * 100)} of the ${esc(rowName(up))}` : '';
+  const say = !st ? `No limit is set here, so there is no percentage to show.` : u === 'io' ? `It did ${num(Math.round(a.avg))} of the ${num(L.lim)} allowed disk operations per second on average.${st.avg >= HOT ? ' This is close to the limit, so the disk is probably slowing it down.' : ''}`
+    : `${name} may use up to ${limit}${share}. On average it used ${R1.amt(a.avg)}.${st.max >= HOT ? ' It came close to its limit at the peak.' : st.avg < 30 ? ' Most of what it was given stays unused.' : ''}`;
+  const row = (t, v) => `<div class="rw"><span>${t}</span><b>${v}</b></div>`, thr = av('thr'), rx = av('rx'), tx = av('tx'), rd = av('rd'), wr = av('wr'), tr = stat(larger(s.rdb, s.wrb));
+  const more = [u === 'cpu' && thr ? row('Throttled by its limit', `${pc0(thr.avg * 100)} of the time, peak ${pc0(thr.max * 100)}`) : '', u === 'ram' ? row('Peak', bytes(a.max)) : '',
+    u === 'io' && (rd || wr) ? row('Reads / writes', `${num(Math.round(rd ? rd.avg : 0))} / ${num(Math.round(wr ? wr.avg : 0))} per second`) : '', u === 'io' && tr ? row('Disk traffic', `${perSec(tr.avg)}${isSet(e.disk_mbps) ? ` of ${esc(e.disk_mbps)} MB/sec` : ''}`) : '',
+    rx || tx ? row('Network in / out', `${perSec(rx ? rx.avg : 0)} / ${perSec(tx ? tx.avg : 0)}`) : ''].join('');
+  return `${head}${big}${pic}<p>${say}</p>${more}<p class="mu">${live1 ? 'From the start of the job to now' : 'Whole run'}, ${span(end)}.${st ? ` 100% is the limit of ${name}.` : ''}</p>`;
+}
+function envFree(n, u) {
+  const r = ENV[n], R1 = RES[u], given = (r.e.children || []).filter(c => !(c.children || []).length).reduce((x, c) => x + (R1.lim(c) || 0), 0), cap = R1.lim(r.e), L = loadOf(r, u);
+  return `<h5>Not given, ${R1.t}</h5><p>${R1.amt(cap - given)} of ${R1.amt(cap)} on the ${esc(rowName(r))} (${pc0((cap - given) / cap * 100)}) is not given to any of these nodes.</p>${L.st ? `<p class="mu">The whole ${esc(rowName(r))} used ${pc0(L.st.avg)} on average, with everything else that runs on it. Peak ${pc0(L.st.max)}.</p>` : ''}`;
 }
 function envList(rows) {                                   // all that is known about each node, the nodes inside of a node are below it
   const F = [['Name', e => esc(e.display_name || e.name)], ['Type', e => esc(e.node_type ? e.node_type.name : '')], ['Hostname, IP', e => [e.hostname, e.ip].filter(Boolean).map(esc).join('<br>')],
@@ -738,10 +812,21 @@ function jobPage() {
   const j = META, all1 = jobAll(), n = v => all1.filter(x => x.v === v).length, b = D.base >= 0;
   const env = withHosts(j.env_node), links = Object.entries(object(j.links)).filter(l => isUrl(l[1])), arts = j.artifacts || [];
   const begin = `From ${time(j.begin)} to ${time(j.end)}`;
-  const card = (t, tip, v, sub) => `<div title="${esc(tip)}"><span class="t">${t}</span><b>${v || '<span class="mu">Not reported</span>'}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>`;
-  const log = arts.find(isLog), srv = live(j, 'srverr'), rows = envRows(env), errs = j.tests_errors || j.log_errors;
-  const envCard = rows.length ? `<div class="envc" title="Where the tests ran: the hosts, the virtual machines on them and the containers in them, with their CPU, memory and disk limits"><span class="t bar"><span>Environment</span><span class="sp">${envGfLink(j, 'Grafana')} ${btn('jd', '1', 'Details', 'lnk')}</span></span>${envTree(rows)}</div>` : '';
-  const cards = `<div class="jc cards${envCard ? ' env' : ''}">${card('Results', `The tests in this job: ${num(j.tests_completed)} completed, ${num(j.tests_errors)} with errors.\nServer errors: ${isNum(j.log_errors) ? 'the lines with errors in the server log during the job' : isLive(j.status) && !log ? 'not known yet, the suite has not uploaded the server log. Some suites upload it only when the run ends' : 'not known, the job has no server log or the log is too large'}`, `${live(j, 'tests')} tests`, `${live(j, 'failed')}<br>${srv}${log ? ` · ${btn('log', log.uuid, 'View log', 'lnk')}` : ''}`)}${card('Product', 'The product that was tested, and its version or build', esc(j.product_name || j.product_ver), j.product_name && esc(j.product_ver))}${card('Suite', 'The test suite that ran the tests, and its version', esc(j.suite_name || j.suite_ver), j.suite_name && j.suite_ver ? `version ${esc(j.suite_ver)}` : '')}${card('Duration', `The time that the tests took.\n${begin}`, live(j, 'duration'), `${isLive(j.status) ? 'last results' : 'finished'} ${live(j, 'end')}`)}${envCard}</div>`;
+  const log = arts.find(isLog), rows = envRows(env), errs = j.tests_errors || j.log_errors, st = j.status;
+  // One quiet line of facts under the title
+  const fact = (tip, html) => html ? `<span title="${esc(tip)}">${html}</span>` : '';
+  const facts = [fact(`The tests in this job: ${num(j.tests_completed)} completed, ${num(j.tests_errors)} with errors`, `${live(j, 'tests')} tests, ${live(j, 'failed')}`),
+    fact(`Server errors: ${isNum(j.log_errors) ? 'the lines with errors in the server log during the job' : isLive(st) && !log ? 'not known yet, the suite has not uploaded the server log. Some suites upload it only when the run ends' : 'not known, the job has no server log or the log is too large'}`, log ? btn('log', log.uuid, live(j, 'srverr'), 'lnk') : live(j, 'srverr')),
+    fact(`The time that the tests took.\n${begin}`, live(j, 'duration')), fact(begin, `${isLive(st) ? 'Last results' : 'Finished'} ${live(j, 'end')}`),
+    fact('The product that was tested, and its version or build', [esc(j.product_name), j.product_ver ? `<span class="mono">${esc(j.product_ver)}</span>` : ''].filter(Boolean).join(' ')),
+    fact('The test suite that ran the tests, and its version', j.suite_name || j.suite_ver ? `Suite ${[esc(j.suite_name), j.suite_ver ? `version ${esc(j.suite_ver)}` : ''].filter(Boolean).join(', ')}` : '')].join('');
+  // All that can be done with the job is in one menu
+  const mi = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`, base = b || (S.pk && S.pk.x === 'base');
+  const menu = `<details class="menu" data-k="acts"><summary class="b" data-k="actb" aria-haspopup="menu">Actions</summary><div role="menu">${[
+    mi('pk', 'base', b ? 'Compare with another job…' : 'Compare with…') + (j.tests_total ? mi('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison') : '') + mi('jd', '', S.jd && !(S.open && D.G.length) ? 'Hide job details' : 'Job details') + (log ? mi('log', log.uuid, `Server log${j.log_errors ? ` <b class="c-w">${num(j.log_errors)}</b>` : ''}`) : ''),
+    `<a href="?as_json=1" download role="menuitem" title="Download all data as JSON">Export as JSON</a><a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">Export as Excel</a>`,
+    links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${esc(t)} ↗</a>`).join(''),
+    mi('jedit', '', 'Edit') + (B.deleted ? '' : mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
   const params = env.filter(x => x.params).map(x => `${env.length > 1 ? `<div class="mu sm">${esc(x.display_name || x.name)}</div>` : ''}${paramLines(x.params)}`).join('');
   const probs = P.filter(p => p.tests.some(t => t.job === j.id)), sec1 = (t, h) => h ? `<div><span class="t">${t}</span>${h}</div>` : '';
   if (S.open) S.jt = false; if (S.open || S.jt || !(j.status.name === 'RUNNING' && j.status.current_test)) S.cur = false;
@@ -752,8 +837,8 @@ function jobPage() {
   const F = [['all', 'All', l.length], ...(errs || ['x', 'srv'].includes(S.jf) ? [['x', 'Test errors', l.filter(isLog1 ? failedTest : x => x.e).length, 'The tests with errors'], ['srv', 'Server errors', l.filter(x => (isLog1 ? x.log_errors : x.l) > 0).length, 'The tests with errors in the server log while they ran']] : []), ...(isLog1 ? [] : [...'wngs'].map(v => [v, VN[v][0], n(v)]).filter(f => f[2] || f[0] === S.jf))];
   const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}${S.tab === 'prev' && wkCan() ? `<label class="chkl"><input type="checkbox" data-set="wk" data-k="wk" ${S.wk ? 'checked' : ''}> Group by workers</label>` : ''}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}</span></div>`;
   const main = `<div class="page" data-k="m"><div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/job/">Jobs</a> / #${j.id}</div>${B.deleted ? `<div class="warn bar"><b>This job is deleted.</b> <span>The lists and the search do not show it</span>${btn('restore', '', 'Restore', 'b sml')}</div>` : ''}
-   <div class="hdr"><div class="ttl"><h1>#${j.id} ${esc(j.title)}</h1><div class="bar">${live(j, 'status')}</div></div><div class="bar acts"><span>Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}${btn('jd', '', 'Job details', 'b', S.jd && !(S.open && D.G.length))}${log ? btn('log', log.uuid, 'Server log') : ''}<a class="b" href="?as_json=1" download title="Download all data as JSON">JSON</a><a class="b" href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download title="Download the tests as an Excel file">Excel</a>${btn('jedit', '', 'Edit')}${B.deleted ? '' : btn('del', B.id, 'Delete')}${j.tests_total ? btn('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison', 'b pri') : ''}</div></div>
-   ${cards}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'prev', 'Results preview', '', S.tab === 'prev')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'prev', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? `${flt}${isLog1 ? logTable() : S.tab === 'prev' ? preview(jobRows(all1)) : dataView(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
+   <div class="hdr jh"><h1>${esc(j.title)}</h1>${live(j, 'status')}<div class="bar acts">${base ? `<span class="mu">Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}` : ''}${menu}</div></div>
+   <p class="jf">${facts}</p>${envCard(j, rows)}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'prev', 'Results preview', '', S.tab === 'prev')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'prev', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? `${flt}${isLog1 ? logTable() : S.tab === 'prev' ? preview(jobRows(all1)) : dataView(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
   // Charts on the left, the table in the middle, the test on the right
   const det = S.jd && !(S.open && D.G.length) ? aside('j', `<div class="ph"><h2>Job details</h2><span class="sp">${xBtn('jd')}</span></div><div class="jinfo">${info}</div>`) : '';
   return `<div class="shr">${main}${det}${S.open && D.G.length ? aside('a', groupPanel(), S.d) : ''}${(S.open && S.d || S.jt) && D.G.length ? aside('t', testPanel(), true) : ''}${S.cur ? aside('t', currentPanel(), true) : ''}</div>`;
@@ -1043,7 +1128,7 @@ const LOAD = {
   async job() {
     const js = S.base && S.base !== B.id ? [S.base, B.id] : [B.id], r = await latest(() => Promise.all([api('job/' + B.id), getResults(js, js.length > 1 ? S.base : 0)])); if (!r) return;
     [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems();
-    (META.artifacts || []).filter(a => isLog(a) && a.size < 1e6).slice(0, 3).forEach(readLog);
+    (META.artifacts || []).filter(a => isLog(a) && a.size < 1e6).slice(0, 3).forEach(readLog); loadUse();
   },
   async comparisons() { const r = await latest(() => api('comparison/')); if (r) { LIST = r.data; render(); } },
   async comparison() {
@@ -1062,6 +1147,8 @@ const LOAD = {
     LIST = r; S.page = r.page; render(); if (S.p && !S.form) loadForm();
   },
 };
+// The load of the environment comes after the page: it is read from the metrics, which can be slow or absent
+async function loadUse() { if (!META || !(META.env_node || []).length) return; try { const r = await api(`job/${B.id}/usage/`); if (r && r.nodes) { USE = r; render(); } } catch (e) { /* the card shows the limits only */ } }
 const reload = () => LOAD[B.page]();
 const blank = () => ({id: 0, kind: 'bug', status: 'open', title: '', description: '', links: '', tests: [], dirty: true});
 const toForm = p => ({...p, links: p.links.join('\n'), dirty: false});
@@ -1137,6 +1224,7 @@ const ACT = {
   tab: x => { S.tab = x; render(); if (x === 'out') { const e = app.querySelector('[data-k=out]'); if (e) e.scrollTop = e.scrollHeight; } }, os: x => { S.os = x; render(); const e = app.querySelector('[data-k=out]'); if (e) e.scrollTop = e.scrollHeight; }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
   log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
+  env: () => { S.env = !S.env; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
   jedit: () => { const j = META, l = Object.entries(object(j.links)).map(([a, u]) => [a, String(u)]); S.dlg = {type: 'job', title: j.title, product_name: j.product_name || '', product_ver: j.product_ver || '', suite_ver: j.suite_ver || '', rows: l.length ? l : [['', '']], was: JSON.stringify(l)}; render(); },
   ladd: () => { S.dlg.rows.push(['', '']); render(); app.querySelector(`[data-k=ln${S.dlg.rows.length - 1}]`).focus(); }, ldrop: x => { S.dlg.rows.splice(+x, 1); render(); },
@@ -1195,6 +1283,7 @@ const swallow = () => { skip = true; setTimeout(() => { skip = false; }, 50); };
 document.addEventListener('click', ev => {
   if (skip) { skip = false; return; }
   if (S.pk && !(ev.target.closest && ev.target.closest('.pk'))) { S.pk = null; app.querySelectorAll('.pop').forEach(e => e.remove()); }
+  app.querySelectorAll('details.menu[open]').forEach(m => { if (!m.contains(ev.target) || ev.target.closest('.menu > div')) m.open = false; });
   if (ev.target.dataset.out) return downOut ? ACT.cancel() : undefined;  // not the end of a selection of a text
   const c = ev.target.closest('.ch'); if (c && c._x && c.dataset.ch === 'ln') return choose(c, near(c, ev.clientX), ev.clientY - c.getBoundingClientRect().top);
   if (ev.target.closest('a,label,summary,select,textarea,input')) return;
@@ -1265,6 +1354,20 @@ document.addEventListener('pointermove', ev => {
   const c = ev.target.closest && ev.target.closest('.ch'); if (!c || !c._x || !c._x.xs.length) { if (!tip.hidden) unpoint(); return; } const i = near(c, ev.clientX); c._i = i; hover = {c, i, x: ev.clientX, y: ev.clientY}; point(c, i, ev.clientX, ev.clientY);
 });
 document.addEventListener('focusout', ev => { if (ev.target.classList && ev.target.classList.contains('ch')) unpoint(); });
+// The card Environment: a node under the mouse is marked in the bars and in the table, and its load is shown next to it
+const tp = document.body.appendChild(Object.assign(document.createElement('div'), {id: 'tp', hidden: true})); tp.setAttribute('role', 'tooltip');
+function envPoint(ev) {
+  const at = ev.target.closest ? ev.target : null, card = at && at.closest('.envc'), t = card && at.closest('[data-u]'), h = card && at.closest('[data-n]');
+  app.querySelectorAll('.envc .hi').forEach(e => e.classList.remove('hi')); if (h) card.querySelectorAll(`.sg[data-n="${h.dataset.n}"], tr[data-n="${h.dataset.n}"]`).forEach(e => e.classList.add('hi'));
+  if (!t || !ENV.length) { tp.hidden = true; return; }
+  tp.className = `k${t.dataset.free ? 0 : tint(+t.dataset.n)}`; tp.innerHTML = t.dataset.free ? envFree(+t.dataset.free, t.dataset.u) : envTip(+t.dataset.n, t.dataset.u); tp.hidden = false;
+  const b = t.getBoundingClientRect(), bars = t.closest('.bars'), w = tp.offsetWidth, hh = tp.offsetHeight; let x = b.left, y = (bars ? bars.getBoundingClientRect().bottom : b.bottom) + 8;
+  if (y + hh > innerHeight - 8) y = b.top - hh - 8;
+  if (y < 8) { y = Math.max(8, Math.min(innerHeight - hh - 8, b.top - 20)); x = b.right + 8; if (x + w > innerWidth - 8) x = b.left - w - 8; }
+  tp.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px'; tp.style.top = y + 'px';
+}
+document.addEventListener('pointerover', envPoint); document.addEventListener('focusin', envPoint);
+document.addEventListener('scroll', () => { tp.hidden = true; }, {passive: true, capture: true}); document.documentElement.addEventListener('pointerleave', () => { tp.hidden = true; });
 function chartKey(ev, a, key) {
   const ar = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, {xs, a: from = 0, b: to = xs.length - 1} = a._x, g = D.G[+a.dataset.g], line = a.dataset.ch === 'ln' && g.n > 2; if (!xs.length) return false;
   if (a._i === undefined) a._i = S.i; a._i = Math.max(from, Math.min(to, a._i + ar));
@@ -1282,6 +1385,8 @@ function pickerKey(ev, key) {
 document.addEventListener('keydown', ev => {
   if (ev.metaKey || ev.ctrlKey || ev.altKey) return; const a = document.activeElement, key = ev.key;
   if (S.pk && a.closest('.pk') && pickerKey(ev, key)) return;
+  const menu = key === 'Escape' && app.querySelector('details.menu[open]'); if (menu) { menu.open = false; menu.querySelector('summary').focus(); tp.hidden = true; return; }
+  if (key === 'Escape' && !tp.hidden) { tp.hidden = true; return; }
   if (a.classList.contains('ch') && a._x && chartKey(ev, a, key)) return;
   if (a.classList.contains('grip') && /^Arrow/.test(key)) { ev.preventDefault(); const box = a.closest('[data-dnd]'), l = [...box.querySelectorAll('[data-job]')].map(e => +e.dataset.job), i = l.indexOf(+a.dataset.x), to = i + (key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1); if (to >= 0 && to < l.length) { l.splice(to, 0, l.splice(i, 1)[0]); reorder(box.dataset.dnd, l); } return; }
   if (S.dlg) { if (key === 'Escape') ACT.cancel(); else if (key === 'Tab') { const f = [...app.querySelectorAll('.dlg :is(a,button,input,select,textarea,summary,.ch)')].filter(e => !e.disabled && e.tabIndex >= 0), n = f.indexOf(a); if (f.length && (ev.shiftKey ? n <= 0 : n === f.length - 1)) { ev.preventDefault(); f[ev.shiftKey ? f.length - 1 : 0].focus(); } } return; }
@@ -1315,7 +1420,7 @@ async function follow(now) {
   if (more && !list && B.page !== 'host') { expire(S.hist); expire(S.tests); TLOG.stale = true; reload(); }
   if (ran) render();
 }
-setInterval(follow, 5000); setInterval(outPoll, 1500); document.addEventListener('visibilitychange', () => follow(true));
+setInterval(follow, 5000); setInterval(outPoll, 1500); setInterval(() => { if (B.page === 'job' && META && isLive(META.status) && !document.hidden && !S.dlg) loadUse(); }, 15000); document.addEventListener('visibilitychange', () => follow(true));
 document.querySelectorAll('.flash').forEach(e => { toast(e.textContent); });
 load(); reload(); if (B.page === 'jobs' || B.page === 'hosts' || B.page === 'host') loadTL();
 if (B.page === 'job') api('comparison/?job=' + B.id).then(r => { CMPS = r.data; render(); }, () => {});

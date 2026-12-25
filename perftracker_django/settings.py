@@ -205,6 +205,10 @@ REQUEST_LOGGING_SENSITIVE_HEADERS = ['Authorization', 'Proxy-Authorization', 'Co
 
 ENV_NODE_DISPLAY_NAME_RE = ('', '')  # passed to re.sub() to replace parts of HW names
 
+# VictoriaMetrics or Prometheus with the metrics of the test runs, e.g. 'http://victoriametrics:8428'. The page of a job
+# shows the load of its environment from there. Without it the page shows only the limits of the environment
+METRICS_URL = ''
+
 curr_dir = os.path.abspath(os.path.dirname(__file__))
 if os.path.exists(os.path.join(curr_dir, "settings_local.py")):
     sys.path.append(curr_dir)
