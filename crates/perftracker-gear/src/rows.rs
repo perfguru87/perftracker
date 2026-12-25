@@ -40,7 +40,7 @@ tables! {
     "auth_user_groups" user_group, "auth_user_user_permissions" user_permission, "django_content_type" content_type,
     "django_admin_log" log_entry, "django_session" session, "perftracker_artifactlinkmodel" artifact_link,
     "perftracker_artifactlogerrorsmodel" artifact_log_errors, "perftracker_artifactmetamodel" artifact,
-    "perftracker_comparisonmodel" comparison, "perftracker_comparisonmodel__jobs" comparison_job, "perftracker_envnodemodel" env_node,
+    "perftracker_comparisonmodel" comparison, "perftracker_comparisonmodel__jobs" comparison_job, "perftracker_dashboardmodel" dashboard, "perftracker_envnodemodel" env_node,
     "perftracker_envnodetypemodel" env_node_type, "perftracker_hwchassismodel" hw_chassis, "perftracker_hwfarmnodelockmodel" lock,
     "perftracker_hwfarmnodelockmodel_hw_nodes" lock_host, "perftracker_hwfarmnodelocktypemodel" lock_type,
     "perftracker_hwfarmnodemodel" host, "perftracker_hwfarmnodemodel_projects" host_project, "perftracker_jobmodel" job,
@@ -277,6 +277,7 @@ pub fn title(model: &schema::Model, row: &Row, related: &dyn Fn(&str) -> String)
     let text = |name: &str| row.get(name).and_then(get::<String>).unwrap_or_default();
     let id = int(row, "id").unwrap_or(0);
     match model.model.as_str() {
+        "dashboardmodel" => format!("{} ({})", text("title"), text("uid")),
         "projectmodel" => {
             let hidden = row.get("nav_visible").and_then(get::<bool>) == Some(false);
             format!("{}{}", text("name"), if hidden { " (hidden)" } else { "" })

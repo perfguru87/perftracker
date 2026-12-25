@@ -64,10 +64,10 @@ const API: [(&str, &str); 2] = [
 ];
 
 static SAFE_RUN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w.:-]{1,64}$").unwrap());
-static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder().timeout(TIMEOUT).build().unwrap_or_default());
+pub static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder().timeout(TIMEOUT).build().unwrap_or_default());
 
 /// The value of the label `run` of the metrics of the job: it is in the links to Grafana, or the start of the uuid
-fn run_of(job: &Model) -> Option<String> {
+pub fn run_of(job: &Model) -> Option<String> {
     let run = grafana::run(job).unwrap_or_else(|| py::cut(&job.uuid.to_string(), 8).to_owned());
     SAFE_RUN.is_match(&run).then_some(run)
 }

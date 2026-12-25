@@ -111,6 +111,11 @@ gears:
       time_zone: "${TIME_ZONE:-UTC}"
       # VictoriaMetrics with the metrics of the test suites, for the load of the environment on the page of a job
       metrics_url: "${METRICS_URL:-}"
+      # Grafana that gets the dashboards of the test suites, a user who can edit them, and its address for the browsers
+      grafana_url: "${GRAFANA_URL:-}"
+      grafana_user: "${GRAFANA_USER:-admin}"
+      grafana_password: "${GRAFANA_PASSWORD:-}"
+      grafana_public_url: "${GRAFANA_PUBLIC_URL:-/grafana}"
       # For collectstatic
       static_root: "${STATIC_ROOT:-}"
       # The names of the site, with commas between them. "web" is for VictoriaMetrics, "localhost" is for the healthcheck

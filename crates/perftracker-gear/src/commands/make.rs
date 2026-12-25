@@ -757,8 +757,10 @@ pub async fn make_migrations(args: &MakeMigrations) -> Result<()> {
         bail!("The migration name must be a valid identifier: letters, digits and '_'");
     }
     let name = format!("{number:04}_{title}");
-    let tenants =
-        if last.depends.iter().any(|(app, _)| *app == "perftracker_rust") || number > 70 { "" } else { " perftracker_rust.0001_tenants" };
+    // The tenants of the new tables, unless an older migration has waited for them already
+    let tenants = migrations::all().iter().rfind(|m| m.app == "perftracker_rust").map(migrations::Migration::key);
+    let tenants = tenants.filter(|key| !all.iter().any(|m| m.depends.contains(key)));
+    let tenants = tenants.map_or(String::new(), |(app, name)| format!(" {app}.{name}"));
     let text = format!("-- depends: {APP}.{}{tenants}\n{text}", last.name);
     println!("Migrations for '{APP}':\n  {APP}/{name}.sql");
     for note in &notes {

@@ -1441,6 +1441,94 @@
  {
   "app": "perftracker",
   "app_verbose": "Perftracker",
+  "model": "dashboardmodel",
+  "object": "DashboardModel",
+  "table": "perftracker_dashboardmodel",
+  "verbose": "Dashboard",
+  "verbose_plural": "Dashboards",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "uid",
+    "column": "uid",
+    "type": "CharField",
+    "verbose": "uid",
+    "help": "The uid in Grafana: /d/<uid>",
+    "unique": true,
+    "readonly": true,
+    "max_length": 40
+   },
+   {
+    "name": "title",
+    "column": "title",
+    "type": "CharField",
+    "verbose": "title",
+    "help": "The title, it is also the name of the links",
+    "readonly": true,
+    "max_length": 200
+   },
+   {
+    "name": "content",
+    "column": "content",
+    "type": "TextField",
+    "verbose": "content",
+    "help": "The JSON of the dashboard",
+    "readonly": true
+   },
+   {
+    "name": "hash",
+    "column": "hash",
+    "type": "CharField",
+    "verbose": "hash",
+    "help": "SHA-256 of the content",
+    "readonly": true,
+    "max_length": 64
+   },
+   {
+    "name": "pushed",
+    "column": "pushed",
+    "type": "CharField",
+    "verbose": "pushed",
+    "help": "The hash of the version that Grafana has, empty if it has none",
+    "blank": true,
+    "readonly": true,
+    "max_length": 64,
+    "default": ""
+   },
+   {
+    "name": "error",
+    "column": "error",
+    "type": "CharField",
+    "verbose": "error",
+    "help": "Why Grafana does not have the last version",
+    "blank": true,
+    "readonly": true,
+    "max_length": 512,
+    "default": ""
+   },
+   {
+    "name": "updated",
+    "column": "updated",
+    "type": "DateTimeField",
+    "verbose": "updated",
+    "help": "When the last version was uploaded",
+    "readonly": true,
+    "default": "@now"
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
   "model": "jobmodel",
   "object": "JobModel",
   "table": "perftracker_jobmodel",
@@ -1754,6 +1842,16 @@
     "type": "JSONField",
     "verbose": "env charts",
     "help": "The charts of the load of the environment on the page of the job, in this order: cpu, ram, disk, net, api. Empty: cpu, ram, disk, net",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
+    "name": "dashboards",
+    "column": "dashboards",
+    "type": "JSONField",
+    "verbose": "dashboards",
+    "help": "The uids of the dashboards of Grafana with the metrics of the job, see DashboardModel",
     "null": true,
     "blank": true,
     "readonly": true

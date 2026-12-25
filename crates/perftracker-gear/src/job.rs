@@ -15,7 +15,7 @@ use crate::error::{Error, Res, suspicious};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J, Parsed, PtJson, Time, time_drf};
 use crate::test::{self, Counters, Unique};
-use crate::{artifact, env_node as env, obj, project as projects, regression as regr};
+use crate::{artifact, dashboards, env_node as env, obj, project as projects, regression as regr};
 
 /// A running client reports every 5 seconds. A job without reports for this time is stale: killed, frozen or disconnected
 pub const STALE_SEC: i64 = 15;
@@ -84,6 +84,7 @@ fn blank(uuid: Uuid) -> Model {
         planned_tests: serde_json::json!([]),
         current_test: None,
         env_charts: None,
+        dashboards: None,
         tenant_id: uuid::Uuid::nil(),
     }
 }
@@ -251,6 +252,9 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     }
     if data.has("env_charts") || !(append || is_edited) {
         job.env_charts = parse_env_charts(data.get("env_charts"))?.as_ref().map(Into::into);
+    }
+    if data.has("dashboards") || !(append || is_edited) {
+        job.dashboards = dashboards::parse_uids(data.get("dashboards"))?.as_ref().map(Into::into);
     }
     let env_nodes = j.objects("env_nodes")?;
     let tests_json = heavy(|| j.objects("tests"))?;
@@ -828,7 +832,8 @@ pub async fn detailed_json<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<J> {
         "status" => &job.status, "status_msg" => &job.status_msg, "heartbeat" => job.heartbeat.as_ref().map(time_drf),
         "heartbeat_session" => job.heartbeat_session, "progress_done" => job.progress_done, "progress_total" => job.progress_total,
         "eta" => job.eta, "current_test" => job.current_test.as_ref().map(J::from), "planned_tests" => J::from(&job.planned_tests),
-        "env_charts" => job.env_charts.as_ref().map(J::from), "tests" => tests.iter().map(test::nested_json).collect::<Vec<_>>(),
+        "env_charts" => job.env_charts.as_ref().map(J::from), "dashboards" => job.dashboards.as_ref().map(J::from),
+        "tests" => tests.iter().map(test::nested_json).collect::<Vec<_>>(),
     })
 }
 

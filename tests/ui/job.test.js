@@ -492,3 +492,12 @@ check('a running job without results shows its output', async open => {
   assert.equal(p.d.querySelector('[data-k=out]').textContent, 'starting the server\n');
   assert.match(p.text(p.d.body), /the job is running, new lines appear here/);
 });
+
+check('the dashboards of the suite in Grafana are links of the job, also with an address on this site', async open => {
+  const job = makeJob(); job.meta.links = {Wiki: 'http://wiki/job'};
+  job.meta.dashboards = [{uid: 'my', title: 'My <product>', url: '/grafana/d/my?var-run=r1&from=1&to=2'}, {uid: 'full', title: 'Far', url: 'https://grafana.example.com/d/full'}, {uid: 'bad', title: 'Bad', url: 'javascript:alert(1)'}, {uid: 'evil', title: 'Evil', url: '//evil/d/x'}];
+  const p = await open(job), all = root => [...p.d.querySelectorAll(root)].map(a => [p.text(a), a.getAttribute('href')]);
+  const expected = [['Wiki', 'http://wiki/job'], ['My <product>', '/grafana/d/my?var-run=r1&from=1&to=2'], ['Far', 'https://grafana.example.com/d/full']];
+  assert.deepEqual(all('.menu a[target=_blank]'), expected.map(([t, u]) => [t + ' ↗', u]));
+  await p.click('.menu [data-a=jd]'); assert.deepEqual(all('.jinfo a[target=_blank]'), expected);
+});

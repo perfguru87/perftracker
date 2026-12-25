@@ -21,7 +21,7 @@ use crate::app::App;
 use crate::error::{Error, Res};
 use crate::metrics::Record;
 use crate::web::{Cx, Flashes, Req, Resp};
-use crate::{admin, django, identity, limits, pages, py, security, views};
+use crate::{admin, dashboards, django, identity, limits, pages, py, security, views};
 
 /// The parts of the address of a request
 #[derive(Debug, Default, Clone)]
@@ -44,7 +44,8 @@ impl Args {
 type Answer = Pin<Box<dyn Future<Output = Res<Resp>> + Send>>;
 
 struct Route {
-    /// {v} is a version of the API, {p} a project, {n} a number, {u} a uuid, {a} something like a uuid
+    /// {v} is a version of the API, {p} a project, {n} a number, {u} a uuid, {a} something like a uuid,
+    /// {d} a uid of a dashboard
     path: &'static str,
     /// The operations of the API: (method, summary). A view answers to the other methods on its own
     methods: &'static [(&'static str, &'static str)],
@@ -108,6 +109,9 @@ static ROUTES: &[Route] = routes! {
         [GET "The description of an artifact", POST "Uploads an artifact", PATCH "Changes the description of an artifact", DELETE "Deletes an artifact"]
     "/api/v{v}/{p}/artifact_content/{a}" views::artifact_content as "pt_artifact_content_id" [GET "The file of an artifact"]
     "/api/v{v}/{p}/results/" views::results as "pt_results_json" [GET "All results of some jobs side by side"]
+    "/api/v{v}/{p}/dashboard/" views::dashboards as "pt_dashboard_all_json"
+        [GET "The dashboards of the test suites in Grafana", POST "Uploads a dashboard"]
+    "/api/v{v}/{p}/dashboard/{d}" views::dashboard as "pt_dashboard_uid_json" [GET "A dashboard", DELETE "Deletes a dashboard"]
     "/api/v{v}/{p}/history/" views::history as "pt_history_json" [GET "The scores of some tests in the latest jobs"]
     "/api/v{v}/{p}/problem/" views::problems as "pt_problem_all_json" [GET "A page of problems", POST "Creates a problem"]
     "/api/v{v}/{p}/problem/{n}" views::problem as "pt_problem_id_json" [GET "A problem", PATCH "Changes some fields of a problem"]
@@ -227,6 +231,7 @@ fn find(path: &str) -> Option<(&'static Route, Args)> {
                 (Some("{s}"), Some(part)) if is_name(part) => args.ids.push(part.into()),
                 (Some("{u}"), Some(part)) if part.len() == 36 && is_uuid_like(part) => args.ids.push(part.into()),
                 (Some("{a}"), Some(part)) if is_uuid_like(part) => args.ids.push(part.into()),
+                (Some("{d}"), Some(part)) if dashboards::is_uid(part) => args.ids.push(part.into()),
                 (Some(a), Some(b)) if a == b && !a.contains('{') => {}
                 _ => return None,
             }

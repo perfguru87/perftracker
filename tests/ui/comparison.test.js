@@ -6,8 +6,8 @@ import {makeJob, openJob} from './page.js';
 const CANCELLED = {name: 'CANCELLED', message: 'SIGINT', heartbeat_age: 100, percent: 5, done: 1, total: 16, eta: null, current_test: null};
 // Job 8 is two times faster in the first test, has an error in the second one, and was cancelled
 const jobs = () => [makeJob({id: 7}), makeJob({id: 8, change: {1: {score: 200}, 2: {errors: 1}}, status: CANCELLED})];
-const check = (name, f) => test(name, async t => {
-  const [a, b] = jobs(), p = await openJob(t, a, {comparison: {id: 5, title: 'Seven and eight', jobs: [b]}, hash: f.hash || ''});
+const check = (name, f, more = {}) => test(name, async t => {
+  const [a, b] = jobs(), p = await openJob(t, a, {comparison: {id: 5, title: 'Seven and eight', jobs: [b], ...more}, hash: f.hash || ''});
   await f(p); assert.deepEqual(p.errors, []);
 });
 
@@ -49,3 +49,11 @@ check('"Add job" of the menu opens the table of the jobs with the search of a jo
   await p.click('.top [data-a=cadd]');
   assert.equal(p.d.querySelector('.cj .tg').getAttribute('aria-expanded'), 'true'); assert.ok(p.d.querySelector('.cja .pop input[type=search]'));
 });
+
+check('the dashboards of the suites are in the menu: one link for all jobs, or a link for each job', async p => {
+  const menu = '.top .menu', shown = [...p.d.querySelectorAll(`${menu} a[target=_blank]`)].map(a => [p.text(a), a.getAttribute('href')]);
+  assert.deepEqual(shown, [['Both ↗', '/grafana/d/both?var-comparison=c'], ['A', '/grafana/d/each?var-run=7'], ['B', '/grafana/d/each?var-run=8']]);
+  assert.equal(p.text(p.d.querySelector(`${menu} .mdj > span`)), 'Each');
+  assert.equal(p.d.querySelector(`${menu} .mdj a`).getAttribute('aria-label'), 'Each: Job 7');
+}, {dashboards: [{uid: 'both', title: 'Both', url: '/grafana/d/both?var-comparison=c', jobs: ['/grafana/d/both?var-run=7', '']},
+  {uid: 'each', title: 'Each', url: '', jobs: ['/grafana/d/each?var-run=7', '/grafana/d/each?var-run=8']}, {uid: 'none', title: 'None', url: '', jobs: ['', '']}]});

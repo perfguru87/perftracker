@@ -7,6 +7,7 @@ mod auth;
 pub mod commands;
 mod comparison;
 pub mod connect;
+mod dashboards;
 mod db;
 mod dbtypes;
 mod django;
