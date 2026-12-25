@@ -1,0 +1,36 @@
+{% extends 'admin/base.html' %}
+{% block content %}
+<div class="bar" style="margin-bottom: 12px">
+  {% if searchable %}<form method="get" class="bar" role="search">
+    {% for p in keep %}<input type="hidden" name="{{ p[0] }}" value="{{ p[1] }}">{% endfor %}
+    <input type="search" name="q" value="{{ search }}" aria-label="Search" style="width: 280px"><button class="b">Search</button>
+  </form>{% endif %}
+  {% if add %}<a class="b pri sp" style="color: #fff" href="{{ add }}">Add {{ verbose }}</a>{% endif %}
+</div>
+<div {% if filters %}class="cols"{% endif %}>
+  <form method="post" class="box">
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf }}">
+    <table>
+      <thead><tr>{% if can_delete %}<th class="nw"><input type="checkbox" id="all" aria-label="Select all"></th>{% endif %}
+        {% for h in heads %}<th>{% if h.url %}<a href="{{ h.url }}">{{ h.name }}{{ h.arrow }}</a>{% else %}{{ h.name }}{% endif %}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for r in rows %}<tr>{% if can_delete %}<td class="nw"><input type="checkbox" name="_selected_action" value="{{ r.id }}" aria-label="Select #{{ r.id }}"></td>{% endif %}
+          {% for c in r.cells %}<td>{% if loop.first %}<a href="{{ r.url }}">{{ c }}</a>{% else %}{{ c }}{% endif %}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="pd bar">
+      {% if can_delete and rows %}<button class="b" name="action" value="delete_selected">Delete selected…</button>{% endif %}
+      <span class="mu">{{ total }} {% if total == 1 %}{{ verbose }}{% else %}{{ verbose_plural }}{% endif %}</span>
+      {% if pages > 1 %}<span class="sp">{% if prev %}<a class="b" href="{{ prev }}">Previous</a>{% endif %} Page {{ page }} of {{ pages }} {% if next %}<a class="b" href="{{ next }}">Next</a>{% endif %}</span>{% endif %}
+    </div>
+  </form>
+  {% if filters %}<aside class="box side">
+    {% for f in filters %}<h2>By {{ f.name }}</h2>{% for o in f.options %}<a href="{{ o.url }}" {% if o.selected %}aria-current="true"{% endif %}>{{ o.name }}</a>{% endfor %}{% endfor %}
+  </aside>{% endif %}
+</div>
+<script>
+  const all = document.getElementById('all');
+  if (all) all.addEventListener('change', () => document.getElementsByName('_selected_action').forEach(i => { i.checked = all.checked; }));
+</script>
+{% endblock %}

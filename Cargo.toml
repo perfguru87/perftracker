@@ -1,0 +1,76 @@
+[workspace]
+members = ["crates/perftracker-gear", "crates/perftracker-server"]
+resolver = "3"
+
+[workspace.package]
+version = "1.0.0-alpha.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+perftracker-gear = { path = "crates/perftracker-gear" }
+
+# Gears of https://github.com/constructorfabric/gears-rust
+toolkit = { package = "cf-gears-toolkit", version = "0.17.1" }
+toolkit-canonical-errors = { package = "cf-gears-toolkit-canonical-errors", version = "0.11.1", features = ["axum", "utoipa"] }
+toolkit-db = { package = "cf-gears-toolkit-db", version = "0.20.1", features = ["pg", "sqlite"] }
+toolkit-macros = { package = "cf-gears-toolkit-macros", version = "0.8.1" }
+toolkit-security = { package = "cf-gears-toolkit-security", version = "0.18.0" }
+api-gateway = { package = "cf-gears-api-gateway", version = "0.8.1" }
+service-discovery = { package = "cf-gears-service-discovery", version = "0.4.8" }
+types-registry = { package = "cf-gears-types-registry", version = "0.9.3" }
+tenant-resolver = { package = "cf-gears-tenant-resolver", version = "0.2.9" }
+tenant-resolver-sdk = { package = "cf-gears-tenant-resolver-sdk", version = "0.4.18" }
+single-tenant-tr-plugin = { package = "cf-gears-single-tenant-tr-plugin", version = "0.1.52" }
+authn-resolver = { package = "cf-gears-authn-resolver", version = "0.4.1" }
+authn-resolver-sdk = { package = "cf-gears-authn-resolver-sdk", version = "0.4.1" }
+static-authn-plugin = { package = "cf-gears-static-authn-plugin", version = "0.5.1" }
+authz-resolver = { package = "cf-gears-authz-resolver", version = "0.6.3" }
+authz-resolver-sdk = { package = "cf-gears-authz-resolver-sdk", version = "0.8.3" }
+static-authz-plugin = { package = "cf-gears-static-authz-plugin", version = "0.3.1" }
+license-resolver = { package = "cf-gears-license-resolver", version = "0.3.5" }
+static-license-plugin = { package = "cf-gears-static-license-plugin", version = "0.2.5" }
+
+anyhow = "1"
+async-trait = "0.1"
+axum = "0.8"
+aws-lc-rs = "1"
+base64 = "0.22"
+bytes = "1"
+bzip2 = "0.6"
+chrono-tz = "0.10"
+chrono = { version = "0.4", features = ["serde", "clock"] }
+clap = { version = "4", features = ["derive", "env"] }
+flate2 = "1"
+form_urlencoded = "1"
+futures-util = "0.3"
+hmac = "0.12"
+http = "1"
+ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-aws-lc-rs"] }
+mimalloc = "0.1"
+mime_guess = "2"
+minijinja = { version = "2", features = ["builtins"] }
+multer = "3.1"
+rand = "0.9"
+regex = "1"
+# The same one as the gears have, so it adds nothing to the build
+reqwest = { version = "0.13", default-features = false }
+rpassword = "7"
+rust_xlsxwriter = "0.90"
+sea-orm = { version = "2.0", default-features = false, features = ["runtime-tokio", "sqlx-postgres", "sqlx-sqlite", "with-uuid", "with-chrono", "with-json", "macros"] }
+sea-orm-migration = { version = "2.0", default-features = false, features = ["runtime-tokio"] }
+secrecy = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+subtle = "2"
+sync_wrapper = "1"
+tempfile = "3"
+thiserror = "2"
+tokio-stream = "0.1"
+tokio = { version = "1", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["fs"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v1", "v4", "v5", "serde"] }

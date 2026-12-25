@@ -1,0 +1,128 @@
+-- depends: perftracker.0069_job_output
+-- Every table of PerfTracker gets a tenant. Django does not know the column, so its rows get the default: the only tenant.
+-- A name of a group and a uuid of a host are unique in a tenant, not in the whole database. The constraints keep their
+-- names: a future migration of Django can look for them.
+-- The Python server creates the default project when somebody opens a page for the first time
+--- up: postgres
+CREATE TABLE "perftracker_tenant" ("id" uuid NOT NULL PRIMARY KEY, "name" varchar(128) NOT NULL);
+INSERT INTO "perftracker_tenant" VALUES ('00000000-df51-5b42-9538-d2b56b7ee953', 'Default tenant');
+ALTER TABLE "perftracker_artifactlinkmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_artifactlogerrorsmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_artifactmetamodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_comparisonmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_comparisonmodel__jobs" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_envnodemodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_envnodetypemodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_hwchassismodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_hwfarmnodelockmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_hwfarmnodelockmodel_hw_nodes" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_hwfarmnodelocktypemodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_hwfarmnodemodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_hwfarmnodemodel_projects" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_jobmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_joboutputmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_problemmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_problemtestmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_projectmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_regressionmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_testgroupmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_testmodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_traindatamodel" ADD COLUMN "tenant_id" uuid NOT NULL DEFAULT '00000000-df51-5b42-9538-d2b56b7ee953';
+ALTER TABLE "perftracker_testgroupmodel" DROP CONSTRAINT "perftracker_testgroupmodel_tag_6953c795_uniq", ADD CONSTRAINT "perftracker_testgroupmodel_tag_6953c795_uniq" UNIQUE ("tag", "tenant_id");
+ALTER TABLE "perftracker_hwfarmnodemodel" DROP CONSTRAINT "perftracker_hwfarmnodemodel_hw_uuid_key", ADD CONSTRAINT "perftracker_hwfarmnodemodel_hw_uuid_key" UNIQUE ("hw_uuid", "tenant_id");
+INSERT INTO "perftracker_projectmodel" ("id", "name", "description", "nav_prio", "nav_visible")
+    SELECT 1, 'Default project', 'Default PerfTracker project', 100, true WHERE NOT EXISTS (SELECT 1 FROM "perftracker_projectmodel");
+SELECT setval(pg_get_serial_sequence('"perftracker_projectmodel"', 'id'), max("id")) FROM "perftracker_projectmodel";
+--- up: sqlite
+CREATE TABLE "perftracker_tenant" ("id" blob NOT NULL PRIMARY KEY, "name" varchar(128) NOT NULL);
+INSERT INTO "perftracker_tenant" VALUES (X'00000000DF515B429538D2B56B7EE953', 'Default tenant');
+ALTER TABLE "perftracker_artifactlinkmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_artifactlogerrorsmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_artifactmetamodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_comparisonmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_comparisonmodel__jobs" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_envnodemodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_envnodetypemodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_hwchassismodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_hwfarmnodelockmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_hwfarmnodelockmodel_hw_nodes" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_hwfarmnodelocktypemodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_hwfarmnodemodel_projects" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_jobmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_joboutputmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_problemmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_problemtestmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_projectmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_regressionmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_testmodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+ALTER TABLE "perftracker_traindatamodel" ADD COLUMN "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953';
+CREATE TABLE "new__perftracker_testgroupmodel" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "title" varchar(128) NOT NULL, "glyphicon" varchar(128) NOT NULL, "icon" varchar(256) NOT NULL, "tag" varchar(128) NOT NULL, "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953', UNIQUE ("tag", "tenant_id"));
+INSERT INTO "new__perftracker_testgroupmodel" ("id", "title", "glyphicon", "icon", "tag") SELECT "id", "title", "glyphicon", "icon", "tag" FROM "perftracker_testgroupmodel";
+DROP TABLE "perftracker_testgroupmodel";
+ALTER TABLE "new__perftracker_testgroupmodel" RENAME TO "perftracker_testgroupmodel";
+CREATE INDEX "perftracker_testgroupmodel_title_782e47ba" ON "perftracker_testgroupmodel" ("title");
+CREATE TABLE "new__perftracker_hwfarmnodemodel" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "name" varchar(64) NOT NULL, "hostname" varchar(256) NOT NULL, "hidden" bool NOT NULL, "order" integer NOT NULL, "ssh_user" varchar(64) NOT NULL, "ssh_passwd" varchar(64) NOT NULL, "ipmi_ip" varchar(64) NOT NULL, "ipmi_user" varchar(64) NOT NULL, "ipmi_passwd" varchar(64) NOT NULL, "icon_url" varchar(512) NOT NULL, "dashboard" varchar(512) NOT NULL, "details_url" varchar(512) NOT NULL, "notes" varchar(512) NOT NULL, "description" text NOT NULL, "inv_id" varchar(64) NOT NULL, "phys_location" varchar(128) NOT NULL, "vendor" varchar(64) NOT NULL, "model" varchar(128) NOT NULL, "os" varchar(128) NOT NULL, "cpus_count" integer NULL, "ram_gb" real NULL, "network_gbs" real NULL, "storage_tb" real NULL, "cpu_info" varchar(64) NOT NULL, "ram_info" varchar(64) NOT NULL, "network_info" varchar(64) NOT NULL, "storage_info" varchar(64) NOT NULL, "locked_by_id" integer NULL REFERENCES "perftracker_hwfarmnodelockmodel" ("id") DEFERRABLE INITIALLY DEFERRED, "ip" varchar(64) NOT NULL, "numa_nodes" integer NULL, "cpu_score_up" real NULL, "disk_score_up" real NULL, "network_score_up" real NULL, "ram_score_up" real NULL, "storage_flush_per_sec_up" integer NULL, "cpu_score_smp" real NULL, "disk_score_smp" real NULL, "network_score_smp" real NULL, "ram_score_smp" real NULL, "storage_flush_per_sec_smp" integer NULL, "purpose" varchar(256) NULL, "hw_uuid" char(32) NULL, "tenant_id" blob NOT NULL DEFAULT X'00000000DF515B429538D2B56B7EE953', UNIQUE ("hw_uuid", "tenant_id"));
+INSERT INTO "new__perftracker_hwfarmnodemodel" ("id", "name", "hostname", "hidden", "order", "ssh_user", "ssh_passwd", "ipmi_ip", "ipmi_user", "ipmi_passwd", "icon_url", "dashboard", "details_url", "notes", "description", "inv_id", "phys_location", "vendor", "model", "os", "cpus_count", "ram_gb", "network_gbs", "storage_tb", "cpu_info", "ram_info", "network_info", "storage_info", "locked_by_id", "ip", "numa_nodes", "cpu_score_up", "disk_score_up", "network_score_up", "ram_score_up", "storage_flush_per_sec_up", "cpu_score_smp", "disk_score_smp", "network_score_smp", "ram_score_smp", "storage_flush_per_sec_smp", "purpose", "hw_uuid") SELECT "id", "name", "hostname", "hidden", "order", "ssh_user", "ssh_passwd", "ipmi_ip", "ipmi_user", "ipmi_passwd", "icon_url", "dashboard", "details_url", "notes", "description", "inv_id", "phys_location", "vendor", "model", "os", "cpus_count", "ram_gb", "network_gbs", "storage_tb", "cpu_info", "ram_info", "network_info", "storage_info", "locked_by_id", "ip", "numa_nodes", "cpu_score_up", "disk_score_up", "network_score_up", "ram_score_up", "storage_flush_per_sec_up", "cpu_score_smp", "disk_score_smp", "network_score_smp", "ram_score_smp", "storage_flush_per_sec_smp", "purpose", "hw_uuid" FROM "perftracker_hwfarmnodemodel";
+DROP TABLE "perftracker_hwfarmnodemodel";
+ALTER TABLE "new__perftracker_hwfarmnodemodel" RENAME TO "perftracker_hwfarmnodemodel";
+CREATE INDEX "perftracker_hwfarmnodemodel_locked_by_id_60d0d50c" ON "perftracker_hwfarmnodemodel" ("locked_by_id");
+INSERT INTO "perftracker_projectmodel" ("id", "name", "description", "nav_prio", "nav_visible")
+    SELECT 1, 'Default project', 'Default PerfTracker project', 100, true WHERE NOT EXISTS (SELECT 1 FROM "perftracker_projectmodel");
+--- down: postgres
+ALTER TABLE "perftracker_testgroupmodel" DROP CONSTRAINT "perftracker_testgroupmodel_tag_6953c795_uniq", ADD CONSTRAINT "perftracker_testgroupmodel_tag_6953c795_uniq" UNIQUE ("tag");
+ALTER TABLE "perftracker_hwfarmnodemodel" DROP CONSTRAINT "perftracker_hwfarmnodemodel_hw_uuid_key", ADD CONSTRAINT "perftracker_hwfarmnodemodel_hw_uuid_key" UNIQUE ("hw_uuid");
+ALTER TABLE "perftracker_artifactlinkmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_artifactlogerrorsmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_artifactmetamodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_comparisonmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_comparisonmodel__jobs" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_envnodemodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_envnodetypemodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwchassismodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodelockmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodelockmodel_hw_nodes" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodelocktypemodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodemodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodemodel_projects" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_jobmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_joboutputmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_problemmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_problemtestmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_projectmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_regressionmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_testgroupmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_testmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_traindatamodel" DROP COLUMN "tenant_id";
+DROP TABLE "perftracker_tenant";
+--- down: sqlite
+CREATE TABLE "new__perftracker_testgroupmodel" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "title" varchar(128) NOT NULL, "glyphicon" varchar(128) NOT NULL, "icon" varchar(256) NOT NULL, "tag" varchar(128) NOT NULL UNIQUE);
+INSERT INTO "new__perftracker_testgroupmodel" ("id", "title", "glyphicon", "icon", "tag") SELECT "id", "title", "glyphicon", "icon", "tag" FROM "perftracker_testgroupmodel";
+DROP TABLE "perftracker_testgroupmodel";
+ALTER TABLE "new__perftracker_testgroupmodel" RENAME TO "perftracker_testgroupmodel";
+CREATE INDEX "perftracker_testgroupmodel_title_782e47ba" ON "perftracker_testgroupmodel" ("title");
+CREATE TABLE "new__perftracker_hwfarmnodemodel" ("id" integer NOT NULL PRIMARY KEY AUTOINCREMENT, "name" varchar(64) NOT NULL, "hostname" varchar(256) NOT NULL, "hidden" bool NOT NULL, "order" integer NOT NULL, "ssh_user" varchar(64) NOT NULL, "ssh_passwd" varchar(64) NOT NULL, "ipmi_ip" varchar(64) NOT NULL, "ipmi_user" varchar(64) NOT NULL, "ipmi_passwd" varchar(64) NOT NULL, "icon_url" varchar(512) NOT NULL, "dashboard" varchar(512) NOT NULL, "details_url" varchar(512) NOT NULL, "notes" varchar(512) NOT NULL, "description" text NOT NULL, "inv_id" varchar(64) NOT NULL, "phys_location" varchar(128) NOT NULL, "vendor" varchar(64) NOT NULL, "model" varchar(128) NOT NULL, "os" varchar(128) NOT NULL, "cpus_count" integer NULL, "ram_gb" real NULL, "network_gbs" real NULL, "storage_tb" real NULL, "cpu_info" varchar(64) NOT NULL, "ram_info" varchar(64) NOT NULL, "network_info" varchar(64) NOT NULL, "storage_info" varchar(64) NOT NULL, "locked_by_id" integer NULL REFERENCES "perftracker_hwfarmnodelockmodel" ("id") DEFERRABLE INITIALLY DEFERRED, "ip" varchar(64) NOT NULL, "numa_nodes" integer NULL, "cpu_score_up" real NULL, "disk_score_up" real NULL, "network_score_up" real NULL, "ram_score_up" real NULL, "storage_flush_per_sec_up" integer NULL, "cpu_score_smp" real NULL, "disk_score_smp" real NULL, "network_score_smp" real NULL, "ram_score_smp" real NULL, "storage_flush_per_sec_smp" integer NULL, "purpose" varchar(256) NULL, "hw_uuid" char(32) NULL UNIQUE);
+INSERT INTO "new__perftracker_hwfarmnodemodel" ("id", "name", "hostname", "hidden", "order", "ssh_user", "ssh_passwd", "ipmi_ip", "ipmi_user", "ipmi_passwd", "icon_url", "dashboard", "details_url", "notes", "description", "inv_id", "phys_location", "vendor", "model", "os", "cpus_count", "ram_gb", "network_gbs", "storage_tb", "cpu_info", "ram_info", "network_info", "storage_info", "locked_by_id", "ip", "numa_nodes", "cpu_score_up", "disk_score_up", "network_score_up", "ram_score_up", "storage_flush_per_sec_up", "cpu_score_smp", "disk_score_smp", "network_score_smp", "ram_score_smp", "storage_flush_per_sec_smp", "purpose", "hw_uuid") SELECT "id", "name", "hostname", "hidden", "order", "ssh_user", "ssh_passwd", "ipmi_ip", "ipmi_user", "ipmi_passwd", "icon_url", "dashboard", "details_url", "notes", "description", "inv_id", "phys_location", "vendor", "model", "os", "cpus_count", "ram_gb", "network_gbs", "storage_tb", "cpu_info", "ram_info", "network_info", "storage_info", "locked_by_id", "ip", "numa_nodes", "cpu_score_up", "disk_score_up", "network_score_up", "ram_score_up", "storage_flush_per_sec_up", "cpu_score_smp", "disk_score_smp", "network_score_smp", "ram_score_smp", "storage_flush_per_sec_smp", "purpose", "hw_uuid" FROM "perftracker_hwfarmnodemodel";
+DROP TABLE "perftracker_hwfarmnodemodel";
+ALTER TABLE "new__perftracker_hwfarmnodemodel" RENAME TO "perftracker_hwfarmnodemodel";
+CREATE INDEX "perftracker_hwfarmnodemodel_locked_by_id_60d0d50c" ON "perftracker_hwfarmnodemodel" ("locked_by_id");
+ALTER TABLE "perftracker_artifactlinkmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_artifactlogerrorsmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_artifactmetamodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_comparisonmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_comparisonmodel__jobs" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_envnodemodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_envnodetypemodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwchassismodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodelockmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodelockmodel_hw_nodes" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodelocktypemodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_hwfarmnodemodel_projects" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_jobmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_joboutputmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_problemmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_problemtestmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_projectmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_regressionmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_testmodel" DROP COLUMN "tenant_id";
+ALTER TABLE "perftracker_traindatamodel" DROP COLUMN "tenant_id";
+DROP TABLE "perftracker_tenant";

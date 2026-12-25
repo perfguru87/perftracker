@@ -1,0 +1,59 @@
+{% extends 'admin/base.html' %}
+{% block content %}
+{% macro control(f, disabled) %}
+  {% if f.type == 'checkbox' %}<input type="checkbox" id="id_{{ f.name }}" name="{{ f.name }}" {% if f.value %}checked{% endif %} {% if disabled %}disabled{% endif %}>
+  {% elif f.type == 'select' or f.type == 'multiple' %}<select id="id_{{ f.name }}" name="{{ f.name }}" {% if f.type == 'multiple' %}multiple{% endif %} {% if disabled %}disabled{% endif %}>
+    {% for o in f.options %}<option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select>
+  {% elif f.type == 'textarea' %}<textarea id="id_{{ f.name }}" name="{{ f.name }}" {% if disabled %}disabled{% endif %}>
+{{ f.value }}</textarea>
+  {% elif f.type == 'text' and f.long %}<div>{{ f.value }}</div>
+  {% else %}<input type="{{ f.type }}" id="id_{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" {% if f.max %}maxlength="{{ f.max }}"{% endif %} {% if f.short %}class="n"{% endif %} {% if f.type == 'password' %}autocomplete="new-password"{% endif %} {% if disabled %}disabled{% endif %}>{% endif %}
+{% endmacro %}
+{% if history %}<div class="bar" style="margin-bottom: 12px"><a class="b" href="{{ history }}">History</a></div>{% endif %}
+{% if errors %}<div class="note error" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+<form method="post" novalidate>
+  <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf }}">
+  <div class="box">
+    {% if about %}<div class="pd">{{ about }}</div>{% endif %}
+    {% for f in fields %}
+    <div class="row {% if f.required and not readonly %}req{% endif %}">
+      <label for="id_{{ f.name }}">{{ f.label }}</label>
+      <div>
+        {% for e in f.errors %}<div class="err">{{ e }}</div>{% endfor %}
+        {{ control(f, readonly) }}
+        {% if f.link %}<a class="sm" href="{{ f.link }}">{{ f.link_text }}</a>{% endif %}
+        {% for h in f.help %}<div class="help">{{ h }}</div>{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    {% if password_url %}<div class="row"><span class="label">Password</span><div>{{ password_state }} <a href="{{ password_url }}">Change the password</a></div></div>{% endif %}
+  </div>
+  {% if inline %}
+  <div class="box">
+    <h2>{{ inline.title }}</h2>
+    <input type="hidden" name="{{ inline.prefix }}-TOTAL_FORMS" id="inline_total" value="{{ inline.rows|length }}"><input type="hidden" name="{{ inline.prefix }}-INITIAL_FORMS" value="{{ inline.initial }}">
+    <table id="inline"><thead><tr>{% for h in inline.heads %}<th>{{ h }}</th>{% endfor %}<th class="nw">Delete?</th></tr></thead><tbody>
+      {% for r in inline.rows %}<tr><td><input type="hidden" name="{{ r.name }}-id" value="{{ r.id }}">
+        {% for f in r.fields %}{% if not loop.first %}</td><td>{% endif %}{% for e in f.errors %}<div class="err">{{ e }}</div>{% endfor %}<input name="{{ f.name }}" value="{{ f.value }}" aria-label="{{ f.label }}" style="width: 100%" {% if f.max %}maxlength="{{ f.max }}"{% endif %} {% if readonly %}disabled{% endif %}>{% endfor %}</td>
+        <td><input type="checkbox" name="{{ r.name }}-DELETE" aria-label="Delete" {% if r.deleted %}checked{% endif %} {% if readonly %}disabled{% endif %}></td></tr>{% endfor %}
+    </tbody></table>
+    {% if not readonly %}<div class="pd"><button type="button" class="b" id="inline_add">Add another</button></div>
+    <template id="inline_new"><tr><td>{% for f in inline.fields %}{% if not loop.first %}</td><td>{% endif %}<input name="{{ inline.prefix }}-N-{{ f.name }}" aria-label="{{ f.label }}" style="width: 100%" {% if f.max %}maxlength="{{ f.max }}"{% endif %}>{% endfor %}</td><td><input type="checkbox" name="{{ inline.prefix }}-N-DELETE" aria-label="Delete"></td></tr></template>
+    <script>
+      document.getElementById('inline_add').addEventListener('click', () => {
+          const total = document.getElementById('inline_total'), row = document.getElementById('inline_new').content.cloneNode(true);
+          row.querySelectorAll('input').forEach(i => { i.name = i.name.replace('-N-', '-' + total.value + '-'); });
+          total.value = +total.value + 1;
+          document.querySelector('#inline tbody').appendChild(row);
+      });
+    </script>{% endif %}
+  </div>
+  {% endif %}
+  <div class="bar">
+    {% if not readonly %}<button class="b pri" name="_save" value="1">{{ save|default('Save') }}</button>
+    {% if more %}<button class="b" name="_addanother" value="1">Save and add another</button><button class="b" name="_continue" value="1">Save and continue editing</button>{% endif %}
+    {% else %}<a class="b" href="{{ back }}">Close</a>{% endif %}
+    {% if delete %}<a class="b sp" style="color: var(--wo)" href="{{ delete }}">Delete</a>{% endif %}
+  </div>
+</form>
+{% endblock %}

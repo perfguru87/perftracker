@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if boot.id %}#{{ boot.id }} {{ boot.title }}{% else %}{{ page_name }}{% endif %} - PerfTracker</title>
+  <link rel="stylesheet" type="text/css" href="/static/css/pt_new.css"/>
+</head>
+<body>
+{% include '_nav.html' %}
+<main id="app" class="m"><div class="pd mu">Loading…</div></main>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+{% for message in messages %}<div class="flash" data-level="{{ message.level }}" hidden>{{ message.text }}</div>{% endfor %}
+<form id="upload" method="post" enctype="multipart/form-data" hidden><input type="file" name="job_file" accept=".json" aria-label="Results of a job"><input type="text" name="job_title"></form>
+<script id="boot" type="application/json">{{ boot_json }}</script>
+<script src="/static/js/pt_new.js"></script>
+</body>
+</html>

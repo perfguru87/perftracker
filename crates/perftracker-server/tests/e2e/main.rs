@@ -1,0 +1,22 @@
+//! The tests of the whole server, see `common.rs`. `cargo test -p perftracker-server`
+mod common;
+
+mod admin;
+mod artifacts;
+mod auth;
+mod commands;
+mod comparisons;
+mod hosts;
+mod jobs;
+mod ldap;
+mod limits;
+mod lists;
+mod output;
+mod pages;
+mod problems;
+mod regressions;
+mod results;
+mod runner;
+mod status;
+mod tenants;
+mod usage;

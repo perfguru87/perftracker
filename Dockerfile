@@ -1,58 +1,59 @@
-FROM python:3.14-slim AS builder
+FROM rust:1.95-trixie AS tools
 
-# python-ldap has no binary wheels, so it is compiled here
+RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
+
+
+FROM tools AS builder
+
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+# "dev" is much faster to build, and has all checks
+ARG PROFILE=release
+ARG TARGETARCH
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target,id=perftracker-1-target-$TARGETARCH \
+    cargo build --locked --profile $PROFILE -p perftracker-server \
+    && cp target/$([ $PROFILE = release ] && echo release || echo debug)/perftracker-server /usr/local/bin/
+
+
+# The paths, the volumes, the variables and the id of the user are the same as in the image of 0.5, so an installation
+# can be upgraded
+FROM debian:trixie-slim AS server
+
+# psql and sqlite3 are for the command 'dbshell'
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc libc6-dev libldap2-dev libsasl2-dev \
+    && apt-get install -y --no-install-recommends ca-certificates curl postgresql-client sqlite3 \
     && rm -rf /var/lib/apt/lists/*
-
-COPY requirements.txt /tmp/
-RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
-
-
-FROM python:3.14-slim AS server
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus \
-    PATH=/opt/venv/bin:$PATH
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libldap2 libsasl2-2 \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=builder /opt/venv /opt/venv
 
 WORKDIR /usr/src/app/
-COPY . .
+COPY --from=builder /usr/local/bin/perftracker-server /usr/local/bin/
+COPY config/perftracker.yaml /etc/perftracker.yaml
+COPY static /usr/share/perftracker/static
+COPY compose/perftracker_init compose/perftracker_init
 
-# The named volumes mounted here inherit the ownership of these directories.
-# /usr/src/app itself is writable because settings.py may create perftracker.log there.
-RUN useradd --system --no-create-home perftracker \
-    && mkdir -p static /var/perftracker/artifacts /tmp/prometheus \
-    && chown perftracker . static /var/perftracker/artifacts /tmp/prometheus
+# The named volumes mounted here inherit the ownership of these directories
+RUN useradd --system --no-create-home --uid 999 perftracker \
+    && mkdir -p static var /var/perftracker/artifacts \
+    && chown perftracker static var /var/perftracker/artifacts
+
+ENV PERFTRACKER_CONFIG=/etc/perftracker.yaml \
+    STATIC_DIR=/usr/share/perftracker/static \
+    STATIC_ROOT=/usr/src/app/static \
+    ARTIFACTS_DIR=/var/perftracker/artifacts
 
 USER perftracker
-
 EXPOSE 8000
-
-# The metrics files of the previous run must not be mixed with the new ones
-CMD ["sh", "-c", "rm -f /tmp/prometheus/*.db && exec gunicorn --bind 0.0.0.0:8000 --workers ${GUNICORN_WORKERS:-3} --timeout 120 perftracker_django.wsgi:application"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --start-interval=2s CMD curl -fsS http://localhost:8000/readyz
+CMD ["perftracker-server", "runserver", "0.0.0.0:8000"]
 
 
 # A single container with SQLite to try perftracker: docker build --target demo
 FROM server AS demo
 
 USER root
-RUN /opt/venv/bin/pip install --no-cache-dir whitenoise~=6.12 \
-    && chown perftracker /var/perftracker
+COPY compose/demo compose/demo
+RUN chown perftracker /var/perftracker
 USER perftracker
-
-ENV DJANGO_SETTINGS_MODULE=perftracker_django.settings_demo
-
-# The secret key generated here must not get to the image, hence the temporary data directory
-RUN PERFTRACKER_DATA_DIR=/tmp/build python manage.py collectstatic --noinput \
-    && rm -rf /tmp/build
 
 VOLUME /var/perftracker
 CMD ["sh", "compose/demo/run.sh"]

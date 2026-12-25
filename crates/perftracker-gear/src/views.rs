@@ -1,0 +1,956 @@
+//! The API. Every view answers like the one of PerfTracker 0.5 with the same address
+use std::sync::Arc;
+
+use base64::Engine;
+use http::{Method, header};
+use sea_orm::sea_query::{CaseStatement, Expr, ExprTrait, SimpleExpr};
+use sea_orm::{ColumnTrait, Condition, Order, QuerySelect};
+use toolkit_db::secure::{AccessScope, DBRunner};
+
+use crate::db::{Q, Set, all_of, contains, in_select, int4};
+use crate::entity::{
+    comparison as cmp_entity, env_node, host, job as job_entity, lock as lock_entity, regression as regr_entity, test, test_group,
+};
+use crate::error::{Error, Res, suspicious};
+use crate::py::{self, Dict, J};
+use crate::routes::Args;
+use crate::table::{self, Sort};
+use crate::upload::{self, Form};
+use crate::web::{Cx, Resp, SUCCESS, login_required};
+use crate::{
+    analysis, artifact as artifacts_db, comparison as cmps, django, grafana, hosts as hosts_db, job as jobs_db, ldap, locks as locks_db,
+    obj, output, problem as problems_db, project as projects_db, regression as regrs, results as results_db, server_log, test as tests_db,
+    train_data, tx, usage,
+};
+
+type Answer = Res<Resp>;
+
+const NO_ARTIFACTS: &str = "Artifacts management is not configured, set the ARTIFACTS_STORAGE_DIR setting";
+
+fn method_not_allowed(cx: &Cx) -> Answer {
+    Ok(Resp::message(405, format!("Method {} is not allowed", cx.req.method)))
+}
+
+/// `[]` with a status
+fn nothing(status: u16) -> Answer {
+    Ok(Resp::json_status(status, J::List(vec![])))
+}
+
+/// A mistake in the request is explained as `{"message": ...}`
+fn explained(result: Answer) -> Answer {
+    match result {
+        Err(Error::Validation(e)) => Ok(Resp::message(400, e)),
+        Err(e @ (Error::Suspicious(_) | Error::Value(_) | Error::Data(_))) => Ok(Resp::message(400, upload::explain(e)?)),
+        other => other,
+    }
+}
+
+// The server ###
+
+pub async fn root(_: Arc<Cx>, _: Args) -> Answer {
+    Ok(Resp::redirect(302, "/1/home/"))
+}
+
+pub async fn favicon(_: Arc<Cx>, _: Args) -> Answer {
+    Ok(Resp::redirect(302, "/static/img/favicon.ico"))
+}
+
+pub async fn metrics(cx: Arc<Cx>, _: Args) -> Answer {
+    Ok(Resp::new(200, "text/plain; version=0.0.4; charset=utf-8", cx.app.metrics.text()))
+}
+
+/// The latest comparisons, for the filters in Grafana
+pub async fn comparison_metrics(cx: Arc<Cx>, _: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let list = q
+        .find::<cmp_entity::Entity>(all_of().add(cmp_entity::Column::Deleted.eq(false)))
+        .order_by(cmp_entity::Column::Id, Order::Desc)
+        .limit(500)
+        .all(q.run)
+        .await?;
+    let ids = cmps::job_ids(q, &list).await?;
+    let mut all: Vec<i64> = ids.values().flatten().map(|id| i64::from(*id)).collect();
+    all.sort_unstable();
+    all.dedup();
+    let mut jobs = std::collections::HashMap::new();
+    for part in all.chunks(1000) {
+        jobs.extend(jobs_db::by_ids(q, 0, part).await?.into_iter().map(|j| (j.id, j)));
+    }
+    let text: String = list
+        .iter()
+        .map(|c| {
+            let own: Vec<_> = ids.get(&c.id).into_iter().flatten().filter_map(|id| jobs.get(id).cloned()).collect();
+            grafana::comparison_metric(c, &own)
+        })
+        .collect();
+    Ok(Resp::new(200, "text/plain; version=0.0.4", text))
+}
+
+/// The tables of the users have no tenant
+fn users() -> AccessScope {
+    AccessScope::allow_all()
+}
+
+pub async fn auth(cx: Arc<Cx>, _: Args) -> Answer {
+    const ANONYMOUS: &str = "AnonymousUser";
+    if cx.req.method == Method::GET {
+        let name = cx.user.as_ref().map_or(ANONYMOUS, |u| &u.name);
+        return Ok(Resp::json(obj! {"is_authenticated" => cx.user.is_some(), "username" => name}).with(header::VARY, "Cookie"));
+    }
+    if cx.req.method != Method::POST {
+        return Ok(Resp::text(501, "Not implemented"));
+    }
+    let decode = |data: &Dict, key: &str| -> Option<String> {
+        String::from_utf8(base64::engine::general_purpose::STANDARD.decode(data.get(key)?.as_str()?).ok()?).ok()
+    };
+    let wrong = || Ok(Resp::text(400, "Wrong json"));
+    let Ok(data) = cx.req.object() else { return wrong() };
+    let Some(action) = data.get("action") else { return wrong() };
+    let (conn, scope) = (cx.conn()?, users());
+    let q = Q { run: &conn, scope: &scope, tenant: cx.tenant };
+    let secret = cx.app.config.secret_key.as_str();
+    let old = match cx.req.cookie(django::SESSION_COOKIE) {
+        Some(key) => django::load_session(q, secret, &key).await?,
+        None => None,
+    };
+    let mut name = cx.user.as_ref().map_or(ANONYMOUS, |u| &u.name).to_owned();
+    let mut is_authenticated = false;
+    match action.as_str() {
+        Some("login") => {
+            let (Some(login), Some(password)) = (decode(&data, "encoded_email"), decode(&data, "encoded_password")) else { return wrong() };
+            let Some(user) = ldap::authenticate(&cx.app, q, &cx.req.address, login, password).await? else {
+                return Ok(Resp::text(401, "Authentication failed"));
+            };
+            cx.set_cookie(django::login(q, secret, &user, old).await?);
+            is_authenticated = true;
+            name = user.username;
+        }
+        Some("logout") => {
+            if let Some(old) = old {
+                django::delete_session(q, &old.key).await?;
+            }
+            cx.set_cookie(django::logout_cookie());
+            name = ANONYMOUS.into();
+        }
+        _ => {}
+    }
+    Ok(Resp::json(obj! {"is_authenticated" => is_authenticated, "username" => name}).never_cache())
+}
+
+pub async fn redirect(cx: Arc<Cx>, _: Args) -> Answer {
+    let (conn, scope) = (cx.conn()?, users());
+    let q = Q { run: &conn, scope: &scope, tenant: cx.tenant };
+    let secret = cx.app.config.secret_key.as_str();
+    if let Some(key) = cx.req.cookie(django::SESSION_COOKIE)
+        && let Some(mut session) = django::load_session(q, secret, &key).await?
+        && let Some(to) = session.data.remove("redirect").filter(J::is_true)
+    {
+        django::save_session(q, secret, &session).await?;
+        return Ok(Resp::redirect(302, &to.to_text()));
+    }
+    Ok(Resp::text(200, ""))
+}
+
+pub async fn projects(cx: Arc<Cx>, _: Args) -> Answer {
+    use crate::entity::project::{Column, Entity};
+    let conn = cx.conn()?;
+    let all = cx.q(&conn).all::<Entity>(all_of(), &[(Column::Id, Order::Asc)]).await?;
+    Ok(Resp::json(J::List(all.iter().map(projects_db::json).collect())))
+}
+
+pub async fn home(_: Arc<Cx>, _: Args) -> Answer {
+    nothing(200)
+}
+
+async fn get_job<R: DBRunner>(q: Q<'_, R>, id: i64) -> Res<job_entity::Model> {
+    q.get::<job_entity::Entity>(id).await?.ok_or(Error::Http404)
+}
+
+async fn get_cmp<R: DBRunner>(q: Q<'_, R>, id: i64) -> Res<cmp_entity::Model> {
+    q.get::<cmp_entity::Entity>(id).await?.ok_or(Error::Http404)
+}
+
+// Regressions ###
+
+pub async fn regression(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    match q.get::<regr_entity::Entity>(args.id(0)).await? {
+        Some(r) => Ok(Resp::json(regrs::nested_json(&cx.app, q, &r).await?)),
+        None => nothing(200),
+    }
+}
+
+pub async fn regressions(cx: Arc<Cx>, args: Args) -> Answer {
+    use regr_entity::Column as C;
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let mut cond = all_of().add(C::Deleted.eq(false));
+    let search = cx.req.text("search[value]");
+    if !search.is_empty() {
+        cond = cond.add(contains(C::Title, &search));
+    }
+    if args.project != 0 {
+        cond = cond.add(C::ProjectId.eq(int4(args.project)));
+    }
+    let col = |c| Some(Sort::Col(c));
+    let columns = [None, col(C::Id), col(C::ProjectId), col(C::Title), col(C::Tag), col(C::Jobs), col(C::FirstJobId), col(C::LastJobId)];
+    let page = table::page::<regr_entity::Entity, _>(q, &cx.req, cond, &columns, false).await?;
+    Ok(Resp::json(page.json(regrs::simple_json(&cx.app, q, &page.rows).await?)).never_cache())
+}
+
+// Comparisons ###
+
+pub async fn comparison_test(cx: Arc<Cx>, args: Args) -> Answer {
+    use test::Column as T;
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let cmp = get_cmp(q, args.id(0)).await?;
+    let Some(sample) = q.get::<test::Entity>(args.id(2)).await? else { return nothing(200) };
+    let ids = cmps::job_ids(q, std::slice::from_ref(&cmp)).await?.remove(&cmp.id).unwrap_or_default();
+    let mut ret = vec![];
+    for id in ids {
+        let cond =
+            all_of().add(T::JobId.eq(id)).add(T::Tag.eq(&sample.tag)).add(T::Group.eq(&sample.group)).add(T::Category.eq(&sample.category));
+        // Versions < 0.3 could save several tests with the same tag and category
+        let tests = q.all::<test::Entity>(cond, &[(T::Id, Order::Asc)]).await?;
+        if tests.is_empty() {
+            ret.push(J::Dict(Dict::default()));
+        }
+        for t in &tests {
+            ret.push(tests_db::detailed_json(q, t, true).await?);
+        }
+    }
+    Ok(Resp::json(J::List(ret)))
+}
+
+pub async fn comparison_tests(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let cmp = get_cmp(q, args.id(0)).await?;
+    let ids = cmps::job_ids(q, std::slice::from_ref(&cmp)).await?.remove(&cmp.id).unwrap_or_default();
+    let mut ret = vec![];
+    for id in ids {
+        ret.push(tests_table(&cx, q, id.into(), args.id(1)).await?.dumps());
+    }
+    Ok(Resp::new(200, "application/json", format!("[{}]", ret.join(","))))
+}
+
+fn section(args: &Args) -> Option<i64> {
+    (!args.text(2).is_empty()).then(|| args.id(2))
+}
+
+pub async fn comparison_tables(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let cmp = get_cmp(q, args.id(0)).await?;
+    let ids = cmps::job_ids(q, std::slice::from_ref(&cmp)).await?.remove(&cmp.id).unwrap_or_default();
+    Ok(Resp::json(cmps::tables(q, &ids, section(&args)).await?))
+}
+
+pub async fn comparison_analyze(cx: Arc<Cx>, _: Args) -> Answer {
+    let Ok(data) = cx.req.json() else { return Ok(Resp::text(400, "Wrong json")) };
+    let is_series = |d: &&Dict| !d.0.is_empty() && d.0.iter().all(|(_, s)| s.as_list().is_some_and(|s| !s.is_empty()));
+    let Some(data) = data.as_dict().filter(is_series) else {
+        return Ok(Resp::text(400, "Series are expected: {'<id>': [[x, y], ...]}"));
+    };
+    match analysis::analyze(data) {
+        Ok(ret) => Ok(Resp::json(ret)),
+        // Wrong points, or it is not possible to fit a curve to them, e.g. to a single one
+        Err(e) => Ok(Resp::text(400, format!("can't analyze the series: {}", upload::explain(e)?))),
+    }
+}
+
+pub async fn section_properties(cx: Arc<Cx>, args: Args) -> Answer {
+    cx.needs_login(&[Method::PUT])?;
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let ids = match q.get::<cmp_entity::Entity>(args.id(0)).await? {
+        Some(cmp) => cmps::job_ids(q, std::slice::from_ref(&cmp)).await?.remove(&cmp.id).unwrap_or_default(),
+        None => vec![],
+    };
+    // All jobs of a comparison can be gone
+    let Some(job) = ids.first().copied() else { return Ok(Resp::text(400, "")) };
+    if cx.req.method == Method::GET {
+        return Ok(Resp::json(train_data::json(q, job).await?));
+    }
+    if cx.req.method != Method::PUT {
+        return method_not_allowed(&cx);
+    }
+    let Ok(data) = cx.req.json() else { return Ok(Resp::text(400, "Wrong json")) };
+    let id = args.text(2);
+    let Some(data) = data.get(id).as_dict() else { return Ok(Resp::text(400, format!("There is no data of the section {id}"))) };
+    let am = match train_data::parse(data, job, args.id(2))? {
+        Ok(am) => am,
+        Err(train_data::Wrong(e)) => return Ok(Resp::text(400, format!("{e} {id}"))),
+    };
+    tx!(cx, |q| train_data::save(q, am).await)?;
+    Ok(Resp::json(Dict::default()))
+}
+
+pub async fn comparison_groups(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let cmp = get_cmp(q, args.id(0)).await?;
+    let ids = cmps::job_ids(q, std::slice::from_ref(&cmp)).await?.remove(&cmp.id).unwrap_or_default();
+    Ok(Resp::json(J::List(tests_db::groups_of_jobs(q, &ids).await?)))
+}
+
+pub async fn comparison(cx: Arc<Cx>, args: Args) -> Answer {
+    cx.needs_login(&[Method::PATCH, Method::PUT, Method::DELETE])?;
+    if ![Method::PUT, Method::PATCH, Method::GET, Method::DELETE].contains(&cx.req.method) {
+        return nothing(501);
+    }
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let id = args.text(0);
+    let Some(cmp) = q.get::<cmp_entity::Entity>(args.id(0)).await? else { return nothing(404) };
+    if cx.req.method == Method::GET {
+        return Ok(Resp::json(cmps::nested_json(&cx.app, q, &cmp).await?));
+    }
+    if cx.req.method == Method::DELETE {
+        let am = cmp_entity::ActiveModel { deleted: Set(true), ..Default::default() };
+        q.update::<cmp_entity::Entity>(am, all_of().add(cmp_entity::Column::Id.eq(cmp.id))).await?;
+        cx.flash(SUCCESS, format!("comparison #{id} was deleted"));
+        return nothing(200);
+    }
+    if cx.req.method == Method::PATCH {
+        let patch = async {
+            let data = cx.req.safe_object()?;
+            let id = tx!(cx, |q| cmps::patch(q, cmp, &data).await)?;
+            Ok(Resp::json(obj! {"id" => id}))
+        };
+        return explained(patch.await);
+    }
+    if cx.req.content_type() != "application/json" {
+        return Ok(Resp::text(400, "content_type must be 'application/json'"));
+    }
+    let data = match cx.req.json() {
+        Ok(data) => data,
+        Err(e) => return Ok(Resp::text(400, format!("unable to parse JSON data. Error : {e}"))),
+    };
+    let data = match cmps::validate(&data) {
+        Ok(data) => data.clone(),
+        Err(e) => return Ok(Resp::text(400, upload::explain(e)?)),
+    };
+    tx!(cx, |q| cmps::update(q, cmp, &data, false).await)?;
+    cx.flash(SUCCESS, format!("comparison #{id} was successfully updated"));
+    Ok(Resp::text(200, "OK"))
+}
+
+pub async fn comparisons(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    if cx.req.method != Method::POST {
+        let (page, rows) = cmps::table(&cx.app, q, args.project, &cx.req).await?;
+        return Ok(Resp::json(page.json(rows)).never_cache());
+    }
+    let project = cmps::project_of(q, args.project).await?;
+    let data = match cx.req.json() {
+        Ok(data) => data,
+        Err(e) => return Ok(Resp::text(400, format!("unable to parse JSON data. Error : {e}"))),
+    };
+    let created = async {
+        let data = cmps::validate(&data)?.clone();
+        tx!(cx, |q| cmps::update(q, cmps::new(project), &data, false).await)
+    };
+    match created.await {
+        Ok(id) => Ok(Resp::json(obj! {"id" => id})),
+        Err(e) => Ok(Resp::text(400, upload::explain(e)?)),
+    }
+}
+
+// Jobs ###
+
+pub async fn job_test(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    match q.get::<test::Entity>(args.id(2)).await? {
+        Some(t) => Ok(Resp::json(tests_db::detailed_json(q, &t, true).await?)),
+        None => nothing(200),
+    }
+}
+
+async fn tests_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, job: i64, group: i64) -> Res<J> {
+    use test::Column as T;
+    let mut cond = all_of().add(T::JobId.eq(int4(job)));
+    if group != 0 {
+        cond = match q.get::<test_group::Entity>(group).await? {
+            Some(g) => cond.add(T::Group.eq(g.tag)),
+            None => cond.add(T::Id.is_null()),
+        };
+    }
+    let search = cx.req.text("search[value]");
+    if !search.is_empty() {
+        cond = cond.add(Condition::any().add(contains(T::Tag, &search)).add(contains(T::Category, &search)));
+    }
+    let col = |c| Some(Sort::Col(c));
+    let columns = [
+        None,
+        col(T::Id),
+        col(T::SeqNum),
+        col(T::Group),
+        col(T::Tag),
+        col(T::Category),
+        col(T::Duration),
+        col(T::AvgScore),
+        col(T::AvgPlusmin),
+        // A failed test is an error too
+        Some(Sort::Opposite(T::Errors, T::Status)),
+        col(T::Status),
+    ];
+    let page = table::page::<test::Entity, _>(q, &cx.req, cond, &columns, false).await?;
+    Ok(page.json(J::List(page.rows.iter().map(tests_db::simple_json).collect())))
+}
+
+pub async fn job_tests(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    Ok(Resp::json(tests_table(&cx, cx.q(&conn), args.id(0), args.id(1)).await?).never_cache())
+}
+
+pub async fn job_tables(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let job = get_job(q, args.id(0)).await?;
+    Ok(Resp::json(cmps::tables(q, &[job.id], section(&args)).await?))
+}
+
+pub async fn job_groups(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let job = get_job(q, args.id(0)).await?;
+    Ok(Resp::json(J::List(tests_db::groups_of_jobs(q, &[job.id]).await?)))
+}
+
+/// Changes some fields of a job, or its link to the regression
+async fn job_patch(cx: &Cx, args: &Args) -> Answer {
+    let Ok(data) = cx.req.json() else { return Ok(Resp::text(400, "Wrong json")) };
+    if data.as_dict().is_some_and(|d| !d.has("job_id") && !d.has("link")) {
+        let patch = async {
+            let (data, id) = (cx.req.safe_object()?, args.id(0));
+            tx!(cx, |q| {
+                let Some(job) = q.get::<job_entity::Entity>(id).await? else { return Ok(None) };
+                jobs_db::patch(q, &job, &data).await?;
+                Ok(Some(job.id))
+            })
+        };
+        return match patch.await {
+            Ok(Some(id)) => Ok(Resp::json(obj! {"id" => id})),
+            Ok(None) => Ok(Resp::message(404, format!("job {} doesn't exist", args.text(0)))),
+            Err(e) => explained(Err(e)),
+        };
+    }
+    let Some((id, link)) = data.as_dict().and_then(|d| Some((d.get("job_id")?, d.get("link")?.clone()))) else {
+        return Ok(Resp::text(400, "Wrong data in json"));
+    };
+    let J::Int(id) = id else { return Ok(Resp::text(400, "'job_id' must be a number")) };
+    let id = i64::try_from(*id).unwrap_or(i64::MAX);
+    match tx!(cx, |q| jobs_db::change_regression_link(q, id, &link).await)? {
+        Ok(()) => Ok(Resp::text(200, "OK")),
+        Err(e) => Ok(Resp::text(400, e)),
+    }
+}
+
+pub async fn job(cx: Arc<Cx>, args: Args) -> Answer {
+    cx.needs_login(&[Method::PATCH, Method::PUT, Method::DELETE])?;
+    match cx.req.method {
+        Method::PATCH => return job_patch(&cx, &args).await,
+        Method::PUT | Method::GET | Method::DELETE => {}
+        _ => return nothing(501),
+    }
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let id = args.text(0);
+    let Some(job) = q.get::<job_entity::Entity>(args.id(0)).await? else { return nothing(404) };
+    if cx.req.method == Method::GET {
+        let row = jobs_db::nested_json(&cx.app, q, &job).await?;
+        let mut rows = server_log::add_log_errors(&cx.app, q, std::slice::from_ref(&job), vec![row]).await?;
+        return Ok(Resp::json(rows.pop().unwrap_or_default()));
+    }
+    if cx.req.method == Method::DELETE {
+        tx!(cx, |q| jobs_db::delete(q, &job).await)?;
+        cx.flash(SUCCESS, format!("job #{id} was deleted"));
+        return nothing(200);
+    }
+    let data = match cx.req.safe_object() {
+        Ok(data) => data,
+        Err(e) => {
+            let e = upload::explain(e)?;
+            let is_type = cx.req.content_type() != "application/json";
+            return Ok(Resp::text(400, if is_type { e } else { format!("unable to parse JSON data. Error : {e}") }));
+        }
+    };
+    let saved = tx!(cx, |q| {
+        q.lock_job_uuid(job.uuid, true).await?;
+        // Another request could change it before the lock
+        let job = q.get::<job_entity::Entity>(job.id.into()).await?.ok_or(Error::Http404)?;
+        upload::update_job(q, job, &data).await
+    });
+    if let Err(e) = saved {
+        return Ok(Resp::text(400, upload::explain(e)?));
+    }
+    cx.flash(SUCCESS, format!("job #{id} was successfully updated"));
+    Ok(Resp::text(200, "OK"))
+}
+
+pub async fn job_log(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    match jobs_db::by_ids(q, args.project, &[args.id(0)]).await?.first() {
+        Some(job) => Ok(Resp::json(obj! {"tests" => results_db::test_log(&cx.app, q, job).await?})),
+        None => Ok(Resp::message(404, format!("job {} doesn't exist", args.text(0)))),
+    }
+}
+
+/// Like the upload of a job, it needs no login
+pub async fn job_heartbeat(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.req.method != Method::POST {
+        return method_not_allowed(&cx);
+    }
+    let save = async {
+        let (data, uuid) = (cx.req.object()?, upload::job_uuid(args.text(0))?);
+        let conn = cx.conn()?;
+        let q = cx.q(&conn);
+        let Some(project) = q.get::<crate::entity::project::Entity>(args.project).await? else {
+            return Ok(Resp::message(404, format!("project {} doesn't exist", args.project)));
+        };
+        let report = jobs_db::parse_heartbeat(&data)?;
+        let mut id = jobs_db::heartbeat(q, uuid, &report).await?;
+        if id.is_none() {
+            id = tx!(cx, |q| {
+                let Some(created) = jobs_db::create_by_heartbeat(q, &project, uuid, &data, &report).await? else { return Ok(None) };
+                // Another request could create it before the lock
+                jobs_db::heartbeat(q, uuid, &report).await?;
+                Ok(Some(created))
+            })?;
+        }
+        Ok(Resp::json(obj! {"id" => id}))
+    };
+    explained(save.await)
+}
+
+/// Adds or updates some tests of a job. Like the upload of a job, it needs no login
+pub async fn job_patch_tests(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.req.method != Method::PATCH {
+        return method_not_allowed(&cx);
+    }
+    let project = args.project;
+    let save = async {
+        let (data, uuid) = (cx.req.object()?, upload::job_uuid(args.text(0))?);
+        match tx!(cx, |q| jobs_db::patch_tests(q, project, uuid, &data).await)? {
+            Some(id) => Ok(Resp::json(obj! {"id" => id})),
+            None => Ok(Resp::message(404, format!("job {uuid} doesn't exist in project {project}"))),
+        }
+    };
+    explained(save.await)
+}
+
+/// A running client adds what its launcher has printed. Like the upload of a job, it needs no login
+pub async fn job_output_append(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.req.method != Method::POST {
+        return method_not_allowed(&cx);
+    }
+    let save = async {
+        let (data, uuid) = (cx.req.object()?, upload::job_uuid(args.text(0))?);
+        let missing = || Ok(Resp::message(404, format!("job {uuid} doesn't exist in project {}", args.project)));
+        let conn = cx.conn()?;
+        if jobs_db::by_uuid(cx.q(&conn), uuid).await?.is_none_or(|j| i64::from(j.project_id) != args.project) {
+            return missing();
+        }
+        let chunks = output::parse(&data)?;
+        let max_chars = cx.app.config.job_output_max_chars;
+        match tx!(cx, |q| output::append(q, uuid, chunks, max_chars).await)? {
+            Some(ret) => Ok(Resp::json(ret)),
+            None => missing(),
+        }
+    };
+    explained(save.await)
+}
+
+pub async fn job_output(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let Some(job) = jobs_db::by_ids(q, args.project, &[args.id(0)]).await?.pop() else {
+        return Ok(Resp::message(404, format!("job {} doesn't exist", args.text(0))));
+    };
+    let stream = cx.req.has("stream").map(str::to_owned);
+    if stream.as_deref().is_some_and(|s| !output::STREAMS.contains(&s)) {
+        return Ok(Resp::message(400, format!("'stream' must be one of: {}", output::STREAMS.join(", "))));
+    }
+    if cx.req.has("download").is_some() {
+        let name = format!("attachment; filename=\"job-{}-{}.txt\"", args.text(0), stream.as_deref().unwrap_or("output"));
+        // It can be too big to keep the whole text in the memory
+        let parts = futures_util::stream::try_unfold((cx.clone(), stream, -1), move |(cx, stream, after)| async move {
+            let part = async {
+                let conn = cx.conn()?;
+                output::texts(cx.q(&conn), job.id, stream.as_deref(), after).await
+            };
+            match part.await {
+                Ok(part) => Ok(part.map(|(text, last)| (text, (cx, stream, last)))),
+                Err(e) => Err(std::io::Error::other(e.to_string())),
+            }
+        });
+        let mut resp = Resp::new(200, "text/plain; charset=utf-8", "").with(header::CONTENT_DISPOSITION, &name);
+        resp.size = None;
+        resp.body = sync_wrapper::SyncWrapper::new(axum::body::Body::from_stream(parts));
+        return Ok(resp);
+    }
+    let number = |key: &str, default: i64| cx.req.get(key).map_or(Some(default), py::parse_int);
+    let (Some(after), Some(tail)) = (number("after", -1), number("tail", 0)) else {
+        return Ok(Resp::message(400, "'after' and 'tail' must be numbers"));
+    };
+    Ok(Resp::json(output::read(q, job.id, after, tail, cx.app.config.job_output_max_chars).await?))
+}
+
+pub async fn job_usage(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let Some(job) = jobs_db::by_ids(q, args.project, &[args.id(0)]).await?.pop() else {
+        return Ok(Resp::message(404, format!("job {} doesn't exist", args.text(0))));
+    };
+    Ok(Resp::json(usage::job_usage(&cx.app, q, &job).await?))
+}
+
+/// The status of the jobs ?ids=1,2,3 and the id of the newest job, for the pages that refresh themselves
+pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
+    use job_entity::Column as C;
+    let Ok(ids) = cx.req.ids("ids", 1000) else { return Ok(Resp::message(400, "'ids' must be a list of numbers")) };
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let mut cond = all_of().add(C::Deleted.eq(false));
+    if args.project != 0 {
+        cond = cond.add(C::ProjectId.eq(int4(args.project)));
+    }
+    let newest: Vec<(Option<i32>,)> = q.columns::<job_entity::Entity, _>(cond, |s| s.column_as(C::Id.max(), "newest")).await?;
+    let newest = newest.first().and_then(|r| r.0).unwrap_or(0);
+    // A comparison can have jobs of several projects
+    let cond = all_of().add(C::Deleted.eq(false)).add(C::Id.is_in(ids.into_iter().map(int4)));
+    let list = q.all::<job_entity::Entity>(cond, &[(C::Id, Order::Asc)]).await?;
+    let rows = list.iter().map(jobs_db::changes_json).collect();
+    let rows = server_log::add_log_errors(&cx.app, q, &list, rows).await?;
+    Ok(Resp::json(obj! {"newest" => newest, "jobs" => J::List(rows)}))
+}
+
+async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
+    use job_entity::Column as C;
+    let req = &cx.req;
+    let mut cond = all_of();
+    let search = req.text("search[value]");
+    if !search.is_empty() {
+        cond = cond.add(Condition::any().add(contains(C::Title, &search)).add(contains(C::SuiteVer, &search)));
+    }
+    let with_nodes = |c: Condition| in_select(C::Id, q.select::<env_node::Entity>(env_node::Column::JobId, c));
+    // All words must be in the job
+    for word in req.text("q").split_whitespace().take(10) {
+        let node = Condition::any().add(contains(env_node::Column::Name, word)).add(contains(env_node::Column::Params, word));
+        let mut any = Condition::any();
+        for col in [C::Title, C::SuiteName, C::SuiteVer, C::ProductName, C::ProductVer] {
+            any = any.add(contains(col, word));
+        }
+        any = any.add(with_nodes(all_of().add(env_node::Column::ParentId.is_null()).add(node)));
+        if let Some(id) = problems_db::number(word) {
+            any = any.add(C::Id.eq(id));
+        }
+        cond = cond.add(any);
+    }
+    if req.get("host").is_some() {
+        cond = cond.add(with_nodes(all_of().add(env_node::Column::HwNodeId.is_in(req.ids("host", 1)?.into_iter().map(int4)))));
+    }
+    if req.get("ids").is_some() {
+        cond = cond.add(C::Id.is_in(req.ids("ids", 50)?.into_iter().map(int4)));
+    }
+    if req.get("suite").is_some() {
+        cond = cond.add(C::SuiteName.eq(req.text("suite")));
+    }
+    if req.has("with_tests").is_some() {
+        cond = cond.add(C::TestsTotal.gt(0));
+    }
+    if project != 0 {
+        cond = cond.add(C::ProjectId.eq(int4(project)));
+    }
+    cond = cond.add(C::Deleted.eq(false));
+
+    // A job without a reported status is shown as completed, sort it so
+    let shown = CaseStatement::new().case(C::Status.eq(""), jobs_db::COMPLETED).finally(Expr::col(C::Status.as_column_ref()));
+    let mut first_host = q.select::<env_node::Entity>(env_node::Column::Name, all_of().add(env_node::Column::ParentId.is_null()));
+    first_host
+        .and_where(Expr::col(env_node::Column::JobId.as_column_ref()).equals(C::Id.as_column_ref()))
+        .order_by(env_node::Column::Id.as_column_ref(), Order::Asc)
+        .limit(1);
+    let first_host = SimpleExpr::SubQuery(None, Box::new(first_host.into()));
+    let col = |c| Some(Sort::Col(c));
+    let columns = [
+        None,
+        col(C::Id),
+        Some(Sort::Exprs(vec![shown.into(), Expr::col(C::Heartbeat.as_column_ref())])),
+        col(C::End),
+        col(C::ProjectId),
+        Some(Sort::Exprs(vec![first_host])),
+        col(C::ProductName),
+        col(C::ProductVer),
+        col(C::Title),
+        col(C::SuiteVer),
+        col(C::Duration),
+        col(C::TestsTotal),
+        col(C::TestsCompleted),
+        col(C::TestsErrors),
+        col(C::TestcasesTotal),
+        col(C::TestcasesErrors),
+    ];
+    let page = table::page::<job_entity::Entity, _>(q, req, cond, &columns, false).await?;
+    let related = jobs_db::Related::load(q, page.rows.iter()).await?;
+    let mut rows: Vec<J> = page.rows.iter().map(|j| jobs_db::simple_json(&cx.app, j, &related)).collect();
+    if req.has("with_logs").is_some() {
+        rows = server_log::add_log_errors(&cx.app, q, &page.rows, rows).await?;
+    }
+    Ok(page.json(J::List(rows)))
+}
+
+pub async fn jobs(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.req.method == Method::POST {
+        return Ok(upload::text_answer(upload::job(&cx, &cx.req.body, "", None).await?));
+    }
+    let conn = cx.conn()?;
+    Ok(Resp::json(jobs_table(&cx, cx.q(&conn), args.project).await?).never_cache())
+}
+
+// Hosts ###
+
+pub async fn host(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    match cx.q(&conn).get::<host::Entity>(args.id(0)).await? {
+        Some(h) => Ok(Resp::json(hosts_db::nested_json(&h))),
+        None => nothing(200),
+    }
+}
+
+pub async fn hosts(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    if cx.req.method != Method::POST {
+        return match hosts_db::table(q, args.project, &cx.req).await {
+            Ok(page) => Ok(Resp::json(page.json(J::List(page.rows.iter().map(hosts_db::simple_json).collect()))).never_cache()),
+            Err(Error::Value(_)) => Ok(Resp::text(400, "bad request")),
+            Err(e) => Err(e),
+        };
+    }
+    // Like the upload of a job, it needs no login
+    let Some(project) = q.get::<crate::entity::project::Entity>(args.project).await? else {
+        return Ok(Resp::message(404, format!("project {} doesn't exist", args.project)));
+    };
+    let register = async {
+        let data = cx.req.object()?;
+        let (id, created) = tx!(cx, |q| hosts_db::register(q, &project, &data).await)?;
+        tracing::info!("host {id} has been {}", if created { "registered" } else { "updated" });
+        Ok(Resp::json(obj! {"id" => id, "created" => created}))
+    };
+    explained(register.await)
+}
+
+/// Creates or changes a lock
+async fn save_lock(cx: &Cx, lock: Option<lock_entity::Model>) -> Answer {
+    let data = match cx.req.json() {
+        Ok(data) => data,
+        Err(e) => return Ok(Resp::text(400, format!("unable to parse JSON data. Error : {e}"))),
+    };
+    let change = match locks_db::parse(&data) {
+        Ok(change) => change,
+        Err(e) => return Ok(Resp::text(400, upload::explain(e)?)),
+    };
+    let what = if lock.is_some() { "updated" } else { "set" };
+    let id = tx!(cx, |q| locks_db::update(q, lock, &change).await)?;
+    tracing::info!("{} has {what} a lock {id}", cx.user.as_ref().map_or("", |u| &u.name));
+    Ok(Resp::text(200, "OK"))
+}
+
+pub async fn lock(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let Some(lock) = q.get::<lock_entity::Entity>(args.id(0)).await? else { return Ok(Resp::text(404, "")) };
+    let method = &cx.req.method;
+    if [Method::PUT, Method::DELETE].contains(method) && cx.user.is_none() {
+        return Ok(Resp::text(401, ""));
+    }
+    if method == Method::DELETE {
+        let id = lock.id;
+        tx!(cx, |q| locks_db::unlock(q, lock).await)?;
+        tracing::info!("{} has deleted a lock {id}", cx.user.as_ref().map_or("", |u| &u.name));
+        return Ok(Resp::text(200, "OK"));
+    }
+    if method == Method::PUT {
+        if cx.req.content_type() != "application/json" {
+            return Ok(Resp::text(400, "content_type must be 'application/json'"));
+        }
+        return save_lock(&cx, Some(lock)).await;
+    }
+    Ok(Resp::json(locks_db::nested_json(q, &lock).await?))
+}
+
+pub async fn locks_timeline(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    Ok(Resp::json(locks_db::timeline(cx.q(&conn), args.project).await?))
+}
+
+pub async fn locks(cx: Arc<Cx>, _: Args) -> Answer {
+    match cx.req.method {
+        Method::POST if cx.user.is_none() => Ok(Resp::text(401, "")),
+        Method::POST => save_lock(&cx, None).await,
+        Method::GET => {
+            let conn = cx.conn()?;
+            let (page, rows) = locks_db::table(cx.q(&conn), &cx.req).await?;
+            Ok(Resp::json(page.json(rows)).never_cache())
+        }
+        _ => Ok(Resp::text(400, "")),
+    }
+}
+
+// Artifacts ###
+
+pub async fn artifacts(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.app.artifacts_dir().is_none() {
+        return Ok(Resp::message(501, NO_ARTIFACTS));
+    }
+    if cx.req.method != Method::GET {
+        return method_not_allowed(&cx);
+    }
+    let number = |key: &str, default: i64| cx.req.get(key).map_or(Some(default), py::parse_int);
+    let (Some(start), Some(length)) = (number("start", 0), number("length", 10)) else {
+        return suspicious("start and length must be integer");
+    };
+    let (Ok(start), Ok(length)) = (u64::try_from(start), u64::try_from(length)) else {
+        return suspicious("start and length must not be negative");
+    };
+    let conn = cx.conn()?;
+    Ok(Resp::json(artifacts_db::page(cx.q(&conn), args.project, start, length).await?))
+}
+
+pub async fn artifact(cx: Arc<Cx>, args: Args) -> Answer {
+    cx.needs_login(&[Method::PATCH, Method::DELETE])?;
+    let uuid = args.text(0).to_lowercase();
+    let Some(uuid) = py::valid_uuid(&uuid) else { return Ok(Resp::message(400, format!("Invalid artifact UUID {uuid}"))) };
+    if cx.app.artifacts_dir().is_none() {
+        return Ok(Resp::message(501, NO_ARTIFACTS));
+    }
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let found = artifacts_db::by_uuid(q, uuid).await?;
+    if cx.req.method == Method::POST {
+        let mut form = Form::read(&cx.req).await?;
+        let file = form.file("file").map(|f| f.data);
+        let is_upload = file.is_some() || !form.files.is_empty();
+        let model = found.unwrap_or_else(|| artifacts_db::new(uuid));
+        let (saved, resp) = artifacts_db::update(&cx, model, &form.fields, file, is_upload).await?;
+        // The file is already saved, so the client must not send it again because of what goes next
+        let after = if saved.kind.is_empty() {
+            let conn = cx.conn()?;
+            server_log::on_upload(&cx.app, cx.q(&conn), &saved).await
+        } else {
+            artifacts_db::gc_logs(&cx).await
+        };
+        if let Err(e) = after {
+            tracing::warn!("after the upload of the artifact {uuid}: {e}");
+        }
+        return Ok(resp);
+    }
+    let Some(found) = found else { return Ok(Resp::message(404, format!("Artifact with UUID {uuid} is not found"))) };
+    match cx.req.method {
+        Method::PATCH => match cx.req.safe_object() {
+            Ok(data) => Ok(artifacts_db::update(&cx, found, &data, None, false).await?.1),
+            Err(e) => explained(Err(e)),
+        },
+        Method::DELETE => artifacts_db::delete(&cx.app, q, &found).await,
+        Method::GET => match artifacts_db::json(q, &[found]).await? {
+            J::List(mut l) => Ok(Resp::json(l.pop().unwrap_or_default())),
+            j => Ok(Resp::json(j)),
+        },
+        _ => method_not_allowed(&cx),
+    }
+}
+
+pub async fn artifact_content(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.app.artifacts_dir().is_none() {
+        return Ok(Resp::message(501, NO_ARTIFACTS));
+    }
+    let uuid = args.text(0).to_lowercase();
+    let Some(uuid) = py::valid_uuid(&uuid) else { return Ok(Resp::message(400, format!("Invalid artifact content UUID {uuid}"))) };
+    let conn = cx.conn()?;
+    match artifacts_db::by_uuid(cx.q(&conn), uuid).await? {
+        Some(a) => artifacts_db::content(&cx.app, &a).await,
+        None => Ok(Resp::message(404, format!("Artifact with UUID {uuid} is not found"))),
+    }
+}
+
+// Results ###
+
+/// All results of the jobs ?jobs=1,2,3 side by side. ?comparison=1 is for the links to Grafana
+pub async fn results(cx: Arc<Cx>, _: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let list = jobs_db::by_ids(q, 0, &cx.req.ids("jobs", 50)?).await?; // a comparison can have jobs of several projects
+    let cmp = match cx.req.id("comparison")? {
+        Some(id) => q.get::<cmp_entity::Entity>(id).await?,
+        None => None,
+    };
+    // Grafana knows only the saved jobs. The user can look at other ones before saving
+    let saved = match &cmp {
+        Some(cmp) => {
+            let ids = cmps::job_ids(q, std::slice::from_ref(cmp)).await?.remove(&cmp.id).unwrap_or_default();
+            if ids.iter().eq(list.iter().map(|j| &j.id)) { cmp.id } else { 0 }
+        }
+        None => 0,
+    };
+    Ok(Resp::json(results_db::json(&cx.app, q, &list, saved).await?))
+}
+
+/// The scores of the same tests as ?tests=1,2,3 in the latest jobs, and in ?jobs=1,2
+pub async fn history(cx: Arc<Cx>, _: Args) -> Answer {
+    let conn = cx.conn()?;
+    Ok(Resp::json(results_db::history(cx.q(&conn), &cx.req.ids("tests", 50)?, &cx.req.ids("jobs", 50)?).await?))
+}
+
+// Problems ###
+
+async fn save_problem(cx: &Cx, id: Option<i32>, project: i32) -> Answer {
+    let author = cx.user.as_ref().map_or("", |u| &u.name).to_owned();
+    let save = async {
+        let data = cx.req.safe_object()?;
+        let json = tx!(cx, |q| {
+            let id = problems_db::update(q, id, project, &author, &data).await?;
+            problems_db::one_json(q, id).await
+        })?;
+        Ok(Resp::json(json))
+    };
+    explained(save.await)
+}
+
+pub async fn problems(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    match cx.req.method {
+        Method::POST => {
+            let Some(project) = cmps::project_of(q, args.project).await? else {
+                return Ok(Resp::message(404, format!("project {} doesn't exist", args.project)));
+            };
+            save_problem(&cx, None, project).await
+        }
+        Method::GET => Ok(Resp::json(problems_db::page(q, args.project, &cx.req).await?)),
+        _ => method_not_allowed(&cx),
+    }
+}
+
+pub async fn problem(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.req.method == Method::PATCH && cx.user.is_none() {
+        return Ok(login_required());
+    }
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let Some(p) = problems_db::get(q, args.project, args.id(0)).await? else {
+        return Ok(Resp::message(404, format!("problem {} doesn't exist", args.text(0))));
+    };
+    match cx.req.method {
+        Method::GET => Ok(Resp::json(problems_db::one_json(q, p.id).await?)),
+        Method::PATCH => save_problem(&cx, Some(p.id), p.project_id).await,
+        _ => method_not_allowed(&cx),
+    }
+}

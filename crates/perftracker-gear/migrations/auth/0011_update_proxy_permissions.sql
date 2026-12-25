@@ -1,0 +1,3 @@
+-- depends: auth.0010_alter_group_name_max_length contenttypes.0002_remove_content_type_name
+--- up
+--- down

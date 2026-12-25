@@ -1,0 +1,17 @@
+{% extends 'admin/base.html' %}
+{% block content %}
+{% if denied %}
+<div class="note error">Deleting it would also delete objects that your account can’t delete: {{ denied }}</div>
+{% else %}
+<p>Are you sure you want to delete {{ what }}? It can’t be undone.</p>
+{% endif %}
+<div class="box"><h2>Objects</h2><ul>{% for o in objects %}<li><a href="{{ o.url }}">{{ o.name }}</a></li>{% endfor %}</ul>
+  <h2>Everything that will be deleted</h2><ul>{% for s in summary %}<li>{{ s[0] }}: {{ s[1] }}</li>{% endfor %}</ul></div>
+{% if not denied %}
+<form method="post" class="bar">
+  <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf }}"><input type="hidden" name="post" value="yes">
+  {% for id in ids %}<input type="hidden" name="_selected_action" value="{{ id }}">{% endfor %}{% if ids %}<input type="hidden" name="action" value="delete_selected">{% endif %}
+  <button class="b dng">Yes, I’m sure</button> <a class="b" href="{{ back }}">No, take me back</a>
+</form>
+{% endif %}
+{% endblock %}
