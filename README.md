@@ -8,6 +8,9 @@ for your R&D performance continuous integration (CI):
 
 Use the [perftracker-client](https://github.com/perfguru87/perftracker-client) to upload your jobs
 
+This is the Python version, 0.5. Version 1.0 is rewritten in Rust and is developed in the branch
+[master](https://github.com/perfguru87/perftracker/tree/master).
+
 ## Features
 Version 0.5.0-alpha.1 (current):
 - performance tests jobs uploader
@@ -82,23 +85,23 @@ An installation without `HTTP_BIND` in its `.env` was open to the network before
 ### Installer
 
 ```
-curl -fsSL https://github.com/perfguru87/perftracker/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/perfguru87/perftracker/releases/download/v0.5.0-alpha.1/install.sh | sh
 ```
 
-It installs PerfTracker to `~/perftracker`, starts it and prints the URLs. Run the same command to upgrade: it saves the
+It installs PerfTracker to `~/perftracker`, starts it and prints the URLs. To upgrade, run the command of the new version: it saves the
 database and the settings to `~/perftracker/backups`, and keeps `.env`, the data and your changes of the files in `compose`.
 `docker-compose.yml` is replaced, so put your changes of it to `docker-compose.override.yml`.
 
 The settings are environment variables of `sh`, they are described at the top of [install.sh](release/install.sh):
 
 ```
-curl -fsSL https://github.com/perfguru87/perftracker/releases/latest/download/install.sh | HTTP_BIND=0.0.0.0 HTTP_PORT=80 sh
+curl -fsSL https://github.com/perfguru87/perftracker/releases/download/v0.5.0-alpha.1/install.sh | HTTP_BIND=0.0.0.0 HTTP_PORT=80 sh
 ```
 
 ### Manual installation
 
 ```
-curl -fsSL https://github.com/perfguru87/perftracker/releases/latest/download/perftracker.tar.gz | tar xz --no-same-owner
+curl -fsSL https://github.com/perfguru87/perftracker/releases/download/v0.5.0-alpha.1/perftracker.tar.gz | tar xz --no-same-owner
 cd perftracker
 ./compose/gen-env.sh     # creates .env, edit it if needed
 docker compose up -d
@@ -110,7 +113,7 @@ It overwrites your changes of the files in `compose`, but not `.env`.
 ### Demo container
 
 ```
-docker run -d --name perftracker-demo -p 127.0.0.1:8033:8000 -v perftracker-demo:/var/perftracker ghcr.io/perfguru87/perftracker:demo
+docker run -d --name perftracker-demo -p 127.0.0.1:8033:8000 -v perftracker-demo:/var/perftracker ghcr.io/perfguru87/perftracker:0.5.0-alpha.1-demo
 docker logs perftracker-demo     # shows the password of the admin panel
 ```
 
@@ -462,17 +465,17 @@ that directory as /static/. See compose/nginx/perftracker.conf for an example
 ## Publishing a release
 
 A pushed tag `v*` starts [release.yml](.github/workflows/release.yml). It runs the tests, publishes the images for amd64 and
-arm64 to `ghcr.io/perfguru87/perftracker` (`<version>`, `latest`, `<version>-demo` and `demo`), and creates the GitHub release
+arm64 to `ghcr.io/perfguru87/perftracker` (`<version>` and `<version>-demo`), and creates the GitHub release
 with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
-# set __pt_version__ in perftracker/__init__.py and the version in this file, commit and push them, then
+# set __pt_version__ in perftracker/__init__.py and all versions in this file, commit and push them, then
 git tag v0.5.0
 git push origin v0.5.0
 ```
 
-The tag must be `v` and `__pt_version__`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
-the installer offers it to everybody.
+The tag must be `v` and `__pt_version__`, otherwise the workflow fails. A release of 0.5 never becomes the latest one:
+the latest release, and the images `latest` and `demo`, are of 1.0.
 
 Only once, after the first release: GitHub creates the package as private, so make it public. Open the package on the
 page of the repository owner, then `Package settings` - `Change visibility` - `Public`. Until then the installation fails with
