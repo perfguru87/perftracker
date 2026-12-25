@@ -1,17 +1,18 @@
 #!/bin/sh
 # Installs or upgrades PerfTracker:
 #
-#   curl -fsSL https://github.com/perfguru87/perftracker/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/perfguru87/perftracker/releases/download/v0.5.0-alpha.1/install.sh | sh
 #
 # Settings, all are optional environment variables:
 #   PERFTRACKER_DIR      where to install, ~/perftracker by default
-#   PERFTRACKER_RELEASE  release to install, e.g. v0.5.0, the latest one by default
+#   PERFTRACKER_RELEASE  release to install, e.g. v0.5.0, the one of this script by default
 #   HTTP_BIND, HTTP_PORT, GRAFANA_PORT, VICTORIAMETRICS_PORT, POSTGRES_PORT
 #                        saved to .env, see .env.example
 set -eu
 umask 022
 
 RELEASES=https://github.com/perfguru87/perftracker/releases
+RELEASE=  # make-bundle.sh writes the version here
 
 say() { echo "==> $*"; }
 die() { echo "Error: $*" >&2; exit 1; }
@@ -29,10 +30,10 @@ check_requirements() {
 download() {
     if [ -n "${PERFTRACKER_BUNDLE_URL:-}" ]; then
         url=$PERFTRACKER_BUNDLE_URL  # for the tests of this script
-    elif [ -n "${PERFTRACKER_RELEASE:-}" ]; then
-        url=$RELEASES/download/$PERFTRACKER_RELEASE/perftracker.tar.gz
     else
-        url=$RELEASES/latest/download/perftracker.tar.gz
+        release=${PERFTRACKER_RELEASE:-$RELEASE}
+        [ -n "$release" ] || die "set PERFTRACKER_RELEASE, e.g. v0.5.0"
+        url=$RELEASES/download/$release/perftracker.tar.gz
     fi
     say "Downloading $url"
     curl -fsSL "$url" -o "$tmp/perftracker.tar.gz" || die "cannot download $url"
