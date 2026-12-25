@@ -15,6 +15,7 @@ use crate::db::Q;
 use crate::entity::job::Model;
 use crate::error::Res;
 use crate::py::{Dict, J};
+use crate::server_log::LogErrors;
 use crate::{env_node, grafana, job, py};
 
 /// A chart of the page is about this wide, in pixels
@@ -41,13 +42,26 @@ const CONTAINERS: [(&str, &str); 9] = [
     ),
 ];
 /// The virtual machine of the containers, by `node_exporter` in it
-const VM: [(&str, &str); 2] = [
+const VM: [(&str, &str); 4] = [
     ("cpu", r#"sum(rate(node_cpu_seconds_total{%s,mode!~"idle|iowait"}))"#),
     ("ram", "sum(node_memory_MemTotal_bytes{%s}) - sum(node_memory_MemAvailable_bytes{%s})"),
+    ("rd", "sum(rate(node_disk_reads_completed_total{%s}))"),
+    ("wr", "sum(rate(node_disk_writes_completed_total{%s}))"),
 ];
 /// The computer, by the test suite itself
-const HOST: [(&str, &str); 2] =
-    [("cpu", r#"sum(rate(perf_host_cpu_seconds_total{%s,mode=~"user|system"}))"#), ("ram", "sum(perf_host_memory_used_bytes{%s})")];
+const HOST: [(&str, &str); 4] = [
+    ("cpu", r#"sum(rate(perf_host_cpu_seconds_total{%s,mode=~"user|system"}))"#),
+    ("ram", "sum(perf_host_memory_used_bytes{%s})"),
+    ("rd", r#"sum(rate(perf_host_disk_requests_total{%s,direction="read"}))"#),
+    ("wr", r#"sum(rate(perf_host_disk_requests_total{%s,direction="written"}))"#),
+];
+/// The requests of the tests to the API of the tested product, per second, by the load tool: k6 sends them. A short test
+/// is over before its first sample, so its counter appears with its last value. `rate()` can't see this growth, and
+/// `increase_pure()` counts it from zero
+const API: [(&str, &str); 2] = [
+    ("req", "sum(increase_pure(k6_http_reqs{%s}[$step])) / $step"),
+    ("err", r#"sum(increase_pure(k6_http_reqs{%s,status=~"5.."}[$step])) / $step"#),
+];
 
 static SAFE_RUN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w.:-]{1,64}$").unwrap());
 static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder().timeout(TIMEOUT).build().unwrap_or_default());
@@ -100,11 +114,24 @@ async fn query(url: &str, query: &str, begin: i64, end: i64, step: i64) -> Resul
     series(&answer, begin, end, step).ok_or_else(|| "the answer is not the one of query_range".to_owned())
 }
 
-/// The series of all queries: nodes {name: {cpu, ram, ...}}, vm {cpu, ram}, host {cpu, ram}
-async fn read(url: &str, run: &str, names: &HashSet<String>, begin: i64, end: i64, step: i64) -> Result<[Dict; 3], String> {
+/// The requests without an error are known: there is no series of the errors until the first one
+fn no_errors(api: &mut Dict) {
+    let Some(J::List(requests)) = api.get("req") else { return };
+    let errors = match api.get("err") {
+        Some(J::List(errors)) => errors.clone(),
+        _ => vec![J::Null; requests.len()],
+    };
+    let zero = |(r, e): (&J, J)| if e.is_null() && !r.is_null() { J::Int(0) } else { e };
+    let errors: Vec<J> = requests.iter().zip(errors).map(zero).collect();
+    api.set("err", errors);
+}
+
+/// The series of all queries: nodes {name: {cpu, ram, ...}}, vm {cpu, ram, rd, wr}, host {the same}, api {req, err}
+async fn read(url: &str, run: &str, names: &HashSet<String>, begin: i64, end: i64, step: i64) -> Result<[Dict; 4], String> {
     let label = format!("run=\"{run}\"");
-    let all = CONTAINERS.iter().chain(&VM).chain(&HOST);
-    let asked = all.map(|(_, q)| q.replace("%s", &label)).map(|q| async move { query(url, &q, begin, end, step).await });
+    let all = CONTAINERS.iter().chain(&VM).chain(&HOST).chain(&API);
+    let text = |q: &str| q.replace("%s", &label).replace("[$step]", &format!("[{step}s]")).replace("$step", &step.to_string());
+    let asked = all.map(|(_, q)| text(q)).map(|q| async move { query(url, &q, begin, end, step).await });
     let mut answers = futures_util::future::try_join_all(asked).await?.into_iter();
     let mut nodes: Vec<(String, Dict)> = vec![];
     for ((key, _), answer) in CONTAINERS.iter().zip(&mut answers) {
@@ -125,23 +152,47 @@ async fn read(url: &str, run: &str, names: &HashSet<String>, begin: i64, end: i6
         }
         ret
     };
-    let (vm, host) = (total(&VM), total(&HOST));
-    Ok([Dict(nodes.into_iter().map(|(name, series)| (name, series.into())).collect()), vm, host])
+    let (vm, host, mut api) = (total(&VM), total(&HOST), total(&API));
+    no_errors(&mut api);
+    Ok([Dict(nodes.into_iter().map(|(name, series)| (name, series.into())).collect()), vm, host, api])
 }
 
-/// {begin, end, step: seconds, nodes: {name: {cpu, ram, ...}}, vm: {cpu, ram}, host: {cpu, ram}}, the series are lists
-/// with a value for each step. Without the metrics there are no nodes, and `message` says why
+/// The number of the errors in the server logs of the job in each step, None if the job has no log
+async fn log_errors<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model, begin: i64, end: i64, step: i64) -> Res<Option<J>> {
+    let errors = LogErrors::load(app, q, std::iter::once(job)).await?;
+    let Some(logs) = errors.times(job) else { return Ok(None) };
+    let mut counts = vec![0_i64; ((end - begin) / step + 1) as usize];
+    for time in logs.iter().flatten() {
+        // Milliseconds, the step of an error is the one of its second and its part
+        let n = (*time - begin * 1000).div_euclid(step * 1000);
+        if let Some(count) = usize::try_from(n).ok().and_then(|n| counts.get_mut(n)) {
+            *count += 1;
+        }
+    }
+    Ok(Some(J::from(counts)))
+}
+
+/// {begin, end, step: seconds, nodes: {name: {cpu, ram, ...}}, vm: {cpu, ram, rd, wr}, host: {the same},
+/// api: {req, err, log}}, the series are lists with a value for each step. Without the metrics there are no nodes, and
+/// `message` says why.
+///
+/// api: the requests of the tests per second, the ones with an answer 5xx per second, and the number of the errors
+/// in the server log during each step. `log` comes from the log of the job, so it does not need the metrics
 pub async fn job_usage<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model) -> Res<J> {
     let live = job::status(job).name == job::RUNNING;
     let begin = job.begin.map_or(0, |t| t.timestamp());
     let end = if live { Some(py::now()) } else { job.end }.map_or(begin, |t| t.timestamp());
     let step = ((end - begin + POINTS - 1) / POINTS).max(1);
-    let answer = |[nodes, vm, host]: [Dict; 3], message: Option<&str>| {
+    let log = if end > begin && job.begin.is_some() { log_errors(app, q, job, begin, end, step).await? } else { None };
+    let answer = |[nodes, vm, host, mut api]: [Dict; 4], message: Option<&str>| {
+        if let Some(log) = log.clone() {
+            api.set("log", log);
+        }
         let mut ret = Dict::default();
         for (key, value) in [("begin", begin.into()), ("end", end.into()), ("step", J::from(step))] {
             ret.set(key, value);
         }
-        for (key, value) in [("nodes", nodes), ("vm", vm), ("host", host)] {
+        for (key, value) in [("nodes", nodes), ("vm", vm), ("host", host), ("api", api)] {
             ret.set(key, value);
         }
         if let Some(message) = message {
@@ -174,6 +225,20 @@ mod tests {
     #[test]
     fn numbers() {
         assert_eq!([short(1.23456), short(0.5), short(123456.0), short(0.000123456), short(0.0)], [1.235, 0.5, 123500.0, 0.0001235, 0.0]);
+    }
+
+    #[test]
+    fn requests_without_errors() {
+        let mut api = Dict::default();
+        api.set("req", J::from(vec![Some(50.0), None, Some(60.0)]));
+        no_errors(&mut api);
+        assert_eq!(api.get("err"), Some(&J::List(vec![J::Int(0), J::Null, J::Int(0)])));
+        api.set("err", J::from(vec![None, None, Some(2.0)]));
+        no_errors(&mut api);
+        assert_eq!(api.get("err"), Some(&J::List(vec![J::Int(0), J::Null, J::Float(2.0)])));
+        let mut none = Dict::default();
+        no_errors(&mut none);
+        assert_eq!(none, Dict::default());
     }
 
     #[test]

@@ -111,6 +111,24 @@ fn upload_of_the_same_job() {
     eq!(t.sql("SELECT tests_total FROM perftracker_jobmodel"), [[1]]);
 }
 
+/// A suite selects the charts of the card Environment of its job
+#[test]
+fn env_charts() {
+    let t = T::new();
+    let uuid = uuid();
+    let charts = |fields: Value| {
+        t.upload(merge(json!({"uuid": uuid}), fields)).ok();
+        let id = t.one("SELECT id FROM perftracker_jobmodel");
+        (t.json(&format!("/job/{id}"))["env_charts"].clone(), t.json(&format!("/job/{id}?download=1"))["env_charts"].clone())
+    };
+    let selected = json!(["cpu", "ram", "disk", "api"]);
+    eq!(charts(json!({"env_charts": ["CPU", "ram", " disk", "api", "cpu"]})), [selected, selected]);
+    eq!(charts(json!({"append": true, "tests": []})), [selected, selected]); // new results keep them
+    eq!(charts(json!({"is_edited": true})), [selected, selected]);
+    eq!(charts(json!({})), [null, null]); // a whole upload without them
+    eq!(charts(json!({"env_charts": []})), [null, null]);
+}
+
 #[test]
 fn wrong_uploads() {
     let t = T::new();
@@ -141,6 +159,9 @@ fn wrong_uploads() {
         json!({"planned_tests": [{"tag": "t"}]}),
         json!({"planned_tests": [{"tag": "t", "categories": [1]}]}),
         json!({"planned_tests": [{"tag": "t", "group": 1, "categories": []}]}),
+        json!({"env_charts": "cpu"}),
+        json!({"env_charts": ["cpu", "gpu"]}),
+        json!({"env_charts": [1]}),
     ] {
         let r = t.upload(wrong.clone());
         assert!(r.status == 400 && !r.bytes().is_empty(), "{wrong}: {} {}", r.status, r.text());

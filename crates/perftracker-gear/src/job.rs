@@ -83,6 +83,7 @@ fn blank(uuid: Uuid) -> Model {
         status_msg: String::new(),
         planned_tests: serde_json::json!([]),
         current_test: None,
+        env_charts: None,
         tenant_id: uuid::Uuid::nil(),
     }
 }
@@ -179,6 +180,29 @@ pub async fn patch<R: DBRunner>(q: Q<'_, R>, job: &Model, data: &Dict) -> Res<()
     }
 }
 
+/// The charts of the load of the environment that a suite can select for the page of its job, see `env_charts` of a job
+pub const ENV_CHARTS: [&str; 5] = ["cpu", "ram", "disk", "net", "api"];
+
+/// `['CPU', 'ram', 'api']` -> `['cpu', 'ram', 'api']`, None if the suite has not selected the charts
+fn parse_env_charts(charts: Option<&J>) -> Res<Option<J>> {
+    let Some(charts) = charts.filter(|c| c.is_true()) else { return Ok(None) };
+    let names = charts.as_list().and_then(|l| l.iter().map(|c| c.as_str().map(|c| c.trim().to_lowercase())).collect::<Option<Vec<_>>>());
+    let Some(names) = names else {
+        return suspicious("job json: 'env_charts' must be a list like ['cpu', 'ram', 'disk', 'api']");
+    };
+    let mut ret: Vec<String> = vec![];
+    for name in names {
+        if !ret.contains(&name) {
+            ret.push(name);
+        }
+    }
+    let unknown: Vec<&str> = ret.iter().map(String::as_str).filter(|c| !ENV_CHARTS.contains(c)).collect();
+    if !unknown.is_empty() {
+        return suspicious(format!("job json: unknown 'env_charts': {}. The server has: {}", unknown.join(", "), ENV_CHARTS.join(", ")));
+    }
+    Ok(Some(J::from(ret)))
+}
+
 fn parse_planned_tests(planned: Option<&J>) -> Res<J> {
     let error = || {
         Error::Suspicious(
@@ -224,6 +248,9 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     let now = py::now();
     if data.has("planned_tests") || !append {
         job.planned_tests = (&parse_planned_tests(data.get("planned_tests"))?).into();
+    }
+    if data.has("env_charts") || !(append || is_edited) {
+        job.env_charts = parse_env_charts(data.get("env_charts"))?.as_ref().map(Into::into);
     }
     let env_nodes = j.objects("env_nodes")?;
     let tests_json = heavy(|| j.objects("tests"))?;
@@ -759,7 +786,7 @@ pub async fn nested_json<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model) -> Re
         "id" => job.id, "status" => status_json(job), "title" => &job.title, "cmdline" => job.cmdline.clone(), "uuid" => job.uuid,
         "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "product_name" => job.product_name.clone(),
         "product_ver" => job.product_ver.clone(), "links" => job.links.clone(), "env_node" => env::tree_json(app, q, job.id).await?,
-        "begin" => job.begin.as_ref().map(time_drf), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job),
+        "env_charts" => job.env_charts.as_ref().map(J::from), "begin" => job.begin.as_ref().map(time_drf), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job),
         "upload" => time_drf(&job.upload), "tests_total" => job.tests_total, "tests_completed" => job.tests_completed,
         "tests_failed" => job.tests_failed, "tests_errors" => job.tests_errors, "tests_warnings" => job.tests_warnings,
         "project" => project.as_ref().map(projects::json), "artifacts" => artifact::of_job_json(q, job.uuid).await?,
@@ -801,7 +828,7 @@ pub async fn detailed_json<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<J> {
         "status" => &job.status, "status_msg" => &job.status_msg, "heartbeat" => job.heartbeat.as_ref().map(time_drf),
         "heartbeat_session" => job.heartbeat_session, "progress_done" => job.progress_done, "progress_total" => job.progress_total,
         "eta" => job.eta, "current_test" => job.current_test.as_ref().map(J::from), "planned_tests" => J::from(&job.planned_tests),
-        "tests" => tests.iter().map(test::nested_json).collect::<Vec<_>>(),
+        "env_charts" => job.env_charts.as_ref().map(J::from), "tests" => tests.iter().map(test::nested_json).collect::<Vec<_>>(),
     })
 }
 

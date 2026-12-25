@@ -134,6 +134,11 @@ impl LogErrors {
         Ok(ret)
     }
 
+    /// The sorted times of the errors of each log of the job, in milliseconds. None if the job has no log
+    pub fn times(&self, job: &job::Model) -> Option<&[Vec<i64>]> {
+        self.0.get(&job.uuid).map(Vec::as_slice)
+    }
+
     /// None if the job has no log
     pub fn count(&self, job: &job::Model, begin: Option<Time>, end: Option<Time>) -> Option<i64> {
         let (logs, begin, end) = (self.0.get(&job.uuid)?, begin?.timestamp_millis(), end?.timestamp_millis());

@@ -228,6 +228,12 @@ the last completed job with the same `suite_name` and `cmdline`. To have it in t
 the job: `"planned_tests": [{"tag": "Reads", "group": "Disk", "categories": ["1 thread", "2 threads"]}]`,
 or call `suite.planTests()` of perftrackerlib. When the job ends, its charts show only what was really tested.
 
+The card Environment of the page of a job shows the load of its nodes as bars or, with the switch in its corner, as a row of
+charts with a line of each node: CPU, RAM, disk IOps and network. A suite can select the charts in the JSON of the job:
+`"env_charts": ["cpu", "ram", "disk", "api"]`, from `cpu`, `ram`, `disk`, `net` and `api`. The chart `api` shows the
+requests of the tests per second and the ones with an answer 5xx, from the metric `k6_http_reqs` of the run, and marks the
+moments with errors in the server log.
+
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
 

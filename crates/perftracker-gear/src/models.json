@@ -1749,6 +1749,16 @@
     "readonly": true
    },
    {
+    "name": "env_charts",
+    "column": "env_charts",
+    "type": "JSONField",
+    "verbose": "env charts",
+    "help": "The charts of the load of the environment on the page of the job, in this order: cpu, ram, disk, net, api. Empty: cpu, ram, disk, net",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
     "name": "planned_tests",
     "column": "planned_tests",
     "type": "JSONField",

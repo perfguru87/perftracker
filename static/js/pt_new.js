@@ -67,7 +67,7 @@ const KEYS = {
   hosts: {find: ['q', ''], page: ['page', 1], sort: ['sort', ''], h: ['host', 0]},
   host: {page: ['page', 1]},
   problems: {find: ['q', ''], page: ['page', 1], status: ['status', 'open'], kind: ['type', ''], p: ['p', '']},
-  job: {base: ['base', 0], tab: ['tab', 'prev'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], env: ['env', false], ...VIEW},
+  job: {base: ['base', 0], tab: ['tab', 'prev'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], env: ['env', false], ev: ['envview', ''], ...VIEW},
   comparison: {jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
 }[B.page];
 const S = {dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
@@ -715,7 +715,7 @@ function withHosts(env) {
 // The dashboard of Grafana with the load of each node and the used part of its limits. A job of an older suite has only
 // the link to the dashboard of the whole run, the same run and time are in it
 const envGf = j => { const l = object(j.links), u = l['Grafana: environment'] || (isUrl(l.Grafana) && /\/d\/perf-run\b/.test(l.Grafana) ? l.Grafana.replace('/d/perf-run', '/d/perf-env') : ''); return isUrl(u) ? u : ''; };
-const envGfLink = (j, text) => { const u = envGf(j); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="Open the load of the client, the server and the database in Grafana, with the used part of their limits: it shows which of them is saturated">${text}</a>` : ''; };
+const envGfLink = (j, text, cls = '') => { const u = envGf(j); return u ? `<a href="${esc(u)}" ${cls ? `class="${cls}" aria-label="Grafana"` : ''} target="_blank" rel="noopener noreferrer" title="Open the load of the client, the server and the database in Grafana, with the used part of their limits: it shows which of them is saturated">${text}</a>` : ''; };
 /* ---- The card Environment: what each node may use, and what it used while the job ran ---- */
 const MB = 1048576, cpuN = x => `${about(x)} CPU`, bytes = x => x >= 2 ** 30 ? `${+(x / 2 ** 30).toFixed(1)} GB` : `${Math.round(x / MB)} MB`, perSec = x => x >= 1e6 ? `${+(x / 1e6).toFixed(1)} MB/sec` : `${Math.round(x / 1e3)} KB/sec`;
 // Docker limits the reads and the writes separately, so the load of a disk is the larger of them: the same as in Grafana
@@ -775,9 +775,65 @@ function envTable() {
     const lines = `${l.slice(1, -1).map((last, a) => last ? '' : `<i class="eln" style="--x:${a}"></i>`).join('')}${d ? `<i class="eln${l[d] ? ' up' : ''}" style="--x:${d - 1}"></i><i class="eel" style="--x:${d - 1}"></i>` : ''}${kids ? `<i class="eln dn" style="--x:${d}"></i>` : ''}`;
     return `<tr class="k${tint(n)}" data-n="${n}" style="--d:${d}" title="${esc([kind, full].filter(Boolean).join(': '))}"><th scope="row">${lines}<i class="emk"></i><span class="nd">${e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}" title="Open the host in Test Infrastructure">${name}</a>` : name}${sub ? `<span class="sub">${sub}</span>` : ''}</span></th>${cell(r, n, 'cpu')}${cell(r, n, 'ram')}${cell(r, n, 'io')}</tr>`; }).join('')}</tbody></table></div>`;
 }
+/* ---- The other view of the card: charts of the load over the time of the job, with a line for each node ---- */
+const sum2 = (a, b) => a && b ? a.map((x, i) => isSet(x) || isSet(b[i]) ? (x || 0) + (b[i] || 0) : null) : a || b || null;
+const short = x => x >= 1e9 ? `${+(x / 1e9).toFixed(1)} GB` : x >= 1e6 ? `${+(x / 1e6).toFixed(1)} MB` : `${Math.round(x / 1e3)} KB`, rate = x => `${x >= 100 ? num(Math.round(x)) : +x.toFixed(x >= 10 ? 1 : 2)} per sec`;
+// A chart: its title, what its axis is, and for the ones that are not a part of a limit: the series of a node and how to write an amount
+const ECH = {
+  cpu: {t: 'CPU', sub: '% of the limit', pc: true},
+  ram: {t: 'RAM', sub: '% of the limit', pc: true},
+  disk: {t: 'Disk', sub: 'requests per second', ser: s => sum2(s.rd, s.wr), amt: x => `${num(Math.round(x))} iops`, ax: x => num(x)},
+  net: {t: 'Network', sub: 'traffic per second', ser: s => sum2(s.rx, s.tx), amt: perSec, ax: short},
+  api: {t: 'API', sub: 'requests of the tests per second', amt: rate, ax: x => num(x)},
+};
+const ECH_DEFAULT = ['cpu', 'ram', 'disk', 'net'];
+// A suite can select the charts of its jobs, see JobModel.env_charts
+const envChartList = j => { const l = (Array.isArray(j.env_charts) ? j.env_charts : []).filter(c => ECH[c]); return l.length ? l : ECH_DEFAULT; };
+const envMode = () => (S.ev || memory.get('envview', 'bars')) === 'charts' ? 'charts' : 'bars';
+// A node without its own limit can use all that the nearest node above it has
+function limOf(r, u) { for (let q = r; q; q = ENV.find(p => (p.e.children || []).includes(q.e))) { const l = RES[u].lim(q.e); if (l) return {l, by: q}; } return null; }
+// The lines of a chart: of every node that has this metric, from the host to the containers. v is what the chart draws
+function envLines(c) {
+  if (!USE) return [];
+  if (c === 'api') { const a = USE.api || {}; return [['Requests', a.req, 'k1'], ['Errors 5xx', a.err, 'bad']].filter(l => stat(l[1])).map(([name, v, cls]) => ({name, v, cls})); }
+  const C = ECH[c];
+  return ENV.map((r, n) => { const s = useOf(r), cls = `k${tint(n)}${r.kind === 'Host' ? ' hst' : ''}`, name = rowName(r); if (!s) return null;
+    if (!C.pc) { const v = C.ser(s); return stat(v) ? {n, name, cls, v} : null; }
+    const raw = RES[c].ser(s), L = limOf(r, c); if (!stat(raw) || !L) return null;
+    return {n, name, cls, raw, lim: L.l, by: L.by === r ? '' : rowName(L.by), v: raw.map(x => isSet(x) ? x / L.l * 100 : null)}; }).filter(Boolean);
+}
+const envTop = (c, lines) => ECH[c].pc ? 100 : nice(Math.max(0, ...lines.map(l => stat(l.v).max))) || 1;
+// A line with gaps where a value is not known. A point between two gaps is a dot
+function linePath(v, top) { let d = '', pen = false; v.forEach((y, i) => { if (!isSet(y)) { pen = false; return; } const p = `${i} ${(100 - Math.max(0, Math.min(100, y / top * 100))).toFixed(1)}`; d += pen ? `L${p}` : `M${p}h0`; pen = true; }); return d; }
+function envChart(c) {
+  const C = ECH[c], lines = envLines(c), top = envTop(c, lines), log = c === 'api' && USE && USE.api ? USE.api.log : null, logN = (log || []).reduce((a, x) => a + (x || 0), 0);
+  const n = Math.max(1, ((lines[0] || {}).v || log || [0, 0]).length - 1), ax = x => C.pc ? x : C.ax(x), end = USE ? USE.end - USE.begin : 0;
+  const key = `<span>${C.sub}</span>`;
+  const label = `${C.t}: ${lines.map(l => `${l.name} peak ${C.pc ? pc0(stat(l.v).max) : C.amt(stat(l.v).max)}`).join(', ') || 'no metrics'}${log ? `, ${plural(logN, 'error')} in the server log` : ''}`;
+  const body = lines.length || logN ? `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${log ? `<path class="tk" d="${log.map((x, i) => x ? `M${i} 100v-14` : '').join('')}"/>` : ''}${lines.map(l => `<path class="ln ${l.cls}" ${isSet(l.n) ? `data-n="${l.n}"` : ''} d="${linePath(l.v, top)}"/>`).join('')}</svg><i class="cur" hidden></i>`
+    : `<span class="no">${!USE ? 'Loading…' : c === 'api' ? 'No requests of a load tool in the metrics' : 'No load metrics'}</span>`;
+  return `<div class="ec"><div class="et"><b>${C.t}</b>${key}</div><div class="eg"><div class="ya"><span>${ax(top)}${C.pc ? '%' : ''}</span><span>${ax(top / 2)}</span><span>0</span></div><div class="plot" data-ec="${c}" data-pts="${n + 1}" role="img" aria-label="${esc(label)}">${body}</div><div class="xa"><span>start</span><span>${end ? span(end) : ''}</span></div></div></div>`;
+}
+function envCharts(j) {
+  const list = envChartList(j), seen = new Map(); list.forEach(c => envLines(c).forEach(l => { if (isSet(l.n)) seen.set(l.n, l); }));
+  const legend = [...seen.values()].sort((a, b) => a.n - b.n).map(l => `<span class="${l.cls}" data-n="${l.n}"><i></i>${esc(l.name)}</span>`).join('');
+  const api = list.includes('api') ? `<span class="k1 sep" title="The requests of the tests to the API, per second"><i></i>Requests</span><span class="bad" title="The requests with an answer 5xx, per second"><i></i>Errors 5xx</span><span class="tkk" title="The moments with errors in the server log"><i></i>Errors in the server log</span>` : '';
+  return `<div class="ecv">${legend || api ? `<div class="elg">${legend}${api}</div>` : ''}<div class="ecs" style="--c:${Math.min(4, list.length)}">${list.map(envChart).join('')}</div></div>`;
+}
+// The moment under the mouse: the value of every line of the chart
+function envChartTip(c, i) {
+  const C = ECH[c], lines = envLines(c), log = c === 'api' && USE.api ? USE.api.log : null;
+  const row = (cls, name, v) => `<div class="rw"><span><i class="dot ${cls}"></i>${esc(name)}</span><b>${v}</b></div>`;
+  const rows = lines.map(l => { const y = l.v[i]; if (!isSet(y)) return '';
+    return row(l.cls, l.name, C.pc ? `${pc0(y)} of ${RES[c].amt(l.lim)}${l.by ? ` of the ${esc(l.by)}` : ''}<small>${RES[c].amt(l.raw[i])}</small>` : C.amt(y)); }).join('')
+    + (log && isSet(log[i]) ? row('tkk', 'Errors in the server log', `${num(log[i])}<small>in ${span(USE.step)}</small>`) : '');
+  return `<h5>${C.t}<span>${when(i)}</span></h5>${rows || '<p class="mu">No metrics at this moment.</p>'}`;
+}
+const SW = {bars: ['Limits: what each node may use, and the used part of it', '<path d="M2 3.5h12v3.5H2zM2 9h7v3.5H2z"/>'], charts: ['Charts: the load of all nodes over the time of the job', '<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2 12l3.5-5 3 3L14 3.5"/>']};
+const envSwitch = mode => `<span class="esw" role="group" aria-label="View of the environment">${Object.entries(SW).map(([m, [t, d]]) => `<button data-a="ev" data-x="${m}" aria-pressed="${mode === m}" aria-label="${t.split(':')[0]}" title="${t}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">${d}</svg></button>`).join('')}</span>`;
 function envCard(j, rows) {
-  ENV = rows; if (!rows.length) return ''; const bars = envBars(), open = S.env || !bars, none = USE && !Object.keys(USE.nodes).length && !USE.vm.cpu && !USE.host.cpu && !USE.host.ram;
-  return `<div class="pn envc${open ? ' open' : ''}" data-k="env" ${bars ? 'data-r="env" data-x=""' : ''}><div class="bar"><h3>${bars ? `<button class="tg" data-a="env" data-x="" data-k="envb" aria-expanded="${open}" aria-controls="envm" title="Where the tests ran: the hosts, the virtual machines on them and the containers in them, with their CPU, memory and disk limits and their load during the job">Environment</button>` : 'Environment'}</h3>${none ? `<span class="mu sm" title="${esc(USE.message || 'The test suite did not send the metrics of this run')}">limits only, no load metrics</span>` : ''}<span class="sp bar links">${envGfLink(j, 'Grafana')}${btn('jd', '1', 'Details', 'lnk')}</span></div>${bars}<div class="more" id="envm"><div>${envTable()}</div></div></div>`;
+  ENV = rows; if (!rows.length) return ''; const mode = envMode(), bars = mode === 'charts' ? envCharts(j) : envBars(), open = S.env || !bars, none = USE && !Object.keys(USE.nodes).length && !USE.vm.cpu && !USE.host.cpu && !USE.host.ram;
+  return `<div class="pn envc${open ? ' open' : ''}" data-k="env" ${bars ? 'data-r="env" data-x=""' : ''}><div class="bar"><h3>${bars ? `<button class="tg" data-a="env" data-x="" data-k="envb" aria-expanded="${open}" aria-controls="envm" title="Where the tests ran: the hosts, the virtual machines on them and the containers in them, with their CPU, memory and disk limits and their load during the job">Environment</button>` : 'Environment'}</h3>${none ? `<span class="mu sm" title="${esc(USE.message || 'The test suite did not send the metrics of this run')}">limits only, no load metrics</span>` : ''}<span class="sp bar links">${envGfLink(j, '', 'gfl')}${btn('jd', '1', 'Details', 'lnk')}${envSwitch(mode)}</span></div>${bars}<div class="more" id="envm"><div>${envTable()}</div></div></div>`;
 }
 // What is under the mouse: a container in the bars, or a resource of a node in the table
 const when = i => `${span(Math.round(i * USE.step))} after the start`;
@@ -1232,6 +1288,7 @@ const ACT = {
   log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   env: () => { S.env = !S.env; render(); },
+  ev: x => { S.ev = x === 'charts' ? 'charts' : 'bars'; memory.set('envview', S.ev); tp.hidden = true; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
   jedit: () => { const j = META, l = Object.entries(object(j.links)).map(([a, u]) => [a, String(u)]); S.dlg = {type: 'job', title: j.title, product_name: j.product_name || '', product_ver: j.product_ver || '', suite_ver: j.suite_ver || '', rows: l.length ? l : [['', '']], was: JSON.stringify(l)}; render(); },
   ladd: () => { S.dlg.rows.push(['', '']); render(); app.querySelector(`[data-k=ln${S.dlg.rows.length - 1}]`).focus(); }, ldrop: x => { S.dlg.rows.splice(+x, 1); render(); },
@@ -1365,7 +1422,9 @@ document.addEventListener('focusout', ev => { if (ev.target.classList && ev.targ
 const tp = document.body.appendChild(Object.assign(document.createElement('div'), {id: 'tp', hidden: true})); tp.setAttribute('role', 'tooltip');
 function envPoint(ev) {
   const at = ev.target.closest ? ev.target : null, card = at && at.closest('.envc'), t = card && at.closest('[data-u]'), h = card && at.closest('[data-n]');
-  app.querySelectorAll('.envc .hi').forEach(e => e.classList.remove('hi')); if (h) card.querySelectorAll(`.sg[data-n="${h.dataset.n}"], tr[data-n="${h.dataset.n}"]`).forEach(e => e.classList.add('hi'));
+  app.querySelectorAll('.envc .hi').forEach(e => e.classList.remove('hi')); if (h) card.querySelectorAll(`.sg[data-n="${h.dataset.n}"], tr[data-n="${h.dataset.n}"], .ln[data-n="${h.dataset.n}"]`).forEach(e => e.classList.add('hi'));
+  if (card && at.closest('.plot')) return envChartPoint(ev);
+  app.querySelectorAll('.plot .cur').forEach(e => { e.hidden = true; });
   if (!t || !ENV.length) { tp.hidden = true; return; }
   tp.className = `k${t.dataset.free ? 0 : tint(+t.dataset.n)}`; tp.innerHTML = t.dataset.free ? envFree(+t.dataset.free, t.dataset.u) : envTip(+t.dataset.n, t.dataset.u); tp.hidden = false;
   const b = t.getBoundingClientRect(), bars = t.closest('.bars'), w = tp.offsetWidth, hh = tp.offsetHeight; let x = b.left, y = (bars ? bars.getBoundingClientRect().bottom : b.bottom) + 8;
@@ -1373,6 +1432,16 @@ function envPoint(ev) {
   if (y < 8) { y = Math.max(8, Math.min(innerHeight - hh - 8, b.top - 20)); x = b.right + 8; if (x + w > innerWidth - 8) x = b.left - w - 8; }
   tp.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px'; tp.style.top = y + 'px';
 }
+// A chart of the card: the same moment is marked in all charts, so that they can be read together
+function envChartPoint(ev) {
+  const plot = ev.target.closest ? ev.target.closest('.envc .plot') : null; if (!plot || !USE || !plot.querySelector('svg')) return;
+  const b = plot.getBoundingClientRect(), n = +plot.dataset.pts - 1, i = b.width ? Math.max(0, Math.min(n, Math.round((ev.clientX - b.left) / b.width * n))) : 0;
+  app.querySelectorAll('.plot .cur').forEach(e => { e.style.left = `${(i / Math.max(1, +e.parentNode.dataset.pts - 1) * 100).toFixed(2)}%`; e.hidden = false; });
+  tp.className = 'ect'; tp.innerHTML = envChartTip(plot.dataset.ec, i); tp.hidden = false;
+  const w = tp.offsetWidth, hh = tp.offsetHeight; let x = (ev.clientX || b.left) + 14, y = b.bottom + 8; if (x + w > innerWidth - 8) x = (ev.clientX || b.left) - w - 14; if (y + hh > innerHeight - 8) y = b.top - hh - 8;
+  tp.style.left = Math.max(8, x) + 'px'; tp.style.top = Math.max(8, y) + 'px';
+}
+document.addEventListener('pointermove', ev => { if (ev.target.closest && ev.target.closest('.envc .plot')) envChartPoint(ev); });
 document.addEventListener('pointerover', envPoint); document.addEventListener('focusin', envPoint);
 document.addEventListener('scroll', () => { tp.hidden = true; }, {passive: true, capture: true}); document.documentElement.addEventListener('pointerleave', () => { tp.hidden = true; });
 function chartKey(ev, a, key) {

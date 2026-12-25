@@ -605,6 +605,7 @@ pub mod job {
         pub status_msg: String,
         pub planned_tests: Json,
         pub current_test: Option<Json>,
+        pub env_charts: Option<Json>,
         pub tenant_id: Uuid,
     }
 
