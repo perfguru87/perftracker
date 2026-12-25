@@ -18,7 +18,8 @@ from perftracker.server_log import PTServerLogErrors
 
 HISTORY_JOBS = 16
 
-FLAVOUR_RE = re.compile(r'\b(\d+)[ -]?(worker|thread|client|user|connection|process(?:e(?=s))?|stream|tenant)s?\b', re.IGNORECASE)
+# 'in DB' is a part of the name: '400 tenants in DB' is how much data the tested system had
+FLAVOUR_RE = re.compile(r'\b(\d+)[ -]?(worker|thread|client|user|connection|process(?:e(?=s))?|stream|tenant)s?\b(?: in DB\b)?', re.IGNORECASE)
 # The size of the data in a tag: '100000 events in DB'
 SIZE_RE = re.compile(r'\b(\d+) ([a-z][a-z ]*? in DB)\b', re.IGNORECASE)
 NUMERIC_RE = re.compile(r'^\s*(-?\d+(?:\.\d+)?)\s*(.*?)\s*$')
@@ -30,6 +31,7 @@ TEST_FIELDS = ('id', 'job_id', 'seq_num', 'tag', 'group', 'category', 'metrics',
 def pt_split_tag(tag):
     """
     'Deliver events, 8 workers, rate' -> ('Deliver events, rate', '8 workers', 8, 'worker')
+    'Connect, 400 tenants in DB' -> ('Connect', '400 tenants in DB', 400, 'tenant')
     'Search, 1000 events in DB'       -> ('Search', '1000 events in DB', 1000, 'events in DB')
     """
     found = FLAVOUR_RE.search(tag)
