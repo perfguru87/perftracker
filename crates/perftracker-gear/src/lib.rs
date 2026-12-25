@@ -43,6 +43,7 @@ mod templates;
 mod test;
 mod train_data;
 mod upload;
+mod usage;
 mod views;
 mod web;
 

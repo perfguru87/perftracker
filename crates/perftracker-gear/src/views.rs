@@ -20,7 +20,7 @@ use crate::web::{Cx, Resp, SUCCESS, login_required};
 use crate::{
     analysis, artifact as artifacts_db, comparison as cmps, django, grafana, hosts as hosts_db, job as jobs_db, ldap, locks as locks_db,
     obj, output, problem as problems_db, project as projects_db, regression as regrs, results as results_db, server_log, test as tests_db,
-    train_data, tx,
+    train_data, tx, usage,
 };
 
 type Answer = Res<Resp>;
@@ -601,6 +601,15 @@ pub async fn job_output(cx: Arc<Cx>, args: Args) -> Answer {
         return Ok(Resp::message(400, "'after' and 'tail' must be numbers"));
     };
     Ok(Resp::json(output::read(q, job.id, after, tail, cx.app.config.job_output_max_chars).await?))
+}
+
+pub async fn job_usage(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let Some(job) = jobs_db::by_ids(q, args.project, &[args.id(0)]).await?.pop() else {
+        return Ok(Resp::message(404, format!("job {} doesn't exist", args.text(0))));
+    };
+    Ok(Resp::json(usage::job_usage(&cx.app, q, &job).await?))
 }
 
 /// The status of the jobs ?ids=1,2,3 and the id of the newest job, for the pages that refresh themselves

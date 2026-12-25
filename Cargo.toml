@@ -54,6 +54,8 @@ minijinja = { version = "2", features = ["builtins"] }
 multer = "3.1"
 rand = "0.9"
 regex = "1"
+# The same one as the gears have, so it adds nothing to the build
+reqwest = { version = "0.13", default-features = false }
 rpassword = "7"
 rust_xlsxwriter = "0.90"
 sea-orm = { version = "2.0", default-features = false, features = ["runtime-tokio", "sqlx-postgres", "sqlx-sqlite", "with-uuid", "with-chrono", "with-json", "macros"] }

@@ -154,23 +154,95 @@ button:disabled {cursor: default; opacity: .5}
 .jinfo .node > .kv {width: 100%}
 /* the cards of the job: a colored top edge, a small label and a big value */
 /* The cards at the top of a job: four small ones, and the environment in a third of the width */
-.jc.cards {grid-template-columns: repeat(4, minmax(0, 1fr))}
-.jc.cards.env {grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2fr)}
-.jc.cards > div {padding: 9px 12px 10px; line-height: 1.45}
-.jc.cards .t {font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 3px}
-.jc.cards > div > b {display: block; font-size: 16px; font-weight: 700; line-height: 1.3; margin-bottom: 2px}
-.jc.cards .sub {font-size: 12.5px}
-.jc.cards .c-w {font-weight: 700}
-.jc.cards .t .lnk, .jc.cards .t a {text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12.5px}
-.jc.cards .t a {margin-right: 10px}
-.jc.cards .envc .t {display: flex; justify-content: space-between; align-items: baseline}
-@container rt (max-width: 1100px) {.jc.cards.env {grid-template-columns: repeat(4, minmax(0, 1fr))} .jc.cards .envc {grid-column: 1/-1}}
-@container rt (max-width: 560px) {.jc.cards, .jc.cards.env {grid-template-columns: repeat(2, minmax(0, 1fr))}}
-/* The tree of the environment: a line for each host, virtual machine and container */
-.envt {border-collapse: collapse; font-size: 12.5px; line-height: 1.5}
-.envt td {padding: 0 10px 0 0; vertical-align: top; border: 0}
-.envt td:last-child {color: var(--mu); padding-right: 0; overflow-wrap: anywhere}
-.envt .trl {font-family: var(--mono); color: var(--mu); margin-right: 4px}
+/* The header of a job: the title and the status on one line, a quiet line of facts, one menu of actions */
+.hdr.jh {align-items: center; justify-content: flex-start; gap: 6px 12px; margin: 4px 0 0}
+.hdr.jh h1 {min-width: 0}
+.hdr.jh .v {font-size: 14px; padding: 2px 11px; border-radius: 99px}
+/* A fact that starts a line has no separator: it is outside of the box */
+.jf {display: flex; flex-wrap: wrap; gap: 4px 0; align-items: center; color: var(--mu); margin: 8px 0 16px; overflow: hidden}
+.jf > * {margin-left: -13px; padding: 0 25px 0 12px; border-left: 1px solid var(--lk)}
+.jf .c-w {font-weight: 600}
+.jf .lnk {color: inherit}
+.mono {font-family: var(--mono); font-size: .92em}
+.v.u {color: #2b4f80; background: #e3ebf5}
+.menu {position: relative}
+.menu > summary {list-style: none; display: block}
+.menu > summary::-webkit-details-marker {display: none}
+.menu > summary::after {content: ""; display: inline-block; margin-left: 7px; border: 4px solid transparent; border-top-color: currentColor; transform: translateY(2px)}
+.menu > div {position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 190px; background: var(--pn); border: 1px solid var(--lk); border-radius: 6px; padding: 4px; box-shadow: 0 6px 20px #0002}
+.menu > div > button, .m .menu > div > a {display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 6px 10px; color: var(--ink); white-space: nowrap}
+.menu > div > button:hover, .m .menu > div > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
+.menu .del {color: var(--wo)}
+.menu hr {border: 0; border-top: 1px solid var(--ln); margin: 4px 0}
+
+/* The card Environment. The bars show what each container may use of its virtual machine or host, the chart inside of a
+   container is the used part of its own limit. The table under the bars opens by a click */
+.envc {padding: 14px 18px; margin: 0 0 14px; min-width: 0}
+.envc[data-r] {cursor: pointer}
+.envc[data-r]:hover {border-color: var(--lk)}
+.envc h3 {font-size: 14px}
+.envc .links {gap: 14px}
+.envc .big {font-size: 19px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3}
+.envc small {font-size: 13px; color: var(--mu)}
+.envc .sub {display: block; font-size: 12px; font-weight: 400; color: var(--mu)}
+.hot {color: #a63d33}
+.k0 {--f: #d3d9df; --s: #7d8996} .k1 {--f: #b8c9e0; --s: #7793ba} .k2 {--f: #b2d3d3; --s: #6da3a4} .k3 {--f: #c9c6e4; --s: #918cc0} .k4 {--f: #c4dcbf; --s: #86ab7e} .k5 {--f: #e3cfae; --s: #b89a62}
+.tg {font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0}
+.tg::before {content: ""; display: inline-block; width: 6px; height: 6px; border: solid var(--mu); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin: 0 10px 1px 2px; transition: transform .15s}
+.open > .bar .tg::before {transform: translateY(-2px) rotate(45deg)}
+.more {display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .2s, visibility .2s}
+.more > div {overflow: hidden; min-height: 0}
+.open > .more {grid-template-rows: 1fr; visibility: visible}
+.bars {margin-top: 12px; font-variant-numeric: tabular-nums}
+.gr {display: grid; grid-template-columns: 44px minmax(0, 1fr) 196px; gap: 14px; align-items: center}
+.gr + .gr {margin-top: 8px}
+.trk {display: flex; gap: 2px; height: 54px; min-width: 0}
+.sg {position: relative; flex: 0 1 auto; width: calc(var(--w) * 1% - 2px); min-width: 40px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--f) 35%, #fff)}
+.sg .lb {position: absolute; left: 0; right: 0; top: 9px; padding: 0 6px; font-size: 13px; line-height: 1.35}
+.sg b, .sg .nm {display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.fr {flex: 1 1 0; min-width: 0; background: color-mix(in srgb, var(--mu) 9%, var(--pn)); border-radius: 3px}
+.sg.hi {box-shadow: 0 0 0 2px var(--s); z-index: 1}
+.sg:focus-visible {outline-offset: 1px}
+.spk {position: relative; width: 100%; height: 100%}
+.spk svg {position: absolute; inset: 0; width: 100%; height: 100%; display: block}
+.spk polygon {fill: var(--f)}
+.spk polyline {fill: none; stroke: var(--s); stroke-width: 1.25; vector-effect: non-scaling-stroke}
+.spk > i {position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--s)}
+.sg .spk {position: absolute; inset: 0}
+.sg .spk polyline, .sg .spk > i {display: none}
+.gv {display: flex; align-items: baseline; gap: 8px; white-space: nowrap}
+.m table.z {margin-top: 12px}
+.m .z th, .m .z td {border: 0; padding: 5px 12px 5px 0; vertical-align: middle; text-align: left}
+.m .z thead th {font-size: 13px; font-weight: 600; color: var(--ink); padding-bottom: 2px}
+.m .z tbody th {font-weight: 500; color: var(--ink); position: relative; height: 50px; padding-right: 20px; white-space: nowrap}
+.m .z td.g {text-align: right; white-space: nowrap}
+.m .z td.c {width: 11%; min-width: 74px; padding-right: 10px}
+.z .c .spk {min-width: 64px; height: 34px; background: var(--bg)}
+.m .z td.n {width: 86px}
+.z tr.hi {background: color-mix(in srgb, var(--f) 30%, #fff)}
+.z .nd {display: block; padding-left: calc(28px + var(--d) * 24px)}
+.z .emk {position: absolute; left: calc(8px + var(--d) * 24px); top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 2px; background: var(--s)}
+.z .eln, .z .eel {position: absolute; display: block; background: var(--lk); left: calc(12px + var(--x) * 24px)}
+.z .eln {width: 1px; top: 0; bottom: 0}
+.z .eln.up {bottom: 50%}
+.z .eln.dn {top: calc(50% + 8px)}
+.z .eel {height: 1px; top: 50%; width: 18px}
+@container rt (max-width: 760px) {.gr {grid-template-columns: 40px minmax(0, 1fr)} .gr > :last-child {grid-column: 2}}
+#tp {font-variant-numeric: tabular-nums; position: fixed; z-index: 20; width: 348px; max-width: calc(100vw - 16px); background: #fff; color: var(--ink); border: 1px solid var(--lk); border-radius: 8px; box-shadow: 0 8px 28px #1f242b2e; padding: 12px 14px; pointer-events: none; font-size: 13px; line-height: 1.45}
+#tp h5 {margin: 0; font-size: 14px; display: flex; justify-content: space-between; gap: 12px}
+#tp h5 span {font-weight: 400; color: var(--mu); font-size: 13px}
+#tp .st {display: flex; gap: 22px; margin: 8px 0 10px; color: var(--mu)}
+#tp .st b {display: block; font-size: 19px; line-height: 1.2; color: var(--ink)}
+#tp .st b.hot {color: #a63d33}
+#tp p {margin: 8px 0 0}
+#tp .rw {display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; color: var(--mu)}
+#tp .rw b {color: var(--ink); font-weight: 600; text-align: right}
+.pcx {display: grid; grid-template-columns: auto 1fr; gap: 0 6px}
+.pcx .spk {height: 112px; background: linear-gradient(var(--ln), var(--ln)) 0 50%/100% 1px no-repeat, var(--bg); border: solid var(--ln); border-width: 1px 0}
+.pcx .spk polyline {stroke-width: 1.75}
+.pcx .ya {display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 11px; line-height: 1; color: var(--mu); height: 112px}
+.pcx .xa {grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--mu); padding-top: 3px}
+@media (prefers-reduced-motion: reduce) {.more, .tg::before {transition: none}}
 .jc .sub {display: block; font-weight: 400; font-size: 12.5px}
 .jc > div {padding: var(--cp); min-width: 0; overflow-wrap: anywhere}
 .jc .t {color: var(--mu); font-size: 12.5px; display: block}

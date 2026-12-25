@@ -91,6 +91,7 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/job/{u}/heartbeat" views::job_heartbeat as "pt_job_heartbeat_json" [POST "The status of a running job"]
     "/api/v{v}/{p}/job/{u}/output" views::job_output_append as "pt_job_output_append_json" [POST "Adds to the output of a running job"]
     "/api/v{v}/{p}/job/{n}/output/" views::job_output as "pt_job_output_json" [GET "The output of a job"]
+    "/api/v{v}/{p}/job/{n}/usage/" views::job_usage as "pt_job_usage_json" [GET "The load of the environment of a job, from the metrics"]
     "/api/v{v}/{p}/job/{u}" views::job_patch_tests as "pt_job_tests_patch_json" []
     "/api/v{v}/{p}/job/status/" views::job_status as "pt_job_status_json" [GET "What changes while jobs are running"]
     "/api/v{v}/{p}/job/" views::jobs as "pt_job_all_json" [GET "A table of jobs", POST "Uploads the results of a job"]
@@ -496,6 +497,7 @@ mod tests {
             ("/api/v1.0/1/job/5cc0b364-c095-11ee-8dd4-0242ac120002", "pt_job_tests_patch_json"),
             ("/api/v1.0/1/job/5cc0b364-c095-11ee-8dd4-0242ac120002/output", "pt_job_output_append_json"),
             ("/api/v1.0/1/job/12/output/", "pt_job_output_json"),
+            ("/api/v1.0/1/job/12/usage/", "pt_job_usage_json"),
             ("/api/v1.0/1/job/status/", "pt_job_status_json"),
             ("/api/v1.0/1/job/12/output", ""),
             ("/api/v1.0/x/job/", ""),

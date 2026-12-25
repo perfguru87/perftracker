@@ -29,14 +29,18 @@ fn split(url: &str) -> (&str, Dict, Option<&str>) {
     (base, ret, fragment)
 }
 
+/// The run of a job, from its first link that has it
+pub fn run(job: &job::Model) -> Option<String> {
+    links(job.links.as_deref().unwrap_or("")).0.iter().find_map(|(_, url)| Some(split(&url.to_text()).1.get("var-run")?.to_text()))
+}
+
 /// The value of the filter `Comparison`, for example `comparison-2|5cc0b364|c0952dd4`.
 ///
 /// It is a regular expression for the runs. The first part makes it unique: two comparisons can have the same jobs
 pub fn comparison_filter(id: i32, jobs: &[job::Model]) -> String {
     let mut runs: Vec<String> = vec![format!("comparison-{id}")];
     for job in jobs {
-        let run =
-            links(job.links.as_deref().unwrap_or("")).0.iter().find_map(|(_, url)| Some(split(&url.to_text()).1.get("var-run")?.to_text()));
+        let run = run(job);
         if let Some(run) = run.filter(|r| !runs[1..].contains(r)) {
             runs.push(run);
         }

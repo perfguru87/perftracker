@@ -32,7 +32,7 @@ bzip2 = { workspace = true }
 chrono = { workspace = true }
 ldap3 = { workspace = true, features = ["sync"] }
 regex = { workspace = true }
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "multipart"] }
+reqwest = { workspace = true, features = ["blocking", "multipart"] }
 sea-orm = { workspace = true }
 uuid = { workspace = true }
 zip = { version = "4", default-features = false, features = ["deflate"] }

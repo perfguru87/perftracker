@@ -32,6 +32,10 @@ pub struct Config {
     pub artifacts_log_ttl_days: i32,
     /// A launcher that prints forever must not fill the database
     pub job_output_max_chars: i64,
+    /// The address of VictoriaMetrics, or of another server with the API of Prometheus, that has the metrics of the test
+    /// suites. The page of a job reads the load of its environment from there. Empty: the page shows only the limits
+    #[expand_vars]
+    pub metrics_url: String,
     /// The days of the home page and the times in the API are in this time zone
     #[expand_vars]
     pub time_zone: String,
@@ -65,6 +69,7 @@ impl Default for Config {
             artifacts_max_unpacked_size: 1 << 30,
             artifacts_log_ttl_days: 90,
             job_output_max_chars: 64 * 1024 * 1024,
+            metrics_url: String::new(),
             time_zone: "UTC".into(),
             allow_anonymous: true,
             allowed_hosts: "*".into(),

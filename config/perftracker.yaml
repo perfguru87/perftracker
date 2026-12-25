@@ -109,6 +109,8 @@ gears:
       static_dir: "${STATIC_DIR:-static}"
       artifacts_dir: "${ARTIFACTS_DIR:-}"
       time_zone: "${TIME_ZONE:-UTC}"
+      # VictoriaMetrics with the metrics of the test suites, for the load of the environment on the page of a job
+      metrics_url: "${METRICS_URL:-}"
       # For collectstatic
       static_root: "${STATIC_ROOT:-}"
       # The names of the site, with commas between them. "web" is for VictoriaMetrics, "localhost" is for the healthcheck

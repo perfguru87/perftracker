@@ -53,6 +53,7 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
       TIME_ZONE: ${TIME_ZONE:-UTC}
+      METRICS_URL: ${METRICS_URL:-http://victoriametrics:8428}
       # The login via Active Directory
       AUTH_LDAP_SERVER_URI: ${AUTH_LDAP_SERVER_URI:-}
       AUTH_LDAP_START_TLS: ${AUTH_LDAP_START_TLS:-}

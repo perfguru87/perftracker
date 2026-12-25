@@ -378,6 +378,7 @@ The settings are environment variables. In the Docker installation they are in `
 | `ALLOWED_HOSTS` | The names of the site, with commas between them: `perf.example.com,.example.org`. Other names get the status 400. `*` by default |
 | `CSRF_TRUSTED_ORIGINS` | When TLS ends in a proxy: `https://perftracker.example.com` |
 | `TIME_ZONE` | `Europe/London`, UTC by default |
+| `METRICS_URL` | VictoriaMetrics with the metrics of the test suites: the page of a job shows the load of its environment from there. Docker Compose sets it to the one of the stack. Empty: the page shows only the limits |
 | `ARTIFACTS_DIR` | The folder of the artifacts. Empty: the artifacts are off |
 | `STATIC_DIR`, `STATIC_ROOT` | The static files, and where `collectstatic` copies them |
 | `AUTH_LDAP_...` | [Login via Active Directory](#login-via-active-directory) |
