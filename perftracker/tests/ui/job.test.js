@@ -288,3 +288,21 @@ check('a result without logs says so, and shows the lines of the log of the job 
   assert.match(q.texts('.tlg')[0], /The log of the job has 1 line from the time of the test/);
   assert.deepEqual(q.texts('.tlg .lg'), ['2026-01-01T10:02:05Z ERROR during']);
 });
+
+check('a test that is opened in the log shows its chart in the sidebar, with the test marked', async open => {
+  const p = await open(makeJob()), chart = () => p.d.querySelector('.side .onch .ch');
+  await p.view('log');
+  await p.click('[data-a=jt][data-x="4"]');                 // Write, 8 workers, 2000 events: the second point of the second chart
+  assert.deepEqual([chart().dataset.m, chart().dataset.g, chart().dataset.f], ['side', '0', '1']);
+  assert.match(p.text(p.d.querySelector('.side .ph')), /Write.*8 workers, 2,000 events/);
+  // A click on another point of this chart opens the test of that point, and the sidebar stays
+  const el = chart(); el._x = {xs: [10, 90], pick: () => 1}; el.getBoundingClientRect = () => ({left: 0, top: 0});
+  el.dispatchEvent(new p.d.defaultView.MouseEvent('click', {bubbles: true, clientX: 12, clientY: 5}));
+  await new Promise(r => setTimeout(r, 20));
+  assert.match(p.text(p.d.querySelector('.side .ph')), /Write.*8 workers, 1,000 events/);
+  assert.ok(chart());
+  assert.deepEqual(p.texts('tr.rw.on .nm'), ['Write, 8 workers']);
+  // The results of a chart have this chart beside them already
+  await p.view('prev'); await p.click('.pc .nm');
+  assert.equal(chart(), null);
+});
