@@ -633,11 +633,51 @@ class UsageTest(PTTestCase):
         self.assertEqual((len(cpu), cpu[:3], cpu[-1]), (121, [0.5, None, 1.235], None))
         self.assertEqual(usage['vm']['cpu'][:2], [None, 7.0])
         self.assertEqual(usage['host']['ram'][1], 7.0)
+        # The disk of the virtual machine and of the host, and the requests of the tests to the API
+        self.assertEqual((usage['vm']['wr'][1], usage['host']['rd'][1], usage['api']['req'][:3]), (7.0, 7.0, [None, 7.0, None]))
+        self.assertEqual(usage['api']['err'][:3], [None, 7.0, None])
+        queries = [query['query'] for _, query in asked]
+        self.assertIn('sum(increase_pure(k6_http_reqs{run="r1",status=~"5.."}[5s])) / 5', queries)
+        self.assertNotIn('log', usage['api'])  # the job has no server log
         # The run is the one of the links to Grafana
         url, query = asked[0]
         self.assertEqual(url, 'http://metrics:8428/api/v1/query_range')
         self.assertIn('{run="r1"}', query['query'])
         self.assertEqual((query['start'], query['end'], query['step']), (str(begin), str(begin + 600), '5'))
+
+    @override_settings(METRICS_URL='http://metrics:8428')
+    def test_no_api_errors(self):
+        """The metrics have no series of the answers 5xx until the first one"""
+        asked = []
+
+        def urlopen(request, timeout):
+            query = dict(parse_qsl(request.data.decode()))['query']
+            asked.append(query)
+            found = 'k6_http_reqs{run="r1"}' in query
+            result = [{'metric': {}, 'values': [[1714471200, '50'], [1714471210, '60']]}] if found else []
+            return io.BytesIO(json.dumps({'status': 'success', 'data': {'result': result}}).encode())
+
+        self.upload(env_nodes=self.NODES, begin='2024-04-30T10:00:00+00:00', end='2024-04-30T10:10:00+00:00',
+                    links={'Grafana': 'http://grafana/d/perf-run?var-run=r1'})
+        with patch('perftracker.usage.urlopen', urlopen):
+            api = self.client.get('%s/job/%d/usage/' % (self.api, JobModel.objects.latest('id').id)).json()['api']
+        self.assertEqual((api['req'][:4], api['err'][:4]), ([50.0, None, 60.0, None], [0, None, 0, None]))
+
+    def test_env_charts(self):
+        """A suite selects the charts of the card Environment of its job"""
+        job_uuid = str(uuid.uuid1())
+
+        def charts(**kwargs):
+            self.assertContains(self.upload(uuid=job_uuid, **kwargs), 'ed')
+            job = JobModel.objects.get(uuid=job_uuid)
+            self.assertEqual(self.client.get('%s/job/%d' % (self.api, job.id)).json()['env_charts'], job.env_charts)
+            return job.env_charts
+
+        self.assertEqual(charts(env_charts=['CPU', 'ram', ' disk', 'api', 'cpu']), ['cpu', 'ram', 'disk', 'api'])
+        self.assertEqual(charts(append=True, tests=[]), ['cpu', 'ram', 'disk', 'api'])  # new results keep them
+        self.assertIsNone(charts())                                                     # a whole upload without them
+        for bad in ('cpu', ['cpu', 'gpu'], [1]):
+            self.assertEqual(self.upload(uuid=job_uuid, env_charts=bad).status_code, 400)
 
     @override_settings(METRICS_URL='http://metrics:8428')
     def test_run_of_a_job_without_links(self):
@@ -1225,6 +1265,16 @@ class ServerLogTest(PTTestCase):
         artifact.save()
         ArtifactLinkModel.objects.create(artifact=artifact, linked_uuid=self.job.uuid)
         return artifact
+
+    def test_usage_has_the_errors_by_time(self):
+        """The chart of the API on the page of a job marks the moments with errors in the server log"""
+        usage = lambda: self.client.get('%s/job/%d/usage/' % (self.api, self.job.id)).json()  # noqa: E731
+        self.assertEqual(usage()['api'], {})
+        self.attach('2024-04-30T10:00:01Z ERROR a\n2024-04-30T10:00:02Z ERROR b\n2024-04-30T10:00:02Z INFO c\n'
+                    '2024-04-30T10:05:30Z ERROR d\n2024-04-30T12:00:00Z ERROR after the job\n')
+        found = usage()
+        log, at = found['api']['log'], lambda sec: (1714471200 + sec - found['begin']) // found['step']
+        self.assertEqual((sum(log), log[at(1)], log[at(330)]), (3, 2, 1))
 
     def counts(self):
         """The errors of the job in the list, in the status, and of its two tests"""

@@ -228,6 +228,40 @@ button:disabled {cursor: default; opacity: .5}
 .z .eln.dn {top: calc(50% + 8px)}
 .z .eel {height: 1px; top: 50%; width: 18px}
 @container rt (max-width: 760px) {.gr {grid-template-columns: 40px minmax(0, 1fr)} .gr > :last-child {grid-column: 2}}
+/* The other view of the card: the charts of the load. A line has the hue of its node in the bars, but darker: a thin line
+   needs more contrast than a filled bar */
+.k0 {--l: #7d8996} .k1 {--l: #2f6fc4} .k2 {--l: #1f9c97} .k3 {--l: #7b5bd6} .k4 {--l: #4f9a2e} .k5 {--l: #c9871a} .bad {--l: #c4402f} .tkk {--l: #c9871a}
+.esw {display: inline-flex; border: 1px solid var(--lk); border-radius: 6px; overflow: hidden}
+.esw button {display: flex; background: none; border: 0; padding: 3px 7px; color: var(--mu)}
+.esw button + button {border-left: 1px solid var(--lk)}
+.esw button:hover {color: var(--ink)}
+.esw button[aria-pressed=true] {background: var(--sel); color: var(--ink)}
+.esw svg {display: block; width: 16px; height: 16px}
+.gfl {display: inline-block; width: 18px; height: 18px; background: url(../img/grafana.svg) center/contain no-repeat}
+.elg {display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 12.5px; color: var(--mu)}
+.elg > span {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap}
+.elg i, #tp .dot {display: inline-block; flex: none; width: 12px; border-top: 2px solid var(--l)}
+.elg .hst i, #tp .dot.hst {border-top-style: dashed}
+.elg .tkk i, #tp .dot.tkk {width: 0; height: 9px; border-top: 0; border-left: 2px solid var(--l); margin: 0 5px}
+.elg .sep {margin-left: 14px}
+.ecs {display: grid; grid-template-columns: repeat(var(--c, 4), minmax(0, 1fr)); gap: 14px 24px; margin-top: 10px; font-variant-numeric: tabular-nums}
+.et {display: flex; align-items: baseline; gap: 8px; font-size: 13px; height: 20px; white-space: nowrap; overflow: hidden}
+.et > span {color: var(--mu); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis}
+.eg {display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; margin-top: 4px}
+.eg .ya {display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 11px; line-height: 1; color: var(--mu); height: 96px; min-width: 24px}
+.eg .xa {grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--mu); padding-top: 3px}
+.plot {position: relative; height: 96px; background: linear-gradient(var(--ln), var(--ln)) 0 50%/100% 1px no-repeat; border: solid var(--ln); border-width: 1px 0; cursor: crosshair}
+.plot svg {position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none}
+.plot .ln {fill: none; stroke: var(--l); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; transition: opacity .1s}
+.plot .ln.hst {stroke-dasharray: 5 4}
+.plot .tk {fill: none; stroke: #c9871a; stroke-width: 2; vector-effect: non-scaling-stroke}
+.plot .cur {position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--mu); pointer-events: none}
+.plot .no {position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--mu)}
+.ecv:has(.ln.hi) .ln[data-n]:not(.hi) {opacity: .2}
+#tp.ect {width: auto; min-width: 240px}
+#tp.ect .rw span {display: inline-flex; align-items: center; gap: 7px}
+#tp.ect .rw small {display: block; font-weight: 400; color: var(--mu); font-size: 12px}
+@container rt (max-width: 760px) {.ecs {grid-template-columns: repeat(2, minmax(0, 1fr))}}
 #tp {font-variant-numeric: tabular-nums; position: fixed; z-index: 20; width: 348px; max-width: calc(100vw - 16px); background: #fff; color: var(--ink); border: 1px solid var(--lk); border-radius: 8px; box-shadow: 0 8px 28px #1f242b2e; padding: 12px 14px; pointer-events: none; font-size: 13px; line-height: 1.45}
 #tp h5 {margin: 0; font-size: 14px; display: flex; justify-content: space-between; gap: 12px}
 #tp h5 span {font-weight: 400; color: var(--mu); font-size: 13px}

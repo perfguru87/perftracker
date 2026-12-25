@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {makeJob, openJob, running} from './page.js';
+import {makeJob, noUsage, openJob, running} from './page.js';
 
 // Test 3 has errors, test 5 is failed, there are server errors during the tests 5 and 7
 const BROKEN = {3: {errors: 2}, 5: {status: 'FAILED', score: null, log_errors: 4}, 7: {log_errors: 1}};
@@ -155,7 +155,7 @@ check('the Environment card and the job details have a link to the environment i
   for (const links of [{Grafana: run, 'Grafana: environment': env}, JSON.stringify({Grafana: run})]) {
     const p = await open(job(links));
     assert.deepEqual(hrefs(p), [env]);
-    assert.equal(p.texts('.envc .links a')[0], 'Grafana');
+    const logo = p.d.querySelector('.envc .links a'); assert.equal(logo.className, 'gfl'); assert.equal(logo.getAttribute('aria-label'), 'Grafana');   // the logo is the link
     assert.ok(p.texts('.menu a[target=_blank]').length, 'the menu of the job has all its links');
     await p.click('.envc [data-a=jd]');
     assert.ok(hrefs(p).length >= 2, 'the job details have the link too');
@@ -283,6 +283,60 @@ check('the table of the Environment card opens by a click, and the address keeps
   await p.click('.envc .bars'); assert.equal(card.classList.contains('open'), false);   // the whole card is the button
   await p.click('.envc [data-a=jd]'); assert.equal(card.classList.contains('open'), false); assert.ok(p.d.querySelector('.side .jinfo'));
   assert.ok((await open(loaded(), {hash: '#env=1'})).d.querySelector('.envc.open'));
+});
+
+const charts = p => [...p.d.querySelectorAll('.envc .ec')].map(c => `${p.text(c.querySelector('.et b'))}: ${[...c.querySelectorAll('.ya span')].map(p.text).join(' ')}: ${c.querySelectorAll('.ln').length}`);
+
+check('the switch in the corner of the Environment card shows the load as charts, a line for each node', async open => {
+  const p = await open(loaded()), pressed = () => p.d.querySelector('.envc .esw [aria-pressed=true]').dataset.x;
+  assert.equal(p.d.querySelector('.envc .links').lastElementChild.className, 'esw'); assert.equal(pressed(), 'bars'); assert.equal(p.d.querySelector('.envc .ecs'), null);
+  await p.click('.envc [data-a=ev][data-x=charts]');
+  assert.equal(pressed(), 'charts'); assert.equal(p.d.querySelector('.envc .bars'), null); assert.match(p.hash(), /envview=charts/);
+  // CPU and RAM are parts of the limit, from 0 to 100%. The disk and the network have their own units. The client has no metrics
+  assert.deepEqual(charts(p), ['CPU: 100% 50 0: 4', 'RAM: 100% 50 0: 4', 'Disk: 6,000 3,000 0: 2', 'Network: 1.2 MB 600 KB 0: 1']);
+  assert.deepEqual(p.texts('.envc .elg span'), ['VM', 'Server', 'Database', 'Redis']);
+  assert.equal(p.d.querySelector('.plot[data-ec=cpu] .ln[data-n="1"]').getAttribute('d'), 'M0 75.0h0L1 50.0L2 5.0');   // 1, 2 and 3.8 of 4 CPU, then a gap
+  assert.match(p.d.querySelector('.plot[data-ec=cpu]').getAttribute('aria-label'), /^CPU: VM peak 50%, Server peak 95%, Database peak 25%, Redis peak 4%$/);
+  // The card still opens the table of the nodes, and the switch does not
+  assert.equal(p.d.querySelector('.envc').classList.contains('open'), false);
+  await p.click('.envc .ecs'); assert.ok(p.d.querySelector('.envc.open')); assert.equal(environment(p).length, 5);
+  // The view is remembered, and the address has it
+  await p.click('.envc [data-a=ev][data-x=bars]'); assert.ok(p.d.querySelector('.envc .bars')); assert.ok(p.d.querySelector('.envc.open'));
+  assert.equal((await open(loaded(), {hash: '#envview=charts'})).d.querySelectorAll('.envc .ec').length, 4);
+});
+
+check('a moment under the mouse shows the load of every node: the used part of its limit and the amount', async open => {
+  const p = await open(loaded(), {hash: '#envview=charts'});
+  let tip = await p.hover('.plot[data-ec=cpu]');
+  assert.equal(tip.hidden, false); assert.equal(p.text(tip.querySelector('h5')), 'CPU0 s after the start');
+  // A node without a limit can use all the CPUs of its virtual machine
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['VM13% of 8 CPU1 CPU', 'Server25% of 4 CPU1 CPU', 'Database25% of 2 CPU0.5 CPU', 'Redis1% of 8 CPU of the VM0.1 CPU']);
+  assert.equal(p.d.querySelectorAll('.plot .cur:not([hidden])').length, 4);                   // the same moment in all charts
+  tip = await p.hover('.plot[data-ec=ram]');
+  assert.equal([...tip.querySelectorAll('.rw')].map(p.text)[1], 'Server50% of 16 GB8 GB');
+  tip = await p.hover('.plot[data-ec=disk]');
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Server3,000 iops', 'Database36 iops']);
+  tip = await p.hover('.plot[data-ec=net]');
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Server1 MB/sec']);
+  // A node of the legend marks its lines
+  await p.hover('.envc .elg [data-n="2"]');
+  assert.equal(p.d.querySelectorAll('.ln.hi').length, 3); assert.equal(p.d.querySelectorAll('.plot .cur:not([hidden])').length, 0);
+});
+
+check('a suite selects the charts of its jobs, and the chart of the API has the requests, the answers 5xx and the errors of the server log', async open => {
+  const job = loaded(); job.meta.env_charts = ['cpu', 'ram', 'disk', 'api', 'unknown'];
+  job.usage = {...LOAD, api: {req: [100, 400, 250, null], err: [0, 0, 2.5, null], log: [0, 3, 0, 1]}};
+  const p = await open(job, {hash: '#envview=charts'});
+  assert.deepEqual(charts(p), ['CPU: 100% 50 0: 4', 'RAM: 100% 50 0: 4', 'Disk: 6,000 3,000 0: 2', 'API: 400 200 0: 2']);
+  assert.deepEqual(p.texts('.envc .elg span').slice(-3), ['Requests', 'Errors 5xx', 'Errors in the server log']);   // after the nodes
+  assert.equal(p.d.querySelector('.plot[data-ec=api] .tk').getAttribute('d'), 'M1 100v-14M3 100v-14');   // a mark where the log has errors
+  assert.match(p.d.querySelector('.plot[data-ec=api]').getAttribute('aria-label'), /^API: Requests peak 400 per sec, Errors 5xx peak 2\.5 per sec, 4 errors in the server log$/);
+  const tip = await p.hover('.plot[data-ec=api]');
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Requests100 per sec', 'Errors 5xx0 per sec', 'Errors in the server log0in 3 min 20 s']);
+  // A job without the metrics has empty charts, and the log alone is enough for its marks
+  const none = loaded(); none.usage = {...noUsage(), api: {log: [0, 2, 0, 0]}}; none.meta.env_charts = ['api', 'cpu'];
+  const q = await open(none, {hash: '#envview=charts'});
+  assert.deepEqual(q.texts('.plot .no'), ['No load metrics']); assert.ok(q.d.querySelector('.plot[data-ec=api] .tk')); assert.equal(q.d.querySelector('.ecs').style.getPropertyValue('--c'), '2');
 });
 
 check('a node under the mouse shows its load, and is marked in the bars and in the table', async open => {
