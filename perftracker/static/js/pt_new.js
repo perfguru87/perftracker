@@ -503,7 +503,7 @@ function outLoad() {
     OUT.busy = false; OUT.done = true; if (more === null) return;
     // The view stays at its end, if it was there, so new lines are visible as in a terminal
     const o = app.querySelector('[data-k=out]'), stick = !o || o.scrollHeight - o.scrollTop - o.clientHeight < 40;
-    render(); const e = app.querySelector('[data-k=out]'); if (e && stick) e.scrollTop = e.scrollHeight;
+    render(); if (stick) outEnd(!o);
     if (more) outLoad();
   });
 }
@@ -511,7 +511,16 @@ function outPoll() {
   if (B.page !== 'job' || !META || S.tab !== 'out' || document.hidden || !OUT.done) return;
   const live = isLive(META.status); if (live || OUT.live) outLoad(); OUT.live = live;   // once more after the end of the job
 }
-// A terminal shows the last text of a line that was printed again and again, and no colors
+// The end of the output, like in a terminal. `page`: the page moves too, when the end is below the window
+function outEnd(page) {
+  const e = app.querySelector('[data-k=out]'); if (!e) return; e.scrollTop = e.scrollHeight;
+  if (page && e.scrollIntoView && e.getBoundingClientRect().bottom > innerHeight) e.scrollIntoView({block: 'end'});
+}
+// The severity of a line of a log, by the word that most loggers print: the line of a warning or an error has a color
+const OUT_LV = [['le', /\b(?:ERR|ERRO|ERROR|FTL|FATAL|PANIC|CRIT|CRITICAL)\b|\b(?:error|fatal|panicked)\b(?=[:\[( ])|\blevel=(?:error|fatal)\b/], ['lw', /\b(?:WAR|WRN|WARN|WARNING)\b|\bwarning\b(?=[:\[(])|\blevel=warn/], ['ld', /\b(?:DBG|DEBUG|TRC|TRACE)\b|\blevel=(?:debug|trace)\b/]];
+const outLine = t => { const lv = OUT_LV.find(([, re]) => re.test(t)); return lv ? `<i class="${lv[0]}">${esc(t)}</i>` : esc(t).replace(/\b(?:INF|INFO)\b/, '<i class="li">$&</i>'); };
+const outHtml = t => t.split(/(?<=\n)/).map(outLine).join('');
+// A terminal shows the last text of a line that was printed again and again. Its own colors are removed
 const outText = t => t.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b[()][A-B0-2]/g, '').replace(/\r\n/g, '\n').replace(/[^\n]*\r(?=[^\n])/g, '').replace(/\r/g, '');
 function outView() {
   if (!OUT.done) { outLoad(); return '<div class="pn pd mu">Loading the output…</div>'; }
@@ -520,7 +529,7 @@ function outView() {
   const dl = OUT.size ? `<span class="mu sm">${OUT.size >= 1e6 ? fmt(OUT.size / 1e6) + ' MB' : OUT.size >= 1e3 ? Math.round(OUT.size / 1e3) + ' KB' : OUT.size + ' B'}</span><a class="b sml" href="${B.api}/job/${META.id}/output/?download=1${f === 'all' ? '' : '&stream=' + f}" download title="Download the whole ${f === 'all' ? 'output' : f} as a text file">Download</a>` : '';
   const notes = (OUT.error ? `<div class="warn">The output is not loaded: ${esc(OUT.error)}</div>` : '') + (OUT.full ? '<div class="warn">The output has reached the limit of the server, the rest is not stored</div>' : '') + (OUT.cut && l.length ? '<div class="mu sm" style="margin-bottom:6px">Only the end of the output is shown. Download it to see everything</div>' : '');
   const none = !OUT.c.length ? (run ? 'The launcher of the suite has printed nothing yet.' : 'This job has no output. A suite sends its stdout and stderr with a perftrackerlib that has the live output, if it runs without --pt-no-live-output.') : !l.length ? `Nothing was printed to ${f}${run ? ' yet' : ''}.` : '';
-  const body = none ? `<div class="pn pd mu">${none}</div>` : `<pre class="out" data-k="out" tabindex="0" aria-label="The output of the launcher">${l.map(c => `<span${c[1] === 'stderr' && f === 'all' ? ' class="e"' : ''} title="${c[1]}, ${clock(c[2])}">${esc(outText(c[3]))}</span>`).join('')}</pre>`;
+  const body = none ? `<div class="pn pd mu">${none}</div>` : `<pre class="out" data-k="out" tabindex="0" aria-label="The output of the launcher">${l.map(c => `<span title="${c[1]}, ${clock(c[2])}">${outHtml(outText(c[3]))}</span>`).join('')}</pre>`;
   return `<div class="bar" style="margin-bottom:12px">${sw}${run ? '<span class="mu sm">the job is running, new lines appear here</span>' : ''}<span class="sp bar">${dl}</span></div>${notes}${body}`;
 }
 function cellOf(id) {                                      // where the test is in the results
@@ -1221,7 +1230,7 @@ const ACT = {
   zone: x => { const [g, z] = x.split('.').map(Number); if (S.g !== g) openG(g); if (S.z === z) { S.z = null; S.sc = ''; } else { S.z = z; S.i = zr(D.G[g], z)[1]; if (D.G[g].n > 5) S.sc = 'zone'; } render(); },
   copy: x => copy(x === 'json' ? JSON.stringify(test(S.q, D.G[S.g], S.k, S.i), null, 2) : app.querySelector(`[data-k="code${x}"]`).textContent),
   // job
-  tab: x => { S.tab = x; render(); if (x === 'out') { const e = app.querySelector('[data-k=out]'); if (e) e.scrollTop = e.scrollHeight; } }, os: x => { S.os = x; render(); const e = app.querySelector('[data-k=out]'); if (e) e.scrollTop = e.scrollHeight; }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
+  tab: x => { S.tab = x; render(); if (x === 'out') outEnd(true); }, os: x => { S.os = x; render(); outEnd(true); }, jf: x => { S.jf = x; render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
   log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   env: () => { S.env = !S.env; render(); },
