@@ -89,4 +89,5 @@
     migration!("perftracker/0069_job_output"),
     migration!("sessions/0001_initial"),
     migration!("perftracker_rust/0001_tenants"),
+    migration!("perftracker/0070_job_env_charts"),
 ]

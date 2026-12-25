@@ -258,6 +258,22 @@ impl Logs {
     }
 }
 
+/// The chart of the API on the page of a job marks the moments with errors in the server log
+#[test]
+fn usage_has_the_errors_by_time() {
+    let logs = Logs::new();
+    let usage = || logs.t.json(&format!("/job/{}/usage/", logs.job));
+    eq!(usage()["api"], {});
+    logs.attach(&uuid(), "server.log", LOG.as_bytes(), "False");
+    let found = usage();
+    let (begin, step) = (found["begin"].as_i64().unwrap(), found["step"].as_i64().unwrap());
+    let log: Vec<i64> = found["api"]["log"].as_array().unwrap().iter().map(|n| n.as_i64().unwrap()).collect();
+    eq!(log.len() as i64, (found["end"].as_i64().unwrap() - begin) / step + 1);
+    // 2024-04-30T10:00:10Z, the first error of the job
+    assert!(log[((1_714_471_210 - begin) / step) as usize] >= 1, "{log:?}");
+    eq!(log.iter().sum::<i64>(), logs.counts()[0]);
+}
+
 #[test]
 fn errors_in_a_log() {
     let mut logs = Logs::new();

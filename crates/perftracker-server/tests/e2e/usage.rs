@@ -102,9 +102,16 @@ fn series() {
     eq!(usage["vm"]["cpu"].as_array().unwrap()[..2], [null, 7.0]);
     eq!(usage["host"]["ram"][1], 7.0);
     eq!(pick(&usage["vm"], "cpu ram"), [usage["host"]["cpu"], usage["host"]["ram"]]);
+    // The disk of the virtual machine and of the host, and the requests of the tests to the API
+    eq!([&usage["vm"]["wr"][1], &usage["host"]["rd"][1]], [7.0, 7.0]);
+    eq!(usage["api"]["req"].as_array().unwrap()[..3], [null, 7.0, null]);
+    eq!(usage["api"]["err"].as_array().unwrap()[..3], [null, 7.0, null]);
+    eq!(usage["api"].get("log"), null); // the job has no server log
     // The run is the one of the links to Grafana
     let asked = metrics.asked();
-    eq!(asked.len(), 13);
+    eq!(asked.len(), 19);
+    let errors = r#"sum(increase_pure(k6_http_reqs{run="r1",status=~"5.."}[5s])) / 5"#;
+    assert!(asked.iter().any(|q| q["query"] == errors), "{asked:?}");
     for query in &asked {
         eq!(pick(query, "path start end step"), ["/api/v1/query_range", BEGIN.to_string(), (BEGIN + 600).to_string(), "5"]);
         assert!(query["query"].as_str().unwrap().contains(r#"{run="r1""#), "{query}");
@@ -118,7 +125,7 @@ fn run_of_a_job_without_links() {
     let (id, usage) = usage(&t, json!({}));
     let run = format!(r#"{{run="{}""#, &t.uuid_of("jobmodel", id)[..8]);
     assert!(metrics.asked().iter().all(|q| q["query"].as_str().unwrap().contains(&run)), "{run}");
-    eq!(pick(&usage, "nodes vm host"), [{}, {}, {}]);
+    eq!(pick(&usage, "nodes vm host api"), [{}, {}, {}, {}]);
     eq!(usage.get("message"), null);
 }
 

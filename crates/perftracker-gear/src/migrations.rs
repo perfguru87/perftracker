@@ -260,7 +260,7 @@ mod tests {
         assert!(plan(&everything, &Target::Latest).is_empty());
         let names = |p: Plan| p.iter().map(|(m, up)| format!("{}{}", if *up { "+" } else { "-" }, m.name)).collect::<Vec<_>>();
         let back = plan(&everything, &Target::Migration(find("perftracker", "0067").unwrap()));
-        assert_eq!(names(back), ["-0001_tenants", "-0069_job_output", "-0068_artifact_kind"]);
+        assert_eq!(names(back), ["-0070_job_env_charts", "-0001_tenants", "-0069_job_output", "-0068_artifact_kind"]);
         assert_eq!(names(plan(&Applied::new(), &Target::App("contenttypes".into()))), ["+0001_initial", "+0002_remove_content_type_name"]);
         assert!(find("perftracker", "0028").is_err()); // there are two of them
     }
