@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {IDLE, makeJob, noUsage, openJob, running} from './page.js';
+import {readFileSync} from 'node:fs';
+
+const CSS = readFileSync(new URL('../../static/css/pt_new.css', import.meta.url), 'utf8');
 
 // Test 3 has errors, test 5 is failed, there are server errors during the tests 5 and 7
 const BROKEN = {3: {errors: 2}, 5: {status: 'FAILED', score: null, log_errors: 4}, 7: {log_errors: 1}};
@@ -422,6 +425,9 @@ check('the sidebar of a result has the server logs and the client logs of the te
   assert.deepEqual(parts().map(e => [...e.querySelectorAll('.lgh > b')].map(p.text)), [['server.log', 'database.log'], ['k6.log']]);
   assert.match(p.text(parts()[0]), /server\.log2 lines, 1 error/);
   assert.match(p.text(parts()[0]), /The file is empty/);
+  // The files are one under another: a rule of another page with the same class once put them into columns
+  const style = p.d.createElement('style'); style.textContent = CSS; p.d.head.append(style);
+  assert.deepEqual(parts().map(e => p.d.defaultView.getComputedStyle(e).display), ['block', 'block']);
   assert.deepEqual(p.texts('.tlg .lg'), ['2026-01-01T10:02:01Z INFO started 2026-01-01T10:02:02Z ERROR no connection', 'time="2026-01-01T10:02:03Z" level=warning msg="slow"']);
   assert.deepEqual(p.texts('.tlg .lg .c-w'), ['2026-01-01T10:02:02Z ERROR no connection']);
   assert.match(parts()[0].querySelector('.lgh .sp').title, /Stored until 2026-01-01/);

@@ -7,6 +7,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 
 COPY tests/ui/ ./
 COPY static/js/pt_new.js /app/static/js/
+COPY static/css/pt_new.css /app/static/css/
 
 USER node
 CMD ["npm", "test"]
