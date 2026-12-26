@@ -303,8 +303,8 @@ threshold is how far from the expected value a point can be, in percents of this
 A point that is better than its zone is fine: above it if higher is better, below it if lower is better (`less_better` of the
 test). `"strict": true` in `expected` marks the points on both sides. `zero`, `below-X` and `above-X` are always checked as they are.
 
-The page of the job shows the allowed zone on the chart and marks the points out of it, if `Show expected load` is on. The browser
-remembers this choice. The filter `Unexpected results` has the charts with such points, and always shows the zone. It does not
+The page of the job shows the allowed zone on the chart and marks the points out of it, if `Show expected range` is on. The browser
+remembers this choice. The filter `To check` has the charts with such points, and always shows the zone. It does not
 change the errors and the status of the tests. perftrackerlib sends it since 0.18.0, and `strict` since 0.19.0, see `expected` of
 `ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has the zone and the numbers of the points out of it in
 `expected` of each line.
