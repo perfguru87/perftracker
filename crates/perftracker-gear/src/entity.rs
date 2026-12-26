@@ -846,6 +846,8 @@ pub mod test {
         pub metrics: String,
         pub links: String,
         pub less_better: bool,
+        pub expected: String,
+        pub threshold: Option<f64>,
         pub errors: i32,
         pub warnings: i32,
         pub begin: Option<crate::dbtypes::Time>,

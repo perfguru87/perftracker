@@ -37,6 +37,44 @@ fn results() {
     eq!(each(&t.json(&format!("{other}/job/status/?ids={}", jobs[0]))["jobs"], "id"), [jobs[0]]);
 }
 
+/// A suite says how a chart should change, and the server finds the points that are out of this zone
+#[test]
+fn expected_growth() {
+    let t = T::new();
+    let job = |scores: &[f64], fields: Value| {
+        let tests: Vec<_> = scores
+            .iter()
+            .enumerate()
+            .map(|(n, s)| merge(json!({"tag": "read", "category": format!("{n}000 rows"), "scores": [s]}), fields.clone()))
+            .collect();
+        t.job(json!({"tests": tests}))
+    };
+    let expected = |id: i64| only(&t.json(&format!("/results/?jobs={id}"))["groups"])["flavours"][0]["expected"].clone();
+    let flat = job(&[100.0, 100.0, 150.0, 100.0], json!({"expected": {"growth": "flat"}}));
+    let found = expected(flat)[0].clone();
+    eq!(pick(&found, "growth threshold out"), ["flat", 20, [2]]);
+    eq!([&found["low"], &found["high"]], [[80, 80, 80, 80], [120, 120, 120, 120]]);
+    let limit = expected(job(&[1.0, 5.0], json!({"expected": {"growth": "below-4", "threshold": 10}})))[0].clone();
+    eq!(pick(&limit, "threshold low high out"), [10, [null, null], [4.4, 4.4], [1]]);
+    let none = job(&[1.0, 5.0], json!({}));
+    eq!(expected(none), [null]);
+    // Each job of a comparison has its own expectation
+    eq!(only(&t.json(&format!("/results/?jobs={flat},{none}"))["groups"])["flavours"][0]["expected"][1], null);
+    // A failed test has an error, it is not out of the zone
+    let failed = job(&[0.0, 0.0], json!({"status": "FAILED", "expected": {"growth": "above-5"}}));
+    eq!(expected(failed)[0]["out"], []);
+
+    // The JSON of a job has what the suite has sent, so that it can be uploaded again
+    let id = job(&[7.0], json!({"expected": {"growth": "linear-stick", "threshold": 0}}));
+    let sent = json!({"growth": "linear-stick", "threshold": 0});
+    eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["expected"], sent);
+    for wrong in
+        [json!("flat"), json!({"growth": "round"}), json!({"growth": "flat", "threshold": -1}), json!({"growth": "flat", "threshold": "5"})]
+    {
+        t.upload(json!({"tests": [{"tag": "read", "scores": [1], "expected": wrong}]})).is(400);
+    }
+}
+
 /// The X axis is the number of clients, and each size of the data is a line of the same chart
 #[test]
 fn lines_by_the_size_of_the_data() {

@@ -288,6 +288,19 @@ charts with a line of each node: CPU, RAM, disk IOps and network. A suite can se
 requests of the tests per second and the ones with an answer 5xx, from the metric `k6_http_reqs` of the run, and marks the
 moments with errors in the server log.
 
+A test can say how the values of its chart should change along the X axis: `"expected": {"growth": "flat", "threshold": 10}`. The
+growth is `flat`, `linear-growing` (Y = k * X + c, where k is not negative), `linear-stick` (flat in the beginning, then linear),
+`zero`, `below-100` or `above-100` with any number. The server takes the level and the slope from the medians of the points. The
+threshold is how far from the expected value a point can be, in percents of this value: 20 by default, 0 for the limits, and
+`zero` is always exact. The page of the job shows the allowed zone on the chart and marks the points out of it. The filter
+`Problems` has the charts with such points. It does not change the errors and the status of the tests. perftrackerlib
+sends it since 0.18.0, see `expected` of `ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has the zone and the
+numbers of the points out of it in `expected` of each line.
+
+The page of a job puts its charts into panels by the beginning of their names, up to two levels, and a click on the name of a panel closes it.
+`Filler, fixed load: create a task, rate` is in the panel `Filler`, and there in `Filler, fixed load`. A comma, a colon and a
+dash between spaces end a part of a name. A panel needs at least two groups of tests.
+
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
 
