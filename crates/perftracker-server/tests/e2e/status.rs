@@ -1,38 +1,38 @@
 //! What a running client sends: heartbeats, live results, the plan. And what the pages show from it
 use crate::common::*;
 
-struct Runner {
-    t: T,
-    uuid: String,
-    session: String,
+pub struct Runner {
+    pub t: T,
+    pub uuid: String,
+    pub session: String,
 }
 
 impl Runner {
-    fn new() -> Runner {
+    pub fn new() -> Runner {
         Runner { t: T::new(), uuid: uuid(), session: uuid() }
     }
-    fn beat(&self, fields: Value) -> R {
+    pub fn beat(&self, fields: Value) -> R {
         let data = json!({"session": self.session, "title": "My job", "suite_ver": "1", "begin": "2024-04-30T10:00:00+00:00"});
         self.t.post(&format!("/job/{}/heartbeat", self.uuid), merge(data, fields))
     }
     /// The status of the only job, the same in the list and in the polling
-    fn status(&self) -> Value {
+    pub fn status(&self) -> Value {
         let rows = self.t.rows("/job/");
         let job = only(&rows);
         let polled = self.t.json(&format!("/job/status/?ids={}", job["id"]))["jobs"].clone();
         eq!(only(&polled)["status"], job["status"]);
         job["status"].clone()
     }
-    fn silence(&self, seconds: i64) {
+    pub fn silence(&self, seconds: i64) {
         self.t.exec(&format!("UPDATE perftracker_jobmodel SET heartbeat = {}", quote(&time(-seconds))));
     }
-    fn upload(&self, fields: Value) -> R {
+    pub fn upload(&self, fields: Value) -> R {
         self.t.upload(merge(json!({"uuid": self.uuid}), fields))
     }
-    fn patch(&self, tests: Value) -> R {
+    pub fn patch(&self, tests: Value) -> R {
         self.t.patch(&format!("/job/{}", self.uuid), json!({"tests": tests}))
     }
-    fn id(&self) -> i64 {
+    pub fn id(&self) -> i64 {
         self.t.last("jobmodel")
     }
 }

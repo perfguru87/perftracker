@@ -25,6 +25,7 @@ mod job;
 mod ldap;
 mod limits;
 mod locks;
+mod mcp;
 mod metrics;
 mod migrations;
 mod output;

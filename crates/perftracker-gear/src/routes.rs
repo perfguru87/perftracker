@@ -21,7 +21,7 @@ use crate::app::App;
 use crate::error::{Error, Res};
 use crate::metrics::Record;
 use crate::web::{Cx, Flashes, Req, Resp};
-use crate::{admin, dashboards, django, identity, limits, pages, py, security, views};
+use crate::{admin, dashboards, django, identity, limits, mcp, pages, py, security, views};
 
 /// The parts of the address of a request
 #[derive(Debug, Default, Clone)]
@@ -66,6 +66,7 @@ macro_rules! routes {
 static ROUTES: &[Route] = routes! {
     "/metrics" views::metrics as "metrics" [GET "Metrics of the server for Prometheus"]
     "/metrics/comparisons" views::comparison_metrics as "pt_comparison_metrics" [GET "The latest comparisons, for the filters in Grafana"]
+    "/mcp" mcp::mcp as "pt_mcp" [POST "The Model Context Protocol, for AI assistants"]
     "/favicon.ico" views::favicon as "favicon" [GET "The icon of the site"]
 
     "/api/v{v}/auth" views::auth as "pt_auth" [GET "Who is signed in", POST "Sign in or sign out"]
@@ -426,6 +427,55 @@ fn address(parts: &http::request::Parts) -> String {
     });
     let told = parts.headers.get("x-real-ip").and_then(|v| v.to_str().ok()?.trim().parse::<IpAddr>().ok());
     told.filter(|_| is_proxy).or(peer).map_or_else(String::new, |ip| ip.to_string())
+}
+
+/// Sends a request to the API from inside of the server, with the credentials of the request that is running. It is checked in the
+/// same way as a request from outside. Returns the status and the JSON of the answer, or its text
+pub async fn call(
+    cx: &Cx,
+    method: Method,
+    path: &str,
+    query: Vec<(&str, String)>,
+    body: Option<serde_json::Value>,
+) -> Res<(u16, serde_json::Value)> {
+    let Some((route, args)) = find(path) else { return Err(Error::Internal(anyhow::anyhow!("no such address: {path}"))) };
+    let mut headers = http::HeaderMap::new();
+    for name in [header::AUTHORIZATION, header::COOKIE, header::HOST] {
+        for value in cx.req.headers.get_all(&name) {
+            headers.append(name.clone(), value.clone());
+        }
+    }
+    headers.insert(header::CONTENT_TYPE, http::HeaderValue::from_static("application/json"));
+    let req = Req {
+        method: method.clone(),
+        path: path.to_owned(),
+        raw_query: String::new(),
+        query: query.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+        headers,
+        body: body.map_or_else(Bytes::new, |b| b.to_string().into()),
+        address: cx.req.address.clone(),
+    };
+    let answer = async {
+        let who = identity::identify(&cx.app, &req, false).await?;
+        let inner = Cx {
+            app: cx.app.clone(),
+            req,
+            user: who.user,
+            scope: who.scope,
+            tenant: who.tenant,
+            flashes: Mutex::default(),
+            cookies: Mutex::default(),
+        };
+        (route.view)(Arc::new(inner), args).await
+    };
+    let resp = match answer.await {
+        Err(Error::Http404) => return Ok((404, serde_json::Value::Null)),
+        Err(Error::Suspicious(why) | Error::Value(why) | Error::Validation(why)) => return Ok((400, why.into())),
+        answer => answer.unwrap_or_else(|e| error_page(&cx.app, &method, path, e)),
+    };
+    let body = axum::body::to_bytes(resp.body.into_inner(), usize::MAX).await.map_err(|e| Error::Internal(e.into()))?;
+    let value = serde_json::from_slice(&body).unwrap_or_else(|_| String::from_utf8_lossy(&body).into_owned().into());
+    Ok((resp.status.as_u16(), value))
 }
 
 async fn run(app: &Arc<App>, route: &Route, args: Args, mut req: Req, body: Body) -> Res<Resp> {

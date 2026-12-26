@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.8 (current):
+Version 1.0.0-alpha.9 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -42,7 +42,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.8 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.9 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -323,6 +323,30 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 `PATCH` and `POST` of this table take a JSON object with the `Content-Type: application/json`, and `deleted: false` restores
 a deleted job or comparison.
 
+### MCP, for AI assistants
+
+The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp` (Streamable HTTP), so an assistant can
+find jobs, compare results, read the output of a job, and pause, resume or stop it. For example, in Claude Code:
+
+```
+claude mcp add --transport http perftracker http://localhost:8080/mcp
+```
+
+Reading works as in the REST API: without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`,
+`pause_job`, `resume_job`, `stop_job`) need a token. Add it to `static-authn-plugin` in `config/perftracker.yaml`:
+
+```yaml
+tokens:
+  - token: "<a long random text>"
+    identity:
+      subject_id: "<any uuid, it is shown as the user>"
+      subject_tenant_id: "00000000-df51-5b42-9538-d2b56b7ee953"
+      token_scopes: ["*"]
+```
+
+Then give it to the client: `--header "Authorization: Bearer <token>"`. The assistant sees and may do only what the API allows to
+this token.
+
 ### Production notes
 
 - The stack serves plain HTTP. Terminate TLS in front of it and set `CSRF_TRUSTED_ORIGINS=https://your.host` in
@@ -597,8 +621,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.8
-git push origin v1.0.0-alpha.8
+git tag v1.0.0-alpha.9
+git push origin v1.0.0-alpha.9
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -609,4 +633,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.8` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.9` and see `dist`.

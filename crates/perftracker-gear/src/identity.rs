@@ -94,7 +94,9 @@ pub async fn identify(app: &App, req: &Req, auth: bool) -> Res<Identity> {
         return refuse(401, "Sign in to use PerfTracker");
     }
     check_tenant(app, &ctx).await?;
-    let action = if matches!(req.method, Method::GET | Method::HEAD | Method::OPTIONS) { "read" } else { "write" };
+    // Every tool of MCP sends its own request, which is checked again
+    let is_read = matches!(req.method, Method::GET | Method::HEAD | Method::OPTIONS) || req.path == "/mcp";
+    let action = if is_read { "read" } else { "write" };
     let scope = match app.enforcer.access_scope(&ctx, &RESULTS, action, None).await {
         Ok(scope) => scope,
         Err(EnforcerError::AccessDenied(_)) => return refuse(403, "The policy does not allow it"),

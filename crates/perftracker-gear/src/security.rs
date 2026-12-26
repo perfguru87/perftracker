@@ -88,14 +88,19 @@ pub fn is_https(trusted: &[String], req: &Req) -> bool {
     is("origin") || is("x-forwarded-proto") || is_trusted(trusted, &format!("https://{}", host.strip_suffix(":443").unwrap_or(&host)))
 }
 
+/// Is it a request of a page of this site, or not of a browser at all?
+pub fn is_own_origin(app: &App, req: &Req) -> bool {
+    let origin = req.header(header::ORIGIN).to_lowercase();
+    let own = format!("http://{}", req.header(header::HOST).to_lowercase());
+    origin.is_empty() || origin == own || is_trusted(&app.trusted_origins, &origin)
+}
+
 /// An error is for the user
 pub fn check_csrf(app: &App, req: &Req, form_token: &str) -> Result<(), &'static str> {
     if matches!(req.method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return Ok(());
     }
-    let origin = req.header(header::ORIGIN).to_lowercase();
-    let own = format!("http://{}", req.header(header::HOST).to_lowercase());
-    if !origin.is_empty() && origin != own && !is_trusted(&app.trusted_origins, &origin) {
+    if !is_own_origin(app, req) {
         return Err("Origin checking failed: add the origin to CSRF_TRUSTED_ORIGINS.");
     }
     let Some(secret) = req.cookie(CSRF_COOKIE).filter(|c| is_secret(c)) else { return Err("CSRF cookie not set.") };
