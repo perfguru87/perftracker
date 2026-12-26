@@ -355,13 +355,18 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .cx .jm {pointer-events: none}
 .cjb {padding: 0 14px 10px}
 .cjs {overflow-x: auto}
-.cjr {display: grid; grid-template-columns: 20px 22px minmax(220px, 1fr) 64px 120px 60px 130px 28px; gap: 0 16px; align-items: center; min-width: 780px; padding: 4px; border-radius: 5px; font-variant-numeric: tabular-nums; background: var(--pn)}
-.cjr .r {text-align: right}
-.cjr small {color: var(--mu); font-size: 13px}
-.cjh {color: var(--mu); font-size: 13px; padding-bottom: 0}
-.nm2 {min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
-.cjr .ic {line-height: 0; padding: 5px}
-.cjr .ic:hover {color: var(--wo)}
+.m .cjt {table-layout: fixed; width: min(100%, calc(130px + var(--n) * 380px)); min-width: calc(130px + var(--n) * 190px); font-variant-numeric: tabular-nums}
+.m .cjt th, .m .cjt td {padding: 6px 10px; vertical-align: top; text-align: left; overflow-wrap: anywhere}
+.m .cjt th:first-child {width: 130px; padding-left: 2px; position: sticky; left: 0; z-index: 1; background: var(--pn)}
+.m .cjt thead th {white-space: normal; background: var(--pn)}
+.m .cjt thead th[data-job] {color: var(--ink)}
+.m .cjt a.c-w {color: var(--wo)}
+.cjt small {color: var(--mu); font-size: 13px}
+.cjn {display: flex; gap: 8px; align-items: flex-start}
+.nm2 {min-width: 0; flex: 1; padding-top: 1px}
+.cjn .ic {line-height: 0; padding: 4px; flex: none}
+.cjn .ic:hover {color: var(--wo)}
+.cjf {display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 8px 0 4px}
 .cst {white-space: nowrap}
 .cst i {display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--mu); margin-right: 7px}
 .cst.g i {background: var(--be)} .cst.w i {background: var(--wo)} .cst.n i {background: var(--no)} .cst.u i {background: #4a78b5}

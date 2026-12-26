@@ -252,7 +252,9 @@ impl Logs {
         let row = t.rows("/job/?with_logs=1&start=0&length=10")[0]["log_errors"].clone();
         eq!(t.json(&format!("/job/{job}"))["log_errors"], row);
         let status = t.json(&format!("/job/status/?ids={job}"))["jobs"][0]["log_errors"].clone();
-        let groups = t.json(&format!("/results/?jobs={job}"))["groups"].clone();
+        let results = t.json(&format!("/results/?jobs={job}"));
+        eq!(results["jobs"][0]["log_errors"], row); // the table of the jobs of a comparison
+        let groups = &results["groups"];
         let tests = [0, 1].map(|n| groups[n]["flavours"][0]["cells"][0][0][5].clone());
         json!([row, status, tests[0], tests[1]])
     }

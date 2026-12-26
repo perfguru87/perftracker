@@ -350,8 +350,9 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
         }
     });
     let groups = J::List(heavy(|| groups.collect()));
-    let info = jobs.iter().map(|j| job_info(app, j, env.get(&j.id).map_or(&[], Vec::as_slice)));
-    Ok(obj! {"jobs" => J::List(info.collect()), "groups" => groups})
+    let info = jobs.iter().map(|j| job_info(app, j, env.get(&j.id).map_or(&[], Vec::as_slice))).collect();
+    let info = crate::server_log::add_log_errors(app, q, jobs, info).await?;
+    Ok(obj! {"jobs" => J::List(info), "groups" => groups})
 }
 
 /// The scores of the tests with the same tags as these ones, in the latest jobs of the same suite and in the given jobs

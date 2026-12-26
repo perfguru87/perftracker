@@ -19,7 +19,7 @@ Version 1.0.0-alpha.4 (current):
 - job details view
 - job tests view
 - job tests details
-- jobs comparison with tables and charts
+- jobs comparison with tables and charts, and a table of the differences of the jobs: status, errors, product, suite, profile
 - automated regressions
 - hardware locking
 - home page with what needs attention

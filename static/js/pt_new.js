@@ -70,7 +70,7 @@ const KEYS = {
   host: {page: ['page', 1]},
   problems: {find: ['q', ''], page: ['page', 1], status: ['status', 'open'], kind: ['type', ''], p: ['p', '']},
   job: {base: ['base', 0], tab: ['tab', 'prev'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], jd: ['info', false], env: ['env', false], ev: ['envview', ''], ...VIEW},
-  comparison: {jo: ['jl', false], jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
+  comparison: {jo: ['jl', false], jdf: ['diff', true], jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
 }[B.page];
 const S = {dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
 let D = null, P = [], LIST = null, META = null, TL = null, CMPS = [], USE = null, error = '';
@@ -1039,7 +1039,7 @@ function listPanel() {
 }
 const grip = (id, n) => n > 1 ? `<button class="grip" data-k="gr${id}" data-a="grip" data-x="${id}" aria-label="Move job #${id}: use the arrow keys" title="Drag to change the order">⠿</button>` : '';
 // The header of a comparison: its title with the actions, a line of facts, and the jobs. The jobs are one line of
-// marks, and a click opens the table with the facts of each job, where a job can be moved, removed or added
+// marks, and a click opens the table that compares the facts of the jobs, where a job can be moved, removed or added
 const jm = q => `<i class="jm" style="--c:${col(q)}">${letter(q)}</i>`;
 const UNLINK = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M6.6 4.6l1.7-1.700a2.900 2.900 0 0 1 4.100 4.100l-1.700 1.700M9.400 11.400l-1.700 1.700a2.900 2.900 0 0 1-4.100-4.100l1.700-1.700M2.600 4.400h1.600M4.400 2.600v1.600M13.400 11.600h-1.600M11.600 13.400v-1.600"/></svg>';
 const wins = () => D.G.flatMap(g => g.fl.map((_, k) => winner(g, k)));   // of every chart
@@ -1047,9 +1047,17 @@ function cmpJobs(tests, errs, ch) {
   const js = D.jobs, n = js.length, open = S.jo;
   const st = j => { const s = j.status || (META.jobs.find(m => m.id === j.id) || {}).status, [t, c] = STATUS[s && s.name] || []; return t ? `<span class="cst ${c}"><i></i>${t}</span>` : '<span></span>'; };
   const chips = () => `<span class="cxs" data-dnd="cmp">${js.map((j, q) => `<span class="cx" data-job="${j.id}" title="${esc(j.title)}${q === D.base ? ', baseline' : ''}">${grip(j.id, n)}${jm(q)}<a href="${jobUrl(j)}">#${j.id}</a></span>`).join('')}</span>`;
-  const row = (j, q) => { const b = ch.filter(w => w === letter(q)).length;
-    return `<div class="cjr" data-job="${j.id}">${grip(j.id, n) || '<span></span>'}${jm(q)}<span class="nm2"><b title="${esc(j.title)}">${esc(j.title)}</b> <a href="${jobUrl(j)}" title="Open the job">#${j.id}</a>${q === D.base ? ' <span class="mu sm">baseline</span>' : ''}${profOf(j) ? ` <br><span class="mu sm">${esc(profText(j))}</span>` : ''}</span><span class="r">${num(tests[q])}</span>${st(j)}<span class="r">${errs[q] ? `<a class="c-w" href="${jobUrl(j)}#tab=log&f=x" title="Open the tests with errors"><b>${num(errs[q])}</b></a>` : '0'}</span><span>${n > 1 && ch.length ? `<b>${Math.round(100 * b / ch.length)}%</b> <small>${num(b)} of ${num(ch.length)}</small>` : '–'}</span>${n > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}" title="Remove the job from the comparison">${UNLINK}</button>` : '<span></span>'}</div>`; };
-  const table = () => `<div class="cjb"><div class="cjs"><div class="cjr cjh" aria-hidden="true"><span></span><span></span><span>Job</span><span class="r">Tests</span><span>Status</span><span class="r">Errors</span><span>Better in</span><span></span></div><div data-dnd="cmp" data-vert="1">${js.map(row).join('')}</div></div>${B.deleted ? '' : `<div class="cja">${picker('add', '+ Add job')}</div>`}</div>`;
+  const name = (j, q) => `<th scope="col" data-job="${j.id}"><div class="cjn">${grip(j.id, n)}${jm(q)}<span class="nm2"><b>${esc(j.title)}</b> <a href="${jobUrl(j)}" title="Open the job">#${j.id}</a>${q === D.base ? ' <span class="mu sm">baseline</span>' : ''}</span>${n > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}" title="Remove the job from the comparison">${UNLINK}</button>` : ''}</div></th>`;
+  const errN = (j, x, f, t) => x ? `<a class="c-w" href="${jobUrl(j)}#tab=log&f=${f}" title="Open the tests with ${t}"><b>${num(x)}</b></a>` : isNum(x) ? '0' : '<span class="mu" title="The job has no server log, or the log is too large">not known</span>';
+  const better = (j, q) => { const b = ch.filter(w => w === letter(q)).length; return n > 1 && ch.length ? `<b>${Math.round(100 * b / ch.length)}%</b> <small>${num(b)} of ${num(ch.length)} charts</small>` : ''; };
+  const list = (...a) => a.filter(Boolean).map(esc).join(' ');
+  // [title, cell, value]: the jobs are the columns, and a row is the same if its values are. A cell with a link needs a value of its own
+  const rows = [['Status', st], ['Tests', (j, q) => num(tests[q])], ['Test errors', (j, q) => errN(j, errs[q], 'x', 'errors'), (j, q) => errs[q]], ['Server errors', j => errN(j, j.log_errors, 'srv', 'errors in the server log'), j => j.log_errors],
+    ['Product', j => list(j.product_name, j.product_ver)], ['Suite', j => [j.suite_name, j.suite_ver && `version ${j.suite_ver}`].filter(Boolean).map(esc).join(', ')], ['Profile', j => { const p = profOf(j); return p ? `<span title="${esc(p.about || '')}">${esc(p.name)}</span>` : ''; }, j => (profOf(j) || {}).name], ['Better in', better]]
+    .map(([t, html, value = html]) => ({t, cells: js.map(html), same: new Set(js.map(value).map(v => isSet(v) ? v : '')).size < 2}));
+  const table = () => { const eq = rows.filter(r => r.same).length, only = n > 1 && S.jdf;
+    return `<div class="cjb" id="cjb">${B.deleted ? '' : `<div class="cja">${picker('add', '+ Add job')}</div>`}${n > 1 ? `<div class="cjf"><label class="chkl"><input type="checkbox" data-set="jdf" data-k="jdf" ${only ? 'checked' : ''}> Show differences only</label>${only && eq ? `<span class="mu sm">${eq === 1 ? '1 row is' : `${eq} rows are`} the same in all jobs</span>` : ''}</div>` : ''}
+   <div class="cjs"><table class="cjt" style="--n:${n}"><thead><tr data-dnd="cmp"><th scope="col">Job</th>${js.map(name).join('')}</tr></thead><tbody>${rows.filter(r => !only || !r.same).map(r => `<tr><th scope="row">${r.t}</th>${r.cells.map(c => `<td>${c || '<span class="mu">–</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`; };
   return `<section class="cj${open ? ' open' : ''}" data-k="cj" aria-label="Jobs"><div class="cj0" data-r="cj"><button class="tg" data-a="cj" data-k="cjt" aria-expanded="${open}" aria-controls="cjb">${plural(n, 'job')}</button>${open ? '' : chips()}</div>${open ? table() : ''}</section>`;
 }
 // The dashboards of the suites in a menu of the comparison. A dashboard that can't show all jobs together has a link for each job
@@ -1407,7 +1415,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('change', ev => {
   const e = ev.target, k = e.dataset.set, v = e.value, d = S.dlg; if (e.dataset.pick) return ACT.pick(e.dataset.pick); if (e.name === 'job_file') { if (d && d.type === 'upload') { d.file = e.files.length ? e.files[0].name : ''; render(); } return; } if (!k) return;
-  if (k === 'thr') S.thr = +v; else if (k === 'wk') S.wk = e.checked;
+  if (k === 'thr') S.thr = +v; else if (k === 'wk') S.wk = e.checked; else if (k === 'jdf') S.jdf = e.checked;
   else if (k === 'lkind') d.kind = v; else if (k === 'luntil') { const t = Date.parse(v); if (!isNaN(t)) d.until = t; return; } else if (k === 'lhost') d.hosts = e.checked ? [...d.hosts, +v] : d.hosts.filter(x => x !== +v);
   else if (k === 'cbase') { S.base = +v === (META.baseline || 0) ? null : +v; S.v = 'all'; D.base = D.jobs.findIndex(j => j.id === +v); }
   else if (k === 'view') { S.view = v; S.lp = ''; memory.set('cview', v); }
