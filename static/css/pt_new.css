@@ -549,6 +549,16 @@ details > summary {cursor: pointer}
   .top:has(.cj.open) {max-height: 75%}
 }
 
+/* The tables of the jobs: the same widths in all of them. The title takes the rest, and the other texts shrink before it */
+.jobs table {table-layout: fixed; min-width: 1228px}
+.jobs .w-pick {width: 38px} .jobs .w-id {width: 72px} .jobs .w-n {width: 84px} .jobs .w-log {width: 114px} .jobs .w-dur {width: 116px} .jobs .w-end {width: 148px}
+.jobs .w-env {width: clamp(120px, calc((100cqw - 700px) * .21), 260px)} .jobs .w-st {width: clamp(172px, calc((100cqw - 700px) * .25), 300px)}
+.jobs .wrap {min-width: 0}
+@container m (max-width: 1140px) {.jobs .w-log {width: 84px}}
+@container rt (max-width: 1000px) {.jobs table {min-width: 1086px}}
+@container rt (max-width: 860px) {.jobs table {min-width: 966px}}
+@container rt (max-width: 560px) {.jobs table {min-width: 818px}}
+
 /* running jobs */
 .jst {display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
 .m td .jst {display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap}
