@@ -543,6 +543,7 @@ check('stop a running job, after a confirmation', async open => {
   await p.click('.dlg [data-a=cancel]'); assert.equal(dialog(p), null); assert.deepEqual(p.sent, []);
   // The reason of the server is in the dialog
   await p.click('.menu [data-a=stop]'); job.reply = [409, {message: 'The job has already ended'}];
+  assert.deepEqual(p.texts('.dlg > .bar button'), ['Cancel', 'Stop']); assert.ok(p.d.querySelector('[data-a=stopok]').matches('.sp'));   // on the opposite sides
   await p.click('.dlg [data-a=stopok]'); assert.match(p.text(p.d.querySelector('.dlg [role=alert]')), /The job has already ended/);
   job.reply = null; job.meta.status = {...job.meta.status, stop_by: 'admin'}; p.sent.length = 0;
   await p.click('.dlg [data-a=stopok]');
@@ -559,7 +560,7 @@ check('stop a job of an old client, and a silent one', async open => {
   const job = makeJob({status: {...running(null), can_stop: false, stop_by: null}}), p = await open(job);
   await p.click('.menu [data-a=stop]'); assert.match(p.text(dialog(p)), /^The job #7 can't be stopped from here.*Ctrl\+C in the terminal of the suite\..*0\.15\.0/);
   // The button is there, so nobody looks for it, but it does nothing
-  assert.deepEqual([...p.d.querySelectorAll('.dlg .bar button')].map(b => [p.text(b), b.disabled]), [['Stop', true], ['Close', false]]);
+  assert.deepEqual([...p.d.querySelectorAll('.dlg .bar button')].map(b => [p.text(b), b.disabled]), [['Close', false], ['Stop', true]]);
   const named = makeJob(); named.meta.env_node = [node('lab <1>', 'Host')]; named.meta.status = {...running(null), can_stop: false, stop_by: null}; const q = await open(named);
   await q.click('.menu [data-a=stop]'); assert.match(q.text(dialog(q)), /terminal of the suite on lab <1>\./);
   const silent = await open(makeJob({status: {...running(null), name: 'STALE', can_stop: true, stop_by: null}}));
