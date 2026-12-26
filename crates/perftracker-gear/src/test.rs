@@ -176,6 +176,7 @@ pub fn new(uuid: Uuid, seq_num: i32, job_id: i32) -> Model {
         less_better: false,
         expected: String::new(),
         threshold: None,
+        strict: false,
         errors: 0,
         warnings: 0,
         begin: None,
@@ -262,7 +263,8 @@ pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
     t.links = j.dict("links")?.dumps();
     t.attribs = j.dict("attribs")?.dumps();
     t.less_better = j.bool("less_better").unwrap_or(false);
-    (t.expected, t.threshold) = growth::parse(&t.tag, data.get("expected"))?;
+    let expected = growth::parse(&t.tag, data.get("expected"))?;
+    (t.expected, t.threshold, t.strict) = (expected.growth, expected.threshold, expected.strict);
     t.begin = j.datetime_tz("begin")?;
     t.end = j.datetime_tz("end")?;
     t.loops = Some(int32(j.int("loops")?.unwrap_or(0))?);
@@ -449,7 +451,7 @@ fn all_fields(t: &Model, nested: bool) -> Dict {
         "group" => &t.group, "description" => &t.description, "scores" => &t.scores, "scores_rejected" => t.scores_rejected,
         "deviations" => &t.deviations, "deviations_rejected" => t.deviations_rejected, "samples" => t.samples, "category" => &t.category,
         "metrics" => &t.metrics, "links" => &t.links, "attribs" => &t.attribs, "less_better" => t.less_better,
-        "expected" => growth::json(&t.expected, t.threshold), "errors" => t.errors,
+        "expected" => growth::json(&t.expected, t.threshold, t.strict), "errors" => t.errors,
         "warnings" => t.warnings, "begin" => t.begin.as_ref().map(time_drf), "end" => t.end.as_ref().map(time_drf), "loops" => t.loops,
         "duration" => if nested { J::Str(py::duration_string(&py::parse_interval(&t.duration))) } else { rounded_duration(t) },
         "status" => &t.status,

@@ -140,7 +140,12 @@ fn stop_a_job() {
     let asked = |a: R| a.ok().json()["stop"].clone();
     eq!(asked(r.beat(json!({"can_stop": true}))), null);
     eq!(pick(&r.status(), "can_stop stop_by"), [true, null]);
-    stop(&r).is(401);
+    // Everybody can stop a job, also without a login
+    let guest = Runner::new();
+    guest.beat(json!({"can_stop": true})).ok();
+    stop(&guest).ok();
+    eq!(guest.status()["stop_by"], "somebody");
+    eq!(asked(guest.beat(json!({"can_stop": true}))), {"by": "somebody"});
     r.t.login();
     r.t.get(&format!("/job/{}/stop", r.id())).is(405);
     r.t.post("/job/999999/stop", json!({})).is(404);
@@ -345,10 +350,51 @@ fn sort_by_status() {
     eq!(each(&each(&rows, "status"), "name"), ["RUNNING", "COMPLETED", "ABORTED"]);
 }
 
+/// The size of the data in the tested product: the latest one that the suite has sent stays
+#[test]
+fn volume_of_the_data() {
+    let r = Runner::new();
+    let volume = || r.t.json(&format!("/job/{}", r.id()))["volume"].clone();
+    r.beat(json!({})).ok();
+    eq!(volume(), null);
+    let sent = json!({"at": "2026-01-31T12:00:00+02:00", "values": [
+        {"name": "Database size", "value": 1.25, "unit": "GB"}, {"name": " Tasks ", "value": 40000}, {"name": "Tenants", "value": 0}, {"name": "Storage", "value": "PostgreSQL"}]});
+    let seen = json!({"at": "2026-01-31T10:00:00+00:00", "values": [
+        {"name": "Database size", "value": 1.25, "unit": "GB"}, {"name": "Tasks", "value": 40000, "unit": ""}, {"name": "Tenants", "value": 0, "unit": ""},
+        {"name": "Storage", "value": "PostgreSQL", "unit": ""}]});
+    r.beat(json!({"volume": sent})).ok();
+    eq!(volume(), seen);
+    eq!(r.t.json(&format!("/job/status/?ids={}", r.id()))["jobs"][0]["volume"], seen);
+    // An upload of some results, and the heartbeats without it
+    r.patch(json!([a_test("a", json!({}))])).ok();
+    r.beat(json!({"volume": null})).ok();
+    r.beat(json!({"status": "COMPLETED"})).ok();
+    eq!(volume(), seen);
+    // The time is not required
+    r.beat(json!({"session": uuid(), "volume": {"values": [{"name": "Tasks", "value": 7}]}})).ok();
+    eq!(volume()["values"], [{"name": "Tasks", "value": 7, "unit": ""}]);
+    assert!(volume()["at"].as_str().unwrap().ends_with("+00:00"));
+    // The upload of a client without heartbeats has it too
+    r.upload(json!({"volume": sent})).ok();
+    eq!(volume(), seen);
+}
+
 #[test]
 fn wrong_heartbeats() {
     let mut r = Runner::new();
+    let value = |v: Value| json!({"volume": {"values": [v]}});
+    let many: Vec<_> = (0..33).map(|n| json!({"name": format!("n{n}"), "value": n})).collect();
     for wrong in [
+        json!({"volume": 5}),
+        json!({"volume": {"values": []}}),
+        json!({"volume": {"values": many}}),
+        json!({"volume": {"at": "2024-04-30T10:00:00", "values": [{"name": "a", "value": 1}]}}),
+        value(json!({"value": 1})),
+        value(json!({"name": "a"})),
+        value(json!({"name": "a", "value": true})),
+        value(json!({"name": "a", "value": [1]})),
+        value(json!({"name": "a".repeat(65), "value": 1})),
+        value(json!({"name": "a", "value": 1, "unit": 5})),
         json!({"session": null}),
         json!({"status": "STALE"}),
         json!({"progress_total": -1}),

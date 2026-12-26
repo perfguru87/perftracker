@@ -1857,6 +1857,16 @@
     "readonly": true
    },
    {
+    "name": "volume",
+    "column": "volume",
+    "type": "JSONField",
+    "verbose": "volume",
+    "help": "The size of the data in the tested product now: {'at': '...', 'values': [{'name': 'Tasks', 'value': 1000, 'unit': ''}]}",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
     "name": "can_stop",
     "column": "can_stop",
     "type": "BooleanField",
@@ -2269,6 +2279,14 @@
     "help": "How far from the expected value a point of the chart can be, in %",
     "null": true,
     "blank": true
+   },
+   {
+    "name": "strict",
+    "column": "strict",
+    "type": "BooleanField",
+    "verbose": "strict",
+    "help": "Points that are better than expected are out of the zone too",
+    "default": false
    },
    {
     "name": "errors",

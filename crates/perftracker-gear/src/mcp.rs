@@ -433,7 +433,7 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
             ret["environment"] = list(&found["env_node"]).iter().map(node).collect();
             if let Some(ret) = ret.as_object_mut() {
                 ret.remove("hosts");
-                ret.extend(pick(&found, &["cmdline", "begin", "uuid"]));
+                ret.extend(pick(&found, &["cmdline", "begin", "uuid", "volume"]));
                 ret.insert("links".into(), parsed(&found["links"]));
                 let files = list(&found["artifacts"]).iter().map(|a| Value::Object(pick(a, &["uuid", "filename", "description", "size"])));
                 ret.insert("files".into(), files.collect());
@@ -537,6 +537,10 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
             ok!(api.send(Method::POST, format!("{project}/problem/"), vec![], Some(fields.into())))
         }
         "pause_job" | "resume_job" | "stop_job" => {
+            // The API lets everybody stop a job, but an assistant must not do it without a user
+            if cx.user.is_none() {
+                return Ok(Err(NEEDS_USER.into()));
+            }
             let what = name.trim_end_matches("_job");
             ok!(api.send(Method::POST, format!("0/job/{job}/{what}"), vec![], None));
             let now = ok!(api.get("0/job/status/".into(), vec![("ids", job.to_string())]));

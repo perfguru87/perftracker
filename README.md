@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.10 (current):
+Version 1.0.0-alpha.11 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -43,7 +43,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.10 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.11 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -241,13 +241,19 @@ A heartbeat can also have the test that runs now: `current_test` with `tag`, and
 other tests call `suite.setCurrentTest()`. The page of the job shows it with the time since its start.
 Without it, the page shows the latest result of the running job.
 
-A running job can be stopped from its page: `Actions`, `Stop`. It needs a login, like Edit and Delete. The same in the API is
-`POST /api/v1.0/<project id>/job/<job id>/stop`. The server can't reach the computer of the suite, so it puts
-`"stop": {"by": "<the user>"}` into the answers to the next heartbeats of this run, and the client ends the suite and reports
-`CANCELLED`. A client that can do it has `"can_stop": true` in its heartbeats, as perftrackerlib from 0.15.0, for the other ones
-the answer is 409. A job that is stale is cancelled at once, and its client is stopped if it reports again.
+`volume` of a heartbeat, or of the JSON of a job, is the size of the data in the tested product, for the job details:
+`{"at": "2026-01-31T10:00:00+00:00", "values": [{"name": "Database size", "value": 1.5, "unit": "GB"}, {"name": "Tasks", "value": 40000}]}`.
+The suite decides what is there, up to 32 values. The server keeps the latest one. perftrackerlib sends it since 0.19.0, see
+`suite.setVolume()` and `volume` of `ptGrowthSuite.run()`.
 
-`Actions`, `Pause` works in the same way: `POST /api/v1.0/<project id>/job/<job id>/pause`, then the answers to the heartbeats have
+A running job can be stopped from its page: `Actions`, `Stop`. It needs no login for now, only a confirmation. The same in the
+API is `POST /api/v1.0/<project id>/job/<job id>/stop`. The server can't reach the computer of the suite, so it puts
+`"stop": {"by": "<the user>"}` into the answers to the next heartbeats of this run (`somebody` without a login), and the client
+ends the suite and reports `CANCELLED`. A client that can do it has `"can_stop": true` in its heartbeats, as perftrackerlib from
+0.15.0, for the other ones the answer is 409. A job that is stale is cancelled at once, and its client is stopped if it reports
+again.
+
+`Actions`, `Pause` works in the same way, but needs a login: `POST /api/v1.0/<project id>/job/<job id>/pause`, then the answers to the heartbeats have
 `"pause": {"by": "<the user>"}` until `POST .../resume`. The suite finishes the test that runs now, because a frozen test has wrong
 results. Then it waits before the next one, sends heartbeats with the status `PAUSED`, and asks every 3 seconds if it can go on. A
 paused job has its locks, so the jobs that wait for its host still wait. The client must send `"can_pause": true`, as perftrackerlib
@@ -292,10 +298,16 @@ A test can say how the values of its chart should change along the X axis: `"exp
 growth is `flat`, `linear-growing` (Y = k * X + c, where k is not negative), `linear-stick` (flat in the beginning, then linear),
 `zero`, `below-100` or `above-100` with any number. The server takes the level and the slope from the medians of the points. The
 threshold is how far from the expected value a point can be, in percents of this value: 20 by default, 0 for the limits, and
-`zero` is always exact. The page of the job shows the allowed zone on the chart and marks the points out of it. The filter
-`Problems` has the charts with such points. It does not change the errors and the status of the tests. perftrackerlib
-sends it since 0.18.0, see `expected` of `ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has the zone and the
-numbers of the points out of it in `expected` of each line.
+`zero` is always exact.
+
+A point that is better than its zone is fine: above it if higher is better, below it if lower is better (`less_better` of the
+test). `"strict": true` in `expected` marks the points on both sides. `zero`, `below-X` and `above-X` are always checked as they are.
+
+The page of the job shows the allowed zone on the chart and marks the points out of it, if `Show expected load` is on. The browser
+remembers this choice. The filter `Unexpected results` has the charts with such points, and always shows the zone. It does not
+change the errors and the status of the tests. perftrackerlib sends it since 0.18.0, and `strict` since 0.19.0, see `expected` of
+`ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has the zone and the numbers of the points out of it in
+`expected` of each line.
 
 The page of a job puts its charts into panels by the beginning of their names, up to two levels, and a click on the name of a panel closes it.
 `Filler, fixed load: create a task, rate` is in the panel `Filler`, and there in `Filler, fixed load`. A comma, a colon and a
@@ -386,7 +398,7 @@ this token.
 - Set `ALLOWED_HOSTS` to the real host name(s)
 - The `perftracker` container gets at most 1 CPU and 2 GB of memory, so that it does not disturb tests on the same computer.
   For a server with many users set `PERFTRACKER_CPUS` and `PERFTRACKER_MEMORY` in `.env`
-- Editing and deleting of jobs, comparisons, problems and artifacts needs a login. Everything else does not: anybody who can
+- Editing and deleting of jobs, comparisons, problems and artifacts needs a login, and so does pausing a job. Everything else does not: anybody who can
   reach the server can view the results, upload new ones, also over an existing job or artifact if they know its uuid, and
   create comparisons and problems. So do not expose the server to the internet
 - A script signs in with `POST /api/v1.0/auth` and `{"action": "login", "encoded_email": "<base64>", "encoded_password": "<base64>"}`,
@@ -652,8 +664,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.10
-git push origin v1.0.0-alpha.10
+git tag v1.0.0-alpha.11
+git push origin v1.0.0-alpha.11
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -664,4 +676,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.10` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.11` and see `dist`.

@@ -49,9 +49,18 @@ impl Growth {
     }
 }
 
-/// `{"growth": "flat", "threshold": 10}` -> ('flat', 10). The threshold is optional
-pub fn parse(tag: &str, expected: Option<&J>) -> Res<(String, Option<f64>)> {
-    let Some(expected) = expected.filter(|e| e.is_true()) else { return Ok((String::new(), None)) };
+/// What a suite says about the values of a chart. The growth is empty if it expects nothing
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Expected {
+    pub growth: String,
+    pub threshold: Option<f64>,
+    /// A point that is better than the zone is out of it too
+    pub strict: bool,
+}
+
+/// `{"growth": "flat", "threshold": 10, "strict": true}`. Only the growth is required
+pub fn parse(tag: &str, expected: Option<&J>) -> Res<Expected> {
+    let Some(expected) = expected.filter(|e| e.is_true()) else { return Ok(Expected::default()) };
     let Some(name) = expected.get("growth").as_str().filter(|n| n.len() <= 64 && Growth::parse(n).is_some()) else {
         return suspicious(format!(
             "{tag}: 'expected' must be like {{'growth': 'flat', 'threshold': 20}}, where the growth is flat, linear-growing, \
@@ -63,13 +72,20 @@ pub fn parse(tag: &str, expected: Option<&J>) -> Res<(String, Option<f64>)> {
         value @ (J::Int(_) | J::Float(_)) if (0.0..=MAX_THRESHOLD).contains(&py::number(value)) => Some(py::number(value)),
         _ => return suspicious(format!("{tag}: 'threshold' must be a number of percents from 0 to {MAX_THRESHOLD}")),
     };
-    Ok((name.to_owned(), threshold))
+    let strict = match expected.get("strict") {
+        J::Null => false,
+        J::Bool(strict) => *strict,
+        _ => return suspicious(format!("{tag}: 'strict' must be true or false")),
+    };
+    Ok(Expected { growth: name.to_owned(), threshold, strict })
 }
 
 /// The same object as `parse()` takes
-pub fn json(name: &str, threshold: Option<f64>) -> J {
+pub fn json(name: &str, threshold: Option<f64>, strict: bool) -> J {
     if name.is_empty() {
         J::Null
+    } else if strict {
+        obj! {"growth" => name, "threshold" => threshold, "strict" => true}
     } else {
         obj! {"growth" => name, "threshold" => threshold}
     }
@@ -117,6 +133,30 @@ fn stick(points: &Points) -> (f64, f64, f64) {
     best.1
 }
 
+/// Which points out of the zone are bad
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Bad {
+    Lower,
+    Higher,
+    Both,
+}
+
+impl Bad {
+    /// A shape is fine if a result is better than expected, unless the suite is strict. A limit says itself which side is bad
+    fn of(growth: Growth, less_better: bool, strict: bool) -> Self {
+        match growth {
+            Growth::Flat | Growth::Linear | Growth::Stick if !strict => {
+                if less_better {
+                    Bad::Higher
+                } else {
+                    Bad::Lower
+                }
+            }
+            _ => Bad::Both,
+        }
+    }
+}
+
 /// The allowed values at each point of the X axis, and the numbers of the points that are out of them
 #[derive(Debug, PartialEq)]
 pub struct Zone {
@@ -128,7 +168,7 @@ pub struct Zone {
 
 /// `numbers` are the values of the X axis if it has any, `scores` are the results of one line. None is a point without
 /// a result, for example of a failed test: it has an error, and that is another kind of a problem
-fn zone(growth: Growth, threshold: f64, numbers: Option<&[f64]>, scores: &[Option<f64>]) -> Zone {
+fn zone(growth: Growth, threshold: f64, bad: Bad, numbers: Option<&[f64]>, scores: &[Option<f64>]) -> Zone {
     let x = |n: usize| numbers.map_or(n as f64, |a| a[n]);
     let part = threshold / 100.0;
     let known: Vec<(f64, f64)> = scores.iter().enumerate().filter_map(|(n, s)| Some((x(n), (*s)?))).collect();
@@ -161,19 +201,22 @@ fn zone(growth: Growth, threshold: f64, numbers: Option<&[f64]>, scores: &[Optio
     };
     // The last digits of a calculated value are not exact
     let slack = |limit: f64| limit.abs() * 1e-9;
-    let out = (0..scores.len())
-        .filter(|n| scores[*n].is_some_and(|s| low[*n].is_some_and(|l| s < l - slack(l)) || high[*n].is_some_and(|h| s > h + slack(h))))
-        .collect();
+    let lower = |n: usize, s: f64| bad != Bad::Higher && low[n].is_some_and(|l| s < l - slack(l));
+    let higher = |n: usize, s: f64| bad != Bad::Lower && high[n].is_some_and(|h| s > h + slack(h));
+    let out = (0..scores.len()).filter(|n| scores[*n].is_some_and(|s| lower(*n, s) || higher(*n, s))).collect();
     Zone { low, high, out }
 }
 
 /// What the page of a job draws for one line of a chart. Null if the suite expects nothing
-pub fn check(name: &str, threshold: Option<f64>, numbers: Option<&[f64]>, scores: &[Option<f64>]) -> J {
-    let Some(growth) = Growth::parse(name) else { return J::Null };
-    let threshold = if growth == Growth::Zero { 0.0 } else { threshold.unwrap_or(growth.threshold()) };
-    let zone = zone(growth, threshold, numbers, scores);
+pub fn check(expected: &Expected, less_better: bool, numbers: Option<&[f64]>, scores: &[Option<f64>]) -> J {
+    let Some(growth) = Growth::parse(&expected.growth) else { return J::Null };
+    let threshold = if growth == Growth::Zero { 0.0 } else { expected.threshold.unwrap_or(growth.threshold()) };
+    let zone = zone(growth, threshold, Bad::of(growth, less_better, expected.strict), numbers, scores);
     let out: Vec<i64> = zone.out.into_iter().map(|n| n as i64).collect();
-    obj! {"growth" => name, "threshold" => threshold, "low" => zone.low, "high" => zone.high, "out" => out}
+    obj! {
+        "growth" => &expected.growth, "threshold" => threshold, "strict" => expected.strict, "low" => zone.low, "high" => zone.high,
+        "out" => out,
+    }
 }
 
 #[cfg(test)]
@@ -182,7 +225,10 @@ mod tests {
 
     fn out(name: &str, threshold: f64, x: &[f64], y: &[f64]) -> Vec<usize> {
         let scores: Vec<_> = y.iter().map(|y| Some(*y)).collect();
-        zone(Growth::parse(name).unwrap(), threshold, Some(x), &scores).out
+        zone(Growth::parse(name).unwrap(), threshold, Bad::Both, Some(x), &scores).out
+    }
+    fn expect(growth: &str, threshold: Option<f64>, strict: bool) -> Expected {
+        Expected { growth: growth.to_owned(), threshold, strict }
     }
     fn x(n: usize) -> Vec<f64> {
         (0..n).map(|n| n as f64 * 1000.0).collect()
@@ -257,9 +303,9 @@ mod tests {
 
     #[test]
     fn points_without_results() {
-        let found = zone(Growth::Flat, 10.0, None, &[None, Some(100.0), None, Some(200.0), Some(100.0)]);
+        let found = zone(Growth::Flat, 10.0, Bad::Both, None, &[None, Some(100.0), None, Some(200.0), Some(100.0)]);
         assert_eq!((found.low[0], found.high[0], found.out), (Some(90.0), Some(110.0), vec![3]));
-        let nothing = zone(Growth::Linear, 10.0, None, &[None, None]);
+        let nothing = zone(Growth::Linear, 10.0, Bad::Both, None, &[None, None]);
         assert_eq!(nothing, Zone { low: vec![None; 2], high: vec![None; 2], out: vec![] });
         for name in ["flat", "linear-growing", "linear-stick"] {
             assert_eq!(out(name, 0.0, &x(1), &[5.0]), [0; 0]); // one point is always as expected
@@ -270,9 +316,45 @@ mod tests {
     }
 
     #[test]
+    fn better_than_expected() {
+        let bad = |name: &str, y: &[f64], less_better, strict| {
+            let scores: Vec<_> = y.iter().map(|y| Some(*y)).collect();
+            check(&expect(name, None, strict), less_better, None, &scores).get("out").clone()
+        };
+        let list = |a: &[i64]| J::from(a.to_vec());
+        let line: Vec<f64> = (1..=10)
+            .map(|n| {
+                if n == 4 {
+                    90.0
+                } else if n == 8 {
+                    10.0
+                } else {
+                    f64::from(n) * 10.0
+                }
+            })
+            .collect();
+        let stick = [10.0, 90.0, 10.0, 10.0, 10.0, 20.0, 5.0, 40.0, 50.0];
+        for (name, y, high, low) in
+            [("flat", &[100.0, 500.0, 101.0, 10.0, 99.0, 100.0][..], 1, 3), ("linear-growing", &line, 3, 7), ("linear-stick", &stick, 1, 6)]
+        {
+            assert_eq!(bad(name, y, false, false), list(&[low]), "{name}, higher is better");
+            assert_eq!(bad(name, y, true, false), list(&[high]), "{name}, lower is better");
+            for less_better in [false, true] {
+                assert_eq!(bad(name, y, less_better, true), list(&[high, low]), "{name}, strict");
+            }
+        }
+        // A limit names its bad side, whatever is better
+        for less_better in [false, true] {
+            assert_eq!(bad("zero", &[0.0, 1.0, -1.0], less_better, false), list(&[1, 2]));
+            assert_eq!(bad("below-5", &[4.0, 6.0], less_better, false), list(&[1]));
+            assert_eq!(bad("above-5", &[4.0, 6.0], less_better, false), list(&[0]));
+        }
+    }
+
+    #[test]
     fn threshold() {
-        assert_eq!(check("", None, None, &[Some(1.0)]), J::Null);
-        let of = |name, threshold| check(name, threshold, None, &[Some(1.0)]).get("threshold").clone();
+        assert_eq!(check(&Expected::default(), false, None, &[Some(1.0)]), J::Null);
+        let of = |name, threshold| check(&expect(name, threshold, false), false, None, &[Some(1.0)]).get("threshold").clone();
         assert_eq!([of("flat", None), of("flat", Some(5.0)), of("below-5", None)], [J::Float(20.0), J::Float(5.0), J::Float(0.0)]);
         assert_eq!(of("zero", Some(50.0)), J::Float(0.0)); // it is always exact
     }

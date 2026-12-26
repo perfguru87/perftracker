@@ -200,11 +200,11 @@ fn full(t: &T) -> Job {
     let id = t.job(json!({
         "uuid": job, "regression_tag": "nightly", "suite_name": "suite", "suite_ver": "1", "product_name": "db", "product_ver": "2", "author": "me", "cmdline": "run",
         "links": {"Grafana": format!("{grafana}/perf-run?orgId=1&var-run=run-1"), "Mine": format!("{grafana}/my-product/mine?var-run=run-1"), "Wiki": "http://wiki/d/my-product?x=1"},
-        "dashboards": ["my-product"], "env_profile": {"name": "small", "about": "2 CPU"},
+        "dashboards": ["my-product"], "env_profile": {"name": "small", "about": "2 CPU"}, "volume": {"at": "2024-04-30T10:00:00+00:00", "values": [{"name": "Rows", "value": 5}]},
         "env_nodes": [{"name": "vm", "uuid": vm, "node_type": "Docker VM", "cpus": 8,
             "children": [{"name": "pg", "uuid": node, "node_type": "Docker container", "cpus": 2, "software": {"PostgreSQL": "18"}}]}],
         "tests": [
-            {"uuid": test, "tag": "latency", "group": "disk", "category": "1 GB", "scores": [1, 2, 3], "deviations": [0.1, 0.2, 0.3], "errors": 2, "loops": 5, "duration_sec": 7, "attribs": {"a": 1}, "less_better": true, "expected": {"growth": "linear-stick"},
+            {"uuid": test, "tag": "latency", "group": "disk", "category": "1 GB", "scores": [1, 2, 3], "deviations": [0.1, 0.2, 0.3], "errors": 2, "loops": 5, "duration_sec": 7, "attribs": {"a": 1}, "less_better": true, "expected": {"growth": "linear-stick", "strict": true},
              "begin": "2024-04-30T10:00:00+00:00", "end": "2024-04-30T10:10:00+00:00", "links": {"Grafana: this chart by data size": format!("{grafana}/perf-chart?var-run=run-1")}},
             {"uuid": uuid(), "tag": "broken", "group": "disk", "category": "2 GB", "status": "FAILED"},
         ],
