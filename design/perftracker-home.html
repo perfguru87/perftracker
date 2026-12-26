@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PerfTracker: 10 options of the Home page</title>
+<style>/* A copy of static/css/pt_new_nav.css of PerfTracker 1.0 */
+:root {--cr: 8px; --cp: 10px 12px; --ch: 32px}  /* the corners and the padding of all cards, the height of buttons and fields */
+/* The top menu of the new skin. The pages that have no new version yet use it too */
+.ptn {display: flex; align-items: center; gap: 4px; background: #20303d; color: #d3dce3; padding: 0 16px; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; flex: none}
+.ptn *, .ptn *::before {box-sizing: border-box}
+.ptn a {color: #d3dce3; text-decoration: none}
+.ptn a:hover, .ptn summary:hover {color: #fff}
+.ptn :focus-visible {outline: 2px solid #7cc0f5; outline-offset: -2px}
+.ptn-logo {font-weight: 700; padding: 10px 16px 10px 0; white-space: nowrap}
+.ptn a.ptn-logo {color: #fff}
+.ptn-menu {display: flex; overflow-x: auto; flex: 1; min-width: 0}
+.ptn-menu a {padding: 10px 13px 7px; border-bottom: 3px solid transparent; white-space: nowrap}
+.ptn-menu a[aria-current] {color: #fff; font-weight: 600; border-color: #7cc0f5}
+.ptn-run {display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #e3ebf5; color: #2b4f80; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; vertical-align: 1px; white-space: nowrap}
+.ptn-run[hidden] {display: none}
+.ptn-right {display: flex; align-items: center; gap: 4px 12px; flex: none}
+.ptn-dd {position: relative}
+.ptn-dd summary {cursor: pointer; padding: 6px 4px; white-space: nowrap}
+.ptn-dd > div {position: absolute; right: 0; top: 100%; z-index: 1000; background: #fff; color: #1d252b; border: 1px solid #b4bec5; border-radius: var(--cr); box-shadow: 0 8px 28px #0004; padding: 6px; min-width: 190px}
+.ptn-dd > div a {display: block; padding: 6px 10px; border-radius: 4px; color: #1d252b}
+.ptn-dd > div a:hover {background: #e6eff7; color: #1d252b}
+.ptn-dd form {padding: 8px; display: grid; gap: 8px; min-width: 240px}
+.ptn-dd label {display: grid; gap: 3px; font-weight: 600; margin: 0}
+.ptn-dd input {font: inherit; font-weight: 400; border: 1px solid #b4bec5; border-radius: 5px; padding: 5px 8px; width: 100%}
+.ptn-dd button {font: inherit; font-weight: 600; background: #1767ab; color: #fff; border: 0; border-radius: 5px; padding: 6px 12px; cursor: pointer}
+.ptn-err {color: #b8291e}
+.ptn-skins {display: flex; font-size: 13px}
+.ptn-skins a {padding: 3px 10px; border: 1px solid #6c7f8d}
+.ptn-skins a:first-child {border-radius: 5px 0 0 5px}
+.ptn-skins a:last-child {border-radius: 0 5px 5px 0; border-left: 0}
+.ptn .ptn-skins a[aria-current] {background: #d3dce3; color: #20303d; font-weight: 600}
+@media (max-width: 820px) {
+  .ptn {flex-wrap: wrap; padding: 0 10px}
+  .ptn-menu {order: 3; flex: 1 0 100%}
+  .ptn-right {margin-left: auto}
+}
+</style>
+<style>/* A copy of static/css/pt_new.css of PerfTracker 1.0 */
+/* The new skin: jobs, comparisons, problems. The top menu is in pt_new_nav.css, the pages are drawn by pt_new.js */
+:root {
+  --bg: #f5f7f8; --pn: #fff; --ink: #1d252b; --mu: #59656e; --ln: #dfe4e8; --lk: #b4bec5; --sel: #e6eff7;
+  --ac: #1767ab;                                    /* links, selection, the job of the page */
+  --wo: #b8291e; --be: #17713a; --no: #855200;      /* worse, better, attention: always with a sign or a word */
+  --bs: #6d7982;                                    /* the baseline and the history */
+  /* The compared jobs: A blue, B apricot, C green, D rose, E violet, F and the next ones are gray. Any two of them differ in
+     normal vision and in protanopia, deuteranopia and tritanopia (OKLab distance 11.8 or more, A and B 26), also by lightness */
+  --j1: #4f8fda; --j2: #f2a23f; --j3: #086f48; --j4: #ca5e95; --j5: #7042a1; --j6: #59656e;
+  /* The lines of a chart of one job, e.g. the numbers of workers */
+  --c1: #e5533d; --c2: #0f9d74; --c3: #1f5fc4; --c4: #a97be8; --c5: #c27a00; --c6: #59656e;
+  --r: 5px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* {box-sizing: border-box}
+[hidden] {display: none !important}
+html, body {height: 100%}
+body {margin: 0; display: flex; flex-direction: column; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink)}
+button, select, input, textarea {font: inherit; color: inherit}
+button, select {cursor: pointer}
+button:disabled {cursor: default; opacity: .5}
+
+.m {flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; container: m/inline-size}
+.m :focus-visible {outline: 2px solid var(--ac); outline-offset: 1px}
+.m h1 {font-size: 21px; line-height: 1.25; margin: 0; letter-spacing: -.01em; overflow-wrap: anywhere}
+.m h3 {font-size: 15px; margin: 0}
+.m a {color: var(--ac); text-decoration: none}
+.m a:hover {text-decoration: underline}
+.m select, .m input[type=text], .m input[type=search], .m textarea {background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); padding: 5px 8px; max-width: 100%}
+/* Buttons, selectors and text fields have the same height, so that they are aligned in a row: --ch is in pt_new_nav.css */
+.m select, .m input[type=text], .m input[type=search], .m input[type=datetime-local] {height: var(--ch); padding-top: 0; padding-bottom: 0}
+/* the arrow of the browser sticks to the right border */
+.m select {appearance: none; padding-right: 28px; background-repeat: no-repeat; background-position: right 10px center; background-size: 10px 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235b6673' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.m code, .m pre {font-family: var(--mono); font-size: 12px}
+.m pre {background: color-mix(in srgb, var(--mu) 9%, var(--pn)); border-radius: 4px; padding: 7px 10px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere}
+.mu {color: var(--mu)} .sm {font-size: 12.5px} .sp {margin-left: auto} .nw {white-space: nowrap}
+.c-w {color: var(--wo)} .c-g {color: var(--be)} .c-n {color: var(--no)}
+.num {text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap}
+@container m (max-width: 1140px) {.m th.wr {white-space: normal}}
+.pd {padding: 12px 16px}
+.big {font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2}
+.nb {color: var(--mu); font-weight: 500; font-variant-numeric: tabular-nums}
+
+/* controls */
+.bar {display: flex; flex-wrap: wrap; gap: 8px; align-items: center}
+.b {background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); height: var(--ch); line-height: calc(var(--ch) - 2px); padding: 0 11px; white-space: nowrap}
+.m a.b {color: var(--ink)}
+.b:hover:not(:disabled) {border-color: var(--ink); text-decoration: none}
+.b[aria-pressed=true] {background: var(--ink); border-color: var(--ink); color: var(--pn); font-weight: 600}
+.b.sml {padding: 0 9px; font-size: 12.5px}
+.m td .b {height: 24px; line-height: 22px}
+.b.pri {background: var(--ac); border-color: var(--ac); color: #fff; font-weight: 600}
+.b.dng {background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 600}
+.dlr {max-height: 240px; overflow: auto; margin: 4px 0 12px; font-weight: 600; overflow-wrap: anywhere}
+.lnk, .nm {background: none; border: 0; padding: 0; text-align: left}
+.lnk {color: var(--ac)}
+.nm {font-weight: 600}
+.m a.nm {color: var(--ink)}
+.lnk:hover, .nm:hover {text-decoration: underline}
+.ic {background: none; border: 0; color: var(--mu); padding: 2px 6px; border-radius: 4px}
+.ic:hover {color: var(--ink); background: color-mix(in srgb, var(--mu) 14%, transparent)}
+.seg {display: inline-flex; max-width: 100%; overflow-x: auto}
+.seg .b {flex: none}
+.seg .b {border-radius: 0; margin-left: -1px}
+.seg .b:first-child {border-radius: var(--r) 0 0 var(--r); margin: 0}
+.seg .b:last-child {border-radius: 0 var(--r) var(--r) 0}
+.pill {background: none; border: 1px solid var(--lk); border-radius: 14px; padding: 2px 12px; font-size: 13px}
+.pill:hover {border-color: var(--ink)}
+.pill[aria-pressed=true] {background: var(--ink); color: var(--pn); border-color: var(--ink)}
+.v {display: inline-block; border-radius: 10px; padding: 0 9px; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--mu); background: color-mix(in srgb, var(--mu) 11%, var(--pn))}
+.v.w {color: var(--wo); background: color-mix(in srgb, var(--wo) 8%, var(--pn))}
+.v.g {color: var(--be); background: color-mix(in srgb, var(--be) 9%, var(--pn))}
+.v.n {color: var(--no); background: color-mix(in srgb, var(--no) 9%, var(--pn))}
+.v.x {background: var(--wo); color: #fff}
+.v.r {background: var(--ac); color: #fff}
+.er {background: var(--wo); color: #fff; border-radius: 10px; padding: 0 8px; font-size: 12px; font-weight: 600; white-space: nowrap}
+.prb {display: inline-flex; gap: 6px; background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); padding: 0 7px; font-size: 12px; max-width: 100%; text-align: left}
+.prb b {flex: none}
+.prb:hover {border-color: var(--ink)}
+.k-bug {color: var(--wo)} .k-rerun {color: var(--ac)} .k-expected {color: var(--mu)}
+.warn {background: color-mix(in srgb, var(--no) 10%, var(--pn)); border-radius: var(--cr); padding: 8px 12px; margin: 8px 0}
+
+/* a job: its letter and colour */
+.j {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap}
+.jb {display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 5px; font: 700 11.5px/1 system-ui, sans-serif; background: color-mix(in srgb, var(--c) 24%, var(--pn)); color: color-mix(in srgb, var(--c) 58%, var(--ink))}
+.sw {width: 16px; height: 0; border-top: 3px solid var(--c); flex: none; display: inline-block}
+.sw.ds {border-top-style: dashed}
+
+/* tables */
+/* All cards look the same: --cr and --cp are in pt_new_nav.css, for the pages with the old markup too */
+.pn, .jc > div, .pc, .cc {background: var(--pn); border: 1px solid var(--ln); border-radius: var(--cr)}
+.pn.pd {padding: var(--cp)}
+.tw {overflow-x: auto}
+.m table {border-collapse: collapse; width: 100%}
+.m th {font-weight: 500; color: var(--mu); text-align: left; white-space: nowrap}
+.m th, .m td {padding: 7px 12px; border-top: 1px solid var(--ln); vertical-align: middle}
+.m thead th {border-top: 0}
+.m th button {background: none; border: 0; padding: 0; color: inherit}
+.m th button:hover {color: var(--ink)}
+.m tr.rw {cursor: pointer}
+.m tr.rw:hover td {background: color-mix(in srgb, var(--sel) 50%, var(--pn))}
+.m tr.on td {background: var(--sel) !important}
+.m tr.fh td {background: color-mix(in srgb, var(--mu) 7%, var(--pn)); font-weight: 600}
+.wrap {overflow-wrap: anywhere; min-width: 130px}
+.rv {background: none; border: 0; padding: 2px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; width: 100%; text-align: right; white-space: nowrap}
+.rv:hover {background: color-mix(in srgb, var(--ac) 14%, transparent)}
+.rv.on {outline: 2px solid var(--ink)}
+.rv small {font-size: 12px; display: inline-block; min-width: 44px}
+.m td.bst {background: color-mix(in srgb, var(--c) 22%, var(--pn))}   /* the best result of the row, in the colour of its job */
+.m tr.on td.bst {background: color-mix(in srgb, var(--c) 42%, var(--pn)) !important}
+.kv td {padding: 5px 8px 5px 0; vertical-align: top; overflow-wrap: anywhere}
+.kv td:first-child {color: var(--mu); width: 118px}
+
+/* pages, the sidebars */
+.shr {flex: 1; min-height: 0; display: flex}
+.page, .rt {flex: 1; min-width: 0; overflow: auto; container: rt/inline-size; background: var(--bg)}
+.page {padding: 18px 22px 40px}
+.rt {padding: 14px 18px 40px}
+.hdr {display: flex; flex-wrap: wrap; gap: 10px 16px; justify-content: space-between; align-items: flex-start; margin-bottom: 14px}
+.hdr .ttl {flex: 1 1 340px; min-width: 0}                  /* the title of a job, its status is below */
+.hdr .ttl > .bar {margin-top: 5px}
+.hdr .acts {margin-left: auto; justify-content: flex-end}  /* the buttons stay in the top right corner */
+.hlp {text-decoration: underline dotted; text-underline-offset: 3px; cursor: help}
+.side {flex: none; overflow: auto; background: var(--pn); padding: 14px 16px 30px; width: clamp(300px, var(--w), 46%)}
+.side.two {width: clamp(280px, var(--w), 34%)}
+.side td, .side th {padding-left: 7px; padding-right: 7px}
+/* The handle takes no room: it is an invisible strip over the edge of the panel */
+.hd {flex: none; width: 0; position: relative; z-index: 2; touch-action: none}
+.hd::before {content: ""; position: absolute; inset: 0 auto 0 -3px; width: 10px; cursor: col-resize}
+.hd:focus {outline: 0}
+.hd:focus-visible::after {content: ""; position: absolute; inset: 0 auto 0 -1px; width: 3px; background: var(--ac)}
+/* What is behind a sidebar is a bit darker, and behind two sidebars a bit more */
+.side {position: relative; z-index: 1; box-shadow: -1px 0 var(--ln), -6px 0 18px #1b26320f}
+.shr > :has(~ .side):not(.hd) {filter: brightness(.96)}
+.shr > :has(~ .side ~ .side):not(.hd) {filter: brightness(.91)}
+.side .charts {grid-template-columns: minmax(0, 1fr)}
+.ph {display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px}
+.ph > div:first-child {min-width: 0; overflow-wrap: anywhere}
+.facts {display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 6px 0 10px}
+.facts b {display: block; font-size: 19px; font-variant-numeric: tabular-nums}
+.facts .mu {font-size: 12.5px}
+
+/* job */
+.jc {display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 0 0 12px}
+.jc.wide {grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr))}
+.jc + .tabsr {margin-top: 12px}
+.jinfo {overflow-wrap: anywhere}
+.jinfo > div + div {border-top: 1px solid var(--ln); margin-top: 12px; padding-top: 10px}
+.jinfo .t {color: var(--mu); font-size: 12.5px; display: block; font-weight: 600; margin-bottom: 3px}
+.jinfo .cmdl {margin: 3px 0 0; align-items: flex-start}
+.jinfo .cmdl code {white-space: pre-wrap; max-height: 8em; overflow: auto}
+.jinfo .node + .node, .jinfo .node .kids {margin-top: 8px}
+.jinfo .node .kids {margin-left: 5px; padding-left: 12px; border-left: 2px solid var(--ln)}
+.jinfo .node > .kv {width: 100%}
+/* the cards of the job: a colored top edge, a small label and a big value */
+/* The cards at the top of a job: four small ones, and the environment in a third of the width */
+/* The header of a job: the title and the status on one line, a quiet line of facts, one menu of actions */
+.hdr.jh {align-items: center; justify-content: flex-start; gap: 6px 12px; margin: 4px 0 0}
+.hdr.jh h1 {min-width: 0}
+.hdr.jh .v {font-size: 14px; padding: 2px 11px; border-radius: 99px}
+/* A fact that starts a line has no separator: it is outside of the box */
+.jf {display: flex; flex-wrap: wrap; gap: 4px 0; align-items: center; color: var(--mu); margin: 8px 0 16px; overflow: hidden}
+.jf > * {margin-left: -13px; padding: 0 25px 0 12px; border-left: 1px solid var(--lk)}
+.jf .c-w {font-weight: 600}
+.jf .lnk {color: inherit}
+.mono {font-family: var(--mono); font-size: .92em}
+.v.u {color: #2b4f80; background: #e3ebf5}
+.v.q {color: #7a5200; background: #fbf0d5}
+/* Something runs now: a small ring that turns slowly, in the color of the text */
+.spin::before {content: ""; display: inline-block; box-sizing: border-box; width: .8em; height: .8em; margin-right: .45em; vertical-align: -.08em; border: .14em solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 2.4s linear infinite}
+.jt .spin::before {color: #2b4f80}
+@keyframes spin {to {transform: rotate(360deg)}}
+@media (prefers-reduced-motion: reduce) {.spin::before {animation: none}}
+.menu {position: relative}
+.menu > summary {list-style: none; display: block}
+.menu > summary::-webkit-details-marker {display: none}
+.menu > summary::after {content: ""; display: inline-block; margin-left: 7px; border: 4px solid transparent; border-top-color: currentColor; transform: translateY(2px)}
+.menu > div {position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 190px; background: var(--pn); border: 1px solid var(--lk); border-radius: 6px; padding: 4px; box-shadow: 0 6px 20px #0002}
+.menu > div button, .m .menu > div > a {display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 6px 10px; color: var(--ink); white-space: nowrap}
+.menu > div button:hover, .m .menu > div > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
+.menu .mh {padding: 5px 10px 2px}
+.menu .mr::before {content: ""; display: inline-block; width: 18px}
+.menu .mr[aria-checked=true] {font-weight: 600}
+.menu .mr[aria-checked=true]::before {content: "✓"; color: var(--ac)}
+.menu .del {color: var(--wo)}
+.menu .mdj {display: flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; white-space: nowrap}
+.menu .mdj > span {margin-right: 8px}
+.m .menu .mdj > a {border-radius: 4px; padding: 6px 7px}
+.m .menu .mdj > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
+.menu hr {border: 0; border-top: 1px solid var(--ln); margin: 4px 0}
+
+/* The card Environment. The bars show what each container may use of its virtual machine or host, the chart inside of a
+   container is the used part of its own limit. The table under the bars opens by a click */
+.envc {padding: 14px 18px; margin: 0 0 14px; min-width: 0}
+.envc[data-r] {cursor: pointer}
+.envc[data-r]:hover {border-color: var(--lk)}
+.envc h3 {font-size: 14px}
+.envc .links {gap: 14px}
+.envc .big {font-size: 19px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3}
+.envc small {font-size: 13px; color: var(--mu)}
+.envc .sub {display: block; font-size: 12px; font-weight: 400; color: var(--mu)}
+.hot {color: #a63d33}
+.k0 {--f: #d3d9df; --s: #7d8996} .k1 {--f: #b8c9e0; --s: #7793ba} .k2 {--f: #b2d3d3; --s: #6da3a4} .k3 {--f: #c9c6e4; --s: #918cc0} .k4 {--f: #c4dcbf; --s: #86ab7e} .k5 {--f: #e3cfae; --s: #b89a62}
+.tg {font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0}
+.tg::before {content: ""; display: inline-block; width: 6px; height: 6px; border: solid var(--mu); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin: 0 10px 1px 2px; transition: transform .15s}
+.open > .bar .tg::before {transform: translateY(-2px) rotate(45deg)}
+.more {display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .2s, visibility .2s}
+.more > div {overflow: hidden; min-height: 0}
+.open > .more {grid-template-rows: 1fr; visibility: visible}
+.bars {margin-top: 12px; font-variant-numeric: tabular-nums}
+.gr {display: grid; grid-template-columns: 44px minmax(0, 1fr) 196px; gap: 14px; align-items: center}
+.gr + .gr {margin-top: 8px}
+.trk {display: flex; gap: 2px; height: 54px; min-width: 0}
+.sg {position: relative; flex: 0 1 auto; width: calc(var(--w) * 1% - 2px); min-width: 40px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--f) 35%, #fff)}
+.sg .lb {position: absolute; left: 0; right: 0; top: 9px; padding: 0 6px; font-size: 13px; line-height: 1.35}
+.sg b, .sg .nm {display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.fr {flex: 1 1 0; min-width: 0; background: color-mix(in srgb, var(--mu) 9%, var(--pn)); border-radius: 3px}
+/* No limit: it may use more than its part of the bar */
+.sg.ul {background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--f) 35%, #fff) 0 6px, color-mix(in srgb, var(--f) 18%, #fff) 6px 12px)}
+.sg.hi {box-shadow: 0 0 0 2px var(--s); z-index: 1}
+.sg:focus-visible {outline-offset: 1px}
+.spk {position: relative; width: 100%; height: 100%}
+.spk svg {position: absolute; inset: 0; width: 100%; height: 100%; display: block}
+.spk polygon {fill: var(--f)}
+.spk polyline {fill: none; stroke: var(--s); stroke-width: 1.25; vector-effect: non-scaling-stroke}
+.spk > i {position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: var(--s)}
+.sg .spk {position: absolute; inset: 0}
+.sg .spk polyline, .sg .spk > i {display: none}
+.gv {display: flex; align-items: baseline; gap: 8px; white-space: nowrap}
+.m table.z {margin-top: 12px}
+.m .z th, .m .z td {border: 0; padding: 5px 12px 5px 0; vertical-align: middle; text-align: left}
+.m .z thead th {font-size: 13px; font-weight: 600; color: var(--ink); padding-bottom: 2px}
+.m .z tbody th {font-weight: 500; color: var(--ink); position: relative; height: 50px; padding-right: 20px; white-space: nowrap}
+.m .z td.g {text-align: right; white-space: nowrap}
+.m .z td.c {width: 11%; min-width: 74px; padding-right: 10px}
+.z .c .spk {min-width: 64px; height: 34px; background: var(--bg)}
+.m .z td.n {width: 86px}
+.z tr.hi {background: color-mix(in srgb, var(--f) 30%, #fff)}
+.z .nd {display: block; padding-left: calc(28px + var(--d) * 24px)}
+.z .emk {position: absolute; left: calc(8px + var(--d) * 24px); top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 2px; background: var(--s)}
+.z .eln, .z .eel {position: absolute; display: block; background: var(--lk); left: calc(12px + var(--x) * 24px)}
+.z .eln {width: 1px; top: 0; bottom: 0}
+.z .eln.up {bottom: 50%}
+.z .eln.dn {top: calc(50% + 8px)}
+.z .eel {height: 1px; top: 50%; width: 18px}
+@container rt (max-width: 760px) {.gr {grid-template-columns: 40px minmax(0, 1fr)} .gr > :last-child {grid-column: 2}}
+/* The other view of the card: the charts of the load. A line has the hue of its node in the bars, but darker: a thin line
+   needs more contrast than a filled bar */
+.k0 {--l: #7d8996} .k1 {--l: #2f6fc4} .k2 {--l: #1f9c97} .k3 {--l: #7b5bd6} .k4 {--l: #4f9a2e} .k5 {--l: #c9871a} .bad {--l: #c4402f} .tkk {--l: #c9871a}
+.esw {display: inline-flex; border: 1px solid var(--lk); border-radius: 6px; overflow: hidden}
+.esw button {display: flex; background: none; border: 0; padding: 3px 7px; color: var(--mu)}
+.esw button + button {border-left: 1px solid var(--lk)}
+.esw button:hover {color: var(--ink)}
+.esw button[aria-pressed=true] {background: var(--sel); color: var(--ink)}
+.esw svg {display: block; width: 16px; height: 16px}
+.gfl {display: inline-block; width: 18px; height: 18px; background: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4KPCEtLSBHZW5lcmF0b3I6IEFkb2JlIElsbHVzdHJhdG9yIDIwLjEuMCwgU1ZHIEV4cG9ydCBQbHVnLUluIC4gU1ZHIFZlcnNpb246IDYuMDAgQnVpbGQgMCkgIC0tPgo8c3ZnIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4IgoJIHdpZHRoPSIzNTFweCIgaGVpZ2h0PSIzNjVweCIgdmlld0JveD0iMCAwIDM1MSAzNjUiIHN0eWxlPSJlbmFibGUtYmFja2dyb3VuZDpuZXcgMCAwIDM1MSAzNjU7IiB4bWw6c3BhY2U9InByZXNlcnZlIj4KPHN0eWxlIHR5cGU9InRleHQvY3NzIj4KCS5zdDB7ZmlsbDp1cmwoI1NWR0lEXzFfKTt9Cjwvc3R5bGU+CjxnIGlkPSJMYXllcl8xXzFfIj4KPC9nPgo8bGluZWFyR3JhZGllbnQgaWQ9IlNWR0lEXzFfIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgeDE9IjE3NS41IiB5MT0iMzAlIiB4Mj0iMTc1LjUiIHkyPSI5OSUiPgoJPHN0b3AgIG9mZnNldD0iMCIgc3R5bGU9InN0b3AtY29sb3I6I0YwNUEyOCIvPgoJPHN0b3AgIG9mZnNldD0iMSIgc3R5bGU9InN0b3AtY29sb3I6I0ZCQ0EwQSIvPgo8L2xpbmVhckdyYWRpZW50Pgo8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMzQyLDE2MS4yYy0wLjYtNi4xLTEuNi0xMy4xLTMuNi0yMC45Yy0yLTcuNy01LTE2LjItOS40LTI1Yy00LjQtOC44LTEwLjEtMTcuOS0xNy41LTI2LjgKCWMtMi45LTMuNS02LjEtNi45LTkuNS0xMC4yYzUuMS0yMC4zLTYuMi0zNy45LTYuMi0zNy45Yy0xOS41LTEuMi0zMS45LDYuMS0zNi41LDkuNGMtMC44LTAuMy0xLjUtMC43LTIuMy0xCgljLTMuMy0xLjMtNi43LTIuNi0xMC4zLTMuN2MtMy41LTEuMS03LjEtMi4xLTEwLjgtM2MtMy43LTAuOS03LjQtMS42LTExLjItMi4yYy0wLjctMC4xLTEuMy0wLjItMi0wLjMKCWMtOC41LTI3LjItMzIuOS0zOC42LTMyLjktMzguNmMtMjcuMywxNy4zLTMyLjQsNDEuNS0zMi40LDQxLjVzLTAuMSwwLjUtMC4zLDEuNGMtMS41LDAuNC0zLDAuOS00LjUsMS4zYy0yLjEsMC42LTQuMiwxLjQtNi4yLDIuMgoJYy0yLjEsMC44LTQuMSwxLjYtNi4yLDIuNWMtNC4xLDEuOC04LjIsMy44LTEyLjIsNmMtMy45LDIuMi03LjcsNC42LTExLjQsNy4xYy0wLjUtMC4yLTEtMC40LTEtMC40Yy0zNy44LTE0LjQtNzEuMywyLjktNzEuMywyLjkKCWMtMy4xLDQwLjIsMTUuMSw2NS41LDE4LjcsNzAuMWMtMC45LDIuNS0xLjcsNS0yLjUsNy41Yy0yLjgsOS4xLTQuOSwxOC40LTYuMiwyOC4xYy0wLjIsMS40LTAuNCwyLjgtMC41LDQuMgoJQzE4LjgsMTkyLjcsOC41LDIyOCw4LjUsMjI4YzI5LjEsMzMuNSw2My4xLDM1LjYsNjMuMSwzNS42YzAsMCwwLjEtMC4xLDAuMS0wLjFjNC4zLDcuNyw5LjMsMTUsMTQuOSwyMS45YzIuNCwyLjksNC44LDUuNiw3LjQsOC4zCgljLTEwLjYsMzAuNCwxLjUsNTUuNiwxLjUsNTUuNmMzMi40LDEuMiw1My43LTE0LjIsNTguMi0xNy43YzMuMiwxLjEsNi41LDIuMSw5LjgsMi45YzEwLDIuNiwyMC4yLDQuMSwzMC40LDQuNQoJYzIuNSwwLjEsNS4xLDAuMiw3LjYsMC4xbDEuMiwwbDAuOCwwbDEuNiwwbDEuNi0wLjFsMCwwLjFjMTUuMywyMS44LDQyLjEsMjQuOSw0Mi4xLDI0LjljMTkuMS0yMC4xLDIwLjItNDAuMSwyMC4yLTQ0LjRsMCwwCgljMCwwLDAtMC4xLDAtMC4zYzAtMC40LDAtMC42LDAtMC42bDAsMGMwLTAuMywwLTAuNiwwLTAuOWM0LTIuOCw3LjgtNS44LDExLjQtOS4xYzcuNi02LjksMTQuMy0xNC44LDE5LjktMjMuMwoJYzAuNS0wLjgsMS0xLjYsMS41LTIuNGMyMS42LDEuMiwzNi45LTEzLjQsMzYuOS0xMy40Yy0zLjYtMjIuNS0xNi40LTMzLjUtMTkuMS0zNS42bDAsMGMwLDAtMC4xLTAuMS0wLjMtMC4yCgljLTAuMi0wLjEtMC4yLTAuMi0wLjItMC4yYzAsMCwwLDAsMCwwYy0wLjEtMC4xLTAuMy0wLjItMC41LTAuM2MwLjEtMS40LDAuMi0yLjcsMC4zLTQuMWMwLjItMi40LDAuMi00LjksMC4yLTcuM2wwLTEuOGwwLTAuOQoJbDAtMC41YzAtMC42LDAtMC40LDAtMC42bC0wLjEtMS41bC0wLjEtMmMwLTAuNy0wLjEtMS4zLTAuMi0xLjljLTAuMS0wLjYtMC4xLTEuMy0wLjItMS45bC0wLjItMS45bC0wLjMtMS45CgljLTAuNC0yLjUtMC44LTQuOS0xLjQtNy40Yy0yLjMtOS43LTYuMS0xOC45LTExLTI3LjJjLTUtOC4zLTExLjItMTUuNi0xOC4zLTIxLjhjLTctNi4yLTE0LjktMTEuMi0yMy4xLTE0LjkKCWMtOC4zLTMuNy0xNi45LTYuMS0yNS41LTcuMmMtNC4zLTAuNi04LjYtMC44LTEyLjktMC43bC0xLjYsMGwtMC40LDBjLTAuMSwwLTAuNiwwLTAuNSwwbC0wLjcsMGwtMS42LDAuMWMtMC42LDAtMS4yLDAuMS0xLjcsMC4xCgljLTIuMiwwLjItNC40LDAuNS02LjUsMC45Yy04LjYsMS42LTE2LjcsNC43LTIzLjgsOWMtNy4xLDQuMy0xMy4zLDkuNi0xOC4zLDE1LjZjLTUsNi04LjksMTIuNy0xMS42LDE5LjZjLTIuNyw2LjktNC4yLDE0LjEtNC42LDIxCgljLTAuMSwxLjctMC4xLDMuNS0wLjEsNS4yYzAsMC40LDAsMC45LDAsMS4zbDAuMSwxLjRjMC4xLDAuOCwwLjEsMS43LDAuMiwyLjVjMC4zLDMuNSwxLDYuOSwxLjksMTAuMWMxLjksNi41LDQuOSwxMi40LDguNiwxNy40CgljMy43LDUsOC4yLDkuMSwxMi45LDEyLjRjNC43LDMuMiw5LjgsNS41LDE0LjgsN2M1LDEuNSwxMCwyLjEsMTQuNywyLjFjMC42LDAsMS4yLDAsMS43LDBjMC4zLDAsMC42LDAsMC45LDBjMC4zLDAsMC42LDAsMC45LTAuMQoJYzAuNSwwLDEtMC4xLDEuNS0wLjFjMC4xLDAsMC4zLDAsMC40LTAuMWwwLjUtMC4xYzAuMywwLDAuNi0wLjEsMC45LTAuMWMwLjYtMC4xLDEuMS0wLjIsMS43LTAuM2MwLjYtMC4xLDEuMS0wLjIsMS42LTAuNAoJYzEuMS0wLjIsMi4xLTAuNiwzLjEtMC45YzItMC43LDQtMS41LDUuNy0yLjRjMS44LTAuOSwzLjQtMiw1LTNjMC40LTAuMywwLjktMC42LDEuMy0xYzEuNi0xLjMsMS45LTMuNywwLjYtNS4zCgljLTEuMS0xLjQtMy4xLTEuOC00LjctMC45Yy0wLjQsMC4yLTAuOCwwLjQtMS4yLDAuNmMtMS40LDAuNy0yLjgsMS4zLTQuMywxLjhjLTEuNSwwLjUtMy4xLDAuOS00LjcsMS4yYy0wLjgsMC4xLTEuNiwwLjItMi41LDAuMwoJYy0wLjQsMC0wLjgsMC4xLTEuMywwLjFjLTAuNCwwLTAuOSwwLTEuMiwwYy0wLjQsMC0wLjgsMC0xLjIsMGMtMC41LDAtMSwwLTEuNS0wLjFjMCwwLTAuMywwLTAuMSwwbC0wLjIsMGwtMC4zLDAKCWMtMC4yLDAtMC41LDAtMC43LTAuMWMtMC41LTAuMS0wLjktMC4xLTEuNC0wLjJjLTMuNy0wLjUtNy40LTEuNi0xMC45LTMuMmMtMy42LTEuNi03LTMuOC0xMC4xLTYuNmMtMy4xLTIuOC01LjgtNi4xLTcuOS05LjkKCWMtMi4xLTMuOC0zLjYtOC00LjMtMTIuNGMtMC4zLTIuMi0wLjUtNC41LTAuNC02LjdjMC0wLjYsMC4xLTEuMiwwLjEtMS44YzAsMC4yLDAtMC4xLDAtMC4xbDAtMC4ybDAtMC41YzAtMC4zLDAuMS0wLjYsMC4xLTAuOQoJYzAuMS0xLjIsMC4zLTIuNCwwLjUtMy42YzEuNy05LjYsNi41LTE5LDEzLjktMjYuMWMxLjktMS44LDMuOS0zLjQsNi00LjljMi4xLTEuNSw0LjQtMi44LDYuOC0zLjljMi40LTEuMSw0LjgtMiw3LjQtMi43CgljMi41LTAuNyw1LjEtMS4xLDcuOC0xLjRjMS4zLTAuMSwyLjYtMC4yLDQtMC4yYzAuNCwwLDAuNiwwLDAuOSwwbDEuMSwwbDAuNywwYzAuMywwLDAsMCwwLjEsMGwwLjMsMGwxLjEsMC4xCgljMi45LDAuMiw1LjcsMC42LDguNSwxLjNjNS42LDEuMiwxMS4xLDMuMywxNi4yLDYuMWMxMC4yLDUuNywxOC45LDE0LjUsMjQuMiwyNS4xYzIuNyw1LjMsNC42LDExLDUuNSwxNi45YzAuMiwxLjUsMC40LDMsMC41LDQuNQoJbDAuMSwxLjFsMC4xLDEuMWMwLDAuNCwwLDAuOCwwLDEuMWMwLDAuNCwwLDAuOCwwLDEuMWwwLDFsMCwxLjFjMCwwLjctMC4xLDEuOS0wLjEsMi42Yy0wLjEsMS42LTAuMywzLjMtMC41LDQuOQoJYy0wLjIsMS42LTAuNSwzLjItMC44LDQuOGMtMC4zLDEuNi0wLjcsMy4yLTEuMSw0LjdjLTAuOCwzLjEtMS44LDYuMi0zLDkuM2MtMi40LDYtNS42LDExLjgtOS40LDE3LjEKCWMtNy43LDEwLjYtMTguMiwxOS4yLTMwLjIsMjQuN2MtNiwyLjctMTIuMyw0LjctMTguOCw1LjdjLTMuMiwwLjYtNi41LDAuOS05LjgsMWwtMC42LDBsLTAuNSwwbC0xLjEsMGwtMS42LDBsLTAuOCwwCgljMC40LDAtMC4xLDAtMC4xLDBsLTAuMywwYy0xLjgsMC0zLjUtMC4xLTUuMy0wLjNjLTctMC41LTEzLjktMS44LTIwLjctMy43Yy02LjctMS45LTEzLjItNC42LTE5LjQtNy44CgljLTEyLjMtNi42LTIzLjQtMTUuNi0zMi0yNi41Yy00LjMtNS40LTguMS0xMS4zLTExLjItMTcuNGMtMy4xLTYuMS01LjYtMTIuNi03LjQtMTkuMWMtMS44LTYuNi0yLjktMTMuMy0zLjQtMjAuMWwtMC4xLTEuM2wwLTAuMwoJbDAtMC4zbDAtMC42bDAtMS4xbDAtMC4zbDAtMC40bDAtMC44bDAtMS42bDAtMC4zYzAsMCwwLDAuMSwwLTAuMWwwLTAuNmMwLTAuOCwwLTEuNywwLTIuNWMwLjEtMy4zLDAuNC02LjgsMC44LTEwLjIKCWMwLjQtMy40LDEtNi45LDEuNy0xMC4zYzAuNy0zLjQsMS41LTYuOCwyLjUtMTAuMmMxLjktNi43LDQuMy0xMy4yLDcuMS0xOS4zYzUuNy0xMi4yLDEzLjEtMjMuMSwyMi0zMS44YzIuMi0yLjIsNC41LTQuMiw2LjktNi4yCgljMi40LTEuOSw0LjktMy43LDcuNS01LjRjMi41LTEuNyw1LjItMy4yLDcuOS00LjZjMS4zLTAuNywyLjctMS40LDQuMS0yYzAuNy0wLjMsMS40LTAuNiwyLjEtMC45YzAuNy0wLjMsMS40LTAuNiwyLjEtMC45CgljMi44LTEuMiw1LjctMi4yLDguNy0zLjFjMC43LTAuMiwxLjUtMC40LDIuMi0wLjdjMC43LTAuMiwxLjUtMC40LDIuMi0wLjZjMS41LTAuNCwzLTAuOCw0LjUtMS4xYzAuNy0wLjIsMS41LTAuMywyLjMtMC41CgljMC44LTAuMiwxLjUtMC4zLDIuMy0wLjVjMC44LTAuMSwxLjUtMC4zLDIuMy0wLjRsMS4xLTAuMmwxLjItMC4yYzAuOC0wLjEsMS41LTAuMiwyLjMtMC4zYzAuOS0wLjEsMS43LTAuMiwyLjYtMC4zCgljMC43LTAuMSwxLjktMC4yLDIuNi0wLjNjMC41LTAuMSwxLjEtMC4xLDEuNi0wLjJsMS4xLTAuMWwwLjUtMC4xbDAuNiwwYzAuOS0wLjEsMS43LTAuMSwyLjYtMC4ybDEuMy0wLjFjMCwwLDAuNSwwLDAuMSwwbDAuMywwCglsMC42LDBjMC43LDAsMS41LTAuMSwyLjItMC4xYzIuOS0wLjEsNS45LTAuMSw4LjgsMGM1LjgsMC4yLDExLjUsMC45LDE3LDEuOWMxMS4xLDIuMSwyMS41LDUuNiwzMSwxMC4zCgljOS41LDQuNiwxNy45LDEwLjMsMjUuMywxNi41YzAuNSwwLjQsMC45LDAuOCwxLjQsMS4yYzAuNCwwLjQsMC45LDAuOCwxLjMsMS4yYzAuOSwwLjgsMS43LDEuNiwyLjYsMi40YzAuOSwwLjgsMS43LDEuNiwyLjUsMi40CgljMC44LDAuOCwxLjYsMS42LDIuNCwyLjVjMy4xLDMuMyw2LDYuNiw4LjYsMTBjNS4yLDYuNyw5LjQsMTMuNSwxMi43LDE5LjljMC4yLDAuNCwwLjQsMC44LDAuNiwxLjJjMC4yLDAuNCwwLjQsMC44LDAuNiwxLjIKCWMwLjQsMC44LDAuOCwxLjYsMS4xLDIuNGMwLjQsMC44LDAuNywxLjUsMS4xLDIuM2MwLjMsMC44LDAuNywxLjUsMSwyLjNjMS4yLDMsMi40LDUuOSwzLjMsOC42YzEuNSw0LjQsMi42LDguMywzLjUsMTEuNwoJYzAuMywxLjQsMS42LDIuMywzLDIuMWMxLjUtMC4xLDIuNi0xLjMsMi42LTIuOEMzNDIuNiwxNzAuNCwzNDIuNSwxNjYuMSwzNDIsMTYxLjJ6Ii8+Cjwvc3ZnPgo=) center/contain no-repeat}
+.elg {display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 12.5px; color: var(--mu)}
+.elg > span {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap}
+.elg i, #tp .dot {display: inline-block; flex: none; width: 12px; border-top: 2px solid var(--l)}
+.elg .hst i, #tp .dot.hst {border-top-style: dashed}
+.elg .tkk i, #tp .dot.tkk {width: 0; height: 9px; border-top: 0; border-left: 2px solid var(--l); margin: 0 5px}
+.elg .sep {margin-left: 14px}
+.ecs {display: grid; grid-template-columns: repeat(var(--c, 4), minmax(0, 1fr)); gap: 14px 24px; margin-top: 10px; font-variant-numeric: tabular-nums}
+.et {display: flex; align-items: baseline; gap: 8px; font-size: 13px; height: 20px; white-space: nowrap; overflow: hidden}
+.et > span {color: var(--mu); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis}
+.eg {display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; margin-top: 4px}
+.eg .ya {display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 11px; line-height: 1; color: var(--mu); height: 96px; min-width: 24px}
+.eg .xa {grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--mu); padding-top: 3px}
+.plot {position: relative; height: 96px; background: linear-gradient(var(--ln), var(--ln)) 0 50%/100% 1px no-repeat; border: solid var(--ln); border-width: 1px 0; cursor: crosshair}
+.plot svg {position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none}
+.plot .ln {fill: none; stroke: var(--l); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; transition: opacity .1s}
+.plot .ln.hst {stroke-dasharray: 5 4}
+.plot .tk {fill: none; stroke: #c9871a; stroke-width: 2; vector-effect: non-scaling-stroke}
+.plot .cur {position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--mu); pointer-events: none}
+.plot .no {position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--mu)}
+.ecv:has(.ln.hi) .ln[data-n]:not(.hi) {opacity: .2}
+#tp.ect {width: auto; min-width: 240px}
+#tp.ect .rw span {display: inline-flex; align-items: center; gap: 7px}
+#tp.ect .rw small {display: block; font-weight: 400; color: var(--mu); font-size: 12px}
+@container rt (max-width: 760px) {.ecs {grid-template-columns: repeat(2, minmax(0, 1fr))}}
+#tp {font-variant-numeric: tabular-nums; position: fixed; z-index: 20; width: 348px; max-width: calc(100vw - 16px); background: #fff; color: var(--ink); border: 1px solid var(--lk); border-radius: 8px; box-shadow: 0 8px 28px #1f242b2e; padding: 12px 14px; pointer-events: none; font-size: 13px; line-height: 1.45}
+#tp h5 {margin: 0; font-size: 14px; display: flex; justify-content: space-between; gap: 12px}
+#tp h5 span {font-weight: 400; color: var(--mu); font-size: 13px}
+#tp .st {display: flex; gap: 22px; margin: 8px 0 10px; color: var(--mu)}
+#tp .st b {display: block; font-size: 19px; line-height: 1.2; color: var(--ink)}
+#tp .st b.hot {color: #a63d33}
+#tp p {margin: 8px 0 0}
+#tp .rw {display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; color: var(--mu)}
+#tp .rw b {color: var(--ink); font-weight: 600; text-align: right}
+.pcx {display: grid; grid-template-columns: auto 1fr; gap: 0 6px}
+.pcx .spk {height: 112px; background: linear-gradient(var(--ln), var(--ln)) 0 50%/100% 1px no-repeat, var(--bg); border: solid var(--ln); border-width: 1px 0}
+.pcx .spk polyline {stroke-width: 1.75}
+.pcx .ya {display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 11px; line-height: 1; color: var(--mu); height: 112px}
+.pcx .xa {grid-column: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--mu); padding-top: 3px}
+@media (prefers-reduced-motion: reduce) {.more, .tg::before {transition: none}}
+.jc .sub {display: block; font-weight: 400; font-size: 12.5px}
+.jc > div {padding: var(--cp); min-width: 0; overflow-wrap: anywhere}
+.jc .t {color: var(--mu); font-size: 12.5px; display: block}
+.jc > div > b {font-weight: 600}
+.cmdl {display: flex; gap: 8px; align-items: center; margin: 4px 0 10px}
+.cmdl code {flex: 1; min-width: 0; white-space: pre; overflow-x: auto; background: color-mix(in srgb, var(--mu) 9%, var(--pn)); border-radius: 4px; padding: 7px 10px}
+.jc .cmdl {margin: 3px 0 0}
+pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d2029; color: #d5d8de; color-scheme: dark; border: 1px solid #1d2029; border-radius: var(--r); padding: 10px 12px; margin: 0; min-height: 160px; max-height: calc(100vh - 150px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8}
+/* A dark terminal in both themes. The severity of a line of a log: an error, a warning, a debug line, and the word INF */
+.out i {font-style: normal}
+.out .le {color: #ff8078}
+.out .lw {color: #e5b84b}
+.out .ld {color: #8b93a1}
+.out .li {color: #7fd492}
+.tabsr {display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--ln); margin: 4px 0 12px}
+.tabsr > button {background: none; border: 0; border-bottom: 3px solid transparent; padding: 7px 14px; font-weight: 600; color: var(--mu)}
+.tabsr > button[aria-pressed=true] {border-color: var(--ac); color: var(--ink)}
+.chkl {display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer}
+/* The preview has three columns. A group takes a column for each of its charts, so the small groups share a row */
+.pv {display: grid; gap: 18px 12px; grid-template-columns: repeat(3, minmax(0, 1fr))}
+.pv.flat {gap: 12px; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 24px) / 3)), 1fr))}
+.pg {display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: 6px; min-width: 0}   /* the titles of a row have the same height */
+.pg.n2 {grid-column: span 2}
+.pg.n3 {grid-column: span 3}
+.pgh {min-width: 0; overflow-wrap: anywhere}
+.pgh .sub {font-size: 12.5px; margin-top: 1px}
+.pgc {display: grid; gap: 12px; grid-template-columns: repeat(var(--c, 1), minmax(0, 1fr))}
+.pg.n2 .pgc {--c: 2}
+.pg.n3 .pgc {--c: 3}
+@container rt (max-width: 820px) {.pv {grid-template-columns: repeat(2, minmax(0, 1fr))} .pg.n3 {grid-column: span 2} .pg.n3 .pgc {--c: 2}}
+@container rt (max-width: 540px) {.pv {grid-template-columns: minmax(0, 1fr)} .pg.n2, .pg.n3 {grid-column: span 1} .pg .pgc {--c: 1}}
+.pc {padding: var(--cp); min-width: 0; cursor: pointer;
+  display: grid; grid-row: span 4; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); row-gap: 0}  /* the charts of a row begin at the same height */
+.pc:hover {border-color: var(--lk)}
+.pc.on {border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac)}
+.pc .h {display: flex; gap: 12px; align-items: baseline; justify-content: space-between; margin-bottom: 6px}
+.pc .h .big {font-size: 22px; line-height: 1.1; cursor: help; white-space: nowrap}
+.pc .h .nm {min-width: 0; overflow-wrap: anywhere}
+.pc .chs {margin-bottom: 6px}
+.pc .f {margin: 6px 0 8px; gap: 4px 10px}
+.pc .low {align-self: end}
+.gf {margin-left: auto; font-size: 12.5px; text-align: right}
+.dvb {position: relative; width: 90px; height: 12px; display: inline-block; background: linear-gradient(var(--lk), var(--lk)) center/1px 100% no-repeat}
+.dvb i {position: absolute; top: 1px; bottom: 1px; border-radius: 2px}
+
+/* comparison */
+.top {flex: none; background: var(--pn); border-bottom: 1px solid var(--ln); padding: 12px 16px}
+.top .bar + .bar {margin-top: 10px}
+/* The titles of the two tables of the list of jobs */
+.jt {font-size: 15px; margin: 16px 0 6px}
+.jt .mu {font-weight: 400; margin-left: 4px}
+/* The header of a comparison */
+.ct .crumb {margin-bottom: 2px}
+.ct .hdr.jh {margin: 0}
+.ct .cf {margin-top: 6px; gap: 6px 16px}
+.ct .cf .jf {margin: 0; flex: 1 1 320px}
+.cj {border: 1px solid var(--ln); border-radius: var(--cr); margin-top: 10px; background: var(--pn)}
+.cjh {display: flex; align-items: flex-start}
+.cj0 {display: flex; flex: 1; min-width: 0; gap: 6px 18px; align-items: flex-start; min-height: 42px; padding: 8px 0 6px 14px; cursor: pointer}
+.cj0 .tg {flex: none; line-height: 26px}
+.cj:hover {border-color: var(--lk)}
+.cj.open .tg::before {transform: translateY(-2px) rotate(45deg)}
+.cxs {display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0}
+.cx a {display: flex; gap: 5px; min-width: 0; white-space: nowrap}
+.cx .cxt {overflow: hidden; text-overflow: ellipsis; color: var(--ink)}
+.cx {max-width: 100%; min-width: 0; display: inline-flex; gap: 7px; align-items: center; padding: 2px 6px 2px 2px; border-radius: 6px; position: relative}
+.cxs.many .cx {max-width: 280px}
+.cx .grip {position: absolute; inset: 0; width: 100%; opacity: 0; padding: 0}
+.cx .grip:focus-visible {opacity: 1; position: static; width: auto}
+.cx a, .cx .jb {position: relative; z-index: 1}
+.cx .jb {pointer-events: none}
+.cjb {padding: 0 14px 10px}
+.cjs {overflow-x: auto; container: jobs/inline-size}
+.cjt {display: grid; grid-template-columns: 120px repeat(var(--n), minmax(190px, 380px)); grid-template-rows: repeat(var(--r), auto); font-variant-numeric: tabular-nums}
+.cjl, .cjc {display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; min-width: 0; background: var(--pn)}
+.cjl {position: sticky; left: 0; z-index: 1; color: var(--mu)}
+.cjc dl {display: contents; margin: 0}
+.cjc dl > div {display: block}
+.cjc dt {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
+.cjc dd {margin: 0}
+.cjl > div, .cjn, .cjc dl > div {padding: 6px 10px; border-top: 1px solid var(--ln); overflow-wrap: anywhere; min-width: 0; position: relative}
+.cjl > div {padding-left: 2px}
+.cjl > :first-child, .cjc > .cjn {border-top: 0}
+.cjt a.c-w {color: var(--wo)}
+.cjt small {color: var(--mu); font-size: 13px}
+.cjn {display: flex; gap: 8px; align-items: flex-start}
+.nm2 {min-width: 0; flex: 1; padding-top: 1px}
+.cjn {cursor: grab}
+.cjn .ic {line-height: 0; padding: 4px; flex: none}
+.cjn .ic:hover {color: var(--wo)}
+.cjf {display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 8px 0 4px}
+/* The jobs are cards when their columns do not fit */
+@container jobs (max-width: 300px) {
+  .cjt.n1 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n1 .cjl {display: none}
+  .cjt.n1 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n1 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n1 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+@container jobs (max-width: 480px) {
+  .cjt.n2 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n2 .cjl {display: none}
+  .cjt.n2 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n2 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n2 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+@container jobs (max-width: 680px) {
+  .cjt.n3 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n3 .cjl {display: none}
+  .cjt.n3 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n3 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n3 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+@container jobs (max-width: 870px) {
+  .cjt.n4 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n4 .cjl {display: none}
+  .cjt.n4 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n4 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n4 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+@container jobs (max-width: 1060px) {
+  .cjt.n5 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n5 .cjl {display: none}
+  .cjt.n5 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n5 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n5 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+.cst {white-space: nowrap}
+.cst i {display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--mu); margin-right: 7px}
+.cst.g i {background: var(--be)} .cst.w i {background: var(--wo)} .cst.n i {background: var(--no)} .cst.u i {background: #4a78b5}
+.cja {flex: none; padding: 6px 8px 0 4px}
+.cja .pk > .ic {line-height: 0; padding: 7px; color: var(--ac)}
+.cja .pk > .ic:hover, .cja .pk > .ic[aria-expanded=true] {background: var(--sel)}
+.chip > .j, .chip b {min-width: 0; overflow-wrap: anywhere}
+.chip a, .chip .ic {flex: none}
+.chip {display: flex; gap: 7px; align-items: center; border: 1px solid var(--ln); border-radius: var(--r); padding: 3px 4px 3px 8px; min-height: var(--ch); max-width: 100%}
+.lf {width: clamp(230px, var(--w), 50%); flex: none; overflow: auto; background: var(--pn)}
+.lf.mini {width: 64px; overflow-x: hidden; border-right: 1px solid var(--ln)}
+.flt {position: sticky; top: 0; z-index: 1; background: var(--pn); padding: 10px 12px; border-bottom: 1px solid var(--ln)}
+.flt .bar {gap: 5px}
+.flt input {width: 100%; margin-top: 8px}
+.gi {padding: 9px 12px 10px; border-bottom: 1px solid var(--ln); cursor: pointer; border-left: 3px solid transparent}
+.gi:hover {background: color-mix(in srgb, var(--sel) 45%, var(--pn))}
+.gi.on {background: var(--sel); border-left-color: var(--ac)}
+.gi .l1 {display: flex; gap: 10px; justify-content: space-between; align-items: baseline}
+.gi .l2 {display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin-top: 5px; min-height: 20px}
+.mi {display: block; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--ln); border-left: 3px solid transparent; padding: 7px 4px 7px 1px; text-align: center; font-weight: 600}
+.mi:hover {background: color-mix(in srgb, var(--sel) 60%, var(--pn))}
+.mi.on {background: var(--sel); border-left-color: var(--ac)}
+.mi .bars {display: flex; gap: 1px; margin: 4px 6px 0}
+.mi .bars i {flex: 1; height: 5px; border-radius: 1px; background: color-mix(in srgb, var(--mu) 25%, var(--pn))}
+.mi .er {display: inline-block; margin-top: 3px; padding: 0 6px; font-size: 11px}
+.stp {display: inline-flex; gap: 2px}
+.stp > * {display: grid; place-items: center; width: 23px; height: 19px; padding: 0; border: 0; border-radius: 3px; font: 700 11px/1 system-ui, sans-serif; color: var(--ink); background: color-mix(in srgb, var(--mu) 11%, var(--pn))}
+.stp > .jb {width: 23px; height: 19px; border-radius: 3px; background: color-mix(in srgb, var(--c) 24%, var(--pn)); color: color-mix(in srgb, var(--c) 58%, var(--ink))}
+.stp button {cursor: pointer}
+.stp button:hover {outline: 1px solid var(--ink)}
+.stp .on {outline: 2px solid var(--ink) !important}
+.zn {display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; margin: 12px 0 4px}
+.zn button {background: var(--pn); border: 1px solid var(--ln); border-radius: var(--cr); padding: 5px 6px; display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; justify-content: center; min-width: 0; font-size: 12.5px}
+.zn button:hover {border-color: var(--ink)}
+.zn button[aria-pressed=true] {border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--sel)}
+.charts {display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; margin: 12px 0}
+.cc {padding: var(--cp); min-width: 0; display: flex; flex-direction: column}
+.cc.on {border-color: var(--ac)}
+.cc .ct {display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; justify-content: space-between; padding: 0 4px 6px}
+.tabs {display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0}
+.tabs button {background: none; border: 1px solid var(--ln); border-radius: var(--r); padding: 4px 9px; display: flex; gap: 7px; align-items: center}
+.tabs button[aria-pressed=true] {border-color: var(--ink); background: var(--sel); font-weight: 600}
+
+/* the running test, the last and the executed ones */
+.now {padding: 10px 14px; margin-bottom: 14px}
+.now code {display: block; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px var(--mono); color: var(--mu)}
+.now > .sm {margin-top: 4px}
+.last {display: flex; flex-wrap: wrap; column-gap: 6px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--ln); padding: 7px 4px; overflow-wrap: anywhere}
+.last .sm {flex-basis: 100%}
+.last:hover {background: color-mix(in srgb, var(--ac) 9%, transparent)}
+.last.on {background: var(--sel)}
+
+/* charts */
+.abt h4, .abf {margin: 12px 0 2px; font-size: 13px}
+/* The logs of a test */
+.tlg h4 {margin: 14px 0 2px; font-size: 13px}
+.tlg .lgh {margin-top: 6px; gap: 8px}
+.tlg .lg {max-height: 280px; margin-top: 4px}
+.abf {margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--ln)}
+.abt {overflow-wrap: anywhere}
+.abt .cmdl {align-items: flex-start}
+.abt .cmdl code {white-space: pre-wrap; max-height: 8em; overflow: auto}
+.ch {cursor: pointer}
+.ch.st {cursor: default}
+.side .onch {margin: 10px 0 4px; padding: 6px 4px 2px; border: 1px solid var(--ln); border-radius: 8px}
+.ch svg {display: block}
+.ch text {fill: var(--mu); font-size: 11.5px}
+.ch .lt {fill: var(--ink); font-weight: 700; font-size: 12px}
+.ch .gl {stroke: var(--ln)}
+.ch .zl {stroke: var(--ln); stroke-dasharray: 2 3}
+.ch .sr {fill: none; stroke-width: 2; stroke-linejoin: round}
+.ch .cj {stroke-width: 2.75}                       /* the compared jobs: the light colours need a thicker line */
+.ch .ds {stroke-dasharray: 5 4}
+.ch .bd {fill: color-mix(in srgb, var(--mu) 17%, transparent)}
+.ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent)}
+.ch .zb {stroke: color-mix(in srgb, var(--ac) 28%, var(--pn))}   /* the left and the right side of the selected zone */
+.ch .xh, .ch .cu {stroke: var(--mu)}
+.ch .xh {opacity: 0}
+.ch .pt {stroke: var(--pn); stroke-width: 2}
+#tip {position: fixed; z-index: 50; background: #15191d; color: #fff; border-radius: 6px; padding: 8px 11px; font-size: 12.5px; pointer-events: none; max-width: 330px}
+#tip.jt {max-width: min(420px, calc(100vw - 12px)); min-width: 220px; padding: 10px 13px; border-radius: 8px; box-shadow: 0 8px 28px #0005}
+#tip.jt p {display: flex; gap: 9px; align-items: flex-start; margin: 0 0 7px; color: #fff; font-size: 13.5px; overflow-wrap: anywhere}
+#tip.jt div span {color: #a9b3bb; flex: none}
+#tip.jt div b {font-weight: 500; text-align: right; overflow-wrap: anywhere}
+#tip p {margin: 0 0 4px; color: #c4ccd2}
+#tip div {display: flex; justify-content: space-between; gap: 18px}
+#tip b {font-variant-numeric: tabular-nums}
+#toast {position: fixed; z-index: 60; left: 50%; bottom: 26px; transform: translateX(-50%); background: #15191d; color: #fff; border-radius: 6px; padding: 9px 16px; max-width: 90vw}
+
+/* dialogs, forms */
+.ov {position: fixed; inset: 0; background: #0a0e1288; display: grid; place-items: center; padding: 16px; overflow: auto; z-index: 5}
+.dlg {background: var(--pn); border: 1px solid var(--ln); border-radius: var(--cr); width: min(760px, 100%); max-height: 100%; overflow: auto; padding: 18px 22px; box-shadow: 0 12px 40px #0005}
+.dlg.xl {width: min(1100px, 100%)}
+.fld {display: block; margin: 12px 0}
+.fld > span:first-child {display: block; font-weight: 600; margin-bottom: 4px}
+.fld > .bar:first-child {display: flex}
+.fld input[type=text], .fld input[type=search], .fld textarea {width: 100%}
+.fld textarea {min-height: 120px; font-family: var(--mono); font-size: 12.5px; display: block; resize: vertical}
+.fld textarea.lnks {min-height: 58px}
+.two2 {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px}
+.opt {border: 1px solid var(--lk); border-radius: var(--cr); padding: 10px 12px; display: flex; gap: 9px; align-items: flex-start; cursor: pointer}
+.opt:has(input:checked) {border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); background: color-mix(in srgb, var(--sel) 60%, var(--pn))}
+.chk {display: flex; gap: 8px; margin: 5px 0}
+.pick {display: grid; gap: 3px; max-height: 190px; overflow: auto; border: 1px solid var(--ln); border-radius: var(--r); padding: 5px}
+.pick button {background: none; border: 0; border-radius: 4px; padding: 6px 8px; text-align: left}
+.pick button[aria-pressed=true] {background: var(--sel); font-weight: 600}
+.md {border: 1px solid var(--ln); border-radius: var(--cr); padding: 8px 12px; min-height: 60px; overflow-wrap: anywhere}
+.md p, .md ul, .md pre {margin: 0 0 8px}
+.pager {justify-content: flex-end; margin-top: 12px}
+details > summary {cursor: pointer}
+
+@container rt (max-width: 1000px) {.hide0 {display: none}}
+@container rt (max-width: 860px) {.hide1 {display: none}}
+@container rt (max-width: 560px) {.hide2 {display: none}}
+@container rt (max-width: 700px) {.charts {grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr))}}
+@container rt (max-width: 460px) {
+  .charts {grid-template-columns: minmax(0, 1fr)}
+  .zn button {font-size: 11px; padding: 4px 2px}
+}
+@container m (max-width: 820px) {
+  .shr {display: block; overflow: auto}
+  .page, .rt {overflow: visible}
+  .hd {display: none}
+  .lf, .lf.mini {width: auto; max-height: 300px; border-right: 0}
+  .lf.mini {display: flex; overflow-x: auto; max-height: none}
+  .lf.mini .mi {width: auto; min-width: 52px; border-bottom: 0}
+  .side, .side.two {position: absolute; inset: auto 0 0; width: auto; max-height: 72%; border-top: 2px solid var(--ac); box-shadow: 0 -8px 30px #0005; z-index: 3}
+  .top {max-height: 45%; overflow: auto}
+  .top:has(.cj.open) {max-height: 75%}
+}
+
+/* The tables of the jobs: the same widths in all of them. The title takes the rest, and the other texts shrink before it */
+.jobs table {table-layout: fixed; min-width: 1228px}
+.jobs .w-pick {width: 38px} .jobs .w-id {width: 72px} .jobs .w-n {width: 84px} .jobs .w-log {width: 114px} .jobs .w-dur {width: 116px} .jobs .w-end {width: 148px}
+.jobs .w-env {width: clamp(120px, calc((100cqw - 700px) * .21), 260px)} .jobs .w-st {width: clamp(172px, calc((100cqw - 700px) * .25), 300px)}
+.jobs .wrap {min-width: 0}
+@container m (max-width: 1140px) {.jobs .w-log {width: 84px}}
+@container rt (max-width: 1000px) {.jobs table {min-width: 1086px}}
+@container rt (max-width: 860px) {.jobs table {min-width: 966px}}
+@container rt (max-width: 560px) {.jobs table {min-width: 818px}}
+
+/* running jobs */
+.jst {display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
+.m td .jst {display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap}
+.m td .jst .wr {white-space: normal; max-width: 36ch}
+.prg {display: inline-block; width: 92px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--mu) 20%, var(--pn)); overflow: hidden}
+.prg i {display: block; height: 100%; background: var(--ac)}
+
+/* environment of a job */
+.kv tr:first-child td {border-top: 0}
+
+/* chart tools: zoom, full screen */
+.tls {margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px}
+.tls .ic {display: grid; place-items: center; padding: 4px}
+.ch {user-select: none; -webkit-user-select: none}
+.ch .zr {fill: color-mix(in srgb, var(--ac) 18%, transparent); opacity: 0; pointer-events: none}
+.ov.full .dlg {width: min(1400px, 100%); height: min(820px, calc(100vh - 64px)); display: flex; flex-direction: column}
+.ov.full .ch {flex: 1 1 auto; min-height: 200px}
+
+/* selector of a job */
+.pk {position: relative; display: inline-block; max-width: 100%}
+.pk > .b {max-width: 100%; overflow: hidden; text-overflow: ellipsis}
+.pop {position: absolute; right: 0; top: calc(100% + 4px); z-index: 4; width: min(460px, 88vw); background: var(--pn); border: 1px solid var(--lk); border-radius: var(--cr); box-shadow: 0 8px 28px #0004; padding: 8px; display: grid; gap: 6px}
+.top .pop {right: auto; left: 0}
+.cja .pop {left: auto; right: 0}
+.dlg .pk {display: block}
+.dlg .pop {position: static; width: auto; box-shadow: none; margin-top: 4px}
+.pop .pick {max-height: 320px; border: 0; padding: 0}
+.pop .pick button {overflow-wrap: anywhere}
+.pop .pick button span {display: block}
+.pop .pick button:hover {background: color-mix(in srgb, var(--sel) 55%, var(--pn))}
+.pop .pick button[aria-selected=true] {background: var(--sel)}
+.pop .gt {padding: 6px 8px 2px; font-weight: 600}
+
+/* drag and drop */
+.dnd {display: contents}
+.grip {background: none; border: 0; padding: 0 3px; color: var(--mu); cursor: grab; touch-action: none}
+[data-job]:has(.grip) {cursor: grab}
+.mv, .mv * {cursor: grabbing !important}
+/* The moved job follows the pointer above the others, which slide to their new places */
+.mv {outline: 2px solid var(--ac); background: var(--sel); position: relative; z-index: 5; pointer-events: none; box-shadow: 0 8px 22px #1b263240; opacity: .96}
+@media (prefers-reduced-motion: reduce) {[data-job] {transition: none !important}}
+/* A comparison: which job is better on a chart, and the mark of unsaved changes */
+.win {white-space: nowrap; font-size: 12.5px; font-weight: 600}
+.uns {gap: 6px}
+.jrow {margin: 4px 0; flex-wrap: nowrap; border-radius: var(--r)}
+.lrow {flex-wrap: nowrap; margin-bottom: 6px}
+.m .lrow input:first-child {width: 34%}
+
+/* bookings of the hosts */
+.m input[type=datetime-local] {background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); width: 100%}
+.tl {padding: var(--cp); margin-bottom: 12px}
+.tgr {display: grid; grid-template-columns: minmax(110px, max-content) minmax(560px, 1fr); margin-top: 8px}
+.tgr > * {border-top: 1px solid var(--ln)}
+.tgr > :nth-child(-n+2) {border: 0}
+.tld {display: grid; grid-template-columns: repeat(11, 1fr); color: var(--mu); font-size: 12px}
+.tld span {padding: 0 4px 3px; white-space: nowrap; overflow: hidden}
+.tld .now {color: var(--ink); font-weight: 700}
+.tlh {padding: 5px 14px 5px 0; max-width: 260px; overflow-wrap: anywhere}
+.tlh span {display: block}
+.tlr {position: relative; min-height: 32px; background: repeating-linear-gradient(90deg, var(--ln) 0 1px, transparent 1px calc(100% / 11))}
+.lk {position: absolute; top: 4px; height: 24px; border: 0; border-radius: 4px; padding: 0 7px; font-size: 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.lk.sql {border-top-left-radius: 0; border-bottom-left-radius: 0}
+.lk.sqr {border-top-right-radius: 0; border-bottom-right-radius: 0}
+.lk.past {opacity: .65}
+.lk:hover {outline: 2px solid var(--ink)}
+.nowl {position: absolute; top: 0; bottom: 0; width: 2px; background: var(--wo); pointer-events: none}
+.lkb {border: 0; max-width: 200px; overflow: hidden; text-overflow: ellipsis}
+
+/* narrow screens: the list of jobs takes the width of the page */
+.hdr, .top {position: relative}
+@media (max-width: 820px) {
+  .pk {position: static}
+  .pop, .top .pop {left: 0; right: 0; top: auto; width: auto; max-width: 460px}
+  .top .pop {left: 12px; right: 12px}
+  .top:has(.pop), .top:has(.menu[open]) {overflow: visible; z-index: 4}
+}
+</style>
+<style>
+/* The frame around the mocks, it is not a part of them */
+.g-bar{display:flex;gap:4px;align-items:center;background:#15191d;color:#cfd6db;padding:5px 12px;overflow-x:auto;flex:none}
+.g-bar button{background:none;border:0;color:#cfd6db;padding:4px 10px;border-radius:5px;white-space:nowrap;font-size:13px}
+.g-bar button:hover{background:#2b3238}
+.g-bar button[aria-current]{background:#fff;color:#15191d;font-weight:600}
+.g-note{display:flex;flex-wrap:wrap;gap:2px 22px;padding:7px 16px;background:#fff8e6;border-bottom:1px solid #e6d9b4;font-size:13px;flex:none}
+.g-note b{font-weight:600}
+.g-stage{flex:1;min-height:0;display:flex;flex-direction:column}
+.g-over{flex:1;overflow:auto;padding:24px 28px 60px}
+.g-over h1{font-size:24px;margin:0 0 6px}.g-over>p{max-width:860px;margin:0 0 18px}
+.g-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:18px}
+.g-card{background:#fff;border:1px solid var(--lk);border-radius:8px;overflow:hidden;padding:0;text-align:left;display:flex;flex-direction:column}
+.g-card{cursor:pointer}.g-card:hover,.g-card:focus-visible{border-color:var(--ink)}
+.g-th{height:226px;overflow:hidden;position:relative;border-bottom:1px solid var(--ln);background:var(--bg);width:100%}
+.g-th>div{width:1280px;height:900px;transform-origin:0 0;display:flex;flex-direction:column;pointer-events:none}
+.g-tx{padding:10px 14px 13px;display:block}.g-tx b{font-size:15px}.g-tx span{display:block;margin-top:3px}
+.g-tw{overflow-x:auto;background:#fff;border:1px solid var(--ln);border-radius:8px;margin-top:26px}
+.g-tw table{border-collapse:collapse;width:100%;min-width:900px}
+.g-tw th,.g-tw td{text-align:left;vertical-align:top;padding:8px 14px;border-top:1px solid var(--ln)}
+.g-tw thead th{border:0;color:var(--mu);font-weight:500}
+
+/* What the Home page adds to the styles of Jobs and Comparisons */
+.h2c{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 20px;align-items:start}
+.m h3.jt{margin:18px 0 6px}
+.jt .sp{font-weight:400;font-size:13px}
+.jt.bar{gap:8px}
+.kn{white-space:nowrap;width:1%}
+.act{display:flex;align-items:flex-end;gap:3px;height:92px;border-bottom:1px solid var(--lk);margin-top:10px}
+.act>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
+.act i{display:block;background:var(--j1);border-radius:2px 2px 0 0}.act i.p{background:var(--wo)}
+.xa{display:flex;justify-content:space-between;font-size:12px;color:var(--mu);padding-top:4px}
+.lg2 i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--j1)}.lg2 i.p{background:var(--wo)}
+.prg.lng{width:100%;height:8px;border-radius:4px}
+.lv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lv>.pn{padding:14px 18px;min-width:0}
+.hh{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.pr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pr>.pn{padding:14px 18px;min-width:0}
+.pr .ms{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:12px 0 8px}
+.pr .srow{display:grid;grid-template-columns:minmax(0,1fr) auto 88px;gap:12px;align-items:center;border-top:1px solid var(--ln);padding:7px 0}
+.rs{display:inline-flex;gap:2px}
+.rc{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:4px;border:0;padding:0;font:700 11px/1 system-ui,sans-serif;background:color-mix(in srgb,var(--mu) 7%,var(--pn));color:var(--mu)}
+.rc.g{background:color-mix(in srgb,var(--be) 17%,var(--pn));color:var(--be)}
+.rc.w{background:color-mix(in srgb,var(--wo) 20%,var(--pn));color:var(--wo)}
+.rc.x{background:var(--wo);color:#fff}.rc.n{background:color-mix(in srgb,var(--no) 18%,var(--pn));color:var(--no)}
+.rc.u{background:#e3ebf5;color:#2b4f80}.rc.f{background:color-mix(in srgb,var(--be) 80%,var(--ink));color:#fff}
+.mx td,.mx th{padding:5px 3px;text-align:center}.mx td:first-child,.mx th:first-child{text-align:left;padding-left:12px;width:240px}
+.mx .rc{width:100%;min-width:30px;height:30px;font-size:13px}.mx button.rc:hover{outline:1px solid var(--ink)}.mx .rc.on{outline:2px solid var(--ink)!important}
+.mx .we{background:color-mix(in srgb,var(--mu) 5%,var(--pn))}
+.mx td:last-child,.mx th:last-child{text-align:right;padding-right:12px}
+.key{display:flex;flex-wrap:wrap;gap:5px 16px;font-size:12.5px;color:var(--mu);margin-top:10px}.key>span{display:inline-flex;gap:6px;align-items:center}
+.dig{max-width:800px}.dig .it{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:20px;padding:12px 16px;border-top:1px solid var(--ln);align-items:center}
+.dig .it:first-child{border:0}.dig p{margin:0}.dig .lead{font-size:17px;line-height:1.5;margin:0 0 6px}
+.dig h3{margin:22px 0 6px}
+.gt2{display:grid;grid-template-columns:150px minmax(700px,1fr)}
+.gt2>*{border-top:1px solid var(--ln)}.gt2>:nth-child(-n+2){border:0}
+.gt2 .nmh{padding:9px 12px 9px 0}
+.lane{position:relative;min-height:58px;background:repeating-linear-gradient(90deg,var(--ln) 0 1px,transparent 1px calc(100%/12))}
+.lane .lk{top:5px;height:22px;line-height:22px}.lane .lk.l2{top:31px}
+.lk.J{background:color-mix(in srgb,var(--mu) 16%,var(--pn))}.lk.R{background:var(--ac);color:#fff}
+.lk.E{background:repeating-linear-gradient(135deg,#d5e4f2 0 6px,#e9f1f8 6px 12px);color:#2b4f80}
+.lk.W{background:#fbf0d5;color:#7a5200;border:1px dashed #b98a2c;line-height:20px}.lk.B{background:color-mix(in srgb,var(--j5) 17%,var(--pn));color:var(--j5)}
+.lk.X{background:color-mix(in srgb,var(--wo) 16%,var(--pn));color:var(--wo)}
+.hrs{display:grid;grid-template-columns:repeat(12,1fr);color:var(--mu);font-size:12px}.hrs b{color:var(--ink)}
+.dvb.wd{width:190px;height:14px}
+.lau{max-width:780px;margin:5vh auto 0}.m .lau input[type=search]{height:48px;font-size:17px;width:100%;padding:0 16px;border-radius:8px}
+.lau .q{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 20px}
+.lau .two2{gap:0 18px}
+.ph2{display:grid;place-items:center;min-height:190px;border:1px dashed var(--lk);border-radius:var(--cr);background:none;color:var(--mu)}
+.ibx .lf{--w:400px;border-right:1px solid var(--ln)}
+.ch .dt{fill:var(--ac)}.ch .bad{fill:var(--wo)}
+@media(max-width:900px){.h2c,.pr,.lv{grid-template-columns:minmax(0,1fr)}.dig .it{grid-template-columns:1fr}}
+.g-tx .v{display:inline-block;margin:0 0 0 6px}
+</style>
+</head>
+<body>
+<nav class="g-bar" id="bar" aria-label="Options"></nav>
+<div class="g-note" id="note" hidden></div>
+<div class="g-stage" id="stage"></div>
+<div id="tip" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+/* ---------- The sample data: invented, but the parts agree with each other ---------- */
+const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const T = 13, NOW = 11.75, nf = v => v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1);
+const day = d => `${13 + d} Dec`, wd = d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d % 7];
+const hm = h => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const dur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+const pl = (n, s) => `${nf0(n)} ${s}${n === 1 ? '' : 's'}`, nf0 = n => n.toLocaleString('en-US');
+const ST = {g: ['Clean', 'g', '✓'], s: ['Slower', 'w', '↓'], f: ['Faster', 'f', '↑'], e: ['Errors', 'x', '✕'], a: ['Aborted', 'x', '!'], c: ['Cancelled', 'n', '–'], r: ['Running', 'u', '▸'], p: ['Paused', 'n', '‖'], w: ['Waiting', 'n', '…']};
+const SU = [
+  {k: 'os', p: 'Order API', s: 'orders', pr: 'small', h: 'perf-01', t: 640, run: 'ggggggggggggss', at: 1, d: 42},
+  {k: 'ol', p: 'Order API', s: 'orders', pr: 'large', h: 'perf-02', t: 1280, run: '.g.g.g.g.g.g.r', at: 8.08, d: 355},
+  {k: 'qs', p: 'Message Queue', s: 'queue', pr: 'small', h: 'perf-01', t: 360, run: 'gggggggegggggp', at: 3, d: 48},
+  {k: 'ql', p: 'Message Queue', s: 'queue', pr: 'large', h: 'perf-03', t: 480, run: '..g..g..g..g.e', at: .5, d: 190},
+  {k: 'ss', p: 'Search', s: 'search', pr: 'small', h: 'perf-01', t: 300, run: 'gggggggggggggf', at: 2, d: 31},
+  {k: 'sl', p: 'Search', s: 'search', pr: 'large', h: 'perf-03', t: 600, run: 'g...g...g...ca', at: 4, d: 150},
+  {k: 'ts', p: 'Object Storage', s: 'storage', pr: 'small', h: 'perf-04', t: 220, run: 'gggagggggcgggg', at: 2, d: 55},
+  {k: 'tg', p: 'Object Storage', s: 'storage-growth', pr: 'large', h: 'perf-02', t: 1500, run: '......g......w', at: 9.5, d: 380}];
+const VER = {'Order API': d => `4.12.${301 + d}`, 'Message Queue': d => `2.7.${88 + d}`, Search: d => `9.3.${40 + d}`, 'Object Storage': d => `1.18.${12 + d}`};
+const by = k => SU.find(s => s.k === k), nameOf = s => `${s.p}, ${s.s === 'storage-growth' ? 'growth, ' : ''}${s.pr}`;
+const J = [];
+SU.forEach(s => [...s.run].forEach((c, d) => { if (c === '.') return; const now = d === T, at = now && s.k === 'qs' ? 10.87 : s.at;
+  J.push({s, d, c, at, m: c === 'a' ? (now ? 26 : 3) : c === 'c' ? 11 : 'rpw'.includes(c) ? Math.round((NOW - at) * 60) : s.d, err: c === 'e' ? (now ? 12 : 3) : 0, sv: c === 'e' && now ? 14 : 0}); }));
+J.sort((a, b) => a.d - b.d || a.at - b.at).forEach((j, i) => j.id = 412 - J.length + 1 + i);
+const job = (k, d = T) => J.find(j => j.s.k === k && j.d === d), last = k => J.filter(j => j.s.k === k && !'rpwc'.includes(j.c)).pop();
+const ME = [
+  ['os', 'Create order, 64 workers: rate', 'orders/sec', 1, 2410, d => d > 11 ? .85 : 1], ['os', 'Create order, 64 workers: latency', 'ms, p95', 0, 18, d => d > 11 ? 1.24 : 1],
+  ['qs', 'Publish, 8 producers: rate', 'messages/sec', 1, 48200, () => 1], ['qs', 'Deliver, 64 consumers: latency', 'ms, p95', 0, 6.2, () => 1],
+  ['ss', 'Full text query, 64 clients: latency', 'ms, p95', 0, 41, d => d > 12 ? .82 : 1], ['ss', 'Index documents: rate', 'docs/sec', 1, 12400, () => 1],
+  ['ts', 'Put 1 MB objects: rate', 'objects/sec', 1, 910, () => 1], ['ts', 'List a bucket, 100K objects: latency', 'ms, p95', 0, 88, () => 1]
+].map(([k, n, u, hi, b, f], i) => { const s = by(k), v = [...s.run].map((c, d) => 'gsf'.includes(c) ? b * f(d) * (1 + .018 * Math.sin(d * 2.3 + i * 1.7) + .01 * Math.cos(d * 5.1 + i)) : null);
+  const h = v.filter(x => x !== null), z = h[h.length - 1], u5 = h.slice(-6, -1).sort((a, b) => a - b)[2], ch = (z / u5 - 1) * 100; return {k, n, u, hi, v, z, u5, ch, good: hi ? ch > 0 : ch < 0}; });
+const m0 = (k, i) => ME.filter(m => m.k === k)[i];
+/* tests that changed more than 10% against the usual result: the ones with a chart above, and a few more */
+const MOV = [...ME.filter(m => Math.abs(m.ch) > 10).map(m => [m.k, m.n, m.u, m.hi, m.u5, m.z]),
+  ['os', 'Create order, 8 workers: rate', 'orders/sec', 1, 1130, 982], ['os', 'Create order, 1 worker: latency', 'ms, p95', 0, 5.2, 7.1], ['os', 'Change an order, 64 workers: latency', 'ms, p95', 0, 21.4, 24.9],
+  ['os', 'Cancel an order, 8 workers: rate', 'orders/sec', 1, 870, 769], ['ss', 'Prefix query, 64 clients: latency', 'ms, p95', 0, 23.5, 18.1], ['ss', 'Full text query, 8 clients: latency', 'ms, p95', 0, 14.8, 12.6],
+  ['ql', 'Deliver, 256 consumers: rate', 'messages/sec', 1, 31400, 26900], ['ts', 'Delete objects, 8 clients: rate', 'objects/sec', 1, 1240, 1405]
+].map(([k, n, u, hi, a, b]) => { const ch = (b / a - 1) * 100; return {k, n, u, hi, a, b, ch, good: hi ? ch > 0 : ch < 0}; }).sort((x, y) => x.good - y.good || Math.abs(y.ch) - Math.abs(x.ch));
+const worst = MOV.filter(m => m.k === 'os' && !m.good)[0], REG = {os: 38, ss: 22};
+const PRB = [{id: 21, k: 'bug', t: 'Create order is slower after the new index', l: 'ORD-1482', n: 6, at: '1 day'}, {id: 19, k: 'rerun', t: 'Queue, 64 consumers: a noisy host', l: '', n: 2, at: '3 days'}, {id: 17, k: 'expected', t: 'Search uses more RAM because of the new cache', l: 'SRC-310', n: 9, at: '6 days'}];
+const CMP = [{id: 34, t: 'Order API 4.12.312 and 4.12.313, small', q: 'Solid', at: '3 h'}, {id: 33, t: 'Search, old and new cache', q: 'Solid', at: '1 day'}, {id: 32, t: 'Queue, small and large profiles', q: 'Weak', at: '2 days'}, {id: 31, t: 'Storage 1.18 and 1.17', q: 'Solid', at: '5 days'}];
+const HOST = [['perf-01', 'paused'], ['perf-02', 'busy'], ['perf-03', 'free'], ['perf-04', 'free'], ['perf-05', 'locked']];
+const AT = [
+  {k: 'Job', x: 1, j: job('sl'), t: `#${job('sl').id} Search, large`, r: 'aborted: the server is not ready after 60 s', at: 4.43},
+  {k: 'Job', x: 1, j: job('ql'), t: `#${job('ql').id} Message Queue, large`, r: `${job('ql').err} of ${by('ql').t} tests with errors, ${job('ql').sv} errors in the server log`, at: 3.67},
+  {k: 'Regression', x: 1, j: job('os'), t: 'Order API nightly, small', r: `${REG.os} of ${by('os').t} tests are worse by more than 10%, the worst by ${Math.abs(worst.ch).toFixed(0)}%: ${worst.n}`, at: 1.7},
+  {k: 'Host lock', x: 0, t: 'perf-05: debugging a kernel panic', r: 'locked longer than planned by Sam, the end was planned for 25 Dec 18:00', at: -6}];
+const act = Array.from({length: 14}, (_, d) => { const a = J.filter(j => j.d === d && !'rpw'.includes(j.c)), p = a.filter(j => 'ea'.includes(j.c)).length; return {n: a.length, p}; });
+
+/* ---------- Parts that the options share, in the markup of Jobs and Comparisons ---------- */
+const CH = []; let S = {o: 0, in: 0, inf: 'All', cell: ['os', 12], mv: 'All', q: ''};
+const ago = h => { const x = NOW - h; return x < 24 ? `${Math.floor(x)} h ago` : '1 day ago'; };
+const a = (t, c = '') => `<a href="#" class="${c}">${t}</a>`, btn = (t, c = '') => `<button class="b ${c}">${t}</button>`, v = (t, c = '') => `<span class="v ${c}">${t}</span>`;
+const pc = m => `${m.ch > 0 ? '+' : '−'}${Math.abs(m.ch).toFixed(0)}%`;
+const verdict = m => Math.abs(m.ch) < 5 ? v('Equal') : v(`${pc(m)}, ${m.good ? 'better' : 'worse'}`, m.good ? 'g' : 'w');
+const PCT = {ol: 62, qs: 41}, LEFT = {ol: '2 h 15 min left', qs: 'paused by Dana'};
+const jst = j => j.c === 'r' ? `<span class="jst"><span class="v u spin">Running, ${PCT[j.s.k]}%</span>${prg(PCT[j.s.k])}<span class="mu sm">${LEFT[j.s.k]}</span></span>`
+  : j.c === 'p' ? `<span class="jst"><span class="v q">Paused, ${PCT[j.s.k]}%</span>${prg(PCT[j.s.k])}<span class="mu sm">${LEFT[j.s.k]}</span></span>`
+  : j.c === 'w' ? `<span class="jst"><span class="v q">Waiting</span><span class="mu sm wr">for perf-02, which #${job('ol').id} uses</span></span>`
+  : j.c === 'e' ? `<span class="v w">${j.err} errors</span>` : j.c === 'a' ? v('Aborted', 'w') : j.c === 'c' ? v('Cancelled', 'q') : j.c === 's' ? v('Slower', 'w') : j.c === 'f' ? v('Faster', 'g') : '<span class="mu">Completed</span>';
+const prg = (p, c = '') => `<span class="prg ${c}"><i style="width:${p}%"></i></span>`;
+const hdr = (more = '', sub = '') => `<div class="hdr"><div class="ttl"><h1>Home</h1>${sub}</div><div class="bar acts">${more || '<input type="search" style="width:240px" placeholder="Find a job, suite, version, #" aria-label="Find">' + btn('Upload results')}</div></div>`;
+const live = () => ['ol', 'qs', 'tg'].map(k => job(k));
+const liveT = () => `<div class="pn tw"><table><thead><tr><th class="num">#</th><th>Title</th><th class="hide1">Env</th><th class="hide1">Product</th><th class="num hide2">Duration</th><th>Status</th></tr></thead><tbody>${live().map(j =>
+  `<tr class="rw"><td class="num nb">${j.id}</td><td class="wrap">${a(nameOf(j.s), 'nm')}<div class="mu sm">${j.s.s} 1, ${j.s.pr} profile</div></td><td class="hide1">${j.s.h}</td><td class="hide1">${j.s.p}<div class="mu sm">${VER[j.s.p](j.d)}</div></td><td class="num hide2">${j.c === 'w' ? `waits ${dur(j.m)}` : dur(j.m)}</td><td>${jst(j)}</td></tr>`).join('')}</tbody></table></div>`;
+const attT = () => `<div class="pn tw"><table><tbody>${AT.map(i => `<tr class="rw"><td class="kn">${v(i.k, i.x ? 'w' : 'n')}</td><td class="wrap">${a(i.t, 'nm')}<div class="mu sm">${i.r}</div></td><td class="num mu sm">${ago(i.at)}</td></tr>`).join('')}</tbody></table></div>`;
+const actC = () => { const mx = Math.max(...act.map(x => x.n)); return `<div class="pn pd"><div class="bar sm mu lg2"><span><i></i>without errors</span><span><i class="p"></i>with problems</span></div><div class="act">${act.map((x, d) =>
+  `<div data-tip="${wd(d)}, ${day(d)}|Finished jobs|${x.n}|With problems|${x.p}">${x.p ? `<i class="p" style="height:${x.p / mx * 100}%"></i>` : ''}${x.n - x.p ? `<i style="height:${(x.n - x.p) / mx * 100}%"></i>` : ''}</div>`).join('')}</div><div class="xa"><span>${day(0)}</span><span>today</span></div></div>`; };
+const KT = {bug: 'Bug', rerun: 'Rerun', expected: 'Expected'};
+const prbT = () => `<div class="pn tw"><table><tbody>${PRB.map(p => `<tr class="rw"><td class="kn"><b class="k-${p.k}">${KT[p.k]}</b></td><td class="wrap">${a(`#${p.id} ${p.t}`)}</td></tr>`).join('')}</tbody></table></div>`;
+const cmpT = () => `<div class="pn tw"><table><tbody>${CMP.map(c => `<tr class="rw"><td class="wrap">${a(`#${c.id} ${c.t}`)}</td><td class="num">${v(c.q, c.q === 'Solid' ? 'g' : 'n')}</td></tr>`).join('')}</tbody></table></div>`;
+const jt = (t, n = '', r = '') => `<h3 class="jt bar"><span>${t}${n !== '' ? ` <span class="mu">${n}</span>` : ''}</span>${r ? `<span class="sp">${a(r)}</span>` : ''}</h3>`;
+const rc = (c, tip = '', at = '') => c === '.' ? '<span class="rc" aria-label="No run"></span>' : `<span class="rc ${ST[c][1]}" ${tip ? `data-tip="${tip}"` : `title="${ST[c][0]}"`} ${at}>${ST[c][2]}</span>`;
+const tipOf = j => `#${j.id} ${nameOf(j.s)}|Status|${ST[j.c][0]}|Day|${wd(j.d)}, ${day(j.d)}|Version|${VER[j.s.p](j.d)}`;
+const chart = (m, h = 130, o = {}) => { CH.push({m, h, o}); return `<div class="ch" data-ch="${CH.length - 1}" style="height:${h}px"></div>`; };
+const chipB = (list, cur, key) => list.map(([t, n]) => `<button class="b sml" data-set="${key}" data-v="${t}" aria-pressed="${t === cur}">${t} ${n}</button>`).join('');
+const pb = () => `<div class="bar">${['Bug', 'Expected', 'Rerun'].map(t => `<button class="pill">${t}</button>`).join('')}</div>`;
+const page = h => `<div class="shr"><div class="page">${h}</div></div>`;
+const facts = () => `<div class="jf"><span class="c-w">${AT.length} need attention</span><span>1 job runs, 1 is paused, 1 waits</span><span>${act.slice(7).reduce((x, d) => x + d.n, 0)} jobs in 7 days</span><span>1 of 4 regressions is worse</span><span>2 of 5 hosts are free</span></div>`;
+const spkU = (seed, p, k, w, n, lim) => { const pts = Array.from({length: 40}, (_, i) => Math.max(3, Math.min(97, p + 9 * Math.sin(i * .9 + seed) + 5 * Math.sin(i * 2.7)))); const s = pts.map((y, i) => `${(i / 39 * 100).toFixed(1)},${(100 - y).toFixed(1)}`).join(' ');
+  return `<div class="sg k${k}" style="--w:${w}"><div class="spk"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="0,100 ${s} 100,100"/></svg></div><span class="lb"><b>${p}%</b><span class="nm">${n}</span></span></div>`; };
+const env = () => `<div class="bars">${[['CPU', 54, '4.3 of 8 given', [[1, 34, 1, 25, 'Client'], [2, 88, 2, 25, 'Server'], [3, 46, 3, 50, 'Database']]], ['RAM', 37, '8.9 of 24 GB given', [[4, 12, 1, 17, 'Client'], [5, 52, 2, 33, 'Server'], [6, 36, 3, 50, 'Database']]]].map(([n, p, x, l]) =>
+  `<div class="gr"><b>${n}</b><div class="trk">${l.map(q => spkU(...q)).join('')}</div><div class="gv"><span class="big">${p}%</span><small>${x}</small></div></div>`).join('')}</div>`;
+
+/* ---------- The options ---------- */
+const O = [
+{t: 'Calm overview', q: 'What is the state now, in one look?', who: 'Everybody', ch: 'Today\'s content in the look of Jobs: the tiles become one line of facts, and the live jobs go first', nd: 'Nothing new. Only the waiting jobs must be added', ef: 'Small',
+ risk: 'It is still a set of lists: it does not say how each product does', h: () => page(hdr() + facts() + `<div class="h2c"><div>${jt('Live jobs', 3, 'All jobs')}${liveT()}${jt('Needs attention', AT.length)}${attT()}${jt('Finished today', '', '')}${finT(4)}</div><div>${jt('Jobs per day', '14 days')}${actC()}${jt('Open problems', PRB.length, 'All')}${prbT()}${jt('Latest comparisons', '', 'All')}${cmpT()}</div></div>`)},
+
+{t: 'Triage inbox', q: 'What must I look at, and what do I decide?', who: 'The one who checks the night runs', ch: 'A list on the left and the evidence on the right, like in a comparison. Bug, Expected and Rerun are here, so an item leaves the list', nd: 'A mark "seen" or "decided" for an item. Problems have the rest', ef: 'Medium',
+ risk: 'An empty inbox shows nothing about trends', h: () => inbox()},
+
+{t: 'Live control room', q: 'What runs now, and will it end well?', who: 'The one who has started a run', ch: 'A running job shows its progress, load, current test and first results. Pause and Stop are at hand', nd: 'Nothing new: the status, the environment and the results of a running job are in the API', ef: 'Medium',
+ risk: 'Almost empty when nothing runs, so it needs a second state', h: () => { const j = job('ol'), p = job('qs'), w = job('tg'); return page(hdr() +
+  `<div class="pn envc"><div class="hdr jh"><h1 style="font-size:18px">${a(`#${j.id} ${nameOf(j.s)}`, 'nm')}</h1><span class="v u spin">Running, 62%</span><span class="mu sm">794 of 1,280 tests, 0 with errors</span><div class="bar acts">${btn('Pause')}${btn('Stop')}${btn('Open', 'pri')}</div></div>
+  <div style="margin:12px 0 4px">${prg(62, 'lng')}</div><div class="xa"><span>started ${hm(j.at)}, ${j.s.h}, version ${VER[j.s.p](T)}</span><span>2 h 15 min left, ends about 14:00</span></div>${env()}
+  <div class="now pn" style="margin:14px 0 0">${v('Current test', 'u')} <b>Create order, 64 workers</b> <span class="mu">400K orders in the database, since 1 min 12 s</span></div></div>
+  <div class="pv flat"><div class="pc" style="display:block"><div class="h"><span class="nm">Create order, 64 workers: rate</span><span class="big">2,021</span></div><div class="mu sm">orders/sec, higher is better, by orders in the database</div>${chart({v: [2230, 2190, 2214, 2160, 2101, 2120, 2064, 2021, null, null, null, null, null], x: ['0', '600K']}, 128)}</div>
+  <div class="pc" style="display:block"><div class="h"><span class="nm">Create order, 64 workers: latency</span><span class="big">26.4</span></div><div class="mu sm">ms, p95, lower is better, by orders in the database</div>${chart({v: [19.1, 19.8, 20.2, 21.7, 22.4, 23.9, 25.1, 26.4, null, null, null, null, null], x: ['0', '600K']}, 128)}</div>
+  <div class="pc" style="display:block"><div class="h"><span class="nm">Find an order: latency</span><span class="big">3.1</span></div><div class="mu sm">ms, p95, lower is better, by orders in the database</div>${chart({v: [3, 3.1, 3, 3, 3.2, 3.1, 3, 3.1, null, null, null, null, null], x: ['0', '600K']}, 128)}</div></div>
+  <div class="lv" style="margin-top:14px"><div class="pn"><div class="bar"><b>${a(`#${p.id} ${nameOf(p.s)}`, 'nm')}</b><span class="v q">Paused, 41%</span><span class="sp">${btn('Resume', 'sml')}</span></div><p class="mu" style="margin:8px 0 0">Dana paused it at 11:20. It still has the lock of perf-01, so no other job can start there</p></div>
+  <div class="pn"><div class="bar"><b>${a(`#${w.id} ${nameOf(w.s)}`, 'nm')}</b><span class="v q">Waiting</span></div><p class="mu" style="margin:8px 0 0">It waits ${dur(w.m)} for perf-02, which ${a('#' + j.id)} uses. It can start about 14:00</p></div></div>${jt('Finished today', '', 'All jobs')}${finT(5)}`); }},
+
+{t: 'Products', q: 'How does each product do?', who: 'Developers and managers of a product', ch: 'A card for each product: a verdict, the last version, two key results and the latest runs of each suite', nd: 'Two key tests for each suite. The first charts of the suite can be the default', ef: 'Medium',
+ risk: 'Many products make a long page: it needs an order, the worst first', h: () => { const w = {'Order API': ['Slower', 'w'], 'Message Queue': ['Errors', 'w'], Search: ['Aborted run', 'w'], 'Object Storage': ['Good', 'g']}; return page(hdr() + liveLine() + `<div class="pr">${Object.keys(VER).map(p => { const ss = SU.filter(s => s.p === p), pr = {'Order API': PRB[0], 'Message Queue': PRB[1], Search: PRB[2]}[p];
+  return `<div class="pn"><div class="bar"><h3 style="font-size:17px">${a(p, 'nm')}</h3>${v(...w[p])}<span class="mu sm sp mono">${VER[p](T)}</span></div><div class="ms">${ME.filter(m => by(m.k).p === p).map(m => `<div><div class="mu sm" style="min-height:36px">${m.n}</div><div class="bar" style="gap:4px 8px"><span class="big" style="font-size:20px">${nf(m.z)}</span><span class="mu sm">${m.u}</span>${verdict(m)}</div>${chart(m, 44, {sp: 1})}</div>`).join('')}</div>
+  ${ss.map(s => `<div class="srow"><span>${s.s}, ${s.pr}</span><span class="rs">${[...s.run].map((c, d) => c === '.' ? '' : rc(c, tipOf(job(s.k, d)))).join('')}</span><span class="mu sm num">${(j => 'rpw'.includes(j.c) ? 'now' : j.d === T ? hm(j.at) : day(j.d))(J.filter(j => j.s === s).pop())}</span></div>`).join('')}
+  <div class="bar sm" style="border-top:1px solid var(--ln);padding-top:8px;min-height:30px">${pr ? `<b class="k-${pr.k}">${KT[pr.k]}</b>${a(`#${pr.id} ${pr.t}`)}` : '<span class="mu">No open problems</span>'}</div></div>`; }).join('')}</div>` + key()); }},
+
+{t: 'Runs calendar', q: 'When did it break, and what else broke that day?', who: 'The one who looks after the suites', ch: 'Suites are rows, days are columns, the state of a run is a cell. A bad day is a red column, a bad suite is a red row', nd: 'One query: the latest run of each suite and profile for each day', ef: 'Small',
+ risk: 'Good for regular runs. Manual runs leave most of the cells empty', h: () => { const j = job(...S.cell); return page(hdr(`<div class="seg">${['14 days', '30 days', '90 days'].map((t, i) => `<button class="b" aria-pressed="${!i}">${t}</button>`).join('')}</div>` + btn('Upload results')) + `<div class="pn tw"><table class="mx"><thead><tr><th>Suite, profile</th>${act.map((_, d) => `<th class="sm ${d % 7 === 0 || d % 7 === 6 ? 'we' : ''}">${wd(d)}<br>${d === T ? '<b style="color:var(--ink)">today</b>' : 13 + d}</th>`).join('')}<th>Good runs</th></tr></thead><tbody>${SU.map(s => { const r = [...s.run].filter(c => 'gfsea'.includes(c)), ok = r.filter(c => 'gf'.includes(c)).length;
+  return `<tr><td>${a(nameOf(s), 'nm')}<div class="mu sm">${s.h}, ${nf0(s.t)} tests</div></td>${[...s.run].map((c, d) => `<td class="${d % 7 === 0 || d % 7 === 6 ? 'we' : ''}">${c === '.' ? '' : `<button class="rc ${ST[c][1]} ${s.k === S.cell[0] && d === S.cell[1] ? 'on' : ''}" data-cell="${s.k},${d}" data-tip="${tipOf(job(s.k, d))}" aria-label="${ST[c][0]}, ${day(d)}">${ST[c][2]}</button>`}</td>`).join('')}<td class="num">${ok} of ${r.length}</td></tr>`; }).join('')}</tbody></table></div>${key()}${jt('Selected run')}${runCard(j)}`); }},
+
+{t: 'Pinned charts', q: 'How do the results that I care about change?', who: 'A team with a few agreed key results', ch: 'A wall of charts of the selected tests, one point for each run, in the cards of Results preview', nd: 'A place for the pinned tests of a project, and a button Pin on the charts. The history of a test is in the API', ef: 'Large',
+ risk: 'Useless until somebody pins the charts, so it needs a good default', h: () => page(hdr(`<div class="seg">${['14 days', '30 runs', 'All'].map((t, i) => `<button class="b" aria-pressed="${!i}">${t}</button>`).join('')}</div>` + btn('Edit charts')) + liveLine() + `<div class="pv flat">${ME.map(m => `<div class="pc" style="display:block"><div class="h"><span class="nm">${m.n}</span><span class="big">${nf(m.z)}</span></div><div class="bar" style="margin-bottom:6px"><span class="mu sm">${m.u}, ${m.hi ? 'higher' : 'lower'} is better</span><span class="sp">${verdict(m)}</span></div>${chart(m, 138)}<div class="mu sm" style="margin-top:4px">${nameOf(by(m.k))}</div></div>`).join('')}<button class="ph2">+ Pin a chart</button></div><p class="mu sm" style="margin-top:10px">The change is against the usual result: the median of the previous five runs</p>`)},
+
+{t: 'Morning report', q: 'What has changed since I looked?', who: 'Those who open PerfTracker once a day', ch: 'Sentences instead of tables: worse, better, still open, unchanged. The same text can go to a chat or an e-mail', nd: 'The time of the last visit, it can stay in the browser. Rules that turn the numbers into sentences', ef: 'Medium',
+ risk: 'Not for watching a run. The text must be short and exact, or nobody reads it', h: () => { const o = m0('os', 0), l = m0('os', 1), q = m0('ss', 0); const it = (x, m, b) => `<div class="it"><p>${x}</p>${m ? chart(m, 46, {sp: 1}) : `<div class="num">${b}</div>`}</div>`;
+  return page(hdr(`<div class="seg">${['Since my last visit', 'Last night', 'Last week'].map((t, i) => `<button class="b" aria-pressed="${!i}">${t}</button>`).join('')}</div>` + btn('Copy as text')) + `<div class="dig"><p class="lead"><b>Two large runs failed, and Order API is still slower.</b> Search became faster. The rest is as usual.</p><p class="mu">Since yesterday, 18:00: ${pl(J.filter(j => j.d === T && !'rpw'.includes(j.c)).length, 'job')} finished, 3 are not finished yet</p>
+  <h3>Worse</h3><div class="pn">${it(`${a('Order API, small', 'nm')}: creates <b>${nf(o.z)}</b> orders/sec, <b class="c-w">${Math.abs(o.ch).toFixed(0)}% less</b> than usual, and p95 is ${l.ch.toFixed(0)}% longer. It began on 25 Dec with the version <span class="mono">4.12.313</span>. ${a('Bug #21')} is about it`, o)}
+  ${it(`${a('Message Queue, large', 'nm')}: <b class="c-w">12 of 480 tests have errors</b>, and the server log has 14. The previous run had none`, 0, btn('Test log', 'sml'))}${it(`${a('Search, large', 'nm')} was <b class="c-w">aborted</b> after 26 min: the server is not ready after 60 s. The last good run was on 21 Dec`, 0, btn('Test output', 'sml'))}</div>
+  <h3>Better</h3><div class="pn">${it(`${a('Search, small', 'nm')}: p95 of a full text query is <b>${nf(q.z)} ms</b>, <b class="c-g">${Math.abs(q.ch).toFixed(0)}% shorter</b> than usual. ${REG.ss} of 300 tests are faster`, q)}</div>
+  <h3>Still open</h3><div class="pn">${it(`${a('perf-05', 'nm')} is locked by Sam, the end was planned for 25 Dec 18:00`, 0, btn('Bookings', 'sml'))}${it(`${a('Rerun #19', 'nm')}: Queue, 64 consumers, waits for 3 days`, 0, btn('Open', 'sml'))}</div>
+  <h3>As usual</h3><p>Object Storage, small.</p><h3>Now</h3><p>${a('#' + job('ol').id + ' Order API, large')} ends about 14:00. ${a('#' + job('tg').id + ' Object Storage, growth, large')} starts after it. ${a('#' + job('qs').id + ' Message Queue, small')} is paused by Dana.</p></div>`); }},
+
+{t: 'Host timeline', q: 'Which host is free, and when can my job start?', who: 'Teams that share the test computers', ch: 'The hosts are lanes: finished, running and waiting jobs, bookings, and the expected end of each run', nd: 'The jobs of each host by time. The bookings and the remaining time are there', ef: 'Medium',
+ risk: 'With one host it is almost the list of jobs', h: () => lanes()},
+
+{t: 'What changed', q: 'Which tests became worse or better?', who: 'Those who approve a release', ch: 'All tests that differ from their usual result, the worst first, with the decision in the same row', nd: 'The changes of all regressions together. Now they are calculated for each regression and kept in memory', ef: 'Large',
+ risk: 'Noisy tests can fill it, so it needs a good limit of the change', h: () => { const w = MOV.filter(m => !m.good), g = MOV.filter(m => m.good), l = S.mv === 'Worse' ? w : S.mv === 'Better' ? g : MOV, mx = Math.max(...MOV.map(m => Math.abs(m.ch)));
+  return page(hdr(`<span>Compare with</span><select aria-label="Compare with"><option>the usual result</option><option>the last release</option><option>a week ago</option></select><span>Ignore changes under</span><select aria-label="Ignore changes under"><option>10%</option><option>5%</option></select>`) + liveLine() + `<div class="bar" style="margin-bottom:10px">${chipB([['All', MOV.length], ['Worse', w.length], ['Better', g.length]], S.mv, 'mv')}<span class="mu sm sp">The tests with the largest changes, of all products</span></div>
+  <div class="pn tw"><table><thead><tr><th>Test</th><th class="hide1">Suite, profile</th><th class="num">Usual</th><th class="num">Last</th><th style="width:200px">Worse&ensp;|&ensp;Better</th><th class="num">Change</th><th>Decision</th></tr></thead><tbody>${l.map(m => { const p = Math.abs(m.ch) / mx * 48; return `<tr class="rw"><td class="wrap">${a(m.n, 'nm')}<div class="mu sm">${m.u}, ${m.hi ? 'higher' : 'lower'} is better</div></td><td class="hide1">${nameOf(by(m.k))}</td><td class="num mu">${nf(m.a)}</td><td class="num"><b>${nf(m.b)}</b></td><td><span class="dvb wd"><i style="${m.good ? 'left:50%' : `right:50%`};width:${p}%;background:var(--${m.good ? 'be' : 'wo'})"></i></span></td><td class="num ${m.good ? 'c-g' : 'c-w'}"><b>${pc(m)}</b></td><td>${m.k === 'os' && m.n.startsWith('Create order, 64') ? `<button class="prb"><b class="k-bug">Bug</b> #21</button>` : pb()}</td></tr>`; }).join('')}</tbody></table></div>`); }},
+
+{t: 'Search and go', q: 'Take me to what I need', who: 'Those who come with a job number or a version', ch: 'One large field, frequent actions, and what you opened lately. One line tells if something is wrong', nd: 'One search in jobs, comparisons, regressions and problems. The last opened pages can stay in the browser', ef: 'Small',
+ risk: 'It hides the state: only the line under the field speaks about it', h: () => { const q = S.q.trim().toLowerCase(), all = [...J.slice().reverse().map(j => [`#${j.id} ${nameOf(j.s)}`, 'Job', `${VER[j.s.p](j.d)}, ${day(j.d)}, ${ST[j.c][0].toLowerCase()}`]), ...CMP.map(c => [`#${c.id} ${c.t}`, 'Comparison', c.at + ' ago']), ...PRB.map(p => [`#${p.id} ${p.t}`, 'Problem', p.l])], hit = q ? all.filter(x => q.split(/\s+/).every(w => x.join(' ').toLowerCase().includes(w))) : [];
+  const tb = l => `<div class="pn tw"><table><tbody>${l.map(x => `<tr class="rw"><td class="kn mu sm">${x[1]}</td><td class="wrap">${a(esc(x[0]), 'nm')}</td><td class="num mu sm">${esc(x[2])}</td></tr>`).join('') || '<tr><td class="mu">Nothing found</td></tr>'}</tbody></table></div>`;
+  return page(`<div class="lau"><h1 style="margin-bottom:12px">Home</h1><input type="search" data-q value="${esc(S.q)}" placeholder="Job, suite, version, comparison, problem, #" aria-label="Search everything"><div class="q">${['Compare the last two runs', 'New comparison', 'Upload results', 'Book a host', 'Grafana'].map(t => btn(t)).join('')}</div>${q ? jt('Found', hit.length) + tb(hit.slice(0, 12)) : `<div class="pn pd bar">${v(AT.length + ' need attention', 'w')}<span>2 jobs, the regression of Order API, and the lock of perf-05</span><span class="sp">${a('Show')}</span></div>${jt('Live jobs')}${tb(live().map(j => [`#${j.id} ${nameOf(j.s)}`, ST[j.c][0], j.c === 'w' ? `waits ${dur(j.m)}` : LEFT[j.s.k]]))}${jt('You opened lately')}${tb([all.find(x => x[0].startsWith('#' + job('os').id)), [`#${CMP[0].id} ${CMP[0].t}`, 'Comparison', '3 h ago'], ['Order API nightly, small', 'Regression', `${REG.os} tests are worse`], [`#${PRB[0].id} ${PRB[0].t}`, 'Problem', PRB[0].l]])}`}</div>`); }}
+];
+function finT(n) { const l = J.filter(j => j.d === T && !'rpw'.includes(j.c)).sort((x, y) => y.at + y.m / 60 - x.at - x.m / 60).slice(0, n);
+  return `<div class="pn tw"><table><thead><tr><th class="num">#</th><th>Title</th><th class="num">Tests</th><th class="num">Server errors</th><th class="num hide2">Duration</th><th>Finished</th><th>Status</th></tr></thead><tbody>${l.map(j => `<tr class="rw"><td class="num nb">${j.id}</td><td class="wrap">${a(nameOf(j.s), 'nm')}</td><td class="num">${j.c === 'a' ? 0 : nf0(j.s.t)}</td><td class="num ${j.sv ? 'c-w' : 'mu'}">${j.sv ? `<b>${j.sv}</b>` : 0}</td><td class="num hide2">${dur(j.m)}</td><td class="nw">${hm(j.at + j.m / 60)}</td><td>${jst(j)}</td></tr>`).join('')}</tbody></table></div>`; }
+function liveLine() { const [r, p, w] = live(); return `<div class="pn pd bar" style="margin-bottom:14px;gap:6px 18px"><span class="bar"><span class="v u spin">Running, 62%</span>${a(`#${r.id} ${nameOf(r.s)}`)}<span class="mu sm">2 h 15 min left</span></span><span class="bar"><span class="v q">Paused</span>${a(`#${p.id} ${nameOf(p.s)}`)}</span><span class="bar"><span class="v q">Waiting</span>${a(`#${w.id} ${nameOf(w.s)}`)}</span></div>`; }
+function key() { return `<div class="key">${Object.keys(ST).map(c => `<span>${rc(c)}${ST[c][0]}</span>`).join('')}</div>`; }
+function runCard(j) { const m = m0(j.s.k, 0); return `<div class="pn" style="padding:14px 18px"><div class="bar"><b style="font-size:16px">${a(`#${j.id} ${nameOf(j.s)}`, 'nm')}</b>${v(ST[j.c][0], {g: 'g', f: 'g', s: 'w', e: 'w', a: 'w', r: 'u'}[j.c] || 'q')}<span class="mu">${wd(j.d)}, ${day(j.d)}, ${hm(j.at)}, ${dur(j.m)}, ${j.s.h}, version <span class="mono">${VER[j.s.p](j.d)}</span></span><span class="sp bar">${btn('Compare with the previous', 'sml')}${btn('Open', 'sml')}</span></div>${m ? `<div class="mu sm" style="margin:10px 0 4px">${m.n}, ${m.u}, ${m.hi ? 'higher' : 'lower'} is better</div>${chart(m, 120, {on: j.d})}` : ''}</div>`; }
+function inbox() {
+  const I = [...AT, {k: 'Problem', x: 0, t: '#19 Queue, 64 consumers: a noisy host', r: 'a rerun of 2 tests is asked, 3 days ago', at: -60}], n = k => I.filter(i => i.k === k).length, sel = Math.min(S.in, I.length - 1), i = I[sel], kinds = [['All', I.length], ['Job', n('Job')], ['Regression', n('Regression')], ['Host lock', n('Host lock')], ['Problem', n('Problem')]];
+  const fact = l => `<div class="facts">${l.map(([x, y]) => `<span><b>${y}</b><span class="mu">${x}</span></span>`).join('')}</div>`, j = i.j;
+  const body = [() => fact([['Ran', dur(j.m)], ['Finished', hm(4.43)], ['Host', j.s.h], ['Version', VER.Search(T)]]) + `<h3 class="jt">The end of the test output</h3><pre class="out"><span class="li">INF</span> starting search-server 9.3.53, profile large
+<span class="lw">WRN</span> cache: 48 GB is asked, 32 GB is the limit of the container
+<span class="le">ERR</span> cache: can't allocate the memory, exiting
+<span class="le">RuntimeError: the server is not ready after 60 s</span></pre><h3 class="jt">Latest runs</h3><span class="rs">${[...j.s.run].map((c, d) => c === '.' ? '' : rc(c, tipOf(job('sl', d)))).join('')}</span>`,
+  () => fact([['Tests with errors', `${j.err} of ${j.s.t}`], ['Errors in the server log', j.sv], ['Previous run', 'no errors'], ['Version', VER['Message Queue'](T)]]) + `<h3 class="jt">Tests with errors</h3><div class="pn tw"><table><tbody>${[['Deliver, 256 consumers', 8, 'connection reset by the server'], ['Publish, 256 producers', 4, 'timeout after 30 s']].map(x => `<tr><td>${a(x[0], 'nm')}</td><td class="mu">${x[2]}</td><td class="num"><span class="er">${x[1]} tests</span></td></tr>`).join('')}</tbody></table></div>`,
+  () => fact([['Worse tests', `${REG.os} of 640`], ['Since', '25 Dec'], ['First bad version', VER['Order API'](12)], ['Last good version', VER['Order API'](11)]]) + `<div class="two2">${[0, 1].map(x => { const m = m0('os', x); return `<div class="pn pd"><div class="bar"><b>${m.n}</b><span class="sp">${verdict(m)}</span></div><div class="mu sm">${m.u}</div>${chart(m, 150)}</div>`; }).join('')}</div>`,
+  () => fact([['Locked by', 'Sam'], ['Planned end', '25 Dec 18:00'], ['Late by', '17 h 45 min']]) + '<p>No job waits for this host.</p>',
+  () => fact([['Asked by', 'Dana'], ['Tests', 2], ['Host', 'perf-01']]) + `<p>The results of two runs differ by more than 20%, another program worked on the host at that time.</p>`][sel]();
+  const acts = i.k === 'Host lock' ? btn('Release the host') + btn('Extend') : i.k === 'Problem' ? btn('Close the problem') + btn('Open') : btn('Bug') + btn('Expected') + btn('Rerun') + btn(i.k === 'Job' ? 'Open the job' : 'Open the regression', 'pri');
+  return `<div class="shr ibx"><div class="lf" style="--w:400px"><div class="flt"><div class="bar" style="margin-bottom:8px"><h1>Home</h1><span class="mu">${I.length} to look at</span></div><div class="bar">${chipB(kinds, S.inf, 'inf')}</div></div>${I.map((x, n) => S.inf !== 'All' && x.k !== S.inf ? '' : `<div class="gi ${n === sel ? 'on' : ''}" data-in="${n}" tabindex="0"><div class="l1"><b>${x.t}</b><span class="mu sm nw">${x.k === 'Problem' ? '3 days ago' : ago(x.at)}</span></div><div class="mu sm">${x.r}</div><div class="l2">${v(x.k, x.x ? 'w' : x.k === 'Problem' ? '' : 'n')}${x.k === 'Regression' ? '<span class="prb"><b class="k-bug">Bug</b> #21</span>' : ''}</div></div>`).join('')}<div class="pd mu sm">1 job runs, 1 is paused, 1 waits. ${a('Jobs')}</div></div>
+  <div class="rt"><div class="hdr"><div class="ttl"><h1>${i.t}</h1><div class="mu">${i.r}</div></div><div class="bar acts">${acts}</div></div>${body}</div></div>`; }
+function lanes() { const A = -6, W = 36, x = h => ((h - A) / W * 100), bar = (f, t, c, n, l2, tip) => `<button class="lk ${c} ${l2 ? 'l2' : ''} ${f < A ? 'sql' : ''} ${t > A + W ? 'sqr' : ''}" style="left:${x(Math.max(f, A)).toFixed(2)}%;width:${(x(Math.min(t, A + W)) - x(Math.max(f, A))).toFixed(2)}%" data-tip="${tip}">${n}</button>`;
+  const E = {'perf-02': [[NOW, 14, 'E', '', 0, 'Expected|Order API, large ends|14:00'], [14, 20.33, 'E', `#${job('tg').id} expected`, 1, 'Expected|Starts|14:00|Ends|20:20'], [9.5, NOW, 'W', `#${job('tg').id} waits`, 1, 'Object Storage, growth, large|Waits for|perf-02']], 'perf-04': [[14, 36, 'B', 'Dana: kernel upgrade', 1, 'Booking|Who|Dana|From|today 14:00|To|27 Dec 12:00']], 'perf-05': [[-40, NOW, 'X', 'Sam: debugging a kernel panic, late since 25 Dec 18:00', 0, 'Booking, late|Who|Sam|Planned end|25 Dec 18:00']]};
+  const say = {'perf-01': 'taken by a paused job', 'perf-02': 'busy, free about 20:20', 'perf-03': 'free', 'perf-04': 'free until 14:00', 'perf-05': 'locked, late'};
+  return page(hdr(btn('Book a host') + btn('Upload results')) + `<div class="pn tl tw"><div class="gt2"><div></div><div class="hrs">${Array.from({length: 12}, (_, i) => A + i * 3).map(h => `<span>${h === 0 ? '<b>Sat 26</b>' : h === 24 ? '<b>Sun 27</b>' : hm((h + 24) % 24)}</span>`).join('')}</div>${HOST.map(([h]) => `<div class="nmh">${a(h, 'nm')}<div class="sm ${h === 'perf-05' ? 'c-n' : h === 'perf-03' || h === 'perf-04' ? 'c-g' : 'mu'}">${say[h]}</div></div><div class="lane">${J.filter(j => j.s.h === h && j.d === T && j.c !== 'w').map((j, n) => bar(j.at, j.at + j.m / 60, j.c === 'r' ? 'R' : j.c === 'p' ? 'W' : 'ea'.includes(j.c) ? 'X' : 'J', j.m < 90 && !'pr'.includes(j.c) ? '' : j.m < 200 ? (j.c === 'p' ? '' : `#${j.id}`) : `#${j.id} ${j.s.p}`, h === 'perf-01' && n === 1, tipOf(j))).join('')}${(E[h] || []).map(e => bar(...e)).join('')}<i class="nowl" style="left:${x(NOW)}%"></i></div>`).join('')}</div>
+  <div class="key"><span><i class="lk J" style="position:static;width:22px;height:12px"></i>Finished</span><span><i class="lk X" style="position:static;width:22px;height:12px"></i>Errors, aborted or late</span><span><i class="lk R" style="position:static;width:22px;height:12px"></i>Running</span><span><i class="lk E" style="position:static;width:22px;height:12px"></i>Expected</span><span><i class="lk W" style="position:static;width:22px;height:12px"></i>Paused or waiting</span><span><i class="lk B" style="position:static;width:22px;height:12px"></i>Booking</span></div></div>
+  <div class="h2c"><div>${jt('Needs attention', AT.length)}${attT()}</div><div>${jt('Free now', 2)}<div class="pn tw"><table><tbody><tr><td>${a('perf-03', 'nm')}<div class="mu sm">no bookings</div></td><td class="num">${btn('Book')}</td></tr><tr><td>${a('perf-04', 'nm')}<div class="mu sm">until 14:00, then Dana</div></td><td class="num">${btn('Book')}</td></tr></tbody></table></div></div></div>`); }
+
+/* ---------- Charts: one line, the axis from zero, a point for each run ---------- */
+function draw(root) { root.querySelectorAll('[data-ch]').forEach(el => { const {m, h, o} = CH[el.dataset.ch], w = el.clientWidth; if (!w) return; const sp = o.sp, vals = m.v, n = vals.length, ok = vals.filter(y => y !== null), hi = Math.max(...ok);
+  let top = hi, lo = 0, L = 4, R = 6, B = 4, U = 5; if (sp) { const mn = Math.min(...ok), r = Math.max(hi - mn, hi * .25); lo = (hi + mn) / 2 - r * .6; top = lo + r * 1.2; } else { const p = 10 ** Math.floor(Math.log10(hi)); top = [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find(k => k * p >= hi) * p; L = 48; B = 20; }
+  const X = i => L + i / (n - 1) * (w - L - R), Y = y => U + (1 - (y - lo) / (top - lo)) * (h - U - B), pts = vals.map((y, i) => y === null ? null : [X(i), Y(y), i]).filter(Boolean), z = pts[pts.length - 1], on = pts.find(p => p[2] === o.on);
+  el._p = pts; el._m = m;
+  el.innerHTML = `<svg width="${w}" height="${h}" role="img" aria-label="${esc(m.n || 'Results')}, last ${nf(vals[z[2]])}">${sp ? '' : [0, .5, 1].map(f => `<line class="gl" x1="${L}" x2="${w - R}" y1="${Y(top * f)}" y2="${Y(top * f)}"/><text x="${L - 6}" y="${Y(top * f) + 4}" text-anchor="end">${top * f >= 1000 ? nf0(top * f) : +(top * f).toFixed(1)}</text>`).join('') + `<text x="${L}" y="${h - 4}">${m.x ? m.x[0] : day(0)}</text><text x="${w - R}" y="${h - 4}" text-anchor="end">${m.x ? m.x[1] : 'today'}</text>`}<path class="sr" stroke="var(--ac)" d="M${pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L')}"/><circle class="dt" cx="${z[0]}" cy="${z[1]}" r="${sp ? 3 : 4}"/>${on ? `<line class="cu" x1="${on[0]}" x2="${on[0]}" y1="${U}" y2="${h - B}"/><circle class="pt" fill="var(--ac)" cx="${on[0]}" cy="${on[1]}" r="6"/>` : ''}</svg>`; }); }
+
+/* ---------- The frame ---------- */
+const NAV = ['Home', 'Jobs', 'Comparisons', 'Regressions', 'Problems', 'Test Infrastructure'];
+const screen = o => `<header class="ptn"><a class="ptn-logo" href="#">PerfTracker</a><nav class="ptn-menu">${NAV.map((n, i) => `<a href="#" ${i ? '' : 'aria-current="page"'}>${n}${i === 1 ? '<b class="ptn-run">1</b>' : ''}</a>`).join('')}</nav><div class="ptn-right"><span>Sign in</span></div></header><main class="m">${o.h()}</main>`;
+const BEST = 4;
+function render() { CH.length = 0; const st = $('stage'), old = st.querySelector('.page, .rt'), y = old ? old.scrollTop : 0, o = O[S.o - 1];
+  $('bar').innerHTML = `<button data-o="0" ${S.o ? '' : 'aria-current="true"'}>All options</button>` + O.map((x, i) => `<button data-o="${i + 1}" ${S.o === i + 1 ? 'aria-current="true"' : ''}>${i + 1}. ${x.t}</button>`).join('');
+  $('note').hidden = !o;
+  if (o) { $('note').innerHTML = `<span><b>Answers:</b> ${o.q}</span><span><b>For:</b> ${o.who}</span><span><b>New data:</b> ${o.nd}</span><span><b>Work:</b> ${o.ef}</span>`; st.innerHTML = screen(o); }
+  else st.innerHTML = `<div class="g-over"><h1>PerfTracker: 10 options of the Home page</h1><p>Each option answers another question. All of them use the styles of Jobs and Comparisons, and the same invented data: 4 products, 5 suites in 2 profiles, 5 hosts, Saturday 26 December, 11:45. Open an option by a click, or with the keys ← and →.</p><div class="g-cards">${O.map((x, i) => `<div class="g-card" role="link" tabindex="0" data-o="${i + 1}" aria-label="${i + 1}. ${x.t}"><div class="g-th" inert aria-hidden="true"><div>${screen(x)}</div></div><span class="g-tx"><b>${i + 1}. ${x.t}</b>${i + 1 === BEST ? ' ' + v('Recommended', 'g') : ''}<span>${x.q}</span><span class="mu sm">${x.ch}</span></span></div>`).join('')}</div>
+  <div class="g-tw"><table><thead><tr><th>Option</th><th>For</th><th>New data on the server</th><th>Work</th><th>Weak side</th></tr></thead><tbody>${O.map((x, i) => `<tr><td class="nw"><b>${i + 1}. ${x.t}</b></td><td>${x.who}</td><td>${x.nd}</td><td>${x.ef}</td><td>${x.risk}</td></tr>`).join('')}</tbody></table></div></div>`;
+  st.querySelectorAll('.g-th').forEach(t => t.firstElementChild.style.transform = `scale(${t.clientWidth / 1280})`);
+  draw(st); const p = st.querySelector('.page, .rt'); if (p && S.keep) p.scrollTop = y; S.keep = false; $('tip').hidden = true; }
+const go = n => { S.o = Math.max(0, Math.min(O.length, n)); history.replaceState(null, '', S.o ? '#' + S.o : location.pathname + location.search); render(); };
+let toastT; const toast = s => { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 1800); };
+document.addEventListener('click', e => { const t = e.target, f = s => t.closest(s); let x;
+  if (f('a')) e.preventDefault();
+  if (x = f('[data-o]')) return go(+x.dataset.o);
+  if (x = f('[data-set]')) { S[x.dataset.set] = x.dataset.v; if (x.dataset.set === 'inf' && x.dataset.v !== 'All') S.in = {Job: 0, Regression: 2, 'Host lock': 3, Problem: 4}[x.dataset.v]; S.keep = true; return render(); }
+  if (x = f('[data-cell]')) { const [k, d] = x.dataset.cell.split(','); S.cell = [k, +d]; S.keep = true; return render(); }
+  if ((x = f('[data-in]')) && !f('a')) { S.in = +x.dataset.in; S.keep = true; return render(); }
+  if (x = f('#stage button, #stage a, tr.rw')) toast(`Mock: ${(x.matches('tr') ? x.querySelector('a') || x : x).textContent.trim() || 'no action'}`); });
+document.addEventListener('input', e => { if (e.target.dataset.q === undefined) return; S.q = e.target.value; const p = e.target.selectionStart; render(); const i = document.querySelector('[data-q]'); i.focus(); i.setSelectionRange(p, p); });
+document.addEventListener('keydown', e => { if (e.target.matches('input, select')) return; if (e.key === 'ArrowRight') go(S.o + 1); if (e.key === 'ArrowLeft') go(S.o - 1); if (e.key === 'Enter' && (e.target.dataset.in || e.target.matches('.g-card'))) e.target.click(); });
+document.addEventListener('mousemove', e => { const tip = $('tip'), t = e.target.closest('[data-tip]'), c = e.target.closest('[data-ch]'); let h = '';
+  if (t) { const [n, ...r] = t.dataset.tip.split('|'); h = `<p>${esc(n)}</p>`; for (let i = 0; i < r.length; i += 2) h += `<div><span>${esc(r[i])}</span><b>${esc(r[i + 1])}</b></div>`; }
+  else if (c && c._p) { const x = e.clientX - c.getBoundingClientRect().left, p = c._p.reduce((q, w) => Math.abs(w[0] - x) < Math.abs(q[0] - x) ? w : q), m = c._m; h = m.x ? `<p>Point ${p[2] + 1}</p><div><b>${nf(m.v[p[2]])}</b></div>` : `<p>${wd(p[2])}, ${day(p[2])}, ${VER[by(m.k).p](p[2])}</p><div><span>${m.u}</span><b>${nf(m.v[p[2]])}</b></div>`; }
+  tip.hidden = !h; if (h) { tip.innerHTML = h; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.min(e.clientY + 16, innerHeight - tip.offsetHeight - 8) + 'px'; } });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { S.keep = true; render(); }, 120); });
+addEventListener('hashchange', () => { S.o = +location.hash.slice(1) || 0; render(); });
+S.o = +location.hash.slice(1) || 0; render();
+</script>
+</body>
+</html>
