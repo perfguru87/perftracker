@@ -102,6 +102,12 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/job/{u}/output" views::job_output_append as "pt_job_output_append_json" [POST "Adds to the output of a running job"]
     "/api/v{v}/{p}/job/{n}/output/" views::job_output as "pt_job_output_json" [GET "The output of a job"]
     "/api/v{v}/{p}/job/{n}/usage/" views::job_usage as "pt_job_usage_json" [GET "The load of the environment of a job, from the metrics"]
+    "/api/v{v}/{p}/job/{n}/export/" views::job_export as "pt_job_export_json"
+        [GET "The sizes of the parts of a job for an export", POST "Begins an export of a job with its logs and metrics"]
+    "/api/v{v}/{p}/import/" views::import_job as "pt_import_json" [POST "Begins an import of a job from a file"]
+    "/api/v{v}/{p}/transfer/{u}" views::transfer as "pt_transfer_json"
+        [GET "The progress of an export or an import", PUT "The next part of the file of an import", POST "Replaces the job that the server has already", DELETE "Cancels an export or an import"]
+    "/api/v{v}/{p}/transfer/{u}/file" views::transfer_file as "pt_transfer_file" [GET "The file of an export"]
     "/api/v{v}/{p}/job/{u}" views::job_patch_tests as "pt_job_tests_patch_json" []
     "/api/v{v}/{p}/job/status/" views::job_status as "pt_job_status_json" [GET "What changes while jobs are running"]
     "/api/v{v}/{p}/job/" views::jobs as "pt_job_all_json" [GET "A table of jobs", POST "Uploads the results of a job"]

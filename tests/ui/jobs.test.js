@@ -42,3 +42,33 @@ test('a list without running jobs is one table without a title, and a list of on
   const q = await openJob(t, makeJob({id: 7, status: running(null)}), {list: []});
   assert.deepEqual(q.texts('.page h2.jt'), ['Running jobs 1']); assert.deepEqual(tables(q), [['Job 7']]); assert.deepEqual(q.errors, []);
 });
+
+const ALL = ['results', 'client_logs', 'server_logs', 'output', 'files', 'metrics'];
+const parts = (...states) => states.map((state, n) => ({key: ALL[n], state, done: 50, total: 100, note: ''}));
+const until = async f => { for (let n = 0; n < 200 && !f(); n++) await new Promise(r => setTimeout(r, 10)); assert.ok(f(), String(f)); };
+
+test('import a file of another server: it goes in pieces, and the page shows the progress', async t => {
+  const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8})]}), w = p.d.defaultView, dlg = () => p.text(p.d.querySelector('.dlg')), asked = [];
+  let state = {uuid: 'u1', state: 'uploading', message: '', size: 0, expected: 40 * 2 ** 20, job: null, parts: []};
+  p.serve((method, path, body) => {
+    asked.push(`${method} ${path}`);
+    if (method === 'PUT') { state = {...state, size: state.size + body.size}; if (state.size === state.expected) state = {...state, state: 'running', parts: parts('done', 'running', 'waiting')}; }
+    if (method === 'POST' && path === '/transfer/u1') state = {...state, state: 'running'};
+    return path === '/import/' || path.startsWith('/transfer/') ? state : undefined;
+  });
+  await p.click('[data-a=import]');
+  assert.equal(p.d.querySelector('[data-a=isend]').disabled, true);
+  const input = p.d.querySelector('input[name=job_file]'), file = new w.File([new w.Blob([new Uint8Array(40 * 2 ** 20)])], 'job.zip');
+  Object.defineProperty(input, 'files', {value: [file]}); input.dispatchEvent(new w.Event('change', {bubbles: true}));
+  assert.match(dlg(), /job\.zip, 40\.0 MB/);
+  await p.click('[data-a=isend]'); await until(() => state.state === 'running');
+  assert.deepEqual(asked.slice(0, 4), ['POST /import/', 'PUT /transfer/u1?offset=0', 'PUT /transfer/u1?offset=16777216', 'PUT /transfer/u1?offset=33554432']);
+  await until(() => /Results✓ ?Client logs50 B of ~100 B/.test(dlg())); assert.equal(p.d.querySelector('.xbar i').style.width, '50%');
+  // The server has this job: it asks
+  state = {...state, state: 'confirm', job: 5}; await until(() => /already has this job, #5/.test(dlg()));
+  await p.click('[data-a=iyes]');
+  state = {...state, state: 'done', parts: [...parts('done', 'done'), {key: 'metrics', state: 'skipped', done: 0, total: 0, note: 'This server has them already'}]};
+  await until(() => /The job #5 is imported/.test(dlg())); assert.match(dlg(), /Grafana datanot included ?This server has them already/);
+  assert.equal(p.d.querySelector('.dlg a.b.pri').getAttribute('href'), '/1/job/5');
+  assert.deepEqual(p.errors, []);
+});

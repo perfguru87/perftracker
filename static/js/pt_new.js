@@ -101,9 +101,12 @@ async function api(path, method, data) {
   let r;
   try { r = await fetch(path[0] === '/' ? path : B.api + '/' + path, method ? {method, headers: {'Content-Type': 'application/json'}, body: data === undefined ? undefined : JSON.stringify(data)} : {}); }
   catch (e) { throw new Error('The server does not respond'); }
+  return answerOf(r);
+}
+async function answerOf(r) {
   const text = await r.text(); let json = null;
   try { json = JSON.parse(text); } catch (e) { /* the message is below */ }
-  if (!r.ok) throw new Error((json && json.message) || (text.length < 300 && !/</.test(text) && text) || `The server returned the error ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error((json && json.message) || (text.length < 300 && !/</.test(text) && text) || `The server returned the error ${r.status}`), {status: r.status});
   return json;
 }
 const root = project => B.api.replace(/\d+$/, project);
@@ -935,7 +938,7 @@ function jobPage() {
   const mi = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`, base = b || (S.pk && S.pk.x === 'base');
   const menu = `<details class="menu" data-k="acts"><summary class="b" data-k="actb" aria-haspopup="menu">Actions</summary><div role="menu">${[
     mi('pk', 'base', b ? 'Compare with another job…' : 'Compare with…') + (j.tests_total ? mi('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison') : '') + mi('jd', '', S.jd && !(S.open && D.G.length) ? 'Hide job details' : 'Job details') + (log ? mi('log', log.uuid, `Server log${j.log_errors ? ` <b class="c-w">${num(j.log_errors)}</b>` : ''}`) : ''),
-    `<a href="?as_json=1" download role="menuitem" title="Download all data as JSON">Export as JSON</a><a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">Export as Excel</a>`,
+    mi('export', '', 'Export…') + `<a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">Export as Excel</a>`,
     links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${esc(t)} ↗</a>`).join(''),
     mi('jedit', '', 'Edit') + (B.deleted ? '' : (isLive(st) && !st.stop_by ? st.pause_by ? mi('resume', B.id, 'Resume') : st.name === 'STALE' ? '' : mi('pause', B.id, 'Pause') : '') + (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
   const params = env.filter(x => x.params).map(x => `${env.length > 1 ? `<div class="mu sm">${esc(x.display_name || x.name)}</div>` : ''}${paramLines(x.params)}`).join('');
@@ -972,7 +975,7 @@ function jobsPage() {
   // The widths of the columns are in the styles and not from the content, so the columns of all the tables are in line
   const table = (rows, k) => `<div class="pn tw jobs" data-k="${k}"><table><thead><tr><th class="w-pick"></th>${sorted('id', '#', 'num w-id')}${sorted('title', 'Title')}<th class="w-env">Env</th>${sorted('product_ver', 'Product', 'hide1 w-env')}${sorted('tests_total', 'Tests', 'num w-n')}${sorted('tests_errors', 'Errors', 'num w-n')}${logTh('the job', 'w-log')}${sorted('duration', 'Duration', 'num hide0 w-dur')}${sorted('end', 'Finished', 'hide2 w-end')}${sorted('status', 'Status', 'w-st')}</tr></thead><tbody>
    ${rows.map(row).join('') || `<tr><td colspan="11" class="mu">${S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>`;
-  return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Jobs</h1><div class="bar">${S.fresh ? btn('fresh', '', 'Show the new jobs', 'b pri') : ''}${search('find', 'Search title, env, version, #', S.find, 'width:270px')}${B.project ? btn('upload', '', 'Upload results') : ''}</div></div>
+  return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Jobs</h1><div class="bar">${S.fresh ? btn('fresh', '', 'Show the new jobs', 'b pri') : ''}${search('find', 'Search title, env, version, #', S.find, 'width:270px')}${btn('import', '', 'Import')}</div></div>
    ${timeline()}${pickedBar('job', btn('cnew', sel.join('.'), 'Compare', 'b pri'))}
    ${now.length ? `<h2 class="jt"><span class="spin">Running jobs</span> <span class="mu">${num(now.length)}</span></h2>${table(now, 'jrun')}` : ''}${queue.length ? `<h2 class="jt">Jobs that wait for a lock <span class="mu">${num(queue.length)}</span></h2>${table(queue, 'jwait')}` : ''}${now.length || queue.length ? (rest.length ? `<h2 class="jt">Other jobs</h2>${table(rest, 'jrest')}` : '') : table(rest, 'jrest')}${pager(S.page, pages, LIST.total, 'job')}</div></div>`;
 }
@@ -1183,6 +1186,15 @@ function logDlg(d) {
 const autoTitle = js => { const t = js.map(i => (KNOWN.get(i) || {title: '#' + i}).title); return new Set(t).size === t.length ? clip(listOf(t), 200) : js.length ? `${t[0]}, jobs ${listOf(js.map(i => '#' + i))}` : ''; };
 const localTime = t => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
 const text = (key, t, v, max, more = '') => `<label class="fld"><span>${t}</span><input type="text" data-k="d${key}" data-f="dlg.${key}" value="${esc(v)}" maxlength="${max}" ${more}></label>`;
+// The parts of an exported job, see export.rs
+const PARTS = [['results', 'Results', 'The tests, the environment and the links. Always in the file'], ['client_logs', 'Client logs', 'What the load tool has written, for each test'], ['server_logs', 'Server logs', 'What the tested server has written'],
+  ['output', 'Test output', 'What the suite has printed'], ['files', 'Attached files', 'For example the configuration of the database'], ['metrics', 'Grafana data', 'The metrics of the run and the dashboards of the suite']];
+const fileSize = n => n >= 2 ** 30 ? `${fmt(n / 2 ** 30)} GB` : n >= 2 ** 20 ? `${fmt(n / 2 ** 20)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
+const partOn = (d, k) => d.all || k === 'results' || d.on.includes(k);
+const jobHref = id => `/${B.project}/job/${id}`;
+const bar = (n, of) => `<div class="xbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${of ? Math.min(100, Math.floor(100 * n / of)) : 0}"><i style="width:${of ? Math.min(100, 100 * n / of).toFixed(1) : 0}%"></i></div>`;
+const atWork = d => !!d && !!d.t && ['uploading', 'running'].includes(d.t.state);
+const transferRows = t => `<div class="xp">${t.parts.map(p => { const [, name] = PARTS.find(([k]) => k === p.key) || [0, p.key], on = p.state === 'running'; return `<div class="xr"><span class="bar"><span>${name}</span><span class="sp nw mu">${{waiting: '', done: '✓', skipped: 'not included'}[p.state] ?? (p.total > 1 ? `${fileSize(Math.min(p.done, p.total))} of ~${fileSize(p.total)}` : '…')}</span></span>${on ? bar(p.done, p.total) : ''}${p.note ? `<div class="c-w sm">${esc(p.note)}</div>` : ''}</div>`; }).join('')}</div>`;
 const DLG = {
   chart: d => {
     const g = D.G[d.g]; if (!g) return ''; const k = d.k, ss = series(g, k), m = multi(g), one = g.n <= 2 ? 'disabled' : '';
@@ -1194,8 +1206,17 @@ const DLG = {
    <div class="two2">${text('product_name', 'Product', d.product_name, 128)}${text('product_ver', 'Product version', d.product_ver, 128)}${text('suite_ver', 'Suite version', d.suite_ver, 128)}</div>
    <div class="fld"><span>Links</span>${d.rows.map((l, n) => `<div class="bar lrow"><input type="text" data-k="ln${n}" data-f="dlg.ln${n}" value="${esc(l[0])}" placeholder="Name" aria-label="Name of link ${n + 1}"><input type="text" data-k="lu${n}" data-f="dlg.lu${n}" value="${esc(l[1])}" placeholder="https://…" aria-label="Address of link ${n + 1}"><button class="ic" data-a="ldrop" data-x="${n}" aria-label="Remove link ${n + 1}">✕</button></div>`).join('')}${btn('ladd', '', '+ Add a link', 'b sml')}</div>
    <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px">${btn('jsave', '', 'Save', 'b pri')}${btn('cancel', '', 'Cancel')}</div>`,
-  upload: d => `<div class="ph"><h1>Upload results</h1><span class="sp">${xBtn('cancel')}</span></div><div class="fld"><span>File, *.json</span><span class="bar">${btn('ufile', '', 'Choose a file')}<span class="${d.file ? '' : 'mu'}" style="overflow-wrap:anywhere">${esc(d.file || 'No file yet')}</span></span></div>${text('title', 'Title of the job', d.title, 256, 'placeholder="The title from the file"')}
-   <div class="bar" style="margin-top:14px"><button class="b pri" data-a="usend" data-x="" ${d.file && !d.busy ? '' : 'disabled'}>${d.busy ? 'Uploading…' : 'Upload'}</button>${btn('cancel', '', 'Cancel')}</div>`,
+  export: d => { const t = d.t, live = d.sizes && d.sizes.live, sum = PARTS.reduce((a, [k]) => a + (partOn(d, k) && d.of[k] ? d.of[k].size : 0), 0), big = d.sizes && sum > d.sizes.max_size, wait = !d.of.metrics && partOn(d, 'metrics');
+   return `<div class="ph"><h1>Export job #${B.id}</h1><span class="sp">${xBtn('cancel')}</span></div>${t ? `<p>${t.state === 'done' ? `The file is ready: <b>${fileSize(t.size)}</b>` : t.state === 'failed' ? 'The export has failed' : `Preparing the file, ${fileSize(t.size)} so far`}</p>${transferRows(t)}${t.state === 'failed' ? `<div class="c-w sm" role="alert">${esc(t.message)}</div>` : ''}${t.state === 'done' ? '<p class="mu sm">The server keeps the file for an hour. To open it on another PerfTracker, choose Import on its list of jobs</p>' : ''}`
+    : `<div class="two2"><label class="opt"><input type="radio" name="xall" data-set="xall" value="all" data-k="xa1" ${d.all ? 'checked' : ''}><span><b>Everything</b><br><span class="mu">The other server shows the same results, logs and charts</span></span></label><label class="opt"><input type="radio" name="xall" data-set="xall" value="custom" data-k="xa2" ${d.all ? '' : 'checked'}><span><b>Custom</b><br><span class="mu">Choose what to put into the file</span></span></label></div>
+     <div class="xp">${PARTS.map(([k, name, about]) => { const z = d.of[k], none = z && !z.count && !z.size && k !== 'results'; return `<label class="chk"><input type="checkbox" data-set="xpart" data-k="xp${k}" value="${k}" ${partOn(d, k) && !none ? 'checked' : ''} ${d.all || none || k === 'results' ? 'disabled' : ''}><span>${name}<br><span class="mu sm">${esc((none && z.note) || about)}</span></span><span class="sp nw mu">${!z ? (d.err ? '' : 'estimating…') : none ? 'none' : `${k.endsWith('logs') || k === 'files' ? plural(z.count, 'file') + ', ' : ''}~${fileSize(z.size)}`}</span></label>`; }).join('')}</div>
+     <p><b>About ${fileSize(sum)}</b>${wait && !d.err ? ' <span class="mu">and the data of Grafana, which is still being estimated</span>' : ''}</p>${big ? `<p class="c-w">The limit is ${fileSize(d.sizes.max_size)}. Leave something out</p>` : ''}${live ? '<p class="c-w">The job is still running. The file gets what has arrived so far</p>' : ''}<p class="mu sm">The logs and the output can have names of hosts, addresses and passwords. Check them before you send the file to somebody</p>`}
+   <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px">${!t ? `<button class="b pri" data-a="xstart" data-x="" ${d.busy || big ? 'disabled' : ''}>Export</button>${btn('cancel', '', 'Cancel')}<a class="sm sp" href="?as_json=1" download title="Only the results, for scripts and older servers">Only the results as JSON</a>`
+    : t.state === 'done' ? `<a class="b pri" href="${B.api}/transfer/${t.uuid}/file" download>Download</a>${btn('cancel', '', 'Close')}` : t.state === 'failed' ? `${btn('xagain', '', 'Back')}${btn('cancel', '', 'Close')}` : btn('cancel', '', 'Cancel')}</div>`; },
+  import: d => { const t = d.t, st = t && t.state, open = t && t.job ? `<a href="${jobHref(t.job)}">#${t.job}</a>` : '';
+   return `<div class="ph"><h1>Import a job</h1><span class="sp">${xBtn('cancel')}</span></div>${!t ? `<div class="fld"><span>File</span><span class="bar">${btn('ifile', '', 'Choose a file')}<span class="${d.file ? '' : 'mu'}" style="overflow-wrap:anywhere">${d.file ? `${esc(d.file.name)}, ${fileSize(d.file.size)}` : 'A *.zip that PerfTracker has exported, or *.json with results only'}</span></span></div>${text('title', 'Title of the job', d.title, 512, 'placeholder="The title from the file"')}${B.project ? '' : '<p class="mu sm">The job goes to the project with the same name as on the other server</p>'}`
+    : `${st === 'uploading' ? `<p>Sending the file, ${fileSize(t.size)} of ${fileSize(t.expected)}</p>${bar(t.size, t.expected)}` : st === 'confirm' ? `<p>This server already has this job, ${open}. The import replaces its results${t.parts.length > 1 ? ', and adds the files and the metrics that are missing' : ''}.</p>` : st === 'done' ? `<p><b>The job ${open} is imported</b></p>` : st === 'failed' ? `<p>The import has failed</p><div class="c-w sm" role="alert">${esc(t.message)}</div>` : '<p>Importing the job</p>'}${st === 'uploading' || st === 'confirm' ? '' : transferRows(t)}`}
+   <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px">${!t ? `<button class="b pri" data-a="isend" data-x="" ${d.file && !d.busy ? '' : 'disabled'}>Import</button>${btn('cancel', '', 'Cancel')}` : st === 'confirm' ? `<button class="b pri" data-a="iyes" data-x="" ${d.busy ? 'disabled' : ''}>Replace</button>${btn('cancel', '', 'Cancel')}` : st === 'done' ? `<a class="b pri" href="${jobHref(t.job)}">Open the job</a>${btn('cancel', '', 'Close')}` : st === 'failed' ? `${btn('iagain', '', 'Back')}${btn('cancel', '', 'Close')}` : btn('cancel', '', 'Cancel')}</div>`; },
   lock: d => {
     const off = B.user ? '' : 'disabled', fixed = off || !d.active ? 'disabled' : '', hosts = TL.hosts.filter(h => d.hosts.includes(h.id) || !h.locked_by || h.locked_by === d.id), types = [...new Set([d.kind, ...TL.types])];
     return `<div class="ph"><h1>${d.id ? `Booking #${d.id}` : 'Book hosts'}</h1><span class="sp bar">${d.id ? `<a class="sm" href="${admin('hwfarmnodelockmodel', d.id)}">Open in the admin panel</a>` : ''}${xBtn('cancel')}</span></div>${B.user ? '' : '<div class="warn">Sign in to change the bookings</div>'}${d.id && !d.active ? '<div class="warn">This booking is over</div>' : ''}
@@ -1325,6 +1346,31 @@ function askDelete(ids) {
 async function askJob(what, done) { try { await api(`job/${B.id}/${what}`, 'POST', {}); toast(done); follow(true); } catch (e) { toast(e.message); } }
 const refreshHosts = () => { loadTL(); if (B.page !== 'jobs') { reload(); if (S.h) ACT.host(S.h); } };
 const busy = async (d, f) => { if (d.busy) return; d.busy = true; try { await f(); } catch (e) { d.err = e.message; } d.busy = false; render(); };
+// An export and an import work in the background of the server. A dialog that is closed asks no more
+const sleep = ms => new Promise(r => setTimeout(r, ms)), PIECE = 16 * 2 ** 20;
+async function sizesOf(d) {
+  const load = async more => { try { const r = await api(`job/${B.id}/export/${more}`); if (more) d.of.metrics = r; else { d.sizes = r; r.parts.forEach(p => { d.of[p.key] = p; }); } } catch (e) { d.err = `Can't estimate the size: ${e.message}`; } if (S.dlg === d) render(); };
+  await Promise.all([load(''), load('?metrics=1')]);
+}
+async function patient(f) {                                // a short failure of the network is not the end
+  for (let n = 1; ; n++) { try { return await f(); } catch (e) { if (n === 5 || e.status) throw e; await sleep(n * 1000); } }
+}
+const failed = (d, e) => { d.t = {...d.t, state: 'failed', message: e.status === 404 ? 'The server has lost it, maybe it was restarted. Try again' : e.message}; };
+async function watch(d) {
+  try { while (S.dlg === d && d.t.state === 'running') { await sleep(500); const t = await patient(() => api(`transfer/${d.t.uuid}`)); if (S.dlg === d) { d.t = t; render(); } } }
+  catch (e) { failed(d, e); render(); }
+}
+// In pieces: a server and its proxies have a limit for one request
+async function send(d) {
+  try {
+    while (S.dlg === d && d.t.state === 'uploading') {
+      const at = d.t.size, piece = d.file.slice(at, at + PIECE);
+      d.t = await patient(async () => { let r; try { r = await fetch(`${B.api}/transfer/${d.t.uuid}?offset=${at}`, {method: 'PUT', headers: {'Content-Type': 'application/octet-stream'}, body: piece}); } catch (e) { throw new Error('The server does not respond'); } return answerOf(r); });
+      if (S.dlg === d) render();
+    }
+  } catch (e) { failed(d, e); render(); }
+  watch(d);
+}
 
 const LOCAL = B.page === 'comparisons' || B.page === 'hosts';    // the server sends the whole list at once
 const ACT = {
@@ -1334,8 +1380,12 @@ const ACT = {
   pick: x => { const a = picked(), i = a.indexOf(+x); if (i < 0) a.push(+x); else a.splice(i, 1); S.sel = a.join('.'); render(); },
   sel0: () => { S.sel = ''; render(); },
   fresh: () => { S.fresh = false; S.sort = '-id'; S.page = 1; S.find = ''; render(); reload(); },
-  upload: () => { $('upload').reset(); S.dlg = {type: 'upload', file: '', title: ''}; render(); }, ufile: () => $('upload').job_file.click(),
-  usend: () => { const f = $('upload'); f.job_title.value = S.dlg.title.trim(); S.dlg.busy = true; render(); f.submit(); },
+  export: () => { const d = S.dlg = {type: 'export', all: true, on: PARTS.map(([k]) => k), of: {}}; render(); sizesOf(d); },
+  xstart: () => { const d = S.dlg; busy(d, async () => { d.err = ''; d.t = await api(`job/${B.id}/export/`, 'POST', {parts: PARTS.map(([k]) => k).filter(k => partOn(d, k))}); watch(d); }); },
+  xagain: () => { S.dlg.t = null; render(); },
+  import: () => { $('upload').reset(); S.dlg = {type: 'import', file: null, title: ''}; render(); }, ifile: () => $('upload').job_file.click(), iagain: () => { S.dlg.t = null; render(); },
+  isend: () => { const d = S.dlg; busy(d, async () => { d.err = ''; d.t = await api('import/', 'POST', {name: d.file.name, size: d.file.size, title: d.title.trim()}); send(d); }); },
+  iyes: () => { const d = S.dlg; busy(d, async () => { d.t = await api(`transfer/${d.t.uuid}`, 'POST', {}); watch(d); }); },
   // charts
   zx: x => { const g = D.G[+x]; setZoom(g, 0, g.n - 1); }, zin: x => zoomBy(D.G[+x], .5, S.g === +x ? S.i : undefined), zout: x => zoomBy(D.G[+x], 2),
   full: x => {
@@ -1409,7 +1459,7 @@ const ACT = {
   cnew: x => newCmp(x ? x.split('.').map(Number) : []),
   cdrop: x => { const d = S.dlg; d.jobs = d.jobs.filter(i => i !== +x); retitle(d); render(); },
   csend: () => { const d = S.dlg; busy(d, async () => { if (!d.title.trim()) throw new Error('Write a title'); const one = KNOWN.get(d.jobs[0]), p = B.project || (one && (one.project.id || one.project)); const r = await api(root(p) + '/comparison/', 'POST', {title: d.title.trim(), jobs: d.jobs, baseline: d.base || null}); location.href = `/${p}/comparison/${r.id}`; }); },
-  cancel: () => { S.dlg = null; S.pk = null; render(); },
+  cancel: () => { const d = S.dlg; if (d && d.t && d.t.uuid && (atWork(d) || d.t.state === 'confirm')) api(`transfer/${d.t.uuid}`, 'DELETE').catch(() => {}); if (d && d.type === 'import' && d.t && d.t.state === 'done' && B.page === 'jobs') reload(); S.dlg = null; S.pk = null; render(); },
   // problems
   prob: x => { const p = P.find(q => q.id === +x); location.href = `/${p ? p.project : B.project}/problem/#p=${+x}`; },
   mark: x => {
@@ -1445,7 +1495,7 @@ document.addEventListener('click', ev => {
   if (skip) { skip = false; return; }
   if (S.pk && !(ev.target.closest && ev.target.closest('.pk'))) { S.pk = null; app.querySelectorAll('.pop').forEach(e => e.remove()); }
   app.querySelectorAll('details.menu[open]').forEach(m => { if (!m.contains(ev.target) || ev.target.closest('.menu > div')) m.open = false; });
-  if (ev.target.dataset.out) return downOut ? ACT.cancel() : undefined;  // not the end of a selection of a text
+  if (ev.target.dataset.out) return downOut && !atWork(S.dlg) ? ACT.cancel() : undefined;  // not the end of a selection of a text
   const c = ev.target.closest('.ch'); if (c && c._x && c.dataset.ch === 'ln') return choose(c, near(c, ev.clientX), ev.clientY - c.getBoundingClientRect().top);
   if (ev.target.closest('a,label,summary,select,textarea,input')) return;
   const e = ev.target.closest('[data-a]'); if (e) return e.disabled ? undefined : ACT[e.dataset.a](e.dataset.x);
@@ -1454,11 +1504,12 @@ document.addEventListener('click', ev => {
   const go = ev.target.closest('[data-go]'); if (go) { if (ev.metaKey || ev.ctrlKey) window.open(go.dataset.go); else location.href = go.dataset.go; }
 });
 document.addEventListener('change', ev => {
-  const e = ev.target, k = e.dataset.set, v = e.value, d = S.dlg; if (e.dataset.pick) return ACT.pick(e.dataset.pick); if (e.name === 'job_file') { if (d && d.type === 'upload') { d.file = e.files.length ? e.files[0].name : ''; render(); } return; } if (!k) return;
+  const e = ev.target, k = e.dataset.set, v = e.value, d = S.dlg; if (e.dataset.pick) return ACT.pick(e.dataset.pick); if (e.name === 'job_file') { if (d && d.type === 'import') { d.file = e.files[0] || null; d.err = ''; render(); } return; } if (!k) return;
   if (k === 'thr') S.thr = +v; else if (k === 'wk') S.wk = e.checked; else if (k === 'jdf') S.jdf = e.checked;
   else if (k === 'lkind') d.kind = v; else if (k === 'luntil') { const t = Date.parse(v); if (!isNaN(t)) d.until = t; return; } else if (k === 'lhost') d.hosts = e.checked ? [...d.hosts, +v] : d.hosts.filter(x => x !== +v);
   else if (k === 'cbase') { S.base = +v === (META.baseline || 0) ? null : +v; S.v = 'all'; D.base = D.jobs.findIndex(j => j.id === +v); }
   else if (k === 'kind') { if (!leave()) return render(); S.kind = v; S.page = 1; return reload(); } else if (k === 'fkind') { S.form.kind = v; S.form.dirty = true; }
+  else if (k === 'xall') d.all = v === 'all'; else if (k === 'xpart') d.on = e.checked ? [...d.on, v] : d.on.filter(x => x !== v);
   else if (k === 'cmode') d.base = v === 'base' ? d.jobs[0] : 0; else if (k === 'cb') d.base = +v; else if (k === 'dk') d.ks = e.checked ? [...d.ks, +v].sort((a, b) => a - b) : d.ks.filter(x => x !== +v);
   render();
 });
@@ -1572,7 +1623,7 @@ document.addEventListener('keydown', ev => {
   if (isCmp() && D && (key === 'j' || key === 'k')) { const l = shown(), i = l.findIndex(g => g.id === S.g), g = l[Math.max(0, Math.min(l.length - 1, i + (key === 'j' ? 1 : -1)))]; if (g) { ACT.grp(g.id); const e = app.querySelector('.gi.on,.mi.on'); if (e) e.scrollIntoView({block: 'nearest'}); } }
 });
 addEventListener('hashchange', () => { if (B.page === 'problems') { if (!leave()) return window.history.replaceState(null, '', address()); S.form = null; } load(); reload(); });
-addEventListener('beforeunload', ev => { if (S.form && S.form.dirty && (S.form.id || S.form.title)) ev.preventDefault(); });
+addEventListener('beforeunload', ev => { if (atWork(S.dlg) || (S.form && S.form.dirty && (S.form.id || S.form.title))) ev.preventDefault(); });
 // The running and the silent jobs: the status every 5 seconds, and the results when there are new ones
 let following = false, beat = 0;
 const watched = () => B.page === 'jobs' || B.page === 'host' ? (LIST ? LIST.rows : []) : B.page === 'job' ? (META && !B.deleted ? [META] : []) : isCmp() && D ? D.jobs : [];

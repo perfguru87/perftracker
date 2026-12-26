@@ -12,7 +12,7 @@
 <div id="tip" hidden></div>
 <div id="toast" role="status" hidden></div>
 {% for message in messages %}<div class="flash" data-level="{{ message.level }}" hidden>{{ message.text }}</div>{% endfor %}
-<form id="upload" method="post" enctype="multipart/form-data" hidden><input type="file" name="job_file" accept=".json" aria-label="Results of a job"><input type="text" name="job_title"></form>
+<form id="upload" method="post" enctype="multipart/form-data" hidden><input type="file" name="job_file" accept=".zip,.json" aria-label="Results of a job"><input type="text" name="job_title"></form>
 <script id="boot" type="application/json">{{ boot_json }}</script>
 <script src="/static/js/pt_new.js"></script>
 </body>

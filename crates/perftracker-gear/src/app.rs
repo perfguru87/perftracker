@@ -32,6 +32,8 @@ pub struct Config {
     pub artifacts_log_ttl_days: i32,
     /// A launcher that prints forever must not fill the database
     pub job_output_max_chars: i64,
+    /// The largest file of an export or an import of a job, in bytes. While it is in use, it is in the temporary folder
+    pub transfer_max_size: u64,
     /// The address of VictoriaMetrics, or of another server with the API of Prometheus, that has the metrics of the test
     /// suites. The page of a job reads the load of its environment from there. Empty: the page shows only the limits
     #[expand_vars]
@@ -80,6 +82,7 @@ impl Default for Config {
             artifacts_max_unpacked_size: 1 << 30,
             artifacts_log_ttl_days: 90,
             job_output_max_chars: 64 * 1024 * 1024,
+            transfer_max_size: 4 << 30,
             metrics_url: String::new(),
             grafana_url: String::new(),
             grafana_user: "admin".into(),
@@ -114,6 +117,7 @@ pub struct App {
     pub grafana: crate::dashboards::State,
     pub next_gc: tokio::sync::Mutex<Option<std::time::Instant>>,
     pub bodies: crate::limits::Bodies,
+    pub transfers: crate::transfers::Transfers,
     pub logins: crate::limits::Logins,
     /// The test endpoint "contact" is slow on purpose
     pub contact: tokio::sync::Mutex<()>,

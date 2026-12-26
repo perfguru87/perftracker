@@ -41,7 +41,7 @@ minijinja = { workspace = true }
 multer = { workspace = true }
 rand = { workspace = true }
 regex = { workspace = true }
-reqwest = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
 rpassword = { workspace = true }
 rust_xlsxwriter = { workspace = true }
 sea-orm = { workspace = true }
@@ -60,3 +60,4 @@ tower = { workspace = true }
 tower-http = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+zip = { workspace = true }

@@ -38,7 +38,7 @@ const settle = () => new Promise(r => setTimeout(r, 20));
 // comparison: {id, title, jobs: [the other jobs], dashboards} opens the page of a comparison of the job with these jobs instead
 // list: [more jobs] opens the list of jobs with the job and these jobs instead
 export async function openJob(t, job, {hash = '', baseline, comparison, list} = {}) {
-  const errors = [], asked = [], sent = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
+  let page = {}; const errors = [], asked = [], sent = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
   let jobs = all;
   const answer = path => {
     if (path === `/job/${job.meta.id}`) return job.meta;
@@ -66,11 +66,13 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list} = 
   };
   const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.stack || e.message)); vc.on('error', e => errors.push(String(e)));
   const boot = JSON.stringify(list ? {page: 'jobs', project: 1, api: API} : comparison ? {page: 'comparison', project: 1, id: comparison.id, title: comparison.title, api: API, deleted: false} : {page: 'job', project: 1, id: job.meta.id, title: job.meta.title, api: API, deleted: false});
-  const {window} = new JSDOM(`<!DOCTYPE html><main id="app"></main><div id="tip" hidden></div><div id="toast" hidden></div><script id="boot" type="application/json">${boot}</script>`,
+  const {window} = new JSDOM(`<!DOCTYPE html><main id="app"></main><div id="tip" hidden></div><div id="toast" hidden></div><form id="upload" hidden><input type="file" name="job_file"><input type="text" name="job_title"></form><script id="boot" type="application/json">${boot}</script>`,
     {url: `http://localhost/1/${list ? 'job/' : comparison ? 'comparison/' + comparison.id : 'job/' + job.meta.id}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc});
   // What jsdom does not have. It has no layout either, so the charts are not drawn
   Object.assign(window, {
     fetch: async (url, o = {}) => {
+      const own = page.answer && await page.answer(o.method || 'GET', url.replace(API, ''), o.body);   // see serve()
+      if (own !== undefined && own !== null) return own.error ? {ok: false, status: own.error, text: async () => ''} : {ok: true, status: 200, text: async () => JSON.stringify(own)};
       if (o.method && o.method !== 'GET') { sent.push([o.method, url.replace(API, ''), JSON.parse(o.body || 'null')]); const [status, r] = job.reply || [200, {}]; return {ok: status < 400, status, text: async () => JSON.stringify(r)}; }
       const r = answer(url.replace(API, '')); return {ok: r !== null, status: r === null ? 404 : 200, text: async () => r && 'raw' in r ? r.raw : JSON.stringify(r)}; },
     ResizeObserver: class { observe() {} disconnect() {} },
@@ -82,7 +84,8 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list} = 
   window.eval(SCRIPT); await settle();
 
   const d = window.document, text = e => e.textContent.replace(/\s+/g, ' ').trim(), texts = q => [...d.querySelectorAll(q)].map(text);
-  const page = {
+  page = {
+    serve(f) { page.answer = f; },                                 // f(method, path, body) answers first, undefined: the usual answer
     d, errors, text, texts, asked, sent,                          // asked: the requests for the details of the tests and the history
     async click(q) { const e = d.querySelector(q); if (!e) throw new Error(`No ${q} on the page`); e.click(); await settle(); },
     view: x => page.click(`[data-a=tab][data-x=${x}]`),

@@ -145,6 +145,12 @@ impl J {
             _ => None,
         }
     }
+    pub fn as_dict_mut(&mut self) -> Option<&mut Dict> {
+        match self {
+            J::Dict(d) => Some(d),
+            _ => None,
+        }
+    }
     pub fn as_list(&self) -> Option<&[J]> {
         match self {
             J::List(l) => Some(l),

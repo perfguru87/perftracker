@@ -50,6 +50,7 @@ button:disabled {cursor: default; opacity: .5}
 .b.sml {padding: 0 9px; font-size: 12.5px}
 .m td .b {height: 24px; line-height: 22px}
 .b.pri {background: var(--ac); border-color: var(--ac); color: #fff; font-weight: 600}
+a.b.pri, a.b.pri:hover {color: #fff}
 .b.dng {background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 600}
 .dlr {max-height: 240px; overflow: auto; margin: 4px 0 12px; font-weight: 600; overflow-wrap: anywhere}
 .lnk, .nm {background: none; border: 0; padding: 0; text-align: left}
@@ -523,6 +524,13 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .opt {border: 1px solid var(--lk); border-radius: var(--cr); padding: 10px 12px; display: flex; gap: 9px; align-items: flex-start; cursor: pointer}
 .opt:has(input:checked) {border-color: var(--ac); box-shadow: inset 0 0 0 1px var(--ac); background: color-mix(in srgb, var(--sel) 60%, var(--pn))}
 .chk {display: flex; gap: 8px; margin: 5px 0}
+.xp {border: 1px solid var(--ln); border-radius: var(--cr); padding: 4px 12px; margin: 12px 0}
+.xp > * + * {border-top: 1px solid var(--ln)}
+.xp > .chk {margin: 0; padding: 7px 0}
+.xr {padding: 7px 0}
+.xr > .bar {display: flex}
+.xbar {height: 6px; border-radius: 3px; background: var(--ln); overflow: hidden; margin: 6px 0}
+.xbar i {display: block; height: 100%; background: var(--ac); transition: width .3s}
 .pick {display: grid; gap: 3px; max-height: 190px; overflow: auto; border: 1px solid var(--ln); border-radius: var(--r); padding: 5px}
 .pick button {background: none; border: 0; border-radius: 4px; padding: 6px 8px; text-align: left}
 .pick button[aria-pressed=true] {background: var(--sel); font-weight: 600}

@@ -15,12 +15,13 @@ use crate::error::{Error, Res, suspicious};
 use crate::py::{self, Dict, J};
 use crate::routes::Args;
 use crate::table::{self, Sort};
+use crate::transfers::Phase;
 use crate::upload::{self, Form};
 use crate::web::{Cx, Resp, SUCCESS, login_required};
 use crate::{
-    analysis, artifact as artifacts_db, comparison as cmps, dashboards as dashboards_db, django, grafana, hosts as hosts_db,
-    job as jobs_db, ldap, locks as locks_db, obj, output, problem as problems_db, project as projects_db, regression as regrs,
-    results as results_db, run_lock, server_log, test as tests_db, train_data, tx, usage,
+    analysis, artifact as artifacts_db, comparison as cmps, dashboards as dashboards_db, django, export, grafana, hosts as hosts_db,
+    import, job as jobs_db, ldap, limits, locks as locks_db, obj, output, problem as problems_db, project as projects_db,
+    regression as regrs, results as results_db, run_lock, server_log, test as tests_db, train_data, transfers, tx, usage,
 };
 
 type Answer = Res<Resp>;
@@ -539,6 +540,122 @@ pub async fn job_heartbeat(cx: Arc<Cx>, args: Args) -> Answer {
         Ok(Resp::json(answer))
     };
     explained(save.await)
+}
+
+/// The sizes of the parts for the dialog, then a file that is prepared in the background
+pub async fn job_export(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let Some(job) = q.get::<job_entity::Entity>(args.id(0)).await? else {
+        return Ok(Resp::message(404, format!("job #{} doesn't exist", args.text(0))));
+    };
+    match cx.req.method {
+        Method::GET if cx.req.has("metrics").is_some() => Ok(Resp::json(export::metrics_size(&cx.app, q, &job).await?).never_cache()),
+        Method::GET => Ok(Resp::json(export::sizes(&cx.app, q, &job).await?).never_cache()),
+        Method::POST => explained(
+            async {
+                let parts = transfers::selected(&cx.req.safe_object()?, &export::PARTS)?;
+                let new = transfers::New {
+                    project: args.project,
+                    filename: format!("{}.zip", jobs_db::filename(&job)),
+                    title: String::new(),
+                    expected: 0,
+                    parts,
+                };
+                let transfer = transfers::add(&cx.app, cx.tenant, new)?;
+                export::start(export::Worker::new(&cx), transfer.clone(), job.id);
+                Ok(Resp::json(transfer.json()))
+            }
+            .await,
+        ),
+        _ => method_not_allowed(&cx),
+    }
+}
+
+/// Like the upload of a job, it needs no login
+pub async fn import_job(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.req.method != Method::POST {
+        return method_not_allowed(&cx);
+    }
+    explained(
+        async {
+            let data = cx.req.safe_object()?;
+            let text =
+                |key: &str, max: usize| py::cut(py::storable(data.get(key).and_then(J::as_str).unwrap_or("")).trim(), max).to_owned();
+            let Some(size) = data.get("size").and_then(J::as_int).and_then(|n| u64::try_from(n).ok()).filter(|n| *n > 0) else {
+                return Err(Error::Value("the file is empty".into()));
+            };
+            let max = cx.app.config.transfer_max_size;
+            if size > max {
+                return Ok(Resp::message(413, format!("The file is larger than {}", transfers::size(max))));
+            }
+            let new = transfers::New {
+                project: args.project,
+                filename: text("name", 255),
+                title: text("title", 512),
+                expected: size,
+                parts: vec![],
+            };
+            Ok(Resp::json(transfers::add(&cx.app, cx.tenant, new)?.json()))
+        }
+        .await,
+    )
+}
+
+pub async fn transfer(cx: Arc<Cx>, args: Args) -> Answer {
+    let t = transfers::find(&cx, args.text(0))?;
+    match cx.req.method {
+        Method::GET => {}
+        Method::DELETE => transfers::cancel(&cx.app, &t),
+        Method::PUT => {
+            let _one = t.writing.lock().await;
+            let (phase, size) = {
+                let state = t.state();
+                (state.phase, state.size)
+            };
+            let offset = cx.req.get("offset").and_then(py::parse_int).and_then(|n| u64::try_from(n).ok());
+            let end = offset.map(|n| n + cx.req.body.len() as u64);
+            // The answer to the previous request was lost, and the browser has sent the same part again
+            let is_known = end.is_some_and(|end| end <= size);
+            if !is_known {
+                if phase != Phase::Uploading || offset != Some(size) || end > Some(t.expected) {
+                    return Ok(Resp::message(409, format!("a wrong part of the file: the server has {size} bytes of {}", t.expected)));
+                }
+                limits::heavy(|| t.write_at(&cx.req.body, size))?;
+                if end == Some(t.expected) {
+                    t.finish(Phase::Running, "");
+                    import::start(export::Worker::new(&cx), t.clone(), import::grafana_base(&cx), false);
+                }
+            }
+        }
+        Method::POST => {
+            if let Err(e) = cx.req.safe_object() {
+                return explained(Err(e));
+            }
+            let is_waiting = {
+                let mut state = t.state();
+                let is_waiting = state.phase == Phase::Confirm;
+                if is_waiting {
+                    state.phase = Phase::Running;
+                }
+                is_waiting
+            };
+            if !is_waiting {
+                return Ok(Resp::message(409, "the import does not wait for an answer"));
+            }
+            import::start(export::Worker::new(&cx), t.clone(), import::grafana_base(&cx), true);
+        }
+        _ => return method_not_allowed(&cx),
+    }
+    Ok(Resp::json(t.json()).never_cache())
+}
+
+pub async fn transfer_file(cx: Arc<Cx>, args: Args) -> Answer {
+    let t = transfers::find(&cx, args.text(0))?;
+    if t.expected > 0 || t.state().phase != Phase::Done {
+        return Ok(Resp::message(409, "the file is not ready"));
+    }
+    Ok(t.content().never_cache())
 }
 
 /// Asks the client of a running job to end its suite
