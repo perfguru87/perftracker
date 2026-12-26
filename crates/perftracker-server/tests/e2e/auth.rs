@@ -79,7 +79,7 @@ fn edits_need_a_login() {
     let problem = t.add("problemmodel", json!({"project_id": t.project, "title": "x"}));
     let refused = || {
         for (path, methods) in [
-            (format!("/job/{job}"), &["patch", "put", "delete"][..]),
+            (format!("/job/{job}"), &["patch", "put"][..]),
             (format!("/job/{job}/pause"), &["post"]),
             (format!("/job/{job}/resume"), &["post"]),
             (format!("/comparison/{comparison}"), &["patch", "put", "delete"]),
@@ -88,7 +88,7 @@ fn edits_need_a_login() {
             (format!("/comparison/{comparison}/group/0/section/0/properties"), &["put"]),
         ] {
             for method in methods {
-                t.send(method, &path, json!({"deleted": true})).is(401).has("Sign in");
+                t.send(method, &path, json!({"deleted": true, "title": "x"})).is(401).has("Sign in");
             }
         }
     };

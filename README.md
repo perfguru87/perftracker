@@ -398,9 +398,10 @@ this token.
 - Set `ALLOWED_HOSTS` to the real host name(s)
 - The `perftracker` container gets at most 1 CPU and 2 GB of memory, so that it does not disturb tests on the same computer.
   For a server with many users set `PERFTRACKER_CPUS` and `PERFTRACKER_MEMORY` in `.env`
-- Editing and deleting of jobs, comparisons, problems and artifacts needs a login, and so does pausing a job. Everything else does not: anybody who can
-  reach the server can view the results, upload new ones, also over an existing job or artifact if they know its uuid, and
-  create comparisons and problems. So do not expose the server to the internet
+- Editing of jobs, comparisons, problems and artifacts needs a login, and so do deleting of comparisons and artifacts, and pausing
+  a job. Everything else does not: anybody who can reach the server can view the results, upload new ones, also over an existing
+  job or artifact if they know its uuid, create comparisons and problems, and stop, delete and restore jobs. So do not expose the
+  server to the internet
 - A script signs in with `POST /api/v1.0/auth` and `{"action": "login", "encoded_email": "<base64>", "encoded_password": "<base64>"}`,
   then sends the cookies of the answer
 

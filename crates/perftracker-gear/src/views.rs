@@ -453,8 +453,15 @@ async fn job_patch(cx: &Cx, args: &Args) -> Answer {
     }
 }
 
+/// Delete only marks a job, and needs no login for now. The same for Restore, so that everybody can take it back
+fn only_deletes(cx: &Cx) -> bool {
+    cx.req.safe_object().is_ok_and(|data| data.0.len() == 1 && data.has("deleted"))
+}
+
 pub async fn job(cx: Arc<Cx>, args: Args) -> Answer {
-    cx.needs_login(&[Method::PATCH, Method::PUT, Method::DELETE])?;
+    if !(cx.req.method == Method::PATCH && only_deletes(&cx)) {
+        cx.needs_login(&[Method::PATCH, Method::PUT])?;
+    }
     match cx.req.method {
         Method::PATCH => return job_patch(&cx, &args).await,
         Method::PUT | Method::GET | Method::DELETE => {}
