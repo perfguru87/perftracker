@@ -215,6 +215,8 @@ button:disabled {cursor: default; opacity: .5}
 .sg .lb {position: absolute; left: 0; right: 0; top: 9px; padding: 0 6px; font-size: 13px; line-height: 1.35}
 .sg b, .sg .nm {display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
 .fr {flex: 1 1 0; min-width: 0; background: color-mix(in srgb, var(--mu) 9%, var(--pn)); border-radius: 3px}
+/* No limit: it may use more than its part of the bar */
+.sg.ul {background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--f) 35%, #fff) 0 6px, color-mix(in srgb, var(--f) 18%, #fff) 6px 12px)}
 .sg.hi {box-shadow: 0 0 0 2px var(--s); z-index: 1}
 .sg:focus-visible {outline-offset: 1px}
 .spk {position: relative; width: 100%; height: 100%}
@@ -610,9 +612,9 @@ details > summary {cursor: pointer}
 /* bookings of the hosts */
 .m input[type=datetime-local] {background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); width: 100%}
 .tl {padding: var(--cp); margin-bottom: 12px}
-.tlg {display: grid; grid-template-columns: minmax(110px, max-content) minmax(560px, 1fr); margin-top: 8px}
-.tlg > * {border-top: 1px solid var(--ln)}
-.tlg > :nth-child(-n+2) {border: 0}
+.tgr {display: grid; grid-template-columns: minmax(110px, max-content) minmax(560px, 1fr); margin-top: 8px}
+.tgr > * {border-top: 1px solid var(--ln)}
+.tgr > :nth-child(-n+2) {border: 0}
 .tld {display: grid; grid-template-columns: repeat(11, 1fr); color: var(--mu); font-size: 12px}
 .tld span {padding: 0 4px 3px; white-space: nowrap; overflow: hidden}
 .tld .now {color: var(--ink); font-weight: 700}

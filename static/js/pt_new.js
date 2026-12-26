@@ -773,15 +773,21 @@ function spark(a, top = 100) {
 }
 const HOT = 85, hot = x => x >= HOT ? ' hot' : '', pc0 = x => `${Math.round(x)}%`;
 const tint = n => { const leaves = ENV.filter(isLeaf); return ENV.length > 1 && isLeaf(ENV[n]) ? 1 + leaves.indexOf(ENV[n]) % 5 : 0; };
-// The bars: a node with containers is a track, and each container takes the part of it that its limit allows
+// A node that can have a limit, and has none: it may use all that its machine has
+const isUnlim = (r, u) => !RES[u].lim(r.e) && (!!loadOf(r, u).abs || ['VM', 'Docker', 'Pod'].includes(r.kind));
+// The bars: a node with containers is a track, and each container takes the part of it that its limit allows. The containers
+// without a limit share the part that is not given to the other ones
 function envBars() {
   const out = [], tracks = ENV.map((r, n) => [r, n]).filter(([r]) => (r.e.children || []).some(c => !(c.children || []).length)), many = tracks.length > 1;
   tracks.forEach(([r, n]) => ['cpu', 'ram'].forEach(u => {
-    const R1 = RES[u], kids = ENV.map((q, m) => [q, m]).filter(([q]) => (r.e.children || []).includes(q.e) && isLeaf(q) && R1.lim(q.e)); if (!kids.length) return;
-    const given = kids.reduce((x, [q]) => x + R1.lim(q.e), 0), cap = R1.lim(r.e) || given, tot = Math.max(cap, given), short = x => u === 'cpu' ? about(x) : +(x / 2 ** 30).toFixed(1);
+    const R1 = RES[u], kids = ENV.map((q, m) => [q, m]).filter(([q]) => (r.e.children || []).includes(q.e) && isLeaf(q) && (R1.lim(q.e) || isUnlim(q, u)));
+    const given = kids.reduce((x, [q]) => x + (R1.lim(q.e) || 0), 0), cap = R1.lim(r.e) || given, free = kids.filter(([q]) => !R1.lim(q.e)).length; if (!kids.length || !cap) return;
+    const tot = Math.max(cap, given), short = x => u === 'cpu' ? about(x) : +(x / 2 ** 30).toFixed(1);
     const segs = kids.map(([q, m]) => { const L = loadOf(q, u), name = esc(rowName(q));
+      // At least a tenth of the track, also when the other nodes were given all of it
+      if (!L.lim) return `<div class="sg ul k${tint(m)}" data-n="${m}" data-u="${u}" tabindex="0" aria-label="${name}, ${R1.t}: ${L.abs ? `${R1.amt(L.abs.avg)} used, ` : ''}no limit" style="--w:${Math.max(10, (tot - given) / free / tot * 100).toFixed(2)}">${L.raw ? spark(L.raw, cap) : ''}<span class="lb"><b>${L.abs ? R1.amt(L.abs.avg) : 'unlim'}</b><span class="nm">${name}${L.abs ? ', unlim' : ''}</span></span></div>`;
       return `<div class="sg k${tint(m)}" data-n="${m}" data-u="${u}" tabindex="0" aria-label="${name}, ${R1.t}: ${L.st ? `${pc0(L.st.avg)} of ${R1.amt(L.lim)} used` : `up to ${R1.amt(L.lim)}`}" style="--w:${(L.lim / tot * 100).toFixed(2)}">${L.pc ? spark(L.pc) : ''}<span class="lb"><b class="${L.st ? hot(L.st.avg).trim() : ''}">${L.st ? pc0(L.st.avg) : R1.amt(L.lim)}</b><span class="nm">${name}</span></span></div>`; }).join('');
-    out.push(`<div class="gr"><b>${R1.t}${many ? `<span class="sub">${esc(rowName(r))}</span>` : ''}</b><div class="trk">${segs}${given < tot ? `<div class="fr" data-u="${u}" data-free="${n}"></div>` : ''}</div><div class="gv"><b class="big">${pc0(given / cap * 100)}</b><small>${short(given)} of ${short(cap)}${u === 'cpu' ? '' : ' GB'} given</small></div></div>`);
+    out.push(`<div class="gr"><b>${R1.t}${many ? `<span class="sub">${esc(rowName(r))}</span>` : ''}</b><div class="trk">${segs}${given < tot && !free ? `<div class="fr" data-u="${u}" data-free="${n}"></div>` : ''}</div><div class="gv"><b class="big">${given ? pc0(given / cap * 100) : 'unlim'}</b><small>${given ? `${short(given)} of ` : 'up to '}${short(cap)}${u === 'cpu' ? '' : ' GB'}${given ? ' given' : ''}</small></div></div>`);
   }));
   return out.length ? `<div class="bars">${out.join('')}</div>` : '';
 }
@@ -872,7 +878,7 @@ function envTip(n, u) {
   const big = `<div class="st">${st ? `<div><b class="${hot(st.avg).trim()}">${pc0(st.avg)}</b>average</div><div><b>${pc0(st.max)}</b>peak, ${when(st.at)}</div><div><b>${pc0(st.last)}</b>${live1 ? 'now' : 'at the end'}</div>` : `<div><b>${R1.amt(a.avg)}</b>average</div><div><b>${R1.amt(a.max)}</b>peak, ${when(a.at)}</div>`}</div>`;
   const pic = `<div class="pcx"><div class="ya">${st ? '<span>100%</span><span>50</span><span>0</span>' : `<span>${R1.amt(top)}</span><span></span><span>0</span>`}</div>${spark(st ? L.pc : L.raw, top)}<div class="xa"><span>start</span><span>${span(end)}</span></div></div>`;
   const share = up && L.lim && RES[u].lim(up.e) ? `, which is ${pc0(L.lim / RES[u].lim(up.e) * 100)} of the ${esc(rowName(up))}` : '';
-  const say = !st ? `No limit is set here, so there is no percentage to show.` : u === 'io' ? `It did ${num(Math.round(a.avg))} of the ${num(L.lim)} allowed disk operations per second on average.${st.avg >= HOT ? ' This is close to the limit, so the disk is probably slowing it down.' : ''}`
+  const say = !st ? up && u !== 'io' && R1.lim(up.e) ? `No limit is set here, so ${name} may use all that the ${esc(rowName(up))} has, ${R1.amt(R1.lim(up.e))}. On average it used ${pc0(a.avg / R1.lim(up.e) * 100)} of it.` : 'No limit is set here, so there is no percentage to show.' : u === 'io' ? `It did ${num(Math.round(a.avg))} of the ${num(L.lim)} allowed disk operations per second on average.${st.avg >= HOT ? ' This is close to the limit, so the disk is probably slowing it down.' : ''}`
     : `${name} may use up to ${limit}${share}. On average it used ${R1.amt(a.avg)}.${st.max >= HOT ? ' It came close to its limit at the peak.' : st.avg < 30 ? ' Most of what it was given stays unused.' : ''}`;
   const row = (t, v) => `<div class="rw"><span>${t}</span><b>${v}</b></div>`, thr = av('thr'), rx = av('rx'), tx = av('tx'), rd = av('rd'), wr = av('wr'), tr = stat(larger(s.rdb, s.wrb));
   const more = [u === 'cpu' && thr ? row('Throttled by its limit', `${pc0(thr.avg * 100)} of the time, peak ${pc0(thr.max * 100)}`) : '', u === 'ram' ? row('Peak', bytes(a.max)) : '',
@@ -977,7 +983,7 @@ function timeline(host) {                                  // the bookings of th
     return `<button class="lk ${l.active ? '' : 'past'}${sq}" data-a="lock" data-x="${l.id}" style="left:${x}%;width:${Math.max(.6, y - x)}%;background:${colour(l.type.bg_color, '#777777')};color:${colour(l.type.fg_color, '#ffffff')}" title="${esc(`${l.title}${l.owner ? ` (${l.owner})` : ''}\n${l.type.name}\n${when}`)}">${l.overdue ? '⚠ ' : ''}${esc(l.title)}</button>`;
   };
   return `<div class="pn tl"><div class="bar"><b>Host bookings</b><span class="mu">${active ? plural(active, 'active booking') : 'No active bookings'}</span><span class="sp bar">${B.page === 'jobs' ? `<a class="sm" href="/${B.project}/hw_farm/">Test Infrastructure</a>${btn('tl', open ? '' : '1', open ? 'Hide' : 'Show', 'b sml')}` : btn('book', host || 0, 'Book a host', 'b sml')}</span></div>
-   ${open ? `<div class="tw"><div class="tlg"><div></div><div class="tld">${days.map(n => `<span class="${n ? '' : 'now'}">${n ? new Date(day(n)).toLocaleDateString('en-US', {weekday: 'short', day: 'numeric'}) : 'Today'}</span>`).join('')}</div>${hosts.map(h => `<div class="tlh"><a href="/${B.project}/hw_farm/${h.id}">${esc(h.name)}</a>${h.purpose ? `<span class="mu sm">${esc(h.purpose)}</span>` : ''}</div><div class="tlr">${TL.locks.filter(l => l.hosts.includes(h.id)).map(bar).join('')}<i class="nowl" style="left:${at1(now)}%"></i></div>`).join('')}</div></div>` : ''}</div>`;
+   ${open ? `<div class="tw"><div class="tgr"><div></div><div class="tld">${days.map(n => `<span class="${n ? '' : 'now'}">${n ? new Date(day(n)).toLocaleDateString('en-US', {weekday: 'short', day: 'numeric'}) : 'Today'}</span>`).join('')}</div>${hosts.map(h => `<div class="tlh"><a href="/${B.project}/hw_farm/${h.id}">${esc(h.name)}</a>${h.purpose ? `<span class="mu sm">${esc(h.purpose)}</span>` : ''}</div><div class="tlr">${TL.locks.filter(l => l.hosts.includes(h.id)).map(bar).join('')}<i class="nowl" style="left:${at1(now)}%"></i></div>`).join('')}</div></div>` : ''}</div>`;
 }
 const lockOf = h => h.locked_by ? `<button class="v n lkb" data-a="lock" data-x="${h.locked_by}" title="Show the booking">${esc(((TL && TL.locks.find(l => l.id === h.locked_by)) || {title: ''}).title || `Booking #${h.locked_by}`)}</button>` : btn('book', h.id, 'Book', 'b sml');
 const amount = (x, u) => x === null || x === undefined || x === '' ? '' : `${esc(num(+x))}${u}`, both = (...a) => a.filter(Boolean).join(' ');
