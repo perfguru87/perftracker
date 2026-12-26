@@ -89,6 +89,8 @@ fn blank(uuid: Uuid) -> Model {
         current_test: None,
         env_charts: None,
         env_profile: None,
+        can_stop: false,
+        stop_request: None,
         dashboards: None,
         tenant_id: uuid::Uuid::nil(),
     }
@@ -543,7 +545,7 @@ pub struct Report {
     /// The job is not over: it runs, or waits for a lock
     pub is_alive: bool,
     am: ActiveModel,
-    session: Uuid,
+    pub session: Uuid,
     now: Time,
 }
 
@@ -574,6 +576,7 @@ pub fn parse_heartbeat(data: &Dict) -> Res<Report> {
         progress_total: Set(number("progress_total")?),
         eta: Set(number("eta")?),
         current_test: Set(current.as_ref().map(Into::into)),
+        can_stop: Set(data.get("can_stop").is_some_and(J::is_true)),
         ..Default::default()
     };
     Ok(Report { am, session, is_alive, now })
@@ -602,6 +605,48 @@ pub async fn heartbeat<R: DBRunner>(q: Q<'_, R>, uuid: Uuid, report: &Report) ->
         crate::run_lock::release(q, uuid).await?;
     }
     Ok(Some(id))
+}
+
+/// Who has asked to stop this run of the client. A stop of another run with the same uuid does not count
+pub async fn stop_asked<R: DBRunner>(q: Q<'_, R>, id: i32, session: Uuid) -> Res<Option<String>> {
+    let rows: Vec<(Option<sea_orm::JsonValue>,)> =
+        q.columns::<Entity, _>(all_of().add(Column::Id.eq(id)), |s| s.column(Column::StopRequest)).await?;
+    Ok(rows.first().and_then(|r| stop_by(r.0.as_ref()?, session)))
+}
+
+fn stop_by(request: &serde_json::Value, session: Uuid) -> Option<String> {
+    (request["session"].as_str()? == session.to_string()).then(|| request["by"].as_str().unwrap_or_default().to_owned())
+}
+
+/// Asks the client to end its suite: the answer to its next heartbeat says so. A client that is silent gets the answer if it
+/// comes back, and its job is cancelled at once. Returns the reason if the job can't be stopped
+pub async fn stop<R: DBRunner>(q: Q<'_, R>, job: &Model, by: &str) -> Res<Result<(), &'static str>> {
+    const ENDED: &str = "The job has already ended";
+    let status = status(job).name;
+    let Some(session) = job.heartbeat_session.filter(|_| status == STALE || ALIVE.contains(&status.as_str())) else {
+        return Ok(Err(ENDED));
+    };
+    if status != STALE && !job.can_stop {
+        return Ok(Err("The client of this job can't be stopped from here, it needs perftrackerlib 0.15.0 or newer"));
+    }
+    let by = py::cut(by, 150);
+    let mut am =
+        ActiveModel { stop_request: Set(Some(serde_json::json!({"session": session.to_string(), "by": by}))), ..Default::default() };
+    // The client can report at the same time: its final status stays, and a job that is not silent any more is not cancelled here
+    let mut cond = all_of().add(Column::Id.eq(job.id)).add(Column::HeartbeatSession.eq(session)).add(Column::Status.is_in(ALIVE));
+    if status == STALE {
+        am.status = Set(CANCELLED.into());
+        am.status_msg = Set(format!("Stopped by {by}, the suite did not report"));
+        let edge = py::now() - chrono::Duration::seconds(STALE_SEC);
+        cond = cond.add(sea_orm::Condition::any().add(Column::Heartbeat.is_null()).add(Column::Heartbeat.lte(edge)));
+    }
+    if q.update::<Entity>(am, cond).await? == 0 {
+        return Ok(Err("The status of the job has just changed, try again"));
+    }
+    if status == STALE {
+        crate::run_lock::release(q, job.uuid).await?;
+    }
+    Ok(Ok(()))
 }
 
 /// The first heartbeat creates the job, so it is visible before the upload of its first results.
@@ -699,10 +744,14 @@ pub fn status_json(job: &Model) -> J {
         _ => None,
     };
     let running = status.name == RUNNING;
+    let is_alive = running || status.name == WAITING;
+    let stop = job.stop_request.as_ref().zip(job.heartbeat_session).filter(|_| is_alive).and_then(|(r, s)| stop_by(r, s));
+    let can_stop = status.name == STALE || (is_alive && job.can_stop);
     obj! {
         "name" => status.name, "message" => &job.status_msg, "heartbeat_age" => status.age, "percent" => percent,
         "done" => job.progress_done, "total" => job.progress_total, "eta" => job.eta.filter(|_| running),
         "current_test" => job.current_test.as_ref().filter(|_| running).map(J::from),
+        "can_stop" => can_stop, "stop_by" => stop,
     }
 }
 

@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.6 (current):
+Version 1.0.0-alpha.7 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -42,7 +42,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.6 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.7 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -240,6 +240,12 @@ A heartbeat can also have the test that runs now: `current_test` with `tag`, and
 other tests call `suite.setCurrentTest()`. The page of the job shows it with the time since its start.
 Without it, the page shows the latest result of the running job.
 
+A running job can be stopped from its page: `Actions`, `Stop`. It needs a login, like Edit and Delete. The same in the API is
+`POST /api/v1.0/<project id>/job/<job id>/stop`. The server can't reach the computer of the suite, so it puts
+`"stop": {"by": "<the user>"}` into the answers to the next heartbeats of this run, and the client ends the suite and reports
+`CANCELLED`. A client that can do it has `"can_stop": true` in its heartbeats, as perftrackerlib from 0.15.0, for the other ones
+the answer is 409. A job that is stale is cancelled at once, and its client is stopped if it reports again.
+
 Two performance tests on one computer spoil the results of each other, so a job takes a lock before its tests:
 `POST /api/v1.0/<project id>/job/<job uuid>/lock` with `{"scope": "host", "key": "<the uuid of the host>", "name": "<its name>"}`,
 or with the scope `suite` and the name of the suite as the key. The answer has `acquired`. If another job has the lock, it also
@@ -247,7 +253,7 @@ has `holder` (`job_id`, `job_uuid`, `title`, `since`) and a `message` for people
 `WAITING` and this message, and asks again in a few seconds. The page 'Jobs' shows such jobs in a table of their own, between the
 running ones and the rest, with the job that each of them waits for. Every heartbeat of a job renews its locks, and its final
 status releases them, as `DELETE` to the same address does. The lock of a job that is silent for 60 seconds is free, so a
-launcher that was killed does not block the next ones. perftrackerlib 0.11.0 takes the lock of the host on its own. These locks
+launcher that was killed does not block the next ones. perftrackerlib 0.14.0 takes the lock of the host on its own. These locks
 are not the bookings of the page 'Test Infrastructure': a booking is made by a person, and does not stop a job.
 
 A running client also sends its new results, so they are visible before the upload of the whole job:
@@ -585,8 +591,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.6
-git push origin v1.0.0-alpha.6
+git tag v1.0.0-alpha.7
+git push origin v1.0.0-alpha.7
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -597,4 +603,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.6` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.7` and see `dist`.

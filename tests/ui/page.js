@@ -4,7 +4,7 @@ import {JSDOM, VirtualConsole} from 'jsdom';
 
 const SCRIPT = readFileSync(new URL('../../static/js/pt_new.js', import.meta.url), 'utf8');
 const API = '/api/v1.0/1';
-const IDLE = {name: 'COMPLETED', message: '', heartbeat_age: null, percent: null, done: null, total: null, eta: null, current_test: null};
+export const IDLE = {name: 'COMPLETED', message: '', heartbeat_age: null, percent: null, done: null, total: null, eta: null, current_test: null};
 const at = s => new Date(Date.UTC(2026, 0, 1, 10, 0, s)).toISOString();
 
 export const running = current_test => ({...IDLE, name: 'RUNNING', heartbeat_age: 1, percent: 50, done: 8, total: 16, current_test});
@@ -38,7 +38,7 @@ const settle = () => new Promise(r => setTimeout(r, 20));
 // comparison: {id, title, jobs: [the other jobs], dashboards} opens the page of a comparison of the job with these jobs instead
 // list: [more jobs] opens the list of jobs with the job and these jobs instead
 export async function openJob(t, job, {hash = '', baseline, comparison, list} = {}) {
-  const errors = [], asked = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
+  const errors = [], asked = [], sent = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
   let jobs = all;
   const answer = path => {
     if (path === `/job/${job.meta.id}`) return job.meta;
@@ -70,7 +70,9 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list} = 
     {url: `http://localhost/1/${list ? 'job/' : comparison ? 'comparison/' + comparison.id : 'job/' + job.meta.id}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc});
   // What jsdom does not have. It has no layout either, so the charts are not drawn
   Object.assign(window, {
-    fetch: async url => { const r = answer(url.replace(API, '')); return {ok: r !== null, status: r === null ? 404 : 200, text: async () => r && 'raw' in r ? r.raw : JSON.stringify(r)}; },
+    fetch: async (url, o = {}) => {
+      if (o.method && o.method !== 'GET') { sent.push([o.method, url.replace(API, ''), JSON.parse(o.body || 'null')]); const [status, r] = job.reply || [200, {}]; return {ok: status < 400, status, text: async () => JSON.stringify(r)}; }
+      const r = answer(url.replace(API, '')); return {ok: r !== null, status: r === null ? 404 : 200, text: async () => r && 'raw' in r ? r.raw : JSON.stringify(r)}; },
     ResizeObserver: class { observe() {} disconnect() {} },
     CSS: {escape: s => s},
   });
@@ -81,7 +83,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list} = 
 
   const d = window.document, text = e => e.textContent.replace(/\s+/g, ' ').trim(), texts = q => [...d.querySelectorAll(q)].map(text);
   const page = {
-    d, errors, text, texts, asked,                          // asked: the requests for the details of the tests and the history
+    d, errors, text, texts, asked, sent,                          // asked: the requests for the details of the tests and the history
     async click(q) { const e = d.querySelector(q); if (!e) throw new Error(`No ${q} on the page`); e.click(); await settle(); },
     view: x => page.click(`[data-a=tab][data-x=${x}]`),
     filter: x => page.click(`[data-a=jf][data-x=${x}]`),

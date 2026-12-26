@@ -15,9 +15,7 @@ fn migrations() {
     let t = T::new();
     let all = t.run(&["showmigrations", "--plan"]);
     assert!(
-        all.contains("[X]  perftracker.0072_run_lock")
-            && all.contains("[X]  perftracker_rust.0003_job_env_profile")
-            && !all.contains("[ ]"),
+        all.contains("[X]  perftracker.0072_run_lock") && all.contains("[X]  perftracker_rust.0004_job_stop") && !all.contains("[ ]"),
         "{all}"
     );
     assert!(t.run(&["makemigrations", "--check"]).contains("No changes detected"));
