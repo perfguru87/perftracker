@@ -27,7 +27,11 @@ pub const COMPLETED: &str = "COMPLETED";
 pub const ABORTED: &str = "ABORTED";
 /// The suite has been stopped: Ctrl+C, SIGTERM, ...
 pub const CANCELLED: &str = "CANCELLED";
-const REPORTED: [&str; 4] = [RUNNING, COMPLETED, ABORTED, CANCELLED];
+/// The suite waits for the lock of its host or of its suite: another job runs there
+pub const WAITING: &str = "WAITING";
+const REPORTED: [&str; 5] = [RUNNING, WAITING, COMPLETED, ABORTED, CANCELLED];
+/// The statuses of a job that is not over
+pub const ALIVE: [&str; 2] = [RUNNING, WAITING];
 /// Must be running, but does not report. The server derives it and never stores
 pub const STALE: &str = "STALE";
 
@@ -536,9 +540,10 @@ fn get_current_test(data: Option<&J>) -> Res<Option<J>> {
 
 /// What a client reports
 pub struct Report {
+    /// The job is not over: it runs, or waits for a lock
+    pub is_alive: bool,
     am: ActiveModel,
     session: Uuid,
-    is_running: bool,
     now: Time,
 }
 
@@ -557,6 +562,7 @@ pub fn parse_heartbeat(data: &Dict) -> Res<Report> {
         v => Ok(v),
     };
     let is_running = status == RUNNING;
+    let is_alive = ALIVE.contains(&status.as_str());
     let current = if is_running { get_current_test(data.get("current_test"))? } else { None };
     let now = py::now();
     let am = ActiveModel {
@@ -570,7 +576,7 @@ pub fn parse_heartbeat(data: &Dict) -> Res<Report> {
         current_test: Set(current.as_ref().map(Into::into)),
         ..Default::default()
     };
-    Ok(Report { am, session, is_running, now })
+    Ok(Report { am, session, is_alive, now })
 }
 
 fn text(j: &PtJson, key: &str, max: usize) -> String {
@@ -582,12 +588,18 @@ pub async fn heartbeat<R: DBRunner>(q: Q<'_, R>, uuid: Uuid, report: &Report) ->
     let Some(id) = id_by_uuid(q, uuid).await? else { return Ok(None) };
     let mut cond = all_of().add(Column::Id.eq(id));
     // Requests can come in a wrong order: nothing follows the final report of a run
-    if report.is_running {
+    if report.is_alive {
         let ended = all_of().add(Column::HeartbeatSession.eq(report.session)).add(Column::HeartbeatSession.is_not_null());
         cond = cond.add(ended.add(Column::Status.is_in([COMPLETED, ABORTED, CANCELLED])).not());
     }
     if q.update::<Entity>(report.am.clone(), cond).await? > 0 {
         move_end(q, id, report.now).await?;
+    }
+    // A job that reports keeps the locks of its host and of its suite, and the end of the job frees them
+    if report.is_alive {
+        crate::run_lock::touch(q, uuid, report.now).await?;
+    } else {
+        crate::run_lock::release(q, uuid).await?;
     }
     Ok(Some(id))
 }
@@ -674,7 +686,7 @@ pub fn status(job: &Model) -> Status {
     // A client without heartbeats, e.g. an old one or a manual upload, uploads the results of a job that has ended
     let name = match job.status.as_str() {
         "" => COMPLETED,
-        RUNNING if age.is_none_or(|a| a >= STALE_SEC) => STALE,
+        RUNNING | WAITING if age.is_none_or(|a| a >= STALE_SEC) => STALE,
         name => name,
     };
     Status { name: name.into(), age }

@@ -399,13 +399,13 @@ const options = (o, cur) => o.map(([v, t]) => `<option value="${esc(v)}" ${Strin
 const jobUrl = j => `/${j.project && j.project.id !== undefined ? j.project.id : j.project || B.project}/job/${j.id}`;
 const thrSel = t => `<label>${t} <select data-set="thr" data-k="thr">${options([...new Set([2, 5, 10, 20, S.thr])].sort((a, b) => a - b).map(x => [x, x + '%']), S.thr)}</select></label>`;
 const search = (key, ph, v, st = '') => `<input type="search" data-k="${key}" data-f="${key}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}" style="${st}">`;
-const STATUS = {COMPLETED: ['Completed', 'g'], RUNNING: ['Running', 'u'], ABORTED: ['Aborted', 'w'], CANCELLED: ['Cancelled', 'n'], STALE: ['No heartbeat', 'n']};
-const isLive = s => s && (s.name === 'RUNNING' || s.name === 'STALE'), about = x => num(Math.round(x * 100) / 100), sec = x => span(Math.max(0, Math.round(x)));
+const STATUS = {COMPLETED: ['Completed', 'g'], RUNNING: ['Running', 'u'], ABORTED: ['Aborted', 'w'], CANCELLED: ['Cancelled', 'n'], STALE: ['No heartbeat', 'n'], WAITING: ['Waiting for a lock', 'q']};
+const isLive = s => s && (s.name === 'RUNNING' || s.name === 'STALE' || s.name === 'WAITING'), about = x => num(Math.round(x * 100) / 100), sec = x => span(Math.max(0, Math.round(x)));
 function jobSt(s, full) {                                  // a cancelled or aborted job keeps its percentage, only the bar is for the running ones
   const x = STATUS[s.name] || [s.name, ''], part = s.name !== 'COMPLETED' && s.percent !== null, run = part && isLive(s), done = part ? `${about(s.done)} of ${about(s.total)} done` : '', last = s.heartbeat_age !== null && isLive(s) ? `last report ${sec(s.heartbeat_age)} ago` : '';
   if (s.name === 'COMPLETED' && !full) return `<span class="mu" title="${esc(s.message)}">${x[0]}</span>`;
   const more = [s.eta !== null ? sec(s.eta) + ' left' : '', s.name === 'STALE' && s.heartbeat_age !== null ? `silent for ${sec(s.heartbeat_age)}` : '', ...(full ? [done, s.name === 'RUNNING' ? last : ''] : [])].filter(Boolean).join(', ');
-  return `<span class="jst"><span class="v ${x[1]}${s.name === 'RUNNING' ? ' spin' : ''}" title="${esc([s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span>${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${full && s.message ? `<span class="mu sm">${esc(s.message)}</span>` : ''}</span>`;
+  return `<span class="jst"><span class="v ${x[1]}${s.name === 'RUNNING' ? ' spin' : ''}" title="${esc([s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span>${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${(full || s.name === 'WAITING') && s.message ? `<span class="mu sm wr">${esc(s.message)}</span>` : ''}</span>`;
 }
 // What changes while a job is running. It is updated in place, so that nothing jumps under the mouse
 const LIVE = {status: j => jobSt(j.status, B.page === 'job'), tests: j => num(j.tests_total), errors: j => j.tests_errors ? `<b class="c-w">${num(j.tests_errors)}</b>` : B.page === 'job' ? '0' : '<span class="mu">0</span>', log: j => logN(j.log_errors), now: j => nowPanel(j), failed: j => `<span class="${j.tests_errors ? 'c-w' : ''}">${num(j.tests_errors)} with errors</span>`, srverr: j => isNum(j.log_errors) ? `<span class="${j.log_errors ? 'c-w' : ''}">${plural(j.log_errors, 'server error')}</span>` : `<span class="mu">server errors not known${isLive(j.status) ? ' yet' : ''}</span>`, duration: j => j.status.name === 'RUNNING' && j.begin && B.page === 'job' ? ticking(j.begin) : span(j.duration), end: j => time(j.end)};
@@ -948,16 +948,17 @@ function pickedBar(what, more = '') {
   return `<div class="warn bar" style="background:var(--sel);margin:0 0 12px"><b>${plural(sel.length, what)} selected:</b> ${sel.map(i => `<span class="chip" style="background:var(--pn)">#${i}<button class="ic" data-a="pick" data-x="${i}" aria-label="Remove #${i}">✕</button></span>`).join('')}<span class="sp bar">${btn('sel0', '', 'Clear')}${btn('del', sel.join('.'), 'Delete')}${more}</span></div>`;
 }
 const pickBox = (id, what) => `<td style="width:34px"><input type="checkbox" data-pick="${id}" ${picked().includes(id) ? 'checked' : ''} aria-label="Select ${what} #${id}"></td>`;
-// The jobs that run now are in a table of their own above the other ones, when the page of the list has such jobs
-const runs = j => !!j.status && j.status.name === 'RUNNING';
+// The jobs that run now are in a table of their own above the other ones, when the page of the list has such jobs.
+// The jobs that wait for the lock of their host or of their suite are in the next table
+const runs = j => !!j.status && j.status.name === 'RUNNING', waits = j => !!j.status && j.status.name === 'WAITING', part = j => runs(j) ? 1 : waits(j) ? 2 : 0;
 function jobsPage() {
-  if (!LIST) return wait(); const sel = picked(), pages = Math.max(1, Math.ceil(LIST.total / PER)), now = LIST.rows.filter(runs), rest = LIST.rows.filter(j => !runs(j));
+  if (!LIST) return wait(); const sel = picked(), pages = Math.max(1, Math.ceil(LIST.total / PER)), now = LIST.rows.filter(runs), queue = LIST.rows.filter(waits), rest = LIST.rows.filter(j => !part(j));
   const row = j => { const env = (j.env_node || []).map(e => e.display_name || e.name); return `<tr class="rw ${sel.includes(j.id) ? 'on' : ''}" data-go="${jobUrl(j)}">${pickBox(j.id, 'job')}<td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${jobUrl(j)}">${esc(j.title)}</a><div class="mu sm">${esc([[j.suite_name, j.suite_ver].filter(Boolean).join(' '), profText(j)].filter(Boolean).join(', '))}${B.project ? '' : `, ${esc(j.project.name)}`}</div></td><td class="wrap">${env.map(esc).join('<br>')}</td><td class="wrap hide1">${esc(j.product_name || '')}<div class="mu sm">${esc(j.product_ver || '')}</div></td><td class="num">${live(j, 'tests')}</td><td class="num">${live(j, 'errors')}</td><td class="num">${live(j, 'log')}</td><td class="num hide0">${live(j, 'duration')}</td><td class="nw hide2">${live(j, 'end')}</td><td>${live(j, 'status')}</td></tr>`; };
   const table = (rows, k) => `<div class="pn tw" data-k="${k}"><table><thead><tr><th></th>${sorted('id', '#', 'num')}${sorted('title', 'Title')}<th>Env</th>${sorted('product_ver', 'Product', 'hide1')}${sorted('tests_total', 'Tests', 'num')}${sorted('tests_errors', 'Errors', 'num')}${logTh('the job')}${sorted('duration', 'Duration', 'num hide0')}${sorted('end', 'Finished', 'hide2')}${sorted('status', 'Status')}</tr></thead><tbody>
    ${rows.map(row).join('') || `<tr><td colspan="11" class="mu">${S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>`;
   return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Jobs</h1><div class="bar">${S.fresh ? btn('fresh', '', 'Show the new jobs', 'b pri') : ''}${search('find', 'Search title, env, version, #', S.find, 'width:270px')}${B.project ? btn('upload', '', 'Upload results') : ''}</div></div>
    ${timeline()}${pickedBar('job', btn('cnew', sel.join('.'), 'Compare', 'b pri'))}
-   ${now.length ? `<h2 class="jt"><span class="spin">Running jobs</span> <span class="mu">${num(now.length)}</span></h2>${table(now, 'jrun')}${rest.length ? `<h2 class="jt">Other jobs</h2>${table(rest, 'jrest')}` : ''}` : table(rest, 'jrest')}${pager(S.page, pages, LIST.total, 'job')}</div></div>`;
+   ${now.length ? `<h2 class="jt"><span class="spin">Running jobs</span> <span class="mu">${num(now.length)}</span></h2>${table(now, 'jrun')}` : ''}${queue.length ? `<h2 class="jt">Jobs that wait for a lock <span class="mu">${num(queue.length)}</span></h2>${table(queue, 'jwait')}` : ''}${now.length || queue.length ? (rest.length ? `<h2 class="jt">Other jobs</h2>${table(rest, 'jrest')}` : '') : table(rest, 'jrest')}${pager(S.page, pages, LIST.total, 'job')}</div></div>`;
 }
 
 /* ================= Test infrastructure ================= */
@@ -1556,9 +1557,9 @@ async function follow(now) {
   if (list && !LIST) return;                                // the table is still loading
   if (js !== watched() && js.some((j, n) => watched()[n] !== j)) return; let more = false, ran = false, moved = false;
   r.jobs.forEach(n => {
-    const j = js.find(x => x.id === n.id); if (!j) return; const ran0 = runs(j); if (['tests_total', 'tests_errors', 'log_errors'].some(k => j[k] !== n[k]) || ms(j.upload) !== ms(n.upload) || j.status.name !== n.status.name) more = true;
+    const j = js.find(x => x.id === n.id); if (!j) return; const ran0 = part(j); if (['tests_total', 'tests_errors', 'log_errors'].some(k => j[k] !== n[k]) || ms(j.upload) !== ms(n.upload) || j.status.name !== n.status.name) more = true;
     if (B.page === 'job' && JSON.stringify(j.status.current_test) !== JSON.stringify(n.status.current_test)) ran = true;
-    Object.assign(j, n); Object.keys(LIVE).forEach(k => app.querySelectorAll(`[data-live="${n.id}.${k}"]`).forEach(e => { const h = LIVE[k](j); if (e._h !== h) { e._h = h; e.innerHTML = h; } })); if (list && ran0 !== runs(j)) moved = true;
+    Object.assign(j, n); Object.keys(LIVE).forEach(k => app.querySelectorAll(`[data-live="${n.id}.${k}"]`).forEach(e => { const h = LIVE[k](j); if (e._h !== h) { e._h = h; e.innerHTML = h; } })); if (list && ran0 !== part(j)) moved = true;
   });
   if (moved) render();                                      // a job has started or ended: it is in the other table now
   if (list && LIST.rows.length && r.newest > Math.max(S.newest || 0, ...js.map(j => j.id))) {

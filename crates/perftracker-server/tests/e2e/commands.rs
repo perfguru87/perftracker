@@ -15,7 +15,7 @@ fn migrations() {
     let t = T::new();
     let all = t.run(&["showmigrations", "--plan"]);
     assert!(
-        all.contains("[X]  perftracker.0071_dashboards")
+        all.contains("[X]  perftracker.0072_run_lock")
             && all.contains("[X]  perftracker_rust.0003_job_env_profile")
             && !all.contains("[ ]"),
         "{all}"

@@ -165,6 +165,7 @@ button:disabled {cursor: default; opacity: .5}
 .jf .lnk {color: inherit}
 .mono {font-family: var(--mono); font-size: .92em}
 .v.u {color: #2b4f80; background: #e3ebf5}
+.v.q {color: #7a5200; background: #fbf0d5}
 /* Something runs now: a small ring that turns slowly, in the color of the text */
 .spin::before {content: ""; display: inline-block; box-sizing: border-box; width: .8em; height: .8em; margin-right: .45em; vertical-align: -.08em; border: .14em solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 2.4s linear infinite}
 .jt .spin::before {color: #2b4f80}
@@ -551,6 +552,7 @@ details > summary {cursor: pointer}
 /* running jobs */
 .jst {display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
 .m td .jst {display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap}
+.m td .jst .wr {white-space: normal; max-width: 36ch}
 .prg {display: inline-block; width: 92px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--mu) 20%, var(--pn)); overflow: hidden}
 .prg i {display: block; height: 100%; background: var(--ac)}
 

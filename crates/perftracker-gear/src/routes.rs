@@ -93,6 +93,8 @@ static ROUTES: &[Route] = routes! {
         [GET "A job", PUT "Replaces the results of a job", PATCH "Changes some fields of a job, or adds results to the job with this uuid", DELETE "Deletes a job"]
     "/api/v{v}/{p}/job/{n}/log/" views::job_log as "pt_job_test_log_json" [GET "The executed tests of a job, the newest first"]
     "/api/v{v}/{p}/job/{u}/heartbeat" views::job_heartbeat as "pt_job_heartbeat_json" [POST "The status of a running job"]
+    "/api/v{v}/{p}/job/{u}/lock" views::job_lock as "pt_job_lock_json"
+        [POST "Takes the lock of a host or of a suite for a job, or tells who has it", DELETE "Releases the locks of a job"]
     "/api/v{v}/{p}/job/{u}/output" views::job_output_append as "pt_job_output_append_json" [POST "Adds to the output of a running job"]
     "/api/v{v}/{p}/job/{n}/output/" views::job_output as "pt_job_output_json" [GET "The output of a job"]
     "/api/v{v}/{p}/job/{n}/usage/" views::job_usage as "pt_job_usage_json" [GET "The load of the environment of a job, from the metrics"]

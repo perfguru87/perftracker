@@ -24,6 +24,18 @@ test('the profile of a job is under its title', async t => {
   assert.deepEqual(p.texts('.page tr.rw .nm + .mu').sort(), ['suite 1', 'suite 1, small profile']); assert.deepEqual(p.errors, []);
 });
 
+test('the jobs that wait for a lock are in a table of their own, and tell what they wait for', async t => {
+  const message = "Waiting for the host mac: job #9 'Job 9' runs there", waiting = makeJob({id: 10, status: {...IDLE, name: 'WAITING', message, heartbeat_age: 1}});
+  const now = makeJob({id: 9, status: running(null)}), p = await openJob(t, makeJob({id: 7}), {list: [now, waiting]});
+  assert.deepEqual(p.texts('.page h2.jt'), ['Running jobs 1', 'Jobs that wait for a lock 1', 'Other jobs']);
+  assert.deepEqual(tables(p), [['Job 9'], ['Job 10'], ['Job 7']]);
+  assert.match(p.text(p.d.querySelector('[data-k=jwait] .jst')), /^Waiting for a lock.*Waiting for the host mac: job #9 'Job 9' runs there$/);
+  // It gets the lock: it is with the running jobs now
+  waiting.meta.status = running(null); await p.poll();
+  assert.deepEqual(p.texts('.page h2.jt'), ['Running jobs 2', 'Other jobs']); assert.deepEqual(tables(p).map(x => x.sort()), [['Job 10', 'Job 9'], ['Job 7']]);
+  assert.deepEqual(p.errors, []);
+});
+
 test('a list without running jobs is one table without a title, and a list of only running jobs has no empty table', async t => {
   const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8})]});
   assert.deepEqual(p.texts('.page h2.jt'), []); assert.deepEqual(tables(p), [['Job 7', 'Job 8']]); assert.deepEqual(p.errors, []);

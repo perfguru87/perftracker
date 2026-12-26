@@ -2864,6 +2864,86 @@
  {
   "app": "perftracker",
   "app_verbose": "Perftracker",
+  "model": "runlockmodel",
+  "object": "RunLockModel",
+  "table": "perftracker_runlockmodel",
+  "verbose": "run lock model",
+  "verbose_plural": "run lock models",
+  "unique_together": [
+   [
+    "scope",
+    "key"
+   ]
+  ],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "scope",
+    "column": "scope",
+    "type": "CharField",
+    "verbose": "scope",
+    "help": "host or suite",
+    "max_length": 8
+   },
+   {
+    "name": "key",
+    "column": "key",
+    "type": "CharField",
+    "verbose": "key",
+    "help": "What is locked: the uuid of the host, or the name of the suite",
+    "max_length": 255
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "help": "The name of the host or of the suite, for people",
+    "max_length": 255
+   },
+   {
+    "name": "job_uuid",
+    "column": "job_uuid",
+    "type": "UUIDField",
+    "verbose": "job uuid",
+    "help": "The job that has the lock",
+    "index": true
+   },
+   {
+    "name": "title",
+    "column": "title",
+    "type": "CharField",
+    "verbose": "title",
+    "help": "The title of this job",
+    "max_length": 512
+   },
+   {
+    "name": "begin",
+    "column": "begin",
+    "type": "DateTimeField",
+    "verbose": "begin",
+    "help": "The job got the lock at this time"
+   },
+   {
+    "name": "heartbeat",
+    "column": "heartbeat",
+    "type": "DateTimeField",
+    "verbose": "heartbeat",
+    "help": "Time of the last report of the job, by the server clock"
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
   "model": "traindatamodel",
   "object": "TrainDataModel",
   "table": "perftracker_traindatamodel",

@@ -668,6 +668,32 @@ pub mod job_output {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
+pub mod run_lock {
+    use sea_orm::entity::prelude::*;
+    use toolkit_db::secure::Scopable;
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Scopable)]
+    #[sea_orm(table_name = "perftracker_runlockmodel")]
+    #[secure(tenant_col = "tenant_id", no_resource, no_owner, no_type)]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i32,
+        pub scope: String,
+        pub key: String,
+        pub name: String,
+        pub job_uuid: crate::dbtypes::Uuid,
+        pub title: String,
+        pub begin: crate::dbtypes::Time,
+        pub heartbeat: crate::dbtypes::Time,
+        pub tenant_id: Uuid,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
 pub mod problem {
     use sea_orm::entity::prelude::*;
     use toolkit_db::secure::Scopable;
