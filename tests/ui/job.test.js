@@ -643,10 +643,10 @@ const expecting = () => makeJob({expected: {'Write, 8 workers': zoneOfTest(240, 
 check('the filter "Unexpected results" is next to "All", and has the charts with points out of their zone', async open => {
   const p = await open(expecting());
   assert.deepEqual(p.filters(), ['All 4', 'Unexpected results 1']);
-  assert.deepEqual(p.texts('.pc .v.w'), ['1 point out of zone']);
+  assert.deepEqual(p.texts('.pc .v.w'), ['1 point out of expected zone']);
   assert.match(p.d.querySelector('.pc .v.w').title, /Expected: flat, within 20%\.\nOut of this zone: 400 at 2,000 events/);
   await p.filter('p'); assert.deepEqual(p.cards(), ['8 workers']); assert.match(p.hash(), /f=p/);
-  await p.view('data'); assert.deepEqual(p.names(), ['8 workers']); assert.match(p.rows()[0].join(), /1 point out of zone/);
+  await p.view('data'); assert.deepEqual(p.names(), ['8 workers']); assert.match(p.rows()[0].join(), /1 point out of expected zone/);
   await p.view('log'); assert.deepEqual(p.filters(), ['All 8', 'Unexpected results 1']); assert.equal(p.rows().length, 1); assert.match(p.rows()[0][0], /Write, 8 workers.*2000 events/);
 });
 
@@ -683,10 +683,10 @@ check('the flavours on one chart are a problem together', async open => {
 
 check('the sidebars tell what is expected and which point is out of the zone', async open => {
   const p = await open(expecting()); await p.click('.nm[data-x="0.1"]');
-  assert.match(p.text(p.d.querySelector('[data-k=sa]')), /Expected: flat, within 20% ?1 point out of zone/);
+  assert.match(p.text(p.d.querySelector('[data-k=sa]')), /Expected: flat, within 20% ?1 point out of expected zone/);
   const rows = p.texts('[data-k=sa] tr.rw'); assert.match(rows[0], /^1,000/); assert.match(rows[1], /^2,000/); assert.deepEqual([...p.d.querySelectorAll('[data-k=sa] tr.rw')].map(r => r.querySelectorAll('.ozm').length), [0, 1]);
   await p.click('[data-k=sa] tr.rw:nth-child(2)');
-  assert.match(p.text(p.d.querySelector('[data-k=st]')), /Expected ?Out of zone\. 240 to 360 \(flat, within 20%\)/);
+  assert.match(p.text(p.d.querySelector('[data-k=st]')), /Expected ?Out of expected zone\. 240 to 360 \(flat, within 20%\)/);
 });
 
 check('the filter "Unexpected results" without results tells why it is empty', async open => {
