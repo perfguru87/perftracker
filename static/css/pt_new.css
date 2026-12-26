@@ -82,7 +82,7 @@ button:disabled {cursor: default; opacity: .5}
 
 /* a job: its letter and colour */
 .j {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap}
-.j i {display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font: 700 11px/1 system-ui, sans-serif; color: var(--ink); background: color-mix(in srgb, var(--c) 34%, var(--pn)); box-shadow: inset 0 -3px var(--c); flex: none}
+.jb {display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 5px; font: 700 11.5px/1 system-ui, sans-serif; background: color-mix(in srgb, var(--c) 24%, var(--pn)); color: color-mix(in srgb, var(--c) 58%, var(--ink))}
 .sw {width: 16px; height: 0; border-top: 3px solid var(--c); flex: none; display: inline-block}
 .sw.ds {border-top-style: dashed}
 
@@ -175,8 +175,12 @@ button:disabled {cursor: default; opacity: .5}
 .menu > summary::-webkit-details-marker {display: none}
 .menu > summary::after {content: ""; display: inline-block; margin-left: 7px; border: 4px solid transparent; border-top-color: currentColor; transform: translateY(2px)}
 .menu > div {position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 190px; background: var(--pn); border: 1px solid var(--lk); border-radius: 6px; padding: 4px; box-shadow: 0 6px 20px #0002}
-.menu > div > button, .m .menu > div > a {display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 6px 10px; color: var(--ink); white-space: nowrap}
-.menu > div > button:hover, .m .menu > div > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
+.menu > div button, .m .menu > div > a {display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 6px 10px; color: var(--ink); white-space: nowrap}
+.menu > div button:hover, .m .menu > div > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
+.menu .mh {padding: 5px 10px 2px}
+.menu .mr::before {content: ""; display: inline-block; width: 18px}
+.menu .mr[aria-checked=true] {font-weight: 600}
+.menu .mr[aria-checked=true]::before {content: "✓"; color: var(--ac)}
 .menu .del {color: var(--wo)}
 .menu .mdj {display: flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; white-space: nowrap}
 .menu .mdj > span {margin-right: 8px}
@@ -342,37 +346,83 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .ct .hdr.jh {margin: 0}
 .ct .cf {margin-top: 6px; gap: 6px 16px}
 .ct .cf .jf {margin: 0; flex: 1 1 320px}
-.jm {display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 6px; font: 650 12px/1 system-ui, sans-serif; font-style: normal; background: color-mix(in srgb, var(--c) 20%, var(--pn)); color: color-mix(in srgb, var(--c) 62%, var(--ink))}
 .cj {border: 1px solid var(--ln); border-radius: var(--cr); margin-top: 10px; background: var(--pn)}
-.cj0 {display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; min-height: 30px; padding: 6px 14px; cursor: pointer}
+.cjh {display: flex; align-items: flex-start}
+.cj0 {display: flex; flex: 1; min-width: 0; gap: 6px 18px; align-items: flex-start; min-height: 42px; padding: 8px 0 6px 14px; cursor: pointer}
+.cj0 .tg {flex: none; line-height: 26px}
 .cj:hover {border-color: var(--lk)}
 .cj.open .tg::before {transform: translateY(-2px) rotate(45deg)}
-.cxs {display: flex; flex-wrap: wrap; gap: 6px 14px; min-width: 0}
-.cx {display: inline-flex; gap: 7px; align-items: center; padding: 2px 6px 2px 2px; border-radius: 6px; position: relative}
+.cxs {display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0}
+.cx a {display: flex; gap: 5px; min-width: 0; white-space: nowrap}
+.cx .cxt {overflow: hidden; text-overflow: ellipsis; color: var(--ink)}
+.cx {max-width: 100%; min-width: 0; display: inline-flex; gap: 7px; align-items: center; padding: 2px 6px 2px 2px; border-radius: 6px; position: relative}
+.cxs.many .cx {max-width: 280px}
 .cx .grip {position: absolute; inset: 0; width: 100%; opacity: 0; padding: 0}
 .cx .grip:focus-visible {opacity: 1; position: static; width: auto}
-.cx a, .cx .jm {position: relative; z-index: 1}
-.cx .jm {pointer-events: none}
+.cx a, .cx .jb {position: relative; z-index: 1}
+.cx .jb {pointer-events: none}
 .cjb {padding: 0 14px 10px}
-.cjs {overflow-x: auto}
-.m .cjt {table-layout: fixed; width: min(100%, calc(130px + var(--n) * 380px)); min-width: calc(130px + var(--n) * 190px); font-variant-numeric: tabular-nums}
-.m .cjt th, .m .cjt td {padding: 6px 10px; vertical-align: top; text-align: left; overflow-wrap: anywhere}
-.m .cjt th:first-child {width: 130px; padding-left: 2px; position: sticky; left: 0; z-index: 1; background: var(--pn)}
-.m .cjt thead th {white-space: normal; background: var(--pn)}
-.m .cjt thead th[data-job] {color: var(--ink)}
-.m .cjt a.c-w {color: var(--wo)}
+.cjs {overflow-x: auto; container: jobs/inline-size}
+.cjt {display: grid; grid-template-columns: 120px repeat(var(--n), minmax(190px, 380px)); grid-template-rows: repeat(var(--r), auto); font-variant-numeric: tabular-nums}
+.cjl, .cjc {display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; min-width: 0; background: var(--pn)}
+.cjl {position: sticky; left: 0; z-index: 1; color: var(--mu)}
+.cjc dl {display: contents; margin: 0}
+.cjc dl > div {display: block}
+.cjc dt {position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)}
+.cjc dd {margin: 0}
+.cjl > div, .cjn, .cjc dl > div {padding: 6px 10px; border-top: 1px solid var(--ln); overflow-wrap: anywhere; min-width: 0; position: relative}
+.cjl > div {padding-left: 2px}
+.cjl > :first-child, .cjc > .cjn {border-top: 0}
+.cjt a.c-w {color: var(--wo)}
 .cjt small {color: var(--mu); font-size: 13px}
 .cjn {display: flex; gap: 8px; align-items: flex-start}
 .nm2 {min-width: 0; flex: 1; padding-top: 1px}
+.cjn {cursor: grab}
 .cjn .ic {line-height: 0; padding: 4px; flex: none}
 .cjn .ic:hover {color: var(--wo)}
 .cjf {display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 8px 0 4px}
+/* The jobs are cards when their columns do not fit */
+@container jobs (max-width: 300px) {
+  .cjt.n1 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n1 .cjl {display: none}
+  .cjt.n1 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n1 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n1 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+@container jobs (max-width: 480px) {
+  .cjt.n2 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n2 .cjl {display: none}
+  .cjt.n2 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n2 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n2 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+@container jobs (max-width: 680px) {
+  .cjt.n3 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n3 .cjl {display: none}
+  .cjt.n3 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n3 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n3 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+@container jobs (max-width: 870px) {
+  .cjt.n4 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n4 .cjl {display: none}
+  .cjt.n4 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n4 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n4 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
+@container jobs (max-width: 1060px) {
+  .cjt.n5 {grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); grid-template-rows: none; gap: 10px}
+  .cjt.n5 .cjl {display: none}
+  .cjt.n5 .cjc {display: block; grid-row: auto; border: 1px solid var(--ln); border-radius: var(--cr); padding: 2px 0 4px}
+  .cjt.n5 .cjc dl > div {display: flex; gap: 10px; border: 0; padding: 3px 10px}
+  .cjt.n5 .cjc dt {position: static; width: 96px; height: auto; flex: none; clip-path: none; color: var(--mu)}
+}
 .cst {white-space: nowrap}
 .cst i {display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--mu); margin-right: 7px}
 .cst.g i {background: var(--be)} .cst.w i {background: var(--wo)} .cst.n i {background: var(--no)} .cst.u i {background: #4a78b5}
-.cja {margin-top: 6px}
-.cja .pk, .cja .pk > .b {width: 100%}
-.cja .pk > .b {border-style: dashed; background: none; color: var(--ac); text-align: center}
+.cja {flex: none; padding: 6px 8px 0 4px}
+.cja .pk > .ic {line-height: 0; padding: 7px; color: var(--ac)}
+.cja .pk > .ic:hover, .cja .pk > .ic[aria-expanded=true] {background: var(--sel)}
 .chip > .j, .chip b {min-width: 0; overflow-wrap: anywhere}
 .chip a, .chip .ic {flex: none}
 .chip {display: flex; gap: 7px; align-items: center; border: 1px solid var(--ln); border-radius: var(--r); padding: 3px 4px 3px 8px; min-height: var(--ch); max-width: 100%}
@@ -394,6 +444,8 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .mi .er {display: inline-block; margin-top: 3px; padding: 0 6px; font-size: 11px}
 .stp {display: inline-flex; gap: 2px}
 .stp > * {display: grid; place-items: center; width: 23px; height: 19px; padding: 0; border: 0; border-radius: 3px; font: 700 11px/1 system-ui, sans-serif; color: var(--ink); background: color-mix(in srgb, var(--mu) 11%, var(--pn))}
+.stp > .jb {width: 23px; height: 19px; border-radius: 3px; background: color-mix(in srgb, var(--c) 24%, var(--pn)); color: color-mix(in srgb, var(--c) 58%, var(--ink))}
+.stp button {cursor: pointer}
 .stp button:hover {outline: 1px solid var(--ink)}
 .stp .on {outline: 2px solid var(--ink) !important}
 .zn {display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; margin: 12px 0 4px}
@@ -445,6 +497,10 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .ch .xh {opacity: 0}
 .ch .pt {stroke: var(--pn); stroke-width: 2}
 #tip {position: fixed; z-index: 50; background: #15191d; color: #fff; border-radius: 6px; padding: 8px 11px; font-size: 12.5px; pointer-events: none; max-width: 330px}
+#tip.jt {max-width: min(420px, calc(100vw - 12px)); min-width: 220px; padding: 10px 13px; border-radius: 8px; box-shadow: 0 8px 28px #0005}
+#tip.jt p {display: flex; gap: 9px; align-items: flex-start; margin: 0 0 7px; color: #fff; font-size: 13.5px; overflow-wrap: anywhere}
+#tip.jt div span {color: #a9b3bb; flex: none}
+#tip.jt div b {font-weight: 500; text-align: right; overflow-wrap: anywhere}
 #tip p {margin: 0 0 4px; color: #c4ccd2}
 #tip div {display: flex; justify-content: space-between; gap: 18px}
 #tip b {font-variant-numeric: tabular-nums}
@@ -489,6 +545,7 @@ details > summary {cursor: pointer}
   .lf.mini .mi {width: auto; min-width: 52px; border-bottom: 0}
   .side, .side.two {position: absolute; inset: auto 0 0; width: auto; max-height: 72%; border-top: 2px solid var(--ac); box-shadow: 0 -8px 30px #0005; z-index: 3}
   .top {max-height: 45%; overflow: auto}
+  .top:has(.cj.open) {max-height: 75%}
 }
 
 /* running jobs */
@@ -513,6 +570,7 @@ details > summary {cursor: pointer}
 .pk > .b {max-width: 100%; overflow: hidden; text-overflow: ellipsis}
 .pop {position: absolute; right: 0; top: calc(100% + 4px); z-index: 4; width: min(460px, 88vw); background: var(--pn); border: 1px solid var(--lk); border-radius: var(--cr); box-shadow: 0 8px 28px #0004; padding: 8px; display: grid; gap: 6px}
 .top .pop {right: auto; left: 0}
+.cja .pop {left: auto; right: 0}
 .dlg .pk {display: block}
 .dlg .pop {position: static; width: auto; box-shadow: none; margin-top: 4px}
 .pop .pick {max-height: 320px; border: 0; padding: 0}
