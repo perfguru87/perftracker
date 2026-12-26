@@ -92,4 +92,5 @@
     migration!("perftracker/0070_job_env_charts"),
     migration!("perftracker/0071_dashboards"),
     migration!("perftracker_rust/0002_dashboard_tenants"),
+    migration!("perftracker_rust/0003_job_env_profile"),
 ]

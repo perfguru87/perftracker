@@ -57,3 +57,12 @@ check('the dashboards of the suites are in the menu: one link for all jobs, or a
   assert.equal(p.d.querySelector(`${menu} .mdj a`).getAttribute('aria-label'), 'Each: Job 7');
 }, {dashboards: [{uid: 'both', title: 'Both', url: '/grafana/d/both?var-comparison=c', jobs: ['/grafana/d/both?var-run=7', '']},
   {uid: 'each', title: 'Each', url: '', jobs: ['/grafana/d/each?var-run=7', '/grafana/d/each?var-run=8']}, {uid: 'none', title: 'None', url: '', jobs: ['', '']}]});
+
+test('jobs with the same title have the names of their profiles', async t => {
+  const [a, b] = jobs(); for (const [j, name] of [[a, 'small'], [b, 'large']]) for (const x of [j.meta, j.row]) Object.assign(x, {title: 'Nightly', env_profile: {name, about: ''}});
+  const p = await openJob(t, a, {comparison: {id: 5, title: 'Profiles', jobs: [b]}});
+  assert.match(p.text(p.d.body), /small profile/); await p.click('.cj [data-a=cj]');
+  assert.deepEqual(p.texts('.cjr[data-job] .nm2'), ['Nightly #7 small profile', 'Nightly #8 large profile']);
+  assert.deepEqual([...p.d.querySelectorAll('.cjr [data-a=drop]')].map(e => e.getAttribute('aria-label')), ['Remove small profile', 'Remove large profile']);
+  assert.deepEqual(p.errors, []);
+});

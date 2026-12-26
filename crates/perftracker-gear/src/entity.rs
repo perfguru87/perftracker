@@ -606,6 +606,7 @@ pub mod job {
         pub planned_tests: Json,
         pub current_test: Option<Json>,
         pub env_charts: Option<Json>,
+        pub env_profile: Option<Json>,
         pub dashboards: Option<Json>,
         pub tenant_id: Uuid,
     }

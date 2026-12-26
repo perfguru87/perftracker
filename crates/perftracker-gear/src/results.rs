@@ -183,7 +183,7 @@ fn job_info(app: &App, job: &job::Model, env: &[env_node::Model]) -> J {
         "duration" => jobs::duration(job), "tests_total" => job.tests_total, "tests_errors" => job.tests_errors,
         "env" => env.iter().map(|e| host_name(app, e)).collect::<Vec<_>>(),
         "params" => env.iter().filter_map(|e| e.params.as_deref()).filter(|p| !p.is_empty()).map(J::from).collect::<Vec<_>>(),
-        "cmdline" => text(&job.cmdline),
+        "env_profile" => jobs::env_profile(job, env), "cmdline" => text(&job.cmdline),
     }
 }
 

@@ -193,13 +193,13 @@ function phrase(g, k, q) {                                 // the shape of the c
   return cap([...new Set(x.map(p => p.s))].map(s => `${say(s)} at ${listOf(x.filter(p => p.s === s).map(at))}`).join(', ')) + unit(g);
 }
 
-// The shortest name that is different in all the jobs: the title, a parameter of the environment, the version, the number
+// The shortest name that is different in all the jobs: the title, the profile, a parameter of the environment, the version, the number
 let names = {of: null, a: []};
 function label(q) {
   if (names.of !== D) {
     const js = D.jobs, differ = f => { const a = js.map(f); return a.every(Boolean) && new Set(a).size === a.length ? a : null; };
     const pars = js.map(j => Object.fromEntries([...(j.params[0] || '').matchAll(/([\w.-]+)=(\[[^\]]*\]|[^,]*)/g)].map(m => [m[1], m[2].trim()])));
-    let a = js.length > 1 ? differ(j => j.title) : js.map(j => j.title);
+    let a = js.length > 1 ? differ(j => j.title) || differ(profText) : js.map(j => j.title);
     for (const key of Object.keys(pars[0] || {})) a = a || differ(j => Object.hasOwn(pars[js.indexOf(j)], key) && pars[js.indexOf(j)][key]);
     names = {of: D, a: (a || differ(j => j.product_ver) || js.map(j => '#' + j.id)).map(s => clip(s, 42))};
   }
@@ -618,7 +618,7 @@ function testPanel() {
 /* ================= Selector of a job, with a search in all jobs ================= */
 function picker(x, text) {
   const p = S.pk && S.pk.x === x ? S.pk : null;
-  const row = (j, n) => `<button role="option" id="pk${n}" data-a="pkp" data-x="${j.id}" aria-selected="${n === p.hi}" tabindex="-1">${j.id ? `#${j.id} ${esc(clip(j.title, 70))}<span class="mu sm">${esc([j.product_ver, plural(j.tests_total, 'test'), time(j.end)].filter(Boolean).join(', '))}</span>` : esc(j.title)}</button>`;
+  const row = (j, n) => `<button role="option" id="pk${n}" data-a="pkp" data-x="${j.id}" aria-selected="${n === p.hi}" tabindex="-1">${j.id ? `#${j.id} ${esc(clip(j.title, 70))}<span class="mu sm">${esc([j.product_ver, profText(j), plural(j.tests_total, 'test'), time(j.end)].filter(Boolean).join(', '))}</span>` : esc(j.title)}</button>`;
   let n = 0;
   return `<span class="pk"><button class="b" data-a="pk" data-x="${x}" data-k="pkb${x}" aria-haspopup="listbox" aria-expanded="${!!p}">${text} ▾</button>${p ? `<div class="pop"><input type="search" data-k="pkq" data-f="pk.q" value="${esc(p.q)}" placeholder="Title, env, version or #" aria-label="Search in all jobs" role="combobox" aria-expanded="true" aria-controls="pkl" aria-activedescendant="pk${p.hi}">
    <div class="pick" role="listbox" id="pkl" data-k="pkl">${p.groups ? p.groups.map(([t, a]) => (t ? `<div class="mu sm gt">${t}</div>` : '') + a.map(j => row(j, n++)).join('')).join('') || '<div class="pd mu">No jobs match</div>' : `<div class="pd mu">${esc(p.err || 'Loading…')}</div>`}</div>${p.total > p.found ? `<div class="mu sm">The latest ones of ${plural(p.total, 'job')}. Type to find the others</div>` : ''}</div>` : ''}</span>`;
@@ -701,7 +701,12 @@ const hasIo = e => isSet(e.disk_iops) || isSet(e.disk_mbps), ioLimits = e => `${
 const hasLimits = e => isSet(e.cpus) || !!e.ram_mb || hasIo(e);
 // The layers of the environment: a host, the virtual machines on it, the containers in them. Any layer can be missing
 const kindOf = e => { const t = e.node_type ? e.node_type.name : ''; return /\bvm\b|virtual/i.test(t) ? 'VM' : /docker|container/i.test(t) ? 'Docker' : /\bpod\b/i.test(t) ? 'Pod' : /host|server|machine|bare/i.test(t) ? 'Host' : t; };
+// The profile of a job: the limits that its tests ran with
+const profOf = j => { const p = j && j.env_profile; return p && p.name ? p : null; }, profText = j => { const p = profOf(j); return p ? /\bprofile$/i.test(p.name) ? p.name : `${p.name} profile` : ''; };
 const softOf = e => Object.entries(object(e.software)).map(([n, v]) => esc(`${n} ${v}`.trim()));
+// What a virtual machine is: the program that runs it, and the OS inside. An older suite has the program only in the name of the machine
+const VMS = [['colima', 'Colima'], ['docker-desktop', 'Docker Desktop'], ['orbstack', 'OrbStack'], ['lima-rancher-desktop', 'Rancher Desktop'], ['lima-', 'Lima']];
+const vmOf = e => { const known = VMS.find(q => (e.name || '').startsWith(q[0])), soft = softOf(e), own = soft.length ? soft : known ? [known[1]] : []; return [...own, own.includes(esc(e.version)) ? '' : esc(e.version || '')].filter(Boolean); };
 // The names of the nodes of one parent without what they all begin with: 'event_broker_perf_server' is 'Server'
 function shortNames(nodes) {
   const names = nodes.map(e => e.display_name || e.name || ''); if (names.length < 2) return names;
@@ -782,9 +787,10 @@ function envTable() {
     return `<td class="g" ${tip}>${lim}</td><td class="c" ${tip}>${L.pc ? spark(L.pc) : L.raw ? spark(L.raw, nice(L.abs.max) || 1) : ''}</td><td class="n" ${tip}>${used}</td>`; };
   return `<div class="tw"><table class="num z"><thead><tr><th></th><th></th><th colspan="2">CPU</th><th></th><th colspan="2">RAM, GB</th><th></th><th colspan="2">Disk IO, iops</th></tr></thead><tbody>${ENV.map((r, n) => {
     const {e, l, kind, byKind} = r, d = l.length - 1, kids = (e.children || []).length, full = e.display_name || e.name || '', name = esc(rowName(r));
-    const sub = [...softOf(e), byKind ? '' : esc(kind), kind === 'Host' || !softOf(e).length ? esc(e.cpus_topology || '') : '', kind === 'Host' && e.disk_gb ? `${num(e.disk_gb)} GB disk` : ''].filter(Boolean).join(', ');
+    const what = kind === 'VM' ? vmOf(e) : softOf(e), holds = (e.children || []).some(c => kindOf(c) === 'Docker');   // the limits of the profile are the ones of the containers
+    const sub = [...what, byKind ? '' : esc(kind), kind === 'Host' || !what.length ? esc(e.cpus_topology || '') : '', kind === 'Host' && e.disk_gb ? `${num(e.disk_gb)} GB disk` : '', holds ? esc(profText(META)) : ''].filter(Boolean).join(', ');
     const lines = `${l.slice(1, -1).map((last, a) => last ? '' : `<i class="eln" style="--x:${a}"></i>`).join('')}${d ? `<i class="eln${l[d] ? ' up' : ''}" style="--x:${d - 1}"></i><i class="eel" style="--x:${d - 1}"></i>` : ''}${kids ? `<i class="eln dn" style="--x:${d}"></i>` : ''}`;
-    return `<tr class="k${tint(n)}" data-n="${n}" style="--d:${d}" title="${esc([kind, full].filter(Boolean).join(': '))}"><th scope="row">${lines}<i class="emk"></i><span class="nd">${e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}" title="Open the host in Test Infrastructure">${name}</a>` : name}${sub ? `<span class="sub">${sub}</span>` : ''}</span></th>${cell(r, n, 'cpu')}${cell(r, n, 'ram')}${cell(r, n, 'io')}</tr>`; }).join('')}</tbody></table></div>`;
+    return `<tr class="k${tint(n)}" data-n="${n}" style="--d:${d}" title="${esc([kind, full].filter(Boolean).join(': ') + (kind === 'VM' && d && e.params ? `\n${e.params}` : ''))}"><th scope="row">${lines}<i class="emk"></i><span class="nd">${e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}" title="Open the host in Test Infrastructure">${name}</a>` : name}${sub ? `<span class="sub">${sub}</span>` : ''}</span></th>${cell(r, n, 'cpu')}${cell(r, n, 'ram')}${cell(r, n, 'io')}</tr>`; }).join('')}</tbody></table></div>`;
 }
 /* ---- The other view of the card: charts of the load over the time of the job, with a line for each node ---- */
 const sum2 = (a, b) => a && b ? a.map((x, i) => isSet(x) || isSet(b[i]) ? (x || 0) + (b[i] || 0) : null) : a || b || null;
@@ -881,6 +887,11 @@ function envList(rows) {                                   // all that is known 
     return `<div class="node"><b>${e.hw_node ? `<a href="/${B.project}/hw_farm/${e.hw_node}" title="Open the host in Test Infrastructure">${title}</a>` : title}</b><table class="kv">${F.map(([t, f]) => [t, f(e, l.length - 1)]).filter(q => q[1]).map(([t, v]) => `<tr><td>${t}</td><td>${v}</td></tr>`).join('')}</table>${kids.length ? `<div class="kids">${kids.map(one).join('')}</div>` : ''}</div>`; };
   return rows.filter(r => r.l.length === 1).map(r => one(r.e)).join('');
 }
+// The limits of the profile: its description, and what each container has got
+function profTip(j, rows) {
+  const p = profOf(j); if (!p) return ''; const lim = r => [`${isSet(r.e.cpus) && +r.e.cpus ? `${r.e.cpus} CPU` : ''}`, r.e.ram_mb ? `${gb(r.e.ram_mb)} RAM` : '', hasIo(r.e) ? `IO ${ioLimits(r.e)}` : ''].filter(Boolean).join(', ') || 'no limits';
+  return [`The profile of the environment: the limits of the containers${p.about ? `.\n${p.about}` : ''}`, ...rows.filter(r => r.kind === 'Docker').map(r => `${rowName(r)}: ${lim(r)}`)].join('\n');
+}
 function jobPage() {
   if (!D || !META) return wait();
   const j = META, all1 = jobAll(), n = v => all1.filter(x => x.v === v).length, b = D.base >= 0;
@@ -893,7 +904,8 @@ function jobPage() {
     fact(`Server errors: ${isNum(j.log_errors) ? 'the lines with errors in the server log during the job' : isLive(st) && !log ? 'not known yet, the suite has not uploaded the server log. Some suites upload it only when the run ends' : 'not known, the job has no server log or the log is too large'}`, log ? btn('log', log.uuid, live(j, 'srverr'), 'lnk') : live(j, 'srverr')),
     fact(`The time that the tests took.\n${begin}`, live(j, 'duration')), fact(begin, `${isLive(st) ? 'Last results' : 'Finished'} ${live(j, 'end')}`),
     fact('The product that was tested, and its version or build', [esc(j.product_name), j.product_ver ? `<span class="mono">${esc(j.product_ver)}</span>` : ''].filter(Boolean).join(' ')),
-    fact('The test suite that ran the tests, and its version', j.suite_name || j.suite_ver ? `Suite ${[esc(j.suite_name), j.suite_ver ? `version ${esc(j.suite_ver)}` : ''].filter(Boolean).join(', ')}` : '')].join('');
+    fact('The test suite that ran the tests, and its version', j.suite_name || j.suite_ver ? `Suite ${[esc(j.suite_name), j.suite_ver ? `version ${esc(j.suite_ver)}` : ''].filter(Boolean).join(', ')}` : ''),
+    fact(profTip(j, rows), profOf(j) ? `Profile ${esc(profOf(j).name)}` : '')].join('');
   // All that can be done with the job is in one menu
   const mi = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`, base = b || (S.pk && S.pk.x === 'base');
   const menu = `<details class="menu" data-k="acts"><summary class="b" data-k="actb" aria-haspopup="menu">Actions</summary><div role="menu">${[
@@ -930,7 +942,7 @@ const pickBox = (id, what) => `<td style="width:34px"><input type="checkbox" dat
 const runs = j => !!j.status && j.status.name === 'RUNNING';
 function jobsPage() {
   if (!LIST) return wait(); const sel = picked(), pages = Math.max(1, Math.ceil(LIST.total / PER)), now = LIST.rows.filter(runs), rest = LIST.rows.filter(j => !runs(j));
-  const row = j => { const env = (j.env_node || []).map(e => e.display_name || e.name); return `<tr class="rw ${sel.includes(j.id) ? 'on' : ''}" data-go="${jobUrl(j)}">${pickBox(j.id, 'job')}<td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${jobUrl(j)}">${esc(j.title)}</a><div class="mu sm">${esc([j.suite_name, j.suite_ver].filter(Boolean).join(' '))}${B.project ? '' : `, ${esc(j.project.name)}`}</div></td><td class="wrap">${env.map(esc).join('<br>')}</td><td class="wrap hide1">${esc(j.product_name || '')}<div class="mu sm">${esc(j.product_ver || '')}</div></td><td class="num">${live(j, 'tests')}</td><td class="num">${live(j, 'errors')}</td><td class="num">${live(j, 'log')}</td><td class="num hide0">${live(j, 'duration')}</td><td class="nw hide2">${live(j, 'end')}</td><td>${live(j, 'status')}</td></tr>`; };
+  const row = j => { const env = (j.env_node || []).map(e => e.display_name || e.name); return `<tr class="rw ${sel.includes(j.id) ? 'on' : ''}" data-go="${jobUrl(j)}">${pickBox(j.id, 'job')}<td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${jobUrl(j)}">${esc(j.title)}</a><div class="mu sm">${esc([[j.suite_name, j.suite_ver].filter(Boolean).join(' '), profText(j)].filter(Boolean).join(', '))}${B.project ? '' : `, ${esc(j.project.name)}`}</div></td><td class="wrap">${env.map(esc).join('<br>')}</td><td class="wrap hide1">${esc(j.product_name || '')}<div class="mu sm">${esc(j.product_ver || '')}</div></td><td class="num">${live(j, 'tests')}</td><td class="num">${live(j, 'errors')}</td><td class="num">${live(j, 'log')}</td><td class="num hide0">${live(j, 'duration')}</td><td class="nw hide2">${live(j, 'end')}</td><td>${live(j, 'status')}</td></tr>`; };
   const table = (rows, k) => `<div class="pn tw" data-k="${k}"><table><thead><tr><th></th>${sorted('id', '#', 'num')}${sorted('title', 'Title')}<th>Env</th>${sorted('product_ver', 'Product', 'hide1')}${sorted('tests_total', 'Tests', 'num')}${sorted('tests_errors', 'Errors', 'num')}${logTh('the job')}${sorted('duration', 'Duration', 'num hide0')}${sorted('end', 'Finished', 'hide2')}${sorted('status', 'Status')}</tr></thead><tbody>
    ${rows.map(row).join('') || `<tr><td colspan="11" class="mu">${S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>`;
   return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Jobs</h1><div class="bar">${S.fresh ? btn('fresh', '', 'Show the new jobs', 'b pri') : ''}${search('find', 'Search title, env, version, #', S.find, 'width:270px')}${B.project ? btn('upload', '', 'Upload results') : ''}</div></div>
@@ -1036,7 +1048,7 @@ function cmpJobs(tests, errs, ch) {
   const st = j => { const s = j.status || (META.jobs.find(m => m.id === j.id) || {}).status, [t, c] = STATUS[s && s.name] || []; return t ? `<span class="cst ${c}"><i></i>${t}</span>` : '<span></span>'; };
   const chips = () => `<span class="cxs" data-dnd="cmp">${js.map((j, q) => `<span class="cx" data-job="${j.id}" title="${esc(j.title)}${q === D.base ? ', baseline' : ''}">${grip(j.id, n)}${jm(q)}<a href="${jobUrl(j)}">#${j.id}</a></span>`).join('')}</span>`;
   const row = (j, q) => { const b = ch.filter(w => w === letter(q)).length;
-    return `<div class="cjr" data-job="${j.id}">${grip(j.id, n) || '<span></span>'}${jm(q)}<span class="nm2"><b title="${esc(j.title)}">${esc(j.title)}</b> <a href="${jobUrl(j)}" title="Open the job">#${j.id}</a>${q === D.base ? ' <span class="mu sm">baseline</span>' : ''}</span><span class="r">${num(tests[q])}</span>${st(j)}<span class="r">${errs[q] ? `<a class="c-w" href="${jobUrl(j)}#tab=log&f=x" title="Open the tests with errors"><b>${num(errs[q])}</b></a>` : '0'}</span><span>${n > 1 && ch.length ? `<b>${Math.round(100 * b / ch.length)}%</b> <small>${num(b)} of ${num(ch.length)}</small>` : '–'}</span>${n > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}" title="Remove the job from the comparison">${UNLINK}</button>` : '<span></span>'}</div>`; };
+    return `<div class="cjr" data-job="${j.id}">${grip(j.id, n) || '<span></span>'}${jm(q)}<span class="nm2"><b title="${esc(j.title)}">${esc(j.title)}</b> <a href="${jobUrl(j)}" title="Open the job">#${j.id}</a>${q === D.base ? ' <span class="mu sm">baseline</span>' : ''}${profOf(j) ? ` <br><span class="mu sm">${esc(profText(j))}</span>` : ''}</span><span class="r">${num(tests[q])}</span>${st(j)}<span class="r">${errs[q] ? `<a class="c-w" href="${jobUrl(j)}#tab=log&f=x" title="Open the tests with errors"><b>${num(errs[q])}</b></a>` : '0'}</span><span>${n > 1 && ch.length ? `<b>${Math.round(100 * b / ch.length)}%</b> <small>${num(b)} of ${num(ch.length)}</small>` : '–'}</span>${n > 1 ? `<button class="ic" data-a="drop" data-x="${j.id}" aria-label="Remove ${esc(label(q))}" title="Remove the job from the comparison">${UNLINK}</button>` : '<span></span>'}</div>`; };
   const table = () => `<div class="cjb"><div class="cjs"><div class="cjr cjh" aria-hidden="true"><span></span><span></span><span>Job</span><span class="r">Tests</span><span>Status</span><span class="r">Errors</span><span>Better in</span><span></span></div><div data-dnd="cmp" data-vert="1">${js.map(row).join('')}</div></div>${B.deleted ? '' : `<div class="cja">${picker('add', '+ Add job')}</div>`}</div>`;
   return `<section class="cj${open ? ' open' : ''}" data-k="cj" aria-label="Jobs"><div class="cj0" data-r="cj"><button class="tg" data-a="cj" data-k="cjt" aria-expanded="${open}" aria-controls="cjb">${plural(n, 'job')}</button>${open ? '' : chips()}</div>${open ? table() : ''}</section>`;
 }
@@ -1162,7 +1174,7 @@ const DLG = {
    <p>${n > 1 ? 'They disappear' : 'It disappears'} from the lists and the search, but ${n > 1 ? 'stay' : 'stays'} in the database. You can restore ${n > 1 ? `each ${w}` : 'it'} on its page.</p>${w === 'job' ? `<p>The comparisons with ${n > 1 ? 'these jobs' : 'this job'} do not change.</p>` : '<p>The jobs do not change.</p>'}
    ${run.length ? `<p class="c-w">${listOf(run)} ${run.length > 1 ? 'are' : 'is'} still running. This does not stop the tests.</p>` : ''}
    <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px"><button class="b dng" data-a="delok" data-x="" ${d.busy ? 'disabled' : ''}>Delete</button>${btn('cancel', '', 'Cancel')}</div>`; },
-  cmp: d => `<div class="ph"><h1>New comparison</h1><span class="sp">${xBtn('cancel')}</span></div><div class="fld"><span>Jobs</span><div data-dnd="dlg" data-vert="1">${d.jobs.map((i, q) => { const j = KNOWN.get(i); return `<div class="bar jrow" data-job="${i}">${grip(i, d.jobs.length)}<span class="j"><i style="--c:${col(q)}">${letter(q)}</i></span><span style="overflow-wrap:anywhere">#${i} ${esc(j ? j.title : '')} <span class="mu sm">${j ? `${esc(j.product_ver || '')}, ${plural(j.tests_total, 'test')}` : ''}</span></span><button class="ic sp" data-a="cdrop" data-x="${i}" aria-label="Remove #${i}">✕</button></div>`; }).join('')}</div>${picker('cadd', '+ Add a job')}</div>
+  cmp: d => `<div class="ph"><h1>New comparison</h1><span class="sp">${xBtn('cancel')}</span></div><div class="fld"><span>Jobs</span><div data-dnd="dlg" data-vert="1">${d.jobs.map((i, q) => { const j = KNOWN.get(i); return `<div class="bar jrow" data-job="${i}">${grip(i, d.jobs.length)}<span class="j"><i style="--c:${col(q)}">${letter(q)}</i></span><span style="overflow-wrap:anywhere">#${i} ${esc(j ? j.title : '')} <span class="mu sm">${j ? `${[j.product_ver, profText(j)].filter(Boolean).map(esc).join(', ')}, ${plural(j.tests_total, 'test')}` : ''}</span></span><button class="ic sp" data-a="cdrop" data-x="${i}" aria-label="Remove #${i}">✕</button></div>`; }).join('')}</div>${picker('cadd', '+ Add a job')}</div>
    <div class="two2"><label class="opt"><input type="radio" name="mode" data-set="cmode" value="side" data-k="cm1" ${d.base ? '' : 'checked'}><span><b>Side by side</b><br><span class="mu">Which job is the best, and where</span></span></label><label class="opt"><input type="radio" name="mode" data-set="cmode" value="base" data-k="cm2" ${d.base ? 'checked' : ''} ${d.jobs.length ? '' : 'disabled'}><span><b>Against a baseline</b><br><span class="mu">What is better or worse than one job</span></span></label></div>
    ${d.base ? `<label class="fld"><span>Baseline</span><select data-set="cb" data-k="cb">${options(d.jobs.map((i, q) => [i, `${letter(q)} #${i}`]), d.base)}</select></label>` : ''}<label class="fld"><span>Title</span><input type="text" data-k="dt" data-f="dlg.title" value="${esc(d.title)}" maxlength="512"></label>
    <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px"><button class="b pri" data-a="csend" data-x="" ${d.jobs.length > 1 ? '' : 'disabled'}>Create</button>${btn('cancel', '', 'Cancel')}${d.jobs.length > 1 ? '' : '<span class="mu">Add at least two jobs</span>'}</div>`,

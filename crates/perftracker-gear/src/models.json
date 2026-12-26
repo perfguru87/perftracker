@@ -1847,6 +1847,16 @@
     "readonly": true
    },
    {
+    "name": "env_profile",
+    "column": "env_profile",
+    "type": "JSONField",
+    "verbose": "env profile",
+    "help": "The limits that the tests ran with: {'name': 'small', 'about': '2 vCPU and 8 GB'}",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
     "name": "dashboards",
     "column": "dashboards",
     "type": "JSONField",
