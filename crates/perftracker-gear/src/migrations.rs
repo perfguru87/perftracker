@@ -261,6 +261,7 @@ mod tests {
         let names = |p: Plan| p.iter().map(|(m, up)| format!("{}{}", if *up { "+" } else { "-" }, m.name)).collect::<Vec<_>>();
         let back = plan(&everything, &Target::Migration(find("perftracker", "0067").unwrap()));
         let expected = [
+            "-0005_job_pause",
             "-0004_job_stop",
             "-0072_run_lock",
             "-0003_job_env_profile",

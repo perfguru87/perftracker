@@ -284,7 +284,7 @@ fn url(app: &App, dashboard: &Model, params: &[(&str, String)]) -> String {
 fn time(jobs: &[&Job]) -> Vec<(&'static str, String)> {
     let Some(begin) = jobs.iter().filter_map(|j| j.begin.map(|t| t.timestamp_millis())).min() else { return vec![] };
     let begin = ("from", begin.to_string());
-    if jobs.iter().any(|j| job::status(j).name == job::RUNNING) {
+    if jobs.iter().any(|j| job::BEGUN.contains(&job::status(j).name.as_str())) {
         return vec![begin, ("to", "now".into()), ("refresh", "10s".into())];
     }
     match jobs.iter().filter_map(|j| j.end.map(|t| t.timestamp_millis())).max() {

@@ -11,7 +11,7 @@ use crate::app::App;
 use crate::db::{Q, all_of, in_select, int4};
 use crate::entity::{comparison, host, job, lock, lock_host, regression};
 use crate::error::Res;
-use crate::job::{self as jobs, ABORTED, ALIVE, CANCELLED, RUNNING, STALE};
+use crate::job::{self as jobs, ABORTED, ALIVE, CANCELLED, STALE};
 use crate::py::{self, J, Time};
 use crate::{hosts, locks, regression as regr};
 
@@ -122,7 +122,7 @@ impl Home {
             let cond = all_of().add(C::Deleted.eq(false));
             if project != 0 { cond.add(C::ProjectId.eq(int4(project))) } else { cond }
         };
-        let alive = || all_of().add(C::Status.eq(RUNNING)).add(C::Heartbeat.gt(edge)).add(C::Heartbeat.is_not_null());
+        let alive = || all_of().add(C::Status.is_in(jobs::BEGUN)).add(C::Heartbeat.gt(edge)).add(C::Heartbeat.is_not_null());
         let running = q.all::<job::Entity>(jobs().add(alive()), &[(C::Id, Order::Desc)]).await?;
         // A job that waits for a lock is not running, and it has not ended
         let not_alive = Condition::any().add(C::Status.is_not_in(ALIVE)).add(C::Heartbeat.is_null()).add(C::Heartbeat.lte(edge));
@@ -175,7 +175,7 @@ impl Home {
         finished.retain(|j| kinds.insert((j.project_id, &j.suite_name, &j.title, profile(j))));
         let bad: Vec<i64> = finished
             .iter()
-            .filter(|j| j.tests_errors != 0 || [ABORTED, RUNNING, jobs::WAITING].contains(&j.status.as_str()))
+            .filter(|j| j.tests_errors != 0 || (j.status == ABORTED || ALIVE.contains(&j.status.as_str())))
             .map(|j| j.id.into())
             .collect();
         let problem_jobs = jobs::by_ids(q, 0, &bad).await?;

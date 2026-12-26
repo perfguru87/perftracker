@@ -1,38 +1,38 @@
 //! What a running client sends: heartbeats, live results, the plan. And what the pages show from it
 use crate::common::*;
 
-struct Runner {
-    t: T,
-    uuid: String,
-    session: String,
+pub struct Runner {
+    pub t: T,
+    pub uuid: String,
+    pub session: String,
 }
 
 impl Runner {
-    fn new() -> Runner {
+    pub fn new() -> Runner {
         Runner { t: T::new(), uuid: uuid(), session: uuid() }
     }
-    fn beat(&self, fields: Value) -> R {
+    pub fn beat(&self, fields: Value) -> R {
         let data = json!({"session": self.session, "title": "My job", "suite_ver": "1", "begin": "2024-04-30T10:00:00+00:00"});
         self.t.post(&format!("/job/{}/heartbeat", self.uuid), merge(data, fields))
     }
     /// The status of the only job, the same in the list and in the polling
-    fn status(&self) -> Value {
+    pub fn status(&self) -> Value {
         let rows = self.t.rows("/job/");
         let job = only(&rows);
         let polled = self.t.json(&format!("/job/status/?ids={}", job["id"]))["jobs"].clone();
         eq!(only(&polled)["status"], job["status"]);
         job["status"].clone()
     }
-    fn silence(&self, seconds: i64) {
+    pub fn silence(&self, seconds: i64) {
         self.t.exec(&format!("UPDATE perftracker_jobmodel SET heartbeat = {}", quote(&time(-seconds))));
     }
-    fn upload(&self, fields: Value) -> R {
+    pub fn upload(&self, fields: Value) -> R {
         self.t.upload(merge(json!({"uuid": self.uuid}), fields))
     }
-    fn patch(&self, tests: Value) -> R {
+    pub fn patch(&self, tests: Value) -> R {
         self.t.patch(&format!("/job/{}", self.uuid), json!({"tests": tests}))
     }
-    fn id(&self) -> i64 {
+    pub fn id(&self) -> i64 {
         self.t.last("jobmodel")
     }
 }
@@ -50,7 +50,8 @@ fn a_heartbeat_creates_the_job() {
     let r = Runner::new();
     let answer = r.beat(json!({"progress_done": 1, "progress_total": 4, "eta": 30, "cmdline": "x".repeat(5000)})).ok().json();
     eq!(answer, {"id": r.id()});
-    eq!(r.status(), {"name": "RUNNING", "message": "", "heartbeat_age": 0, "percent": 25, "done": 1, "total": 4, "eta": 30, "current_test": null, "can_stop": false, "stop_by": null});
+    eq!(r.status(), {"name": "RUNNING", "message": "", "heartbeat_age": 0, "percent": 25, "done": 1, "total": 4, "eta": 30, "current_test": null, "can_stop": false, "stop_by": null,
+                     "can_pause": false, "pause_by": null});
     let job = r.t.json(&format!("/job/{}", r.id()));
     eq!(pick(&job, "title uuid tests_total"), ["My job", r.uuid, 0]);
     r.t.get(&format!("~/job/{}", r.id())).ok();
@@ -215,6 +216,74 @@ fn delete_a_running_job() {
     r.t.patch(&job, json!({"deleted": false})).ok();
     r.t.post(&format!("{job}/stop"), json!({})).ok();
     assert!(r.beat(json!({"can_stop": true})).ok().json()["stop"].is_object());
+}
+
+/// The answers to the heartbeats have `pause` until the job is resumed
+#[test]
+fn pause_and_resume_a_job() {
+    let mut r = Runner::new();
+    let ask = |r: &Runner, what: &str| r.t.post(&format!("/job/{}/{what}", r.id()), json!({}));
+    let beat = |r: &Runner, status: &str| {
+        r.beat(json!({"can_pause": true, "can_stop": true, "status": status, "eta": 9})).ok().json()["pause"].clone()
+    };
+    eq!(beat(&r, "RUNNING"), null);
+    r.t.post(&format!("/job/{}/lock", r.uuid), json!({"scope": "host", "key": "h1"})).ok();
+    ask(&r, "pause").is(401);
+    r.t.login();
+    r.t.get(&format!("/job/{}/pause", r.id())).is(405);
+    r.t.post("/job/999999/resume", json!({})).is(404);
+    ask(&r, "resume").ok(); // nothing to do
+    ask(&r, "pause").ok();
+    let by = r.status()["pause_by"].clone();
+    assert!(by.is_string(), "{by}");
+    eq!(r.status()["name"], "RUNNING"); // until the test ends
+    eq!(beat(&r, "RUNNING"), {"by": by});
+    // Paused: the job is counted as running, has its lock, and no estimate of the end
+    eq!(beat(&r, "PAUSED"), {"by": by});
+    eq!(pick(&r.status(), "name eta can_pause can_stop pause_by"), ["PAUSED", null, true, true, by]);
+    eq!(pick(&r.t.json("/job/status/"), "running waiting"), [1, 0]);
+    eq!(r.t.count("runlockmodel"), 1);
+    r.t.get("!/0/home/").ok().has("My job");
+    // The server forgets nothing in a restart. A silent job can be resumed, and cannot be paused
+    r.t.start(&[]);
+    r.silence(20);
+    eq!(pick(&r.status(), "name pause_by"), ["STALE", by]);
+    ask(&r, "pause").is(409).has("does not report");
+    eq!(beat(&r, "PAUSED"), {"by": by});
+    ask(&r, "resume").ok();
+    eq!(pick(&r.status(), "name pause_by"), ["PAUSED", null]); // until the next heartbeat
+    eq!(beat(&r, "PAUSED"), null);
+    eq!(beat(&r, "RUNNING"), null);
+    // The next run of a paused job is not paused
+    ask(&r, "pause").ok();
+    beat(&r, "COMPLETED");
+    ask(&r, "resume").is(409).has("already ended");
+    r.session = uuid();
+    eq!(beat(&r, "RUNNING"), null);
+    eq!(r.status()["pause_by"], null);
+}
+
+#[test]
+fn stop_a_paused_job() {
+    let r = Runner::new();
+    let beat = || r.beat(json!({"can_pause": true, "can_stop": true, "status": "PAUSED"})).ok().json();
+    beat();
+    r.t.login();
+    for what in ["pause", "stop"] {
+        r.t.post(&format!("/job/{}/{what}", r.id()), json!({})).ok();
+    }
+    let answer = beat();
+    assert!(answer["stop"].is_object() && answer["pause"].is_null(), "{answer}");
+    r.t.post(&format!("/job/{}/pause", r.id()), json!({})).is(409).has("stopping");
+}
+
+#[test]
+fn pause_a_job_of_an_old_client() {
+    let r = Runner::new();
+    r.beat(json!({"can_stop": true})).ok();
+    r.t.login();
+    r.t.post(&format!("/job/{}/pause", r.id()), json!({})).is(409).has("0.16.0");
+    eq!(r.beat(json!({})).ok().json()["pause"], null);
 }
 
 #[test]

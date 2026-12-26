@@ -12,6 +12,7 @@ mod jobs;
 mod ldap;
 mod limits;
 mod lists;
+mod mcp;
 mod output;
 mod pages;
 mod problems;
