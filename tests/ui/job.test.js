@@ -675,6 +675,11 @@ check('the details of the job have the volume of the data, also while the job is
   await p.poll(); assert.match(panel(p), /^Data volumeEvents0Measured/);
 });
 
+check('a strict expectation says so', async open => {
+  const p = await open(makeJob({expected: {'Write, 8 workers': {...zoneOfTest(240, 360, [1]), strict: true}}}), {hash: '#expected=1'});
+  assert.deepEqual(p.texts('.pc .f').filter(t => /Expected/.test(t)), ['Expected: flat, within 20%, strict']);
+});
+
 check('the flavours on one chart are a problem together', async open => {
   const p = await open(expecting(), {hash: '#workers=1'});
   assert.deepEqual(p.filters(), ['All 2', 'Unexpected results 1']);

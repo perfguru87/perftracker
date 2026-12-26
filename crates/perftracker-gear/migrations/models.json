@@ -2281,6 +2281,14 @@
     "blank": true
    },
    {
+    "name": "strict",
+    "column": "strict",
+    "type": "BooleanField",
+    "verbose": "strict",
+    "help": "Points that are better than expected are out of the zone too",
+    "default": false
+   },
+   {
     "name": "errors",
     "column": "errors",
     "type": "IntegerField",

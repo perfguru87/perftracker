@@ -50,13 +50,21 @@ fn expected_growth() {
         t.job(json!({"tests": tests}))
     };
     let expected = |id: i64| only(&t.json(&format!("/results/?jobs={id}"))["groups"])["flavours"][0]["expected"].clone();
-    let flat = job(&[100.0, 100.0, 150.0, 100.0], json!({"expected": {"growth": "flat"}}));
+    let flat = job(&[100.0, 100.0, 150.0, 100.0], json!({"less_better": true, "expected": {"growth": "flat"}}));
     let found = expected(flat)[0].clone();
     eq!(pick(&found, "growth threshold out"), ["flat", 20, [2]]);
     eq!([&found["low"], &found["high"]], [[80, 80, 80, 80], [120, 120, 120, 120]]);
+    // A point that is better than expected is fine, unless the suite is strict
+    for (less_better, strict, out) in
+        [(false, false, json!([1])), (true, false, json!([2])), (false, true, json!([1, 2])), (true, true, json!([1, 2]))]
+    {
+        let sent = json!({"less_better": less_better, "expected": {"growth": "flat", "strict": strict}});
+        let found = expected(job(&[100.0, 50.0, 150.0, 100.0], sent))[0].clone();
+        eq!(pick(&found, "strict out"), [strict, out]);
+    }
     let limit = expected(job(&[1.0, 5.0], json!({"expected": {"growth": "below-4", "threshold": 10}})))[0].clone();
     eq!(pick(&limit, "threshold low high out"), [10, [null, null], [4.4, 4.4], [1]]);
-    let none = job(&[1.0, 5.0], json!({}));
+    let none = job(&[1.0, 5.0], json!({"less_better": true}));
     eq!(expected(none), [null]);
     // Each job of a comparison has its own expectation
     eq!(only(&t.json(&format!("/results/?jobs={flat},{none}"))["groups"])["flavours"][0]["expected"][1], null);
@@ -68,9 +76,16 @@ fn expected_growth() {
     let id = job(&[7.0], json!({"expected": {"growth": "linear-stick", "threshold": 0}}));
     let sent = json!({"growth": "linear-stick", "threshold": 0});
     eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["expected"], sent);
-    for wrong in
-        [json!("flat"), json!({"growth": "round"}), json!({"growth": "flat", "threshold": -1}), json!({"growth": "flat", "threshold": "5"})]
-    {
+    let strict = json!({"growth": "flat", "threshold": null, "strict": true});
+    let id = job(&[7.0], json!({"expected": strict}));
+    eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["expected"], strict);
+    for wrong in [
+        json!("flat"),
+        json!({"growth": "round"}),
+        json!({"growth": "flat", "threshold": -1}),
+        json!({"growth": "flat", "threshold": "5"}),
+        json!({"growth": "flat", "strict": "yes"}),
+    ] {
         t.upload(json!({"tests": [{"tag": "read", "scores": [1], "expected": wrong}]})).is(400);
     }
 }

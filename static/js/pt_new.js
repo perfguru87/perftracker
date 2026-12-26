@@ -231,7 +231,7 @@ const outOf = (g, k) => { const e = expOf(g, k); return e ? e.out : []; };
 const GROWTH = {flat: 'flat', 'linear-growing': 'linear growth', 'linear-stick': 'flat, then linear growth', zero: 'always 0'};
 // The zones on the charts are optional, but the filter "Unexpected results" makes no sense without them
 const expOn = () => S.jf === 'p' || (S.ex === null ? memory.get('expected', '0') === '1' : S.ex === 1);
-const expText = e => (GROWTH[e.growth] || e.growth.replace(/^below-/, 'at most ').replace(/^above-/, 'at least ')) + (e.threshold ? `, within ${about(e.threshold)}%` : '');
+const expText = e => (GROWTH[e.growth] || e.growth.replace(/^below-/, 'at most ').replace(/^above-/, 'at least ')) + (e.threshold ? `, within ${about(e.threshold)}%` : '') + (e.strict ? ', strict' : '');
 const zoneText = (e, i) => { const l = e.low[i], h = e.high[i]; return l === null ? h === null ? '' : `at most ${fmt(h)}` : h === null ? `at least ${fmt(l)}` : l === h ? fmt(l) : `${fmt(l)} to ${fmt(h)}`; };
 const outChip = (g, ks) => { const a = ks.map(k => [k, outOf(g, k)]).filter(q => q[1].length), n = a.reduce((s, q) => s + q[1].length, 0); return n ? `<span class="v w" title="${esc(a.map(([k, o]) => `${a.length > 1 ? fname(g, k) + '. ' : ''}Expected: ${expText(expOf(g, k))}.\nOut of this zone: ${o.slice(0, 5).map(i => `${fmt(val(mine(), g, k, i))}${g.n > 1 ? ` at ${xl(g, i)}${unit(g)}` : ''}`).join(', ')}${o.length > 5 ? ` and ${o.length - 5} more` : ''}`).join('\n'))}">${plural(n, 'point')} out of expected zone</span>` : ''; };
 const expNote = (g, ks) => { const a = [...new Set(ks.map(k => expOf(g, k)).filter(Boolean).map(expText))]; return a.length ? `<span>Expected: ${esc(a.join('; '))}</span>` : ''; };
