@@ -69,6 +69,7 @@ var PT_JOB_POLL_MSEC = 5000;
 
 var PT_JOB_STATUSES = {
     RUNNING:   {icon: 'refresh',      title: 'Running'},
+    PAUSED:    {icon: 'pause',        title: 'Paused'},
     WAITING:   {icon: 'time',         title: 'Waiting for a lock'},
     STALE:     {icon: 'warning-sign', title: 'Stale'},
     COMPLETED: {icon: 'ok-sign',      title: 'Completed'},
@@ -131,7 +132,7 @@ function pt_draw_link(url, title)
 function pt_job_is_active(status)
 {
     // A stale job can continue to report, e.g. after a network failure
-    return status.name == 'RUNNING' || status.name == 'STALE' || status.name == 'WAITING';
+    return status.name == 'RUNNING' || status.name == 'STALE' || status.name == 'WAITING' || status.name == 'PAUSED';
 }
 
 function pt_draw_job_status(status)

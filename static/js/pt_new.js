@@ -399,13 +399,13 @@ const options = (o, cur) => o.map(([v, t]) => `<option value="${esc(v)}" ${Strin
 const jobUrl = j => `/${j.project && j.project.id !== undefined ? j.project.id : j.project || B.project}/job/${j.id}`;
 const thrSel = t => `<label>${t} <select data-set="thr" data-k="thr">${options([...new Set([2, 5, 10, 20, S.thr])].sort((a, b) => a - b).map(x => [x, x + '%']), S.thr)}</select></label>`;
 const search = (key, ph, v, st = '') => `<input type="search" data-k="${key}" data-f="${key}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}" style="${st}">`;
-const STATUS = {COMPLETED: ['Completed', 'g'], RUNNING: ['Running', 'u'], ABORTED: ['Aborted', 'w'], CANCELLED: ['Cancelled', 'n'], STALE: ['No heartbeat', 'n'], WAITING: ['Waiting for a lock', 'q']};
-const isLive = s => s && (s.name === 'RUNNING' || s.name === 'STALE' || s.name === 'WAITING'), about = x => num(Math.round(x * 100) / 100), sec = x => span(Math.max(0, Math.round(x)));
+const STATUS = {COMPLETED: ['Completed', 'g'], RUNNING: ['Running', 'u'], ABORTED: ['Aborted', 'w'], CANCELLED: ['Cancelled', 'n'], STALE: ['No heartbeat', 'n'], WAITING: ['Waiting for a lock', 'q'], PAUSED: ['Paused', 'q']};
+const isLive = s => s && (s.name === 'RUNNING' || s.name === 'STALE' || s.name === 'WAITING' || s.name === 'PAUSED'), about = x => num(Math.round(x * 100) / 100), sec = x => span(Math.max(0, Math.round(x)));
 function jobSt(s, full) {                                  // a cancelled or aborted job keeps its percentage, only the bar is for the running ones
-  const x = s.stop_by && isLive(s) ? ['Stopping', 'q'] : STATUS[s.name] || [s.name, ''], part = s.name !== 'COMPLETED' && s.percent !== null, run = part && isLive(s), done = part ? `${about(s.done)} of ${about(s.total)} done` : '', last = s.heartbeat_age !== null && isLive(s) ? `last report ${sec(s.heartbeat_age)} ago` : '';
+  const x = s.stop_by && isLive(s) ? ['Stopping', 'q'] : s.name === 'RUNNING' && s.pause_by ? ['Pausing', 'q'] : s.name === 'PAUSED' && !s.pause_by ? ['Resuming', 'u'] : STATUS[s.name] || [s.name, ''], part = s.name !== 'COMPLETED' && s.percent !== null, run = part && isLive(s), done = part ? `${about(s.done)} of ${about(s.total)} done` : '', last = s.heartbeat_age !== null && isLive(s) ? `last report ${sec(s.heartbeat_age)} ago` : '';
   if (s.name === 'COMPLETED' && !full) return `<span class="mu" title="${esc(s.message)}">${x[0]}</span>`;
   const more = [s.eta !== null ? sec(s.eta) + ' left' : '', s.name === 'STALE' && s.heartbeat_age !== null ? `silent for ${sec(s.heartbeat_age)}` : '', ...(full ? [done, s.name === 'RUNNING' ? last : ''] : [])].filter(Boolean).join(', ');
-  return `<span class="jst"><span class="v ${x[1]}${s.name === 'RUNNING' ? ' spin' : ''}" title="${esc([s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span>${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${(full || s.name === 'WAITING') && s.message ? `<span class="mu sm wr">${esc(s.message)}</span>` : ''}</span>`;
+  return `<span class="jst"><span class="v ${x[1]}${s.name === 'RUNNING' ? ' spin' : ''}" title="${esc([s.name === 'RUNNING' && s.pause_by ? `${s.pause_by} has paused the job. The test that runs now finishes first` : '', s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span>${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${(full || s.name === 'WAITING') && s.message ? `<span class="mu sm wr">${esc(s.message)}</span>` : ''}</span>`;
 }
 // What changes while a job is running. It is updated in place, so that nothing jumps under the mouse
 const LIVE = {status: j => jobSt(j.status, B.page === 'job'), tests: j => num(j.tests_total), errors: j => j.tests_errors ? `<b class="c-w">${num(j.tests_errors)}</b>` : B.page === 'job' ? '0' : '<span class="mu">0</span>', log: j => logN(j.log_errors), now: j => nowPanel(j), failed: j => `<span class="${j.tests_errors ? 'c-w' : ''}">${num(j.tests_errors)} with errors</span>`, srverr: j => isNum(j.log_errors) ? `<span class="${j.log_errors ? 'c-w' : ''}">${plural(j.log_errors, 'server error')}</span>` : `<span class="mu">server errors not known${isLive(j.status) ? ' yet' : ''}</span>`, duration: j => j.status.name === 'RUNNING' && j.begin && B.page === 'job' ? ticking(j.begin) : span(j.duration), end: j => time(j.end)};
@@ -928,7 +928,7 @@ function jobPage() {
     mi('pk', 'base', b ? 'Compare with another job…' : 'Compare with…') + (j.tests_total ? mi('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison') : '') + mi('jd', '', S.jd && !(S.open && D.G.length) ? 'Hide job details' : 'Job details') + (log ? mi('log', log.uuid, `Server log${j.log_errors ? ` <b class="c-w">${num(j.log_errors)}</b>` : ''}`) : ''),
     `<a href="?as_json=1" download role="menuitem" title="Download all data as JSON">Export as JSON</a><a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">Export as Excel</a>`,
     links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${esc(t)} ↗</a>`).join(''),
-    mi('jedit', '', 'Edit') + (B.deleted ? '' : (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
+    mi('jedit', '', 'Edit') + (B.deleted ? '' : (isLive(st) && !st.stop_by ? st.pause_by ? mi('resume', B.id, 'Resume') : st.name === 'STALE' ? '' : mi('pause', B.id, 'Pause') : '') + (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
   const params = env.filter(x => x.params).map(x => `${env.length > 1 ? `<div class="mu sm">${esc(x.display_name || x.name)}</div>` : ''}${paramLines(x.params)}`).join('');
   const probs = P.filter(p => p.tests.some(t => t.job === j.id)), sec1 = (t, h) => h ? `<div><span class="t">${t}</span>${h}</div>` : '';
   if (S.open) S.jt = false; if (S.open || S.jt || !(j.status.name === 'RUNNING' && j.status.current_test)) S.cur = false;
@@ -956,7 +956,7 @@ function pickedBar(what, more = '') {
 const pickBox = (id, what) => `<td style="width:34px"><input type="checkbox" data-pick="${id}" ${picked().includes(id) ? 'checked' : ''} aria-label="Select ${what} #${id}"></td>`;
 // The jobs that run now are in a table of their own above the other ones, when the page of the list has such jobs.
 // The jobs that wait for the lock of their host or of their suite are in the next table
-const runs = j => !!j.status && j.status.name === 'RUNNING', waits = j => !!j.status && j.status.name === 'WAITING', part = j => runs(j) ? 1 : waits(j) ? 2 : 0;
+const runs = j => !!j.status && ['RUNNING', 'PAUSED'].includes(j.status.name), waits = j => !!j.status && j.status.name === 'WAITING', part = j => runs(j) ? 1 : waits(j) ? 2 : 0;
 function jobsPage() {
   if (!LIST) return wait(); const sel = picked(), pages = Math.max(1, Math.ceil(LIST.total / PER)), now = LIST.rows.filter(runs), queue = LIST.rows.filter(waits), rest = LIST.rows.filter(j => !part(j));
   const row = j => { const env = (j.env_node || []).map(e => e.display_name || e.name); return `<tr class="rw ${sel.includes(j.id) ? 'on' : ''}" data-go="${jobUrl(j)}">${pickBox(j.id, 'job')}<td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${jobUrl(j)}">${esc(j.title)}</a><div class="mu sm">${esc([[j.suite_name, j.suite_ver].filter(Boolean).join(' '), profText(j)].filter(Boolean).join(', '))}${B.project ? '' : `, ${esc(j.project.name)}`}</div></td><td class="wrap">${env.map(esc).join('<br>')}</td><td class="wrap hide1">${esc(j.product_name || '')}<div class="mu sm">${esc(j.product_ver || '')}</div></td><td class="num">${live(j, 'tests')}</td><td class="num">${live(j, 'errors')}</td><td class="num">${live(j, 'log')}</td><td class="num hide0">${live(j, 'duration')}</td><td class="nw hide2">${live(j, 'end')}</td><td>${live(j, 'status')}</td></tr>`; };
@@ -1312,6 +1312,7 @@ function askDelete(ids) {
   const known = id => thing() === 'job' ? KNOWN.get(id) || (META && META.id === id ? META : null) : B.page === 'comparisons' ? LIST.find(c => c.id === id) : META;
   S.dlg = {type: 'del', rows: ids.map(id => ({id, title: (known(id) || {}).title || '', live: thing() === 'job' && isLive((known(id) || {}).status)}))}; render();
 }
+async function askJob(what, done) { try { await api(`job/${B.id}/${what}`, 'POST', {}); toast(done); follow(true); } catch (e) { toast(e.message); } }
 const refreshHosts = () => { loadTL(); if (B.page !== 'jobs') { reload(); if (S.h) ACT.host(S.h); } };
 const busy = async (d, f) => { if (d.busy) return; d.busy = true; try { await f(); } catch (e) { d.err = e.message; } d.busy = false; render(); };
 
@@ -1378,6 +1379,8 @@ const ACT = {
     if (!d.title.trim()) throw new Error('Write a title'); if (l.some(q => !q[0] || !q[1])) throw new Error('A link needs both a name and an address'); if (new Set(l.map(q => q[0])).size < l.length) throw new Error('Two links have the same name');
     if (JSON.stringify(l) !== d.was) data.links = Object.fromEntries(l);
     await api('job/' + B.id, 'PATCH', data); S.dlg = null; toast('Saved'); document.title = `#${B.id} ${d.title.trim()} - PerfTracker`; reload(); }); },
+  pause: () => askJob('pause', `The job #${B.id} pauses when its current test ends`),
+  resume: () => askJob('resume', `The job #${B.id} resumes`),
   stop: () => { S.dlg = {type: 'stop'}; render(); },
   stopok: () => busy(S.dlg, async () => { const silent = META.status.name === 'STALE'; await api(`job/${B.id}/stop`, 'POST', {}); S.dlg = null; toast(silent ? `The job #${B.id} is cancelled` : `The job #${B.id} is stopping`); follow(true); }),
   del: x => askDelete(x.split('.').map(Number)),
@@ -1573,7 +1576,7 @@ async function follow(now) {
   if (js !== watched() && js.some((j, n) => watched()[n] !== j)) return; let more = false, ran = false, moved = false;
   r.jobs.forEach(n => {
     const j = js.find(x => x.id === n.id); if (!j) return; const ran0 = part(j); if (['tests_total', 'tests_errors', 'log_errors'].some(k => j[k] !== n[k]) || ms(j.upload) !== ms(n.upload) || j.status.name !== n.status.name) more = true;
-    if (B.page === 'job' && ['current_test', 'can_stop', 'stop_by'].some(k => JSON.stringify(j.status[k]) !== JSON.stringify(n.status[k]))) ran = true;
+    if (B.page === 'job' && ['name', 'current_test', 'can_stop', 'stop_by', 'can_pause', 'pause_by'].some(k => JSON.stringify(j.status[k]) !== JSON.stringify(n.status[k]))) ran = true;
     Object.assign(j, n); Object.keys(LIVE).forEach(k => app.querySelectorAll(`[data-live="${n.id}.${k}"]`).forEach(e => { const h = LIVE[k](j); if (e._h !== h) { e._h = h; e.innerHTML = h; } })); if (list && ran0 !== part(j)) moved = true;
   });
   if (moved) render();                                      // a job has started or ended: it is in the other table now

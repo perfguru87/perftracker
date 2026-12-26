@@ -532,9 +532,9 @@ pub async fn job_heartbeat(cx: Arc<Cx>, args: Args) -> Answer {
         }
         let mut answer = obj! {"id" => id};
         if let (Some(id), Some(session), J::Dict(answer)) = (id, running, &mut answer)
-            && let Some(by) = jobs_db::stop_asked(q, id, session).await?
+            && let Some((what, by)) = jobs_db::asked(q, id, session).await?
         {
-            answer.set("stop", obj! {"by" => by});
+            answer.set(what, obj! {"by" => by});
         }
         Ok(Resp::json(answer))
     };
@@ -543,6 +543,26 @@ pub async fn job_heartbeat(cx: Arc<Cx>, args: Args) -> Answer {
 
 /// Asks the client of a running job to end its suite
 pub async fn job_stop(cx: Arc<Cx>, args: Args) -> Answer {
+    ask_client(cx, args, Ask::Stop).await
+}
+
+/// The client waits before its next test, until the job is resumed
+pub async fn job_pause(cx: Arc<Cx>, args: Args) -> Answer {
+    ask_client(cx, args, Ask::Pause).await
+}
+
+pub async fn job_resume(cx: Arc<Cx>, args: Args) -> Answer {
+    ask_client(cx, args, Ask::Resume).await
+}
+
+#[derive(Clone, Copy)]
+enum Ask {
+    Stop,
+    Pause,
+    Resume,
+}
+
+async fn ask_client(cx: Arc<Cx>, args: Args, ask: Ask) -> Answer {
     if cx.req.method != Method::POST {
         return method_not_allowed(&cx);
     }
@@ -553,7 +573,12 @@ pub async fn job_stop(cx: Arc<Cx>, args: Args) -> Answer {
     };
     let by = cx.user.as_ref().map(|u| u.name.clone()).unwrap_or_default();
     let id = job.id;
-    match tx!(cx, |q| jobs_db::stop(q, &job, &by).await)? {
+    let done = tx!(cx, |q| match ask {
+        Ask::Stop => jobs_db::stop(q, &job, &by).await,
+        Ask::Pause => jobs_db::pause(q, &job, &by, true).await,
+        Ask::Resume => jobs_db::pause(q, &job, &by, false).await,
+    })?;
+    match done {
         Ok(()) => Ok(Resp::json(obj! {"id" => id})),
         Err(why) => Ok(Resp::message(409, why)),
     }
@@ -678,7 +703,7 @@ pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
     let newest = newest.first().and_then(|r| r.0).unwrap_or(0);
     // The jobs that run now, for the menu. A job that does not report is stale, it does not count
     let alive = py::now() - chrono::Duration::seconds(jobs_db::STALE_SEC);
-    let running = q.count::<job_entity::Entity>(cond.clone().add(C::Status.eq(jobs_db::RUNNING)).add(C::Heartbeat.gt(alive))).await?;
+    let running = q.count::<job_entity::Entity>(cond.clone().add(C::Status.is_in(jobs_db::BEGUN)).add(C::Heartbeat.gt(alive))).await?;
     let waiting = q.count::<job_entity::Entity>(cond.add(C::Status.eq(jobs_db::WAITING)).add(C::Heartbeat.gt(alive))).await?;
     // A comparison can have jobs of several projects
     let cond = all_of().add(C::Deleted.eq(false)).add(C::Id.is_in(ids.into_iter().map(int4)));

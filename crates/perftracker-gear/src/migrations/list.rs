@@ -95,4 +95,5 @@
     migration!("perftracker_rust/0003_job_env_profile"),
     migration!("perftracker/0072_run_lock"),
     migration!("perftracker_rust/0004_job_stop"),
+    migration!("perftracker_rust/0005_job_pause"),
 ]

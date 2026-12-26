@@ -96,6 +96,8 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/job/{u}/lock" views::job_lock as "pt_job_lock_json"
         [POST "Takes the lock of a host or of a suite for a job, or tells who has it", DELETE "Releases the locks of a job"]
     "/api/v{v}/{p}/job/{n}/stop" views::job_stop as "pt_job_stop_json" [POST "Asks the client of a running job to end it"]
+    "/api/v{v}/{p}/job/{n}/pause" views::job_pause as "pt_job_pause_json" [POST "Pauses a running job before its next test"]
+    "/api/v{v}/{p}/job/{n}/resume" views::job_resume as "pt_job_resume_json" [POST "Resumes a paused job"]
     "/api/v{v}/{p}/job/{u}/output" views::job_output_append as "pt_job_output_append_json" [POST "Adds to the output of a running job"]
     "/api/v{v}/{p}/job/{n}/output/" views::job_output as "pt_job_output_json" [GET "The output of a job"]
     "/api/v{v}/{p}/job/{n}/usage/" views::job_usage as "pt_job_usage_json" [GET "The load of the environment of a job, from the metrics"]

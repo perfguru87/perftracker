@@ -179,7 +179,7 @@ async fn log_errors<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model, begin: i64
 /// api: the requests of the tests per second, the ones with an answer 5xx per second, and the number of the errors
 /// in the server log during each step. `log` comes from the log of the job, so it does not need the metrics
 pub async fn job_usage<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model) -> Res<J> {
-    let live = job::status(job).name == job::RUNNING;
+    let live = job::BEGUN.contains(&job::status(job).name.as_str());
     let begin = job.begin.map_or(0, |t| t.timestamp());
     let end = if live { Some(py::now()) } else { job.end }.map_or(begin, |t| t.timestamp());
     let step = ((end - begin + POINTS - 1) / POINTS).max(1);

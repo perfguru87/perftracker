@@ -81,6 +81,8 @@ fn edits_need_a_login() {
         for (path, methods) in [
             (format!("/job/{job}"), &["patch", "put", "delete"][..]),
             (format!("/job/{job}/stop"), &["post"]),
+            (format!("/job/{job}/pause"), &["post"]),
+            (format!("/job/{job}/resume"), &["post"]),
             (format!("/comparison/{comparison}"), &["patch", "put", "delete"]),
             (format!("/problem/{problem}"), &["patch"]),
             (format!("/artifact/{uuid}"), &["patch", "delete"]),

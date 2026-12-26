@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.7 (current):
+Version 1.0.0-alpha.8 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -42,7 +42,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.7 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.8 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -231,7 +231,7 @@ so a successful run removes it from the list.
 
 The column 'Status' of the page 'Jobs' shows which jobs are running, their progress and the remaining time. The client sends
 `POST /api/v1.0/<project id>/job/<job uuid>/heartbeat` every 5 seconds with a JSON that has `session` (a random UUID of this run),
-`status` (`RUNNING`, `WAITING`, `COMPLETED`, `ABORTED` or `CANCELLED`), `title` and optionally `status_msg`, `progress_done`, `progress_total`,
+`status` (`RUNNING`, `WAITING`, `PAUSED`, `COMPLETED`, `ABORTED` or `CANCELLED`), `title` and optionally `status_msg`, `progress_done`, `progress_total`,
 `eta` (seconds). The first heartbeat creates the job. A running job without heartbeats for 15 seconds is shown as stale. A job of a
 client that does not send them is shown as completed.
 
@@ -245,6 +245,12 @@ A running job can be stopped from its page: `Actions`, `Stop`. It needs a login,
 `"stop": {"by": "<the user>"}` into the answers to the next heartbeats of this run, and the client ends the suite and reports
 `CANCELLED`. A client that can do it has `"can_stop": true` in its heartbeats, as perftrackerlib from 0.15.0, for the other ones
 the answer is 409. A job that is stale is cancelled at once, and its client is stopped if it reports again.
+
+`Actions`, `Pause` works in the same way: `POST /api/v1.0/<project id>/job/<job id>/pause`, then the answers to the heartbeats have
+`"pause": {"by": "<the user>"}` until `POST .../resume`. The suite finishes the test that runs now, because a frozen test has wrong
+results. Then it waits before the next one, sends heartbeats with the status `PAUSED`, and asks every 3 seconds if it can go on. A
+paused job has its locks, so the jobs that wait for its host still wait. The client must send `"can_pause": true`, as perftrackerlib
+from 0.16.0.
 
 Two performance tests on one computer spoil the results of each other, so a job takes a lock before its tests:
 `POST /api/v1.0/<project id>/job/<job uuid>/lock` with `{"scope": "host", "key": "<the uuid of the host>", "name": "<its name>"}`,
@@ -591,8 +597,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.7
-git push origin v1.0.0-alpha.7
+git tag v1.0.0-alpha.8
+git push origin v1.0.0-alpha.8
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -603,4 +609,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.7` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.8` and see `dist`.

@@ -29,9 +29,13 @@ pub const ABORTED: &str = "ABORTED";
 pub const CANCELLED: &str = "CANCELLED";
 /// The suite waits for the lock of its host or of its suite: another job runs there
 pub const WAITING: &str = "WAITING";
-const REPORTED: [&str; 5] = [RUNNING, WAITING, COMPLETED, ABORTED, CANCELLED];
+/// A user has paused the job: the suite waits before its next test, and has its locks
+pub const PAUSED: &str = "PAUSED";
+const REPORTED: [&str; 6] = [RUNNING, WAITING, PAUSED, COMPLETED, ABORTED, CANCELLED];
 /// The statuses of a job that is not over
-pub const ALIVE: [&str; 2] = [RUNNING, WAITING];
+pub const ALIVE: [&str; 3] = [RUNNING, WAITING, PAUSED];
+/// The statuses of a job that has begun its tests
+pub const BEGUN: [&str; 2] = [RUNNING, PAUSED];
 /// Must be running, but does not report. The server derives it and never stores
 pub const STALE: &str = "STALE";
 
@@ -91,6 +95,8 @@ fn blank(uuid: Uuid) -> Model {
         env_profile: None,
         can_stop: false,
         stop_request: None,
+        can_pause: false,
+        pause_request: None,
         dashboards: None,
         tenant_id: uuid::Uuid::nil(),
     }
@@ -577,6 +583,7 @@ pub fn parse_heartbeat(data: &Dict) -> Res<Report> {
         eta: Set(number("eta")?),
         current_test: Set(current.as_ref().map(Into::into)),
         can_stop: Set(data.get("can_stop").is_some_and(J::is_true)),
+        can_pause: Set(data.get("can_pause").is_some_and(J::is_true)),
         ..Default::default()
     };
     Ok(Report { am, session, is_alive, now })
@@ -607,14 +614,42 @@ pub async fn heartbeat<R: DBRunner>(q: Q<'_, R>, uuid: Uuid, report: &Report) ->
     Ok(Some(id))
 }
 
-/// Who has asked to stop this run of the client. A stop of another run with the same uuid does not count
-pub async fn stop_asked<R: DBRunner>(q: Q<'_, R>, id: i32, session: Uuid) -> Res<Option<String>> {
-    let rows: Vec<(Option<sea_orm::JsonValue>,)> =
-        q.columns::<Entity, _>(all_of().add(Column::Id.eq(id)), |s| s.column(Column::StopRequest)).await?;
-    Ok(rows.first().and_then(|r| stop_by(r.0.as_ref()?, session)))
+/// What the client must do: `("stop" or "pause", who has asked)`. A request for another run with the same uuid does not count
+pub async fn asked<R: DBRunner>(q: Q<'_, R>, id: i32, session: Uuid) -> Res<Option<(&'static str, String)>> {
+    let rows: Vec<(Option<sea_orm::JsonValue>, Option<sea_orm::JsonValue>)> =
+        q.columns::<Entity, _>(all_of().add(Column::Id.eq(id)), |s| s.column(Column::StopRequest).column(Column::PauseRequest)).await?;
+    let by = |request: &Option<sea_orm::JsonValue>| asked_by(request.as_ref()?, session);
+    Ok(rows.first().and_then(|(stop, pause)| by(stop).map(|by| ("stop", by)).or_else(|| by(pause).map(|by| ("pause", by)))))
 }
 
-fn stop_by(request: &serde_json::Value, session: Uuid) -> Option<String> {
+/// Pauses the job, or resumes it: the answers to its heartbeats have `pause` until the job is resumed. The suite finishes the
+/// test that runs now. Returns the reason if it is not possible
+pub async fn pause<R: DBRunner>(q: Q<'_, R>, job: &Model, by: &str, is_pause: bool) -> Res<Result<(), &'static str>> {
+    let status = status(job).name;
+    let Some(session) = job.heartbeat_session.filter(|_| status == STALE || ALIVE.contains(&status.as_str())) else {
+        return Ok(Err("The job has already ended"));
+    };
+    if is_pause {
+        if job.stop_request.as_ref().and_then(|r| asked_by(r, session)).is_some() {
+            return Ok(Err("The job is stopping"));
+        }
+        if status == STALE {
+            return Ok(Err("The suite does not report, so it can't be paused"));
+        }
+        if !job.can_pause {
+            return Ok(Err("The client of this job can't be paused from here, it needs perftrackerlib 0.16.0 or newer"));
+        }
+    }
+    let request = is_pause.then(|| serde_json::json!({"session": session.to_string(), "by": py::cut(by, 150)}));
+    let am = ActiveModel { pause_request: Set(request), ..Default::default() };
+    let cond = all_of().add(Column::Id.eq(job.id)).add(Column::HeartbeatSession.eq(session)).add(Column::Status.is_in(ALIVE));
+    if q.update::<Entity>(am, cond).await? == 0 {
+        return Ok(Err("The status of the job has just changed, try again"));
+    }
+    Ok(Ok(()))
+}
+
+fn asked_by(request: &serde_json::Value, session: Uuid) -> Option<String> {
     (request["session"].as_str()? == session.to_string()).then(|| request["by"].as_str().unwrap_or_default().to_owned())
 }
 
@@ -731,7 +766,7 @@ pub fn status(job: &Model) -> Status {
     // A client without heartbeats, e.g. an old one or a manual upload, uploads the results of a job that has ended
     let name = match job.status.as_str() {
         "" => COMPLETED,
-        RUNNING | WAITING if age.is_none_or(|a| a >= STALE_SEC) => STALE,
+        RUNNING | WAITING | PAUSED if age.is_none_or(|a| a >= STALE_SEC) => STALE,
         name => name,
     };
     Status { name: name.into(), age }
@@ -744,14 +779,16 @@ pub fn status_json(job: &Model) -> J {
         _ => None,
     };
     let running = status.name == RUNNING;
-    let is_alive = running || status.name == WAITING;
-    let stop = job.stop_request.as_ref().zip(job.heartbeat_session).filter(|_| is_alive).and_then(|(r, s)| stop_by(r, s));
+    let is_alive = ALIVE.contains(&status.name.as_str());
+    let stop = job.stop_request.as_ref().zip(job.heartbeat_session).filter(|_| is_alive).and_then(|(r, s)| asked_by(r, s));
+    let pause = job.pause_request.as_ref().zip(job.heartbeat_session).filter(|_| is_alive || status.name == STALE);
+    let pause = pause.and_then(|(r, s)| asked_by(r, s));
     let can_stop = status.name == STALE || (is_alive && job.can_stop);
     obj! {
         "name" => status.name, "message" => &job.status_msg, "heartbeat_age" => status.age, "percent" => percent,
         "done" => job.progress_done, "total" => job.progress_total, "eta" => job.eta.filter(|_| running),
         "current_test" => job.current_test.as_ref().filter(|_| running).map(J::from),
-        "can_stop" => can_stop, "stop_by" => stop,
+        "can_stop" => can_stop, "stop_by" => stop, "can_pause" => is_alive && job.can_pause, "pause_by" => pause,
     }
 }
 

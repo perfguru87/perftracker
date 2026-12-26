@@ -1877,6 +1877,26 @@
     "readonly": true
    },
    {
+    "name": "can_pause",
+    "column": "can_pause",
+    "type": "BooleanField",
+    "verbose": "can pause",
+    "help": "The client pauses the suite when the answer to its heartbeat says so",
+    "blank": true,
+    "default": false,
+    "readonly": true
+   },
+   {
+    "name": "pause_request",
+    "column": "pause_request",
+    "type": "JSONField",
+    "verbose": "pause request",
+    "help": "Who has paused the job, and which run of the client: {'session': '...', 'by': 'admin'}",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
     "name": "dashboards",
     "column": "dashboards",
     "type": "JSONField",
