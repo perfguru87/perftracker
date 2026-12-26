@@ -320,9 +320,11 @@ function drawLines(g, k, w, h, m) {
   marks.forEach(([x, t], n) => { if (n && n !== last && (x < free || marks[last][0] - x < wide - .01)) return; free = x + wide - .01; axis += `<text x="${x}" y="${h - 4}" text-anchor="${n === 0 ? 'start' : n === last ? 'end' : 'middle'}">${esc(t)}</text>`; });
   const ends = [];
   ss.forEach((x, n) => {
-    const p = V[n].map((v, i) => v === null ? ran(x.q, x.k, i) : [xs[i], y(v)]); s += path(p, 'sr' + (isCmp() ? ' cj' : '') + (x.ds ? ' ds' : ''), 'stroke:' + x.c);
+    const p = V[n].map((v, i) => v === null ? ran(x.q, x.k, i) : [xs[i], y(v)]), out = ex[n] ? ex[n].out.filter(i => p[i]) : [];
+    out.forEach(i => { s += `<circle class="oz" cx="${p[i][0]}" cy="${p[i][1]}" r="8"/>`; });   // behind the line
+    s += path(p, 'sr' + (isCmp() ? ' cj' : '') + (x.ds ? ' ds' : ''), 'stroke:' + x.c);
     p.forEach((o, i) => { if (o && (zb - za < 20 || (!p[i - 1] && !p[i + 1]) || (sel && i === S.i))) s += `<circle class="pt" cx="${o[0]}" cy="${o[1]}" r="4" style="fill:${x.c}"/>`; });
-    if (ex[n]) ex[n].out.filter(i => p[i]).forEach(i => { s += `<circle class="pt" cx="${p[i][0]}" cy="${p[i][1]}" r="4" style="fill:${x.c}"/><circle class="oz" cx="${p[i][0]}" cy="${p[i][1]}" r="7"/>`; });
+    out.forEach(i => { s += `<circle class="pt" cx="${p[i][0]}" cy="${p[i][1]}" r="4" style="fill:${x.c}"/>`; });
     const f = g.x.map((_, i) => { const r = R(x.q, g, x.k, i); return r && r.f ? i : -1; }).filter(i => i >= 0);
     f.forEach(i => { s += `<text x="${xs[i]}" y="${top + ih - 3 - n * 11}" text-anchor="middle" style="fill:var(--wo);font-weight:700">✕${esc(x.end)}</text>`; });
     const e = p.filter(vis).reverse().find(Boolean); if (e && x.end) ends.push({x: e[0], y: e[1], t: x.end});
@@ -499,7 +501,7 @@ function groupPanel() {                                    // the job page: the 
   const row = i => {
     if (m) return `<tr><td class="num">${esc(xl(g, i))}</td>${g.fl.map((_, f) => cell(me, g, f, i, null, false)).join('')}${logTd(g.fl.map((_, f) => R(me, g, f, i)))}</tr>`;
     const r = R(me, g, k, i), y = b ? val(D.base, g, k, i) : null; if (!r && y === null) return '';
-    const x = `${me}.${g.id}.${k}.${i}`; return `<tr class="${r ? 'rw' : ''} ${cur(me, g, k, i) || cur(D.base, g, k, i) ? 'on' : ''}" ${r ? `data-r="det" data-x="${x}"` : ''}><td class="num">${outOf(g, k).includes(i) ? '<b class="c-w" title="Out of the expected zone">◯</b> ' : ''}${esc(xl(g, i))}</td>${b ? (y === null ? cell(D.base, g, k, i, null) : `<td>${btn('det', `${D.base}.${g.id}.${k}.${i}`, fmt(y), 'rv')}</td>`) : ''}${cell(me, g, k, i, null, false)}${b ? change(r && y !== null ? chg(r.v, y) : null) : ''}${dev ? `<td class="num mu">${r && r.dev ? `±${r.dev.toFixed(1)}%` : ''}</td>` : ''}${logTd([r])}</tr>`;
+    const x = `${me}.${g.id}.${k}.${i}`; return `<tr class="${r ? 'rw' : ''} ${cur(me, g, k, i) || cur(D.base, g, k, i) ? 'on' : ''}" ${r ? `data-r="det" data-x="${x}"` : ''}><td class="num">${outOf(g, k).includes(i) ? '<i class="ozm" role="img" aria-label="Out of the expected zone" title="Out of the expected zone"></i> ' : ''}${esc(xl(g, i))}</td>${b ? (y === null ? cell(D.base, g, k, i, null) : `<td>${btn('det', `${D.base}.${g.id}.${k}.${i}`, fmt(y), 'rv')}</td>`) : ''}${cell(me, g, k, i, null, false)}${b ? change(r && y !== null ? chg(r.v, y) : null) : ''}${dev ? `<td class="num mu">${r && r.dev ? `±${r.dev.toFixed(1)}%` : ''}</td>` : ''}${logTd([r])}</tr>`;
   };
   const body = g.n <= 25 ? range(0, g.n - 1).map(row).join('') : Z(g).map(z => { const on = S.z === z, [p, e] = zr(g, z), bads = g.fl.reduce((t, _, f) => t + (m || f === k ? range(p, e).filter(i => bad(R(me, g, f, i))).length : 0), 0); return `<tr class="fh rw" data-r="zone" data-x="${g.id}.${z}"><td colspan="${nc}"><button class="nm" data-a="zone" data-x="${g.id}.${z}" aria-expanded="${on}">${on ? '▾' : '▸'} ${esc(zl(g, z) + unit(g))}</button> ${errB(bads)}</td></tr>${on ? range(p, e).map(row).join('') : ''}`; }).join('');
   const s = series(g, m ? 'all' : k), v = val(me, g, k, S.i), y = b ? val(D.base, g, k, S.i) : null, c = chg(v, y);

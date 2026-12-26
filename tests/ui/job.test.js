@@ -684,7 +684,7 @@ check('the flavours on one chart are a problem together', async open => {
 check('the sidebars tell what is expected and which point is out of the zone', async open => {
   const p = await open(expecting()); await p.click('.nm[data-x="0.1"]');
   assert.match(p.text(p.d.querySelector('[data-k=sa]')), /Expected: flat, within 20% ?1 point out of zone/);
-  const rows = p.texts('[data-k=sa] tr.rw'); assert.match(rows[0], /^1,000/); assert.match(rows[1], /^◯ 2,000/);
+  const rows = p.texts('[data-k=sa] tr.rw'); assert.match(rows[0], /^1,000/); assert.match(rows[1], /^2,000/); assert.deepEqual([...p.d.querySelectorAll('[data-k=sa] tr.rw')].map(r => r.querySelectorAll('.ozm').length), [0, 1]);
   await p.click('[data-k=sa] tr.rw:nth-child(2)');
   assert.match(p.text(p.d.querySelector('[data-k=st]')), /Expected ?Out of zone\. 240 to 360 \(flat, within 20%\)/);
 });

@@ -506,7 +506,8 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .ch .bd {fill: color-mix(in srgb, var(--mu) 17%, transparent)}
 .ch .ezf {fill: color-mix(in srgb, var(--z) 13%, transparent)}   /* where the results are allowed to be */
 .ch .ezl {fill: none; stroke: color-mix(in srgb, var(--z) 45%, var(--pn))}
-.ch .oz {fill: none; stroke: var(--wo); stroke-width: 2.5}
+.ch .oz {fill: color-mix(in srgb, var(--wo) 24%, transparent)}   /* a point out of this zone */
+.ozm {display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--wo) 35%, transparent)}
 .ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent)}
 .ch .zb {stroke: color-mix(in srgb, var(--ac) 28%, var(--pn))}   /* the left and the right side of the selected zone */
 .ch .xh, .ch .cu {stroke: var(--mu)}
