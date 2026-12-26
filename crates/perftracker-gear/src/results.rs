@@ -20,7 +20,7 @@ use crate::job::{self as jobs, Planned};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J, Time, time_json};
 use crate::server_log::LogErrors;
-use crate::{grafana, obj};
+use crate::{grafana, growth, obj};
 
 const HISTORY_JOBS: u64 = 16;
 
@@ -105,6 +105,8 @@ struct Row {
     category: String,
     metrics: String,
     less_better: bool,
+    expected: String,
+    threshold: Option<f64>,
     avg_score: Option<f64>,
     avg_dev: Option<f64>,
     errors: i32,
@@ -126,6 +128,8 @@ async fn rows<R: DBRunner>(q: Q<'_, R>, cond: Condition) -> Res<Vec<Row>> {
             T::Category,
             T::Metrics,
             T::LessBetter,
+            T::Expected,
+            T::Threshold,
             T::AvgScore,
             T::AvgDev,
             T::Errors,
@@ -217,6 +221,8 @@ pub struct Flavour {
     name: String,
     pub tag: String,
     grafana: Vec<String>,
+    /// The growth and the threshold that the latest test of each job has, see `growth`
+    expected: Vec<(String, Option<f64>)>,
     /// By the category, in the order of the tests, for each job
     tests: Vec<Vec<(String, Cell)>>,
     /// [job][category of the X axis]
@@ -285,10 +291,12 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
                     name: tag.name.clone(),
                     tag: t.tag.clone(),
                     grafana: vec![String::new(); jobs.len()],
+                    expected: vec![(String::new(), None); jobs.len()],
                     tests: jobs.iter().map(|_| vec![]).collect(),
                     cells: vec![],
                 });
                 let cell = Cell::new(&t, logs.as_ref().and_then(|l| l.count(job, t.begin, t.end)));
+                flavour.expected[n] = (t.expected, t.threshold);
                 let own = &mut flavour.tests[n];
                 match place {
                     Entry::Occupied(place) => own[*place.get()].1 = cell,
@@ -341,7 +349,12 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
     let groups = groups.into_iter().map(|f| {
         let flavours = f.flavours.into_iter().map(|v| {
             let cells = v.cells.iter().map(|line| J::List(line.iter().map(|c| c.as_ref().map(Cell::json).into()).collect())).collect();
-            obj! {"name" => v.name, "tag" => v.tag, "grafana" => v.grafana, "cells" => J::List(cells)}
+            let expected = v.expected.iter().zip(&v.cells).map(|((growth, threshold), line)| {
+                let scores: Vec<_> = line.iter().map(|c| c.as_ref().filter(|c| !c.failed).and_then(|c| c.score)).collect();
+                growth::check(growth, *threshold, f.numbers.as_deref(), &scores)
+            });
+            let expected = J::List(expected.collect());
+            obj! {"name" => v.name, "tag" => v.tag, "grafana" => v.grafana, "cells" => J::List(cells), "expected" => expected}
         });
         let flavours = J::List(flavours.collect());
         obj! {

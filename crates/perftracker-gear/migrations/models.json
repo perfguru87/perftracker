@@ -2252,6 +2252,25 @@
     "help": "Set to True if 'less' score is better"
    },
    {
+    "name": "expected",
+    "column": "expected",
+    "type": "CharField",
+    "verbose": "expected",
+    "help": "How the values of the chart should change: flat, linear-growing, linear-stick, zero, below-100, above-100",
+    "blank": true,
+    "default": "",
+    "max_length": 64
+   },
+   {
+    "name": "threshold",
+    "column": "threshold",
+    "type": "FloatField",
+    "verbose": "threshold",
+    "help": "How far from the expected value a point of the chart can be, in %",
+    "null": true,
+    "blank": true
+   },
+   {
     "name": "errors",
     "column": "errors",
     "type": "IntegerField",

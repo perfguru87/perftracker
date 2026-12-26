@@ -19,6 +19,7 @@ mod excel;
 mod export;
 mod gear;
 mod grafana;
+mod growth;
 mod home;
 mod hosts;
 mod identity;

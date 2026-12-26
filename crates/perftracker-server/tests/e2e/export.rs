@@ -204,7 +204,7 @@ fn full(t: &T) -> Job {
         "env_nodes": [{"name": "vm", "uuid": vm, "node_type": "Docker VM", "cpus": 8,
             "children": [{"name": "pg", "uuid": node, "node_type": "Docker container", "cpus": 2, "software": {"PostgreSQL": "18"}}]}],
         "tests": [
-            {"uuid": test, "tag": "latency", "group": "disk", "category": "1 GB", "scores": [1, 2, 3], "deviations": [0.1, 0.2, 0.3], "errors": 2, "loops": 5, "duration_sec": 7, "attribs": {"a": 1}, "less_better": true,
+            {"uuid": test, "tag": "latency", "group": "disk", "category": "1 GB", "scores": [1, 2, 3], "deviations": [0.1, 0.2, 0.3], "errors": 2, "loops": 5, "duration_sec": 7, "attribs": {"a": 1}, "less_better": true, "expected": {"growth": "linear-stick"},
              "begin": "2024-04-30T10:00:00+00:00", "end": "2024-04-30T10:10:00+00:00", "links": {"Grafana: this chart by data size": format!("{grafana}/perf-chart?var-run=run-1")}},
             {"uuid": uuid(), "tag": "broken", "group": "disk", "category": "2 GB", "status": "FAILED"},
         ],

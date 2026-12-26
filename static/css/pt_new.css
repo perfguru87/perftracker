@@ -315,6 +315,15 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 /* The preview has three columns. A group takes a column for each of its charts, so the small groups share a row */
 .pv {display: grid; gap: 18px 12px; grid-template-columns: repeat(3, minmax(0, 1fr))}
 .pv.flat {gap: 12px; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 24px) / 3)), 1fr))}
+/* The panels with the charts whose names begin in the same way */
+.gp + .gp, .pv + .gp, .gp + .pv {margin-top: 14px}
+.gp > h2 {display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 17px; border-bottom: 1px solid var(--lk); padding-bottom: 5px}
+.gp1 > h2 {font-size: 15px; border-bottom-color: var(--ln)}
+.gp h2 .sm, .gp h2 .v {font-weight: 400}
+.gph {font: inherit; font-weight: 650; background: none; border: 0; padding: 2px 0; text-align: left; overflow-wrap: anywhere}
+.gph::before {content: ""; display: inline-block; width: 7px; height: 7px; border: solid var(--mu); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin: 0 10px 2px 3px}
+.gph[aria-expanded=true]::before {transform: translateY(-2px) rotate(45deg)}
+.gpb {padding: 12px 0 4px 14px}
 .pg {display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: 6px; min-width: 0}   /* the titles of a row have the same height */
 .pg.n2 {grid-column: span 2}
 .pg.n3 {grid-column: span 3}
@@ -495,6 +504,9 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .ch .cj {stroke-width: 2.75}                       /* the compared jobs: the light colours need a thicker line */
 .ch .ds {stroke-dasharray: 5 4}
 .ch .bd {fill: color-mix(in srgb, var(--mu) 17%, transparent)}
+.ch .ezf {fill: color-mix(in srgb, var(--z) 13%, transparent)}   /* where the results are allowed to be */
+.ch .ezl {fill: none; stroke: color-mix(in srgb, var(--z) 45%, var(--pn))}
+.ch .oz {fill: none; stroke: var(--wo); stroke-width: 2.5}
 .ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent)}
 .ch .zb {stroke: color-mix(in srgb, var(--ac) 28%, var(--pn))}   /* the left and the right side of the selected zone */
 .ch .xh, .ch .cu {stroke: var(--mu)}

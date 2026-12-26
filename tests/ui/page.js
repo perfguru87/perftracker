@@ -14,11 +14,12 @@ export const running = current_test => ({...IDLE, name: 'RUNNING', heartbeat_age
 // output: [[stream, text]] is what the launcher has printed
 // The load of the environment is job.usage, see noUsage: a job has none until a test sets it
 export const noUsage = () => ({begin: 0, end: 600, step: 200, nodes: {}, vm: {}, host: {}, message: 'The job has no metrics'});
-export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs = {}, output = []} = {}) {
+// expected: {tag: {growth, threshold, low, high, out}}, titles: [[title, names of the flavours, metrics, less is better]] are other groups
+export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs = {}, output = [], expected = {}, titles} = {}) {
   const x = ['1000 events', '2000 events'], tests = [], groups = [];
-  for (const [title, names, metrics, less] of [['Write', ['1 worker', '8 workers', '64 workers'], 'events/sec', false], ['Read', [''], 'ms, p95', true]]) {
+  for (const [title, names, metrics, less] of titles || [['Write', ['1 worker', '8 workers', '64 workers'], 'events/sec', false], ['Read', [''], 'ms, p95', true]]) {
     groups.push({title, group: `${title} group`, metrics, less_better: less, unit: 'worker', x, numbers: [1000, 2000], x_unit: 'events',
-      flavours: names.map(name => ({name, tag: [title, name].filter(Boolean).join(', '), grafana: [''], cells: [x.map(category => {
+      flavours: names.map(name => ({name, tag: [title, name].filter(Boolean).join(', '), grafana: [''], expected: [expected[[title, name].filter(Boolean).join(', ')] || null], cells: [x.map(category => {
         const n = tests.length + 1, t = {id: n, tag: [title, name].filter(Boolean).join(', '), group: `${title} group`, category, metrics,
           score: 100 * n, status: 'SUCCESS', errors: 0, log_errors: 0, begin: at(n * 20), end: at(n * 20 + 10), ...change[n]};
         tests.push(t); return [t.id, t.score, 0, t.errors, +(t.status === 'FAILED'), t.log_errors];
