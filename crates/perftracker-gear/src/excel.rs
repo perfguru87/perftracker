@@ -158,6 +158,7 @@ fn job_fields(app: &App, job: &job::Model, nodes: &[env_node::Model], project: &
     let status = status[..1].to_uppercase() + &status[1..];
     let hosts: Vec<String> = nodes.iter().filter(|n| n.parent_id.is_none()).map(|n| results::host_name(app, n)).collect();
     let params: Vec<&str> = nodes.iter().filter_map(|n| n.params.as_deref()).filter(|p| !p.is_empty()).collect();
+    let profile = jobs::env_profile(job, nodes).get("name").as_str().unwrap_or_default().to_owned();
     vec![
         ("Title", job.title.as_str().into(), 40),
         ("Status", status.into(), 12),
@@ -167,6 +168,7 @@ fn job_fields(app: &App, job: &job::Model, nodes: &[env_node::Model], project: &
         ("Suite", job.suite_name.as_str().into(), 18),
         ("Suite version", job.suite_ver.as_str().into(), 18),
         ("Environment", hosts.join(", ").into(), 32),
+        ("Profile", profile.into(), 12),
         ("Parameters", params.join("; ").into(), 32),
         ("Tests", job.tests_total.into(), 9),
         ("Tests with errors", job.tests_errors.into(), 16),

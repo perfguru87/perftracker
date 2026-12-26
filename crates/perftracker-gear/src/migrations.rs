@@ -261,6 +261,7 @@ mod tests {
         let names = |p: Plan| p.iter().map(|(m, up)| format!("{}{}", if *up { "+" } else { "-" }, m.name)).collect::<Vec<_>>();
         let back = plan(&everything, &Target::Migration(find("perftracker", "0067").unwrap()));
         let expected = [
+            "-0003_job_env_profile",
             "-0002_dashboard_tenants",
             "-0071_dashboards",
             "-0070_job_env_charts",

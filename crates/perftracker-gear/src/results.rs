@@ -183,7 +183,7 @@ fn job_info(app: &App, job: &job::Model, env: &[env_node::Model]) -> J {
         "duration" => jobs::duration(job), "tests_total" => job.tests_total, "tests_errors" => job.tests_errors,
         "env" => env.iter().map(|e| host_name(app, e)).collect::<Vec<_>>(),
         "params" => env.iter().filter_map(|e| e.params.as_deref()).filter(|p| !p.is_empty()).map(J::from).collect::<Vec<_>>(),
-        "cmdline" => text(&job.cmdline),
+        "env_profile" => jobs::env_profile(job, env), "cmdline" => text(&job.cmdline),
     }
 }
 
@@ -350,8 +350,9 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
         }
     });
     let groups = J::List(heavy(|| groups.collect()));
-    let info = jobs.iter().map(|j| job_info(app, j, env.get(&j.id).map_or(&[], Vec::as_slice)));
-    Ok(obj! {"jobs" => J::List(info.collect()), "groups" => groups})
+    let info = jobs.iter().map(|j| job_info(app, j, env.get(&j.id).map_or(&[], Vec::as_slice))).collect();
+    let info = crate::server_log::add_log_errors(app, q, jobs, info).await?;
+    Ok(obj! {"jobs" => J::List(info), "groups" => groups})
 }
 
 /// The scores of the tests with the same tags as these ones, in the latest jobs of the same suite and in the given jobs

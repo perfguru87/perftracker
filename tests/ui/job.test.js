@@ -198,7 +198,7 @@ check('the environment can be a host, a host with containers, or a host with a v
   assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro1864', 'eb_perf_serverDocker28']);
   job.meta.env_node = [node('mac', 'Host', {...mac, children: [node('colima', 'Docker VM', {cpus: 16, ram_mb: 40027, children: [docker('eb_perf_server'), docker('eb_perf_client')]})]})];
   const p = await open(job);
-  assert.deepEqual(environment(p), ['HostApple M5 Pro1864', 'VM1639.1', 'ServerDocker28', 'ClientDocker28']);
+  assert.deepEqual(environment(p), ['HostApple M5 Pro1864', 'VMColima1639.1', 'ServerDocker28', 'ClientDocker28']);
   // The lines of the tree: a node hangs on its parent, and the last one ends the line
   assert.deepEqual([...p.d.querySelectorAll('.envc tbody tr')].map(r => [r.style.getPropertyValue('--d'), [...r.querySelectorAll('.eln, .eel')].map(e => e.className.replace('eln', '|').replace('eel', '-') + e.style.getPropertyValue('--x')).join(' ')]),
     [['0', '| dn0'], ['1', '| up0 -0 | dn1'], ['2', '|1 -1'], ['2', '| up1 -1']]);
@@ -213,7 +213,7 @@ check('a virtual machine of a registered host is shown inside of this host', asy
   Object.assign(job.meta.env_node[0], {name: 'colima on mac', display_name: 'colima on mac', hw_node: 7, version: 'Ubuntu 24.04', host: {id: 7, name: 'mac', hostname: 'mac.local', ip: '', os: 'macOS 26.5',
     vendor: 'Apple Inc.', model: 'Mac17,8', cpus_count: 18, cpu_info: 'Apple M5 Pro', ram_gb: 64, ram_info: '', storage_tb: 0.99, storage_info: ''}});
   const p = await open(job);
-  assert.deepEqual(environment(p), ['HostApple M5 Pro, 990 GB disk1864', 'VMApple M5 Pro815.6', 'ServerDocker28', 'ClientDockerunlimunlim']);
+  assert.deepEqual(environment(p), ['HostApple M5 Pro, 990 GB disk1864', 'VMColima, Ubuntu 24.04815.6', 'ServerDocker28', 'ClientDockerunlimunlim']);
   assert.equal(p.d.querySelector('.envc a[href="/1/hw_farm/7"]').textContent, 'Host');
   await p.click('.menu [data-a=jd]');
   const nodes = details(p);
@@ -221,6 +221,29 @@ check('a virtual machine of a registered host is shown inside of this host', asy
   assert.equal(nodes[1], 'VM: Namecolima on macTypeDocker VMSystemUbuntu 24.04CPU8 Apple M5 ProRAM15.6 GB');
   assert.equal(p.d.querySelectorAll('.jinfo a[href="/1/hw_farm/7"]').length, 1);   // the link to the host is on the host only
   assert.equal(p.d.querySelectorAll('.jinfo .node > .kids > .node > .kids > .node').length, 2);
+});
+
+check('the profile is next to the suite, and at the node that has the containers', async open => {
+  const docker = (name, more) => node(name, 'Docker container', more), job = makeJob(), facts = p => p.texts('.jf > *').slice(-2);
+  const kids = [docker('perf_server', {cpus: 2, ram_mb: 8192}), docker('perf_database', {cpus: 2, ram_mb: 8192, disk_iops: 3600, disk_mbps: 80}), docker('perf_client')];
+  const vm = node('colima', 'Docker VM', {cpus: 16, ram_mb: 40027, version: 'Ubuntu 24.04.4 LTS', software: {Colima: '0.10.3'}, params: 'driver=QEMU', children: kids}), mac = {cpus: 18, cpus_topology: 'Apple M5 Pro', ram_mb: 65536};
+  job.meta.env_profile = {name: 'small', about: '2 vCPU and 8 GiB'}; job.meta.env_node = [node('mac', 'Host', {...mac, children: [vm]})];
+  let p = await open(job);
+  assert.deepEqual(facts(p), ['Suite suite, version 1', 'Profile small']);
+  assert.equal(p.d.querySelector('.jf > :last-child').title, 'The profile of the environment: the limits of the containers.\n2 vCPU and 8 GiB\nServer: 2 CPU, 8 GB RAM\nDatabase: 2 CPU, 8 GB RAM, IO 3600 iops, 80 MB/sec\nClient: no limits');
+  assert.deepEqual(environment(p).slice(0, 2), ['HostApple M5 Pro1864', 'VMColima 0.10.3, Ubuntu 24.04.4 LTS, small profile1639.1']);
+  assert.equal(p.d.querySelectorAll('.envc tbody tr')[1].title, 'VM: colima\ndriver=QEMU');
+  // Without a virtual machine the containers are on the host. The program that runs the machine can be unknown, or have no OS to tell
+  job.meta.env_node = [node('linux', 'Host', {...mac, children: kids})];
+  assert.equal(environment(await open(job))[0], 'HostApple M5 Pro, small profile1864');
+  for (const [more, text] of [[{name: 'docker-desktop', version: 'Docker Desktop', software: {}}, 'Docker Desktop, small profile'], [{name: 'build', software: {}}, 'Ubuntu 24.04.4 LTS, small profile']]) {
+    job.meta.env_node = [{...vm, ...more}]; assert.equal(environment(await open(job))[0], `VM${text}1639.1`);
+  }
+  // It is a text, and a job without a profile has no such fact
+  job.meta.env_profile = {name: '<b>x</b>', about: ''}; p = await open(job);
+  assert.equal(facts(p)[1], 'Profile <b>x</b>'); assert.equal(p.d.querySelector('.jf b, .envc .sub b'), null);
+  job.meta.env_profile = null; p = await open(job);
+  assert.equal(facts(p)[1], 'Suite suite, version 1'); assert.equal(environment(p)[0], 'VMUbuntu 24.04.4 LTS1639.1');
 });
 
 check('a job of a server without the limits of the disk and the software looks the same', async open => {

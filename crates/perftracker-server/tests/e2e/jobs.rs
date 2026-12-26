@@ -129,6 +129,33 @@ fn env_charts() {
     eq!(charts(json!({"env_charts": []})), [null, null]);
 }
 
+/// The limits that the tests ran with
+#[test]
+fn env_profile() {
+    let t = T::new();
+    let uuid = uuid();
+    let profile = |fields: Value| {
+        t.upload(merge(json!({"uuid": uuid}), fields)).ok();
+        let id = t.one("SELECT id FROM perftracker_jobmodel");
+        let job = t.json(&format!("/job/{id}"))["env_profile"].clone();
+        eq!(t.rows("/job/")[0]["env_profile"], job); // the list of jobs
+        eq!(t.json(&format!("/results/?jobs={id}"))["jobs"][0]["env_profile"], job);
+        (job, t.json(&format!("~/job/{id}?as_json=1"))["env_profile"].clone())
+    };
+    let small = json!({"name": "small", "about": "2 vCPU"});
+    eq!(profile(json!({"env_profile": {"name": " small ", "about": "2 vCPU"}})), [small, small]);
+    eq!(profile(json!({"append": true, "tests": []})), [small, small]); // new results keep it
+    eq!(profile(json!({"is_edited": true})), [small, small]);
+    let short = json!({"name": "large", "about": ""});
+    eq!(profile(json!({"env_profile": {"name": "large"}})), [short, short]);
+    eq!(profile(json!({})), [null, null]); // a whole upload without it
+    // An older suite has it only in the parameters of the host. The download has what the suite has sent
+    let node = |params: &str| json!({"env_nodes": [{"name": "mac", "uuid": self::uuid(), "params": params}]});
+    eq!(profile(node("profile=small, batch=10")), [json!({"name": "small", "about": ""}), null]);
+    eq!(profile(node("build=release, profile=small")), [null, null]);
+    eq!(profile(node("profile=")), [null, null]);
+}
+
 #[test]
 fn wrong_uploads() {
     let t = T::new();
@@ -162,6 +189,12 @@ fn wrong_uploads() {
         json!({"env_charts": "cpu"}),
         json!({"env_charts": ["cpu", "gpu"]}),
         json!({"env_charts": [1]}),
+        json!({"env_profile": "small"}),
+        json!({"env_profile": ["small"]}),
+        json!({"env_profile": {"about": "2 vCPU"}}),
+        json!({"env_profile": {"name": 5}}),
+        json!({"env_profile": {"name": "x".repeat(65)}}),
+        json!({"env_profile": {"name": "small", "about": [1]}}),
     ] {
         let r = t.upload(wrong.clone());
         assert!(r.status == 400 && !r.bytes().is_empty(), "{wrong}: {} {}", r.status, r.text());

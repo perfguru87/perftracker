@@ -19,6 +19,11 @@ test('the running jobs are in a table of their own above the other jobs', async 
   assert.deepEqual(p.errors, []);
 });
 
+test('the profile of a job is under its title', async t => {
+  const job = makeJob({id: 7}), p = await openJob(t, (job.meta.env_profile = {name: 'small', about: ''}, job), {list: [makeJob({id: 8})]});
+  assert.deepEqual(p.texts('.page tr.rw .nm + .mu').sort(), ['suite 1', 'suite 1, small profile']); assert.deepEqual(p.errors, []);
+});
+
 test('a list without running jobs is one table without a title, and a list of only running jobs has no empty table', async t => {
   const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8})]});
   assert.deepEqual(p.texts('.page h2.jt'), []); assert.deepEqual(tables(p), [['Job 7', 'Job 8']]); assert.deepEqual(p.errors, []);

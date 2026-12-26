@@ -84,6 +84,7 @@ fn blank(uuid: Uuid) -> Model {
         planned_tests: serde_json::json!([]),
         current_test: None,
         env_charts: None,
+        env_profile: None,
         dashboards: None,
         tenant_id: uuid::Uuid::nil(),
     }
@@ -204,6 +205,36 @@ fn parse_env_charts(charts: Option<&J>) -> Res<Option<J>> {
     Ok(Some(J::from(ret)))
 }
 
+/// The limits that the tests ran with, see `env_profile` of a job: `{"name": "small", "about": "2 vCPU and 8 GB"}`. The text
+/// `about` is optional
+fn parse_env_profile(profile: Option<&J>) -> Res<Option<J>> {
+    let Some(profile) = profile.filter(|p| p.is_true()) else { return Ok(None) };
+    let text = |key: &str, max: usize| match profile.get(key) {
+        J::Null => Some(String::new()),
+        value => value.as_str().map(|s| s.trim().to_owned()).filter(|s| py::len(s) <= max && py::is_storable(s)),
+    };
+    match (profile, text("name", 64), text("about", 512)) {
+        (J::Dict(_), Some(name), Some(about)) if !name.is_empty() => Ok(Some(obj! {"name" => name, "about" => about})),
+        _ => suspicious(
+            "job json: 'env_profile' must be an object like {'name': 'small', 'about': '2 vCPU and 8 GB'}, with at most 64 and 512 characters",
+        ),
+    }
+}
+
+/// The profile of the job. An older suite sends only its name, as the first parameter of its first node: "profile=small, ..."
+pub fn env_profile(job: &Model, nodes: &[env_node::Model]) -> J {
+    if let Some(profile) = &job.env_profile {
+        return J::from(profile);
+    }
+    let params = nodes.iter().filter(|n| n.parent_id.is_none()).filter_map(|n| n.params.as_deref()).next();
+    let name = params.and_then(|p| p.strip_prefix("profile=")).and_then(|p| p.split(',').next()).map_or("", str::trim);
+    if name.is_empty() {
+        J::Null
+    } else {
+        obj! {"name" => name, "about" => ""}
+    }
+}
+
 fn parse_planned_tests(planned: Option<&J>) -> Res<J> {
     let error = || {
         Error::Suspicious(
@@ -252,6 +283,9 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     }
     if data.has("env_charts") || !(append || is_edited) {
         job.env_charts = parse_env_charts(data.get("env_charts"))?.as_ref().map(Into::into);
+    }
+    if data.has("env_profile") || !(append || is_edited) {
+        job.env_profile = parse_env_profile(data.get("env_profile"))?.as_ref().map(Into::into);
     }
     if data.has("dashboards") || !(append || is_edited) {
         job.dashboards = dashboards::parse_uids(data.get("dashboards"))?.as_ref().map(Into::into);
@@ -767,7 +801,7 @@ pub fn simple_json(app: &App, job: &Model, related: &Related) -> J {
     let env: Vec<J> = related.env(job.id).iter().map(|n| env::simple_json(app, n)).collect();
     obj! {
         "id" => job.id, "status" => status_json(job), "title" => &job.title, "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver,
-        "env_node" => env, "end" => job.end.as_ref().map(time_drf), "duration" => duration(job), "upload" => time_drf(&job.upload),
+        "env_node" => env, "env_profile" => env_profile(job, related.env(job.id)), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job), "upload" => time_drf(&job.upload),
         "tests_total" => job.tests_total, "tests_completed" => job.tests_completed, "tests_failed" => job.tests_failed,
         "tests_errors" => job.tests_errors, "tests_warnings" => job.tests_warnings, "project" => related.project(job.project_id),
         "product_name" => job.product_name.clone(), "product_ver" => job.product_ver.clone(),
@@ -786,7 +820,9 @@ pub fn changes_json(job: &Model) -> J {
 
 pub async fn nested_json<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model) -> Res<J> {
     let project = q.get::<project::Entity>(job.project_id.into()).await?;
+    let nodes = env::of_jobs(q, &[job.id], true).await?.remove(&job.id).unwrap_or_default();
     Ok(obj! {
+        "env_profile" => env_profile(job, &nodes),
         "id" => job.id, "status" => status_json(job), "title" => &job.title, "cmdline" => job.cmdline.clone(), "uuid" => job.uuid,
         "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "product_name" => job.product_name.clone(),
         "product_ver" => job.product_ver.clone(), "links" => job.links.clone(), "env_node" => env::tree_json(app, q, job.id).await?,
@@ -832,7 +868,7 @@ pub async fn detailed_json<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<J> {
         "status" => &job.status, "status_msg" => &job.status_msg, "heartbeat" => job.heartbeat.as_ref().map(time_drf),
         "heartbeat_session" => job.heartbeat_session, "progress_done" => job.progress_done, "progress_total" => job.progress_total,
         "eta" => job.eta, "current_test" => job.current_test.as_ref().map(J::from), "planned_tests" => J::from(&job.planned_tests),
-        "env_charts" => job.env_charts.as_ref().map(J::from), "dashboards" => job.dashboards.as_ref().map(J::from),
+        "env_charts" => job.env_charts.as_ref().map(J::from), "env_profile" => job.env_profile.as_ref().map(J::from), "dashboards" => job.dashboards.as_ref().map(J::from),
         "tests" => tests.iter().map(test::nested_json).collect::<Vec<_>>(),
     })
 }

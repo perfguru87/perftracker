@@ -110,6 +110,7 @@ struct Recent {
     project_id: i32,
     suite_name: String,
     title: String,
+    env_profile: Option<sea_orm::JsonValue>,
 }
 
 impl Home {
@@ -147,7 +148,8 @@ impl Home {
         let first_day = today - Duration::days(ACTIVITY_DAYS as i64 - 1);
         let recent: Vec<Recent> = q
             .models::<job::Entity, _>(jobs().add(C::End.gte(py::day_begin(first_day))), |s| {
-                s.columns([C::Id, C::End, C::Status, C::Heartbeat, C::TestsErrors, C::ProjectId, C::SuiteName, C::Title]).into_model()
+                s.columns([C::Id, C::End, C::Status, C::Heartbeat, C::TestsErrors, C::ProjectId, C::SuiteName, C::Title, C::EnvProfile])
+                    .into_model()
             })
             .await?;
         let is_alive = |j: &Recent| j.status == RUNNING && j.heartbeat.is_some_and(|h| h > edge);
@@ -167,7 +169,9 @@ impl Home {
             recent.iter().filter(|j| j.end.is_some_and(|end| end >= since) && !is_alive(j) && j.status != CANCELLED).collect();
         finished.sort_by_key(|j| Reverse((j.end, j.id)));
         let mut kinds = HashSet::new();
-        finished.retain(|j| kinds.insert((j.project_id, &j.suite_name, &j.title)));
+        // The same suite with other limits is another test: its success says nothing about this one
+        let profile = |j: &Recent| j.env_profile.as_ref().and_then(|p| p["name"].as_str()).unwrap_or_default().to_owned();
+        finished.retain(|j| kinds.insert((j.project_id, &j.suite_name, &j.title, profile(j))));
         let bad: Vec<i64> = finished
             .iter()
             .filter(|j| j.tests_errors != 0 || [ABORTED, RUNNING].contains(&j.status.as_str()))

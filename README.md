@@ -13,13 +13,13 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.3 (current):
+Version 1.0.0-alpha.5 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu
 - job details view
 - job tests view
 - job tests details
-- jobs comparison with tables and charts
+- jobs comparison with tables and charts, and a table of the differences of the jobs: status, errors, product, suite, profile. The menu `Actions` has the views
 - automated regressions
 - hardware locking
 - home page with what needs attention
@@ -42,7 +42,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.3 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.5 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -220,8 +220,13 @@ A test suite can register its host on the page 'Test Infrastructure': `POST /api
 `hostname` and optionally `os`, `vendor`, `model`, `cpus_count`, `cpu_info`, `ram_gb`, `storage_tb`. Like the upload of a job, it needs no login.
 A job refers to this host if its environment node has the same `hw_uuid`.
 
+A job can have the profile of its environment, the limits that its tests ran with: `"env_profile": {"name": "small", "about": "2 vCPU
+and 8 GB"}`, the text `about` is optional. The page of the job shows it next to the suite, and at the node that has the
+containers. A comparison names its jobs after the profile, if they have the same title. perftrackerlib sends it from 0.13.0. For a
+job of an older version, PerfTracker takes the name from the parameters of the host, if they begin with `profile=`.
+
 The page 'Home' shows what needs attention: jobs that crashed, hang or have errors, regressions with degraded tests, and
-overdue locks of hosts. If a job was run several times (the same suite and title), only its latest run of the last 7 days counts,
+overdue locks of hosts. If a job was run several times (the same suite, title and profile), only its latest run of the last 7 days counts,
 so a successful run removes it from the list.
 
 The column 'Status' of the page 'Jobs' shows which jobs are running, their progress and the remaining time. The client sends
@@ -570,8 +575,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.3
-git push origin v1.0.0-alpha.3
+git tag v1.0.0-alpha.5
+git push origin v1.0.0-alpha.5
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -582,4 +587,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.3` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.5` and see `dist`.

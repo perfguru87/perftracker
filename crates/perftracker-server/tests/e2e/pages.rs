@@ -95,6 +95,17 @@ fn home_page() {
     eq!((&home(&t, other).0["attention"], &home(&t, 0).0["attention"]), [0, 1]);
 }
 
+/// The same suite with other limits is another test. A good run with small ones does not hide the errors with large ones
+#[test]
+fn home_page_and_profiles() {
+    let t = T::new();
+    for (profile, errors) in [("large", 1), ("small", 1), ("small", 0)] {
+        let id = run(&t, "My job", 2, errors);
+        t.exec(&format!("UPDATE perftracker_jobmodel SET env_profile = '{{\"name\": \"{profile}\"}}' WHERE id = {id}"));
+    }
+    eq!(home(&t, t.project).0["attention"], 1);
+}
+
 #[test]
 fn home_page_and_live_jobs() {
     let t = T::new();
