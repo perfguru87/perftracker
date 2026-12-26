@@ -548,7 +548,7 @@ check('stop a running job, after a confirmation', async open => {
   await p.click('.dlg [data-a=stopok]');
   assert.deepEqual(p.sent, [['POST', '/job/7/stop', {}]]); assert.equal(dialog(p), null);
   assert.match(p.text(p.d.querySelector('.hdr')), /Stopping/); assert.deepEqual(acts(p).slice(1), ['Edit', 'Stopping…', 'Delete']);
-  await p.click('.menu [data-a=stop]'); assert.match(p.text(dialog(p)), /admin has already asked/); assert.equal(p.d.querySelector('[data-a=stopok]'), null);
+  await p.click('.menu [data-a=stop]'); assert.match(p.text(dialog(p)), /^The job #7 is stopping.*admin has already asked/); assert.equal(p.d.querySelector('[data-a=stopok]'), null);
   await p.click('.dlg [data-a=cancel]');
   // The job has ended: there is nothing to stop
   job.meta.status = {...IDLE, name: 'CANCELLED', can_stop: false, stop_by: null}; await p.poll();
@@ -557,7 +557,11 @@ check('stop a running job, after a confirmation', async open => {
 
 check('stop a job of an old client, and a silent one', async open => {
   const job = makeJob({status: {...running(null), can_stop: false, stop_by: null}}), p = await open(job);
-  await p.click('.menu [data-a=stop]'); assert.match(p.text(dialog(p)), /0\.15\.0/); assert.equal(p.d.querySelector('[data-a=stopok]'), null);
+  await p.click('.menu [data-a=stop]'); assert.match(p.text(dialog(p)), /^The job #7 can't be stopped from here.*Ctrl\+C in the terminal of the suite\..*0\.15\.0/);
+  // The button is there, so nobody looks for it, but it does nothing
+  assert.deepEqual([...p.d.querySelectorAll('.dlg .bar button')].map(b => [p.text(b), b.disabled]), [['Stop', true], ['Close', false]]);
+  const named = makeJob(); named.meta.env_node = [node('lab <1>', 'Host')]; named.meta.status = {...running(null), can_stop: false, stop_by: null}; const q = await open(named);
+  await q.click('.menu [data-a=stop]'); assert.match(q.text(dialog(q)), /terminal of the suite on lab <1>\./);
   const silent = await open(makeJob({status: {...running(null), name: 'STALE', can_stop: true, stop_by: null}}));
   await silent.click('.menu [data-a=stop]'); assert.match(silent.text(dialog(silent)), /does not report any more/);
   await silent.click('.dlg [data-a=stopok]'); assert.deepEqual(silent.sent, [['POST', '/job/7/stop', {}]]);
