@@ -97,4 +97,5 @@
     migration!("perftracker_rust/0004_job_stop"),
     migration!("perftracker_rust/0005_job_pause"),
     migration!("perftracker_rust/0006_test_expected"),
+    migration!("perftracker_rust/0007_job_volume"),
 ]

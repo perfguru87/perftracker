@@ -93,6 +93,7 @@ fn blank(uuid: Uuid) -> Model {
         current_test: None,
         env_charts: None,
         env_profile: None,
+        volume: None,
         can_stop: false,
         stop_request: None,
         can_pause: false,
@@ -233,6 +234,42 @@ fn parse_env_profile(profile: Option<&J>) -> Res<Option<J>> {
     }
 }
 
+/// The size of the data in the tested product, as the suite has measured it: `{"at": "<time>", "values": [{"name": "Tasks",
+/// "value": 1000, "unit": ""}]}`. The suite decides what to measure. A value is a number or a short text
+fn parse_volume(volume: Option<&J>) -> Res<Option<J>> {
+    const MAX: usize = 32;
+    let Some(volume) = volume.filter(|v| v.is_true()) else { return Ok(None) };
+    let error = || {
+        Error::Suspicious(format!(
+            "'volume' must be an object like {{'at': '2026-01-31T10:00:00+00:00', 'values': [{{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}}]}}, with at most {MAX} values"
+        ))
+    };
+    let text = |from: &J, key: &str| match from.get(key) {
+        J::Null => Some(String::new()),
+        value => value.as_str().map(|s| s.trim().to_owned()).filter(|s| py::len(s) <= 64 && py::is_storable(s)),
+    };
+    let data = volume.as_dict().ok_or_else(error)?;
+    let list = volume.get("values").as_list().filter(|l| !l.is_empty() && l.len() <= MAX).ok_or_else(error)?;
+    let mut values = vec![];
+    for from in list {
+        let name = text(from, "name").filter(|s| !s.is_empty()).ok_or_else(error)?;
+        let unit = text(from, "unit").ok_or_else(error)?;
+        let value = match from.get("value") {
+            J::Int(_) => from.get("value").clone(),
+            J::Float(v) if v.is_finite() => J::Float(*v),
+            J::Str(_) => J::Str(text(from, "value").filter(|s| !s.is_empty()).ok_or_else(error)?),
+            _ => return Err(error()),
+        };
+        values.push(obj! {"name" => name, "value" => value, "unit" => unit});
+    }
+    let at = match PtJson::new(data, "volume json").datetime("at")? {
+        None => py::now(),
+        Some(Parsed::Aware(t)) => t.into(),
+        Some(Parsed::Naive(t)) => return suspicious(format!("'at' datetime object must include timezone: {t}")),
+    };
+    Ok(Some(obj! {"at" => py::time_iso(&at, 'T'), "values" => values}))
+}
+
 /// The profile of the job. An older suite sends only its name, as the first parameter of its first node: "profile=small, ..."
 pub fn env_profile(job: &Model, nodes: &[env_node::Model]) -> J {
     if let Some(profile) = &job.env_profile {
@@ -298,6 +335,9 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     }
     if data.has("env_profile") || !(append || is_edited) {
         job.env_profile = parse_env_profile(data.get("env_profile"))?.as_ref().map(Into::into);
+    }
+    if data.has("volume") || !(append || is_edited) {
+        job.volume = parse_volume(data.get("volume"))?.as_ref().map(Into::into);
     }
     if data.has("dashboards") || !(append || is_edited) {
         job.dashboards = dashboards::parse_uids(data.get("dashboards"))?.as_ref().map(Into::into);
@@ -573,7 +613,10 @@ pub fn parse_heartbeat(data: &Dict) -> Res<Report> {
     let is_alive = ALIVE.contains(&status.as_str());
     let current = if is_running { get_current_test(data.get("current_test"))? } else { None };
     let now = py::now();
+    // A client without it, or with nothing measured yet, leaves the one that the job has
+    let volume = parse_volume(data.get("volume"))?;
     let am = ActiveModel {
+        volume: volume.map_or(NotSet, |v| Set(Some((&v).into()))),
         status: Set(status),
         status_msg: Set(text(&j, "status_msg", 256)),
         heartbeat: Set(Some(now)),
@@ -911,6 +954,7 @@ pub fn simple_json(app: &App, job: &Model, related: &Related) -> J {
 pub fn changes_json(job: &Model) -> J {
     obj! {
         "id" => job.id, "status" => status_json(job), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job),
+        "volume" => job.volume.as_ref().map(J::from),
         "upload" => time_drf(&job.upload), "tests_total" => job.tests_total, "tests_completed" => job.tests_completed,
         "tests_errors" => job.tests_errors, "testcases_total" => job.testcases_total, "testcases_errors" => job.testcases_errors,
     }
@@ -920,7 +964,7 @@ pub async fn nested_json<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model) -> Re
     let project = q.get::<project::Entity>(job.project_id.into()).await?;
     let nodes = env::of_jobs(q, &[job.id], true).await?.remove(&job.id).unwrap_or_default();
     Ok(obj! {
-        "env_profile" => env_profile(job, &nodes),
+        "env_profile" => env_profile(job, &nodes), "volume" => job.volume.as_ref().map(J::from),
         "id" => job.id, "status" => status_json(job), "title" => &job.title, "cmdline" => job.cmdline.clone(), "uuid" => job.uuid,
         "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "product_name" => job.product_name.clone(),
         "product_ver" => job.product_ver.clone(), "links" => job.links.clone(), "env_node" => env::tree_json(app, q, job.id).await?,
@@ -966,7 +1010,8 @@ pub async fn detailed_json<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<J> {
         "status" => &job.status, "status_msg" => &job.status_msg, "heartbeat" => job.heartbeat.as_ref().map(time_drf),
         "heartbeat_session" => job.heartbeat_session, "progress_done" => job.progress_done, "progress_total" => job.progress_total,
         "eta" => job.eta, "current_test" => job.current_test.as_ref().map(J::from), "planned_tests" => J::from(&job.planned_tests),
-        "env_charts" => job.env_charts.as_ref().map(J::from), "env_profile" => job.env_profile.as_ref().map(J::from), "dashboards" => job.dashboards.as_ref().map(J::from),
+        "env_charts" => job.env_charts.as_ref().map(J::from), "env_profile" => job.env_profile.as_ref().map(J::from),
+        "volume" => job.volume.as_ref().map(J::from), "dashboards" => job.dashboards.as_ref().map(J::from),
         "tests" => tests.iter().map(test::nested_json).collect::<Vec<_>>(),
     })
 }

@@ -607,6 +607,7 @@ pub mod job {
         pub current_test: Option<Json>,
         pub env_charts: Option<Json>,
         pub env_profile: Option<Json>,
+        pub volume: Option<Json>,
         pub can_stop: bool,
         pub stop_request: Option<Json>,
         pub can_pause: bool,

@@ -433,7 +433,7 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
             ret["environment"] = list(&found["env_node"]).iter().map(node).collect();
             if let Some(ret) = ret.as_object_mut() {
                 ret.remove("hosts");
-                ret.extend(pick(&found, &["cmdline", "begin", "uuid"]));
+                ret.extend(pick(&found, &["cmdline", "begin", "uuid", "volume"]));
                 ret.insert("links".into(), parsed(&found["links"]));
                 let files = list(&found["artifacts"]).iter().map(|a| Value::Object(pick(a, &["uuid", "filename", "description", "size"])));
                 ret.insert("files".into(), files.collect());
