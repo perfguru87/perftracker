@@ -94,4 +94,5 @@
     migration!("perftracker_rust/0002_dashboard_tenants"),
     migration!("perftracker_rust/0003_job_env_profile"),
     migration!("perftracker/0072_run_lock"),
+    migration!("perftracker_rust/0004_job_stop"),
 ]

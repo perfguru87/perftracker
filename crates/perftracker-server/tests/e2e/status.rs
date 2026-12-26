@@ -50,7 +50,7 @@ fn a_heartbeat_creates_the_job() {
     let r = Runner::new();
     let answer = r.beat(json!({"progress_done": 1, "progress_total": 4, "eta": 30, "cmdline": "x".repeat(5000)})).ok().json();
     eq!(answer, {"id": r.id()});
-    eq!(r.status(), {"name": "RUNNING", "message": "", "heartbeat_age": 0, "percent": 25, "done": 1, "total": 4, "eta": 30, "current_test": null});
+    eq!(r.status(), {"name": "RUNNING", "message": "", "heartbeat_age": 0, "percent": 25, "done": 1, "total": 4, "eta": 30, "current_test": null, "can_stop": false, "stop_by": null});
     let job = r.t.json(&format!("/job/{}", r.id()));
     eq!(pick(&job, "title uuid tests_total"), ["My job", r.uuid, 0]);
     r.t.get(&format!("~/job/{}", r.id())).ok();
@@ -129,6 +129,61 @@ fn the_end() {
         r.beat(json!({})).ok(); // late
         eq!(pick(&r.status(), "name message"), [status, "why"]);
     }
+}
+
+/// The answer to the next heartbeat tells the client to stop
+#[test]
+fn stop_a_job() {
+    let mut r = Runner::new();
+    let stop = |r: &Runner| r.t.post(&format!("/job/{}/stop", r.id()), json!({}));
+    let asked = |a: R| a.ok().json()["stop"].clone();
+    eq!(asked(r.beat(json!({"can_stop": true}))), null);
+    eq!(pick(&r.status(), "can_stop stop_by"), [true, null]);
+    stop(&r).is(401);
+    r.t.login();
+    r.t.get(&format!("/job/{}/stop", r.id())).is(405);
+    r.t.post("/job/999999/stop", json!({})).is(404);
+    stop(&r).ok();
+    let by = r.status()["stop_by"].clone();
+    assert!(by.as_str().is_some_and(|b| !b.is_empty()), "{by}");
+    eq!(r.status()["name"], "RUNNING"); // it runs until the client ends it
+    // A job that waits for a lock too, and every heartbeat says it until the end
+    eq!(asked(r.beat(json!({"can_stop": true, "status": "WAITING"}))), {"by": by});
+    eq!(asked(r.beat(json!({"can_stop": true}))), {"by": by});
+    eq!(asked(r.beat(json!({"status": "CANCELLED"}))), null);
+    eq!(pick(&r.status(), "name can_stop stop_by"), ["CANCELLED", false, null]);
+    stop(&r).is(409).has("already ended");
+    // The next run of the same job is not stopped
+    r.session = uuid();
+    eq!(asked(r.beat(json!({"can_stop": true}))), null);
+    eq!(pick(&r.status(), "name stop_by"), ["RUNNING", null]);
+}
+
+#[test]
+fn stop_a_job_of_an_old_client() {
+    let r = Runner::new();
+    r.beat(json!({})).ok();
+    r.t.login();
+    eq!(r.status()["can_stop"], false);
+    r.t.post(&format!("/job/{}/stop", r.id()), json!({})).is(409).has("0.15.0");
+    eq!(r.beat(json!({})).ok().json()["stop"], null);
+}
+
+#[test]
+fn stop_a_silent_job() {
+    let r = Runner::new();
+    r.beat(json!({"can_stop": true})).ok();
+    r.t.post(&format!("/job/{}/lock", r.uuid), json!({"scope": "host", "key": "h1"})).ok();
+    r.t.login();
+    r.silence(20);
+    eq!(pick(&r.status(), "name can_stop"), ["STALE", true]);
+    r.t.post(&format!("/job/{}/stop", r.id()), json!({})).ok();
+    eq!(r.status()["name"], "CANCELLED");
+    assert!(r.status()["message"].as_str().unwrap().starts_with("Stopped by "));
+    eq!(r.t.count("runlockmodel"), 0);
+    // The client was only cut off: it comes back, and stops
+    assert!(r.beat(json!({"can_stop": true})).ok().json()["stop"].is_object());
+    eq!(r.status()["name"], "CANCELLED");
 }
 
 #[test]

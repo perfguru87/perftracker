@@ -402,7 +402,7 @@ const search = (key, ph, v, st = '') => `<input type="search" data-k="${key}" da
 const STATUS = {COMPLETED: ['Completed', 'g'], RUNNING: ['Running', 'u'], ABORTED: ['Aborted', 'w'], CANCELLED: ['Cancelled', 'n'], STALE: ['No heartbeat', 'n'], WAITING: ['Waiting for a lock', 'q']};
 const isLive = s => s && (s.name === 'RUNNING' || s.name === 'STALE' || s.name === 'WAITING'), about = x => num(Math.round(x * 100) / 100), sec = x => span(Math.max(0, Math.round(x)));
 function jobSt(s, full) {                                  // a cancelled or aborted job keeps its percentage, only the bar is for the running ones
-  const x = STATUS[s.name] || [s.name, ''], part = s.name !== 'COMPLETED' && s.percent !== null, run = part && isLive(s), done = part ? `${about(s.done)} of ${about(s.total)} done` : '', last = s.heartbeat_age !== null && isLive(s) ? `last report ${sec(s.heartbeat_age)} ago` : '';
+  const x = s.stop_by && isLive(s) ? ['Stopping', 'q'] : STATUS[s.name] || [s.name, ''], part = s.name !== 'COMPLETED' && s.percent !== null, run = part && isLive(s), done = part ? `${about(s.done)} of ${about(s.total)} done` : '', last = s.heartbeat_age !== null && isLive(s) ? `last report ${sec(s.heartbeat_age)} ago` : '';
   if (s.name === 'COMPLETED' && !full) return `<span class="mu" title="${esc(s.message)}">${x[0]}</span>`;
   const more = [s.eta !== null ? sec(s.eta) + ' left' : '', s.name === 'STALE' && s.heartbeat_age !== null ? `silent for ${sec(s.heartbeat_age)}` : '', ...(full ? [done, s.name === 'RUNNING' ? last : ''] : [])].filter(Boolean).join(', ');
   return `<span class="jst"><span class="v ${x[1]}${s.name === 'RUNNING' ? ' spin' : ''}" title="${esc([s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span>${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${(full || s.name === 'WAITING') && s.message ? `<span class="mu sm wr">${esc(s.message)}</span>` : ''}</span>`;
@@ -922,7 +922,7 @@ function jobPage() {
     mi('pk', 'base', b ? 'Compare with another job…' : 'Compare with…') + (j.tests_total ? mi('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison') : '') + mi('jd', '', S.jd && !(S.open && D.G.length) ? 'Hide job details' : 'Job details') + (log ? mi('log', log.uuid, `Server log${j.log_errors ? ` <b class="c-w">${num(j.log_errors)}</b>` : ''}`) : ''),
     `<a href="?as_json=1" download role="menuitem" title="Download all data as JSON">Export as JSON</a><a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">Export as Excel</a>`,
     links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${esc(t)} ↗</a>`).join(''),
-    mi('jedit', '', 'Edit') + (B.deleted ? '' : mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
+    mi('jedit', '', 'Edit') + (B.deleted ? '' : (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
   const params = env.filter(x => x.params).map(x => `${env.length > 1 ? `<div class="mu sm">${esc(x.display_name || x.name)}</div>` : ''}${paramLines(x.params)}`).join('');
   const probs = P.filter(p => p.tests.some(t => t.job === j.id)), sec1 = (t, h) => h ? `<div><span class="t">${t}</span>${h}</div>` : '';
   if (S.open) S.jt = false; if (S.open || S.jt || !(j.status.name === 'RUNNING' && j.status.current_test)) S.cur = false;
@@ -1189,10 +1189,16 @@ const DLG = {
      <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px"><button class="b pri" data-a="lsave" data-x="" ${off}>${d.id ? 'Save' : 'Book'}</button>${btn('cancel', '', 'Cancel')}${d.id && d.active ? `<button class="b sp" data-a="lfree" data-x="" ${off}>Release the hosts now</button>` : ''}</div>`;
   },
   log: d => logDlg(d),
+  stop: d => { const j = META, s = j.status, end = !isLive(s), off = end || !s.can_stop || s.stop_by; return `<div class="ph"><h1>Stop the job #${j.id}?</h1><span class="sp">${xBtn('cancel')}</span></div>
+   <div class="dlr"><div>#${j.id} ${esc(j.title)}</div></div>
+   ${end ? '<p>The job has already ended.</p>' : s.stop_by ? `<p>${esc(s.stop_by)} has already asked to stop this job. The suite is cleaning up, it ends in about a minute at the latest.</p>` : !s.can_stop ? '<p>The suite uses an old perftrackerlib, so PerfTracker can\'t stop it. It needs the version 0.15.0 or newer. Stop the suite on its computer, for example with Ctrl+C.</p>'
+    : s.name === 'STALE' ? '<p>The suite does not report any more. The job is marked as cancelled now. If the suite is still alive and reports again, it is stopped.</p>'
+    : `<p>${s.name === 'WAITING' ? 'The suite waits for a lock, its tests have not started.' : 'The tests are interrupted, and the rest of them does not run.'} The suite gets the command in some seconds. The results that it has already sent stay.</p><p class="c-w">A stopped job can't be continued.</p>`}
+   <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px">${off ? '' : `<button class="b dng" data-a="stopok" data-x="" ${d.busy ? 'disabled' : ''}>Stop</button>`}${btn('cancel', '', off ? 'Close' : 'Cancel')}</div>`; },
   del: d => { const n = d.rows.length, w = thing(), run = d.rows.filter(q => q.live).map(q => '#' + q.id); return `<div class="ph"><h1>Delete ${n > 1 ? plural(n, w) : `the ${w} #${d.rows[0].id}`}?</h1><span class="sp">${xBtn('cancel')}</span></div>
    <div class="dlr">${d.rows.map(q => `<div>#${q.id} ${esc(q.title)}</div>`).join('')}</div>
    <p>${n > 1 ? 'They disappear' : 'It disappears'} from the lists and the search, but ${n > 1 ? 'stay' : 'stays'} in the database. You can restore ${n > 1 ? `each ${w}` : 'it'} on its page.</p>${w === 'job' ? `<p>The comparisons with ${n > 1 ? 'these jobs' : 'this job'} do not change.</p>` : '<p>The jobs do not change.</p>'}
-   ${run.length ? `<p class="c-w">${listOf(run)} ${run.length > 1 ? 'are' : 'is'} still running. This does not stop the tests.</p>` : ''}
+   ${run.length ? `<p class="c-w">${listOf(run)} ${run.length > 1 ? 'are' : 'is'} still running. This does not stop the tests${n > 1 ? '' : ', to stop them use Stop in the menu'}.</p>` : ''}
    <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px"><button class="b dng" data-a="delok" data-x="" ${d.busy ? 'disabled' : ''}>Delete</button>${btn('cancel', '', 'Cancel')}</div>`; },
   cmp: d => `<div class="ph"><h1>New comparison</h1><span class="sp">${xBtn('cancel')}</span></div><div class="fld"><span>Jobs</span><div data-dnd="dlg" data-vert="1">${d.jobs.map((i, q) => { const j = KNOWN.get(i); return `<div class="bar jrow" data-job="${i}">${grip(i, d.jobs.length)}${jm(q)}<span style="overflow-wrap:anywhere">#${i} ${esc(j ? j.title : '')} <span class="mu sm">${j ? `${[j.product_ver, profText(j)].filter(Boolean).map(esc).join(', ')}, ${plural(j.tests_total, 'test')}` : ''}</span></span><button class="ic sp" data-a="cdrop" data-x="${i}" aria-label="Remove #${i}">✕</button></div>`; }).join('')}</div>${picker('cadd', '+ Add a job')}</div>
    <div class="two2"><label class="opt"><input type="radio" name="mode" data-set="cmode" value="side" data-k="cm1" ${d.base ? '' : 'checked'}><span><b>Side by side</b><br><span class="mu">Which job is the best, and where</span></span></label><label class="opt"><input type="radio" name="mode" data-set="cmode" value="base" data-k="cm2" ${d.base ? 'checked' : ''} ${d.jobs.length ? '' : 'disabled'}><span><b>Against a baseline</b><br><span class="mu">What is better or worse than one job</span></span></label></div>
@@ -1366,6 +1372,8 @@ const ACT = {
     if (!d.title.trim()) throw new Error('Write a title'); if (l.some(q => !q[0] || !q[1])) throw new Error('A link needs both a name and an address'); if (new Set(l.map(q => q[0])).size < l.length) throw new Error('Two links have the same name');
     if (JSON.stringify(l) !== d.was) data.links = Object.fromEntries(l);
     await api('job/' + B.id, 'PATCH', data); S.dlg = null; toast('Saved'); document.title = `#${B.id} ${d.title.trim()} - PerfTracker`; reload(); }); },
+  stop: () => { S.dlg = {type: 'stop'}; render(); },
+  stopok: () => busy(S.dlg, async () => { const silent = META.status.name === 'STALE'; await api(`job/${B.id}/stop`, 'POST', {}); S.dlg = null; toast(silent ? `The job #${B.id} is cancelled` : `The job #${B.id} is stopping`); follow(true); }),
   del: x => askDelete(x.split('.').map(Number)),
   delok: () => { const d = S.dlg, ids = d.rows.map(q => q.id); busy(d, async () => {
     await setDeleted(ids, true); S.dlg = null; toast(ids.length > 1 ? `${plural(ids.length, thing())} deleted` : `The ${thing()} #${ids[0]} is deleted`);
@@ -1559,7 +1567,7 @@ async function follow(now) {
   if (js !== watched() && js.some((j, n) => watched()[n] !== j)) return; let more = false, ran = false, moved = false;
   r.jobs.forEach(n => {
     const j = js.find(x => x.id === n.id); if (!j) return; const ran0 = part(j); if (['tests_total', 'tests_errors', 'log_errors'].some(k => j[k] !== n[k]) || ms(j.upload) !== ms(n.upload) || j.status.name !== n.status.name) more = true;
-    if (B.page === 'job' && JSON.stringify(j.status.current_test) !== JSON.stringify(n.status.current_test)) ran = true;
+    if (B.page === 'job' && ['current_test', 'can_stop', 'stop_by'].some(k => JSON.stringify(j.status[k]) !== JSON.stringify(n.status[k]))) ran = true;
     Object.assign(j, n); Object.keys(LIVE).forEach(k => app.querySelectorAll(`[data-live="${n.id}.${k}"]`).forEach(e => { const h = LIVE[k](j); if (e._h !== h) { e._h = h; e.innerHTML = h; } })); if (list && ran0 !== part(j)) moved = true;
   });
   if (moved) render();                                      // a job has started or ended: it is in the other table now

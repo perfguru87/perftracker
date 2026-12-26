@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {makeJob, noUsage, openJob, running} from './page.js';
+import {IDLE, makeJob, noUsage, openJob, running} from './page.js';
 
 // Test 3 has errors, test 5 is failed, there are server errors during the tests 5 and 7
 const BROKEN = {3: {errors: 2}, 5: {status: 'FAILED', score: null, log_errors: 4}, 7: {log_errors: 1}};
@@ -266,7 +266,7 @@ check('the title and the status are on one line, the facts are below, and all ac
   const ended = new Date(job.meta.end).toLocaleString('sv-SE').slice(0, 16);   // in the time zone of this computer
   assert.deepEqual(p.texts('.jf > *'), ['8 tests, 2 with errors', '5 server errors', p.text(p.d.querySelector('[data-live="7.duration"]')), `Last results ${ended}`, 'product 2', 'Suite suite, version 1']);
   assert.equal(p.d.querySelector('.jf [data-a=log]').dataset.x, 'a1');                       // the server errors open the server log
-  assert.deepEqual(p.texts('.menu [role=menuitem]'), ['Compare with…', 'New comparison', 'Job details', 'Server log 5', 'Export as JSON', 'Export as Excel', 'Docs ↗', 'Edit', 'Delete']);
+  assert.deepEqual(p.texts('.menu [role=menuitem]'), ['Compare with…', 'New comparison', 'Job details', 'Server log 5', 'Export as JSON', 'Export as Excel', 'Docs ↗', 'Edit', 'Stop', 'Delete']);
   // The menu closes when an action is selected, and by a click beside it
   const menu = p.d.querySelector('.menu');
   menu.open = true; await p.click('.menu [data-a=jd]'); assert.equal(menu.open, false); assert.ok(p.d.querySelector('.side .jinfo'));
@@ -523,4 +523,44 @@ check('the dashboards of the suite in Grafana are links of the job, also with an
   const expected = [['Wiki', 'http://wiki/job'], ['My <product>', '/grafana/d/my?var-run=r1&from=1&to=2'], ['Far', 'https://grafana.example.com/d/full']];
   assert.deepEqual(all('.menu a[target=_blank]'), expected.map(([t, u]) => [t + ' ↗', u]));
   await p.click('.menu [data-a=jd]'); assert.deepEqual(all('.jinfo a[target=_blank]'), expected);
+});
+
+const dialog = p => p.d.querySelector('.dlg'), acts = p => p.texts('.menu [role=menuitem]').slice(-3);
+
+check('stop a running job, after a confirmation', async open => {
+  const job = makeJob({status: {...running(CURRENT), can_stop: true, stop_by: null}}), p = await open(job);
+  assert.deepEqual(acts(p), ['Edit', 'Stop', 'Delete']);
+  await p.click('.menu [data-a=stop]');
+  assert.match(p.text(dialog(p)), /^Stop the job #7\?.*results that it has already sent stay.*can't be continued/);
+  assert.deepEqual(p.sent, []);                                                              // nothing until the confirmation
+  await p.click('.dlg [data-a=cancel]'); assert.equal(dialog(p), null); assert.deepEqual(p.sent, []);
+  // The reason of the server is in the dialog
+  await p.click('.menu [data-a=stop]'); job.reply = [409, {message: 'The job has already ended'}];
+  await p.click('.dlg [data-a=stopok]'); assert.match(p.text(p.d.querySelector('.dlg [role=alert]')), /The job has already ended/);
+  job.reply = null; job.meta.status = {...job.meta.status, stop_by: 'admin'}; p.sent.length = 0;
+  await p.click('.dlg [data-a=stopok]');
+  assert.deepEqual(p.sent, [['POST', '/job/7/stop', {}]]); assert.equal(dialog(p), null);
+  assert.match(p.text(p.d.querySelector('.hdr')), /Stopping/); assert.deepEqual(acts(p), ['Edit', 'Stopping…', 'Delete']);
+  await p.click('.menu [data-a=stop]'); assert.match(p.text(dialog(p)), /admin has already asked/); assert.equal(p.d.querySelector('[data-a=stopok]'), null);
+  await p.click('.dlg [data-a=cancel]');
+  // The job has ended: there is nothing to stop
+  job.meta.status = {...IDLE, name: 'CANCELLED', can_stop: false, stop_by: null}; await p.poll();
+  assert.deepEqual(acts(p).slice(1), ['Edit', 'Delete']);
+});
+
+check('stop a job of an old client, and a silent one', async open => {
+  const job = makeJob({status: {...running(null), can_stop: false, stop_by: null}}), p = await open(job);
+  await p.click('.menu [data-a=stop]'); assert.match(p.text(dialog(p)), /0\.15\.0/); assert.equal(p.d.querySelector('[data-a=stopok]'), null);
+  const silent = await open(makeJob({status: {...running(null), name: 'STALE', can_stop: true, stop_by: null}}));
+  await silent.click('.menu [data-a=stop]'); assert.match(silent.text(dialog(silent)), /does not report any more/);
+  await silent.click('.dlg [data-a=stopok]'); assert.deepEqual(silent.sent, [['POST', '/job/7/stop', {}]]);
+});
+
+check('delete a job, after a confirmation', async open => {
+  const p = await open(makeJob({status: running(null)}));
+  await p.click('.menu [data-a=del]');
+  assert.match(p.text(dialog(p)), /^Delete the job #7\?.*#7 is still running/); assert.deepEqual(p.sent, []);
+  await p.click('.dlg [data-a=cancel]'); assert.deepEqual(p.sent, []);
+  await p.click('.menu [data-a=del]'); await p.click('.dlg [data-a=delok]');
+  assert.deepEqual(p.sent, [['PATCH', '/job/7', {deleted: true}]]);
 });

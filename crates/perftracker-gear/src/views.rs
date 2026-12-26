@@ -520,6 +520,7 @@ pub async fn job_heartbeat(cx: Arc<Cx>, args: Args) -> Answer {
             return Ok(Resp::message(404, format!("project {} doesn't exist", args.project)));
         };
         let report = jobs_db::parse_heartbeat(&data)?;
+        let running = report.is_alive.then_some(report.session);
         let mut id = jobs_db::heartbeat(q, uuid, &report).await?;
         if id.is_none() {
             id = tx!(cx, |q| {
@@ -529,9 +530,33 @@ pub async fn job_heartbeat(cx: Arc<Cx>, args: Args) -> Answer {
                 Ok(Some(created))
             })?;
         }
-        Ok(Resp::json(obj! {"id" => id}))
+        let mut answer = obj! {"id" => id};
+        if let (Some(id), Some(session), J::Dict(answer)) = (id, running, &mut answer)
+            && let Some(by) = jobs_db::stop_asked(q, id, session).await?
+        {
+            answer.set("stop", obj! {"by" => by});
+        }
+        Ok(Resp::json(answer))
     };
     explained(save.await)
+}
+
+/// Asks the client of a running job to end its suite
+pub async fn job_stop(cx: Arc<Cx>, args: Args) -> Answer {
+    if cx.req.method != Method::POST {
+        return method_not_allowed(&cx);
+    }
+    cx.needs_login(&[Method::POST])?;
+    let conn = cx.conn()?;
+    let Some(job) = cx.q(&conn).get::<job_entity::Entity>(args.id(0)).await?.filter(|j| !j.deleted) else {
+        return Ok(Resp::message(404, format!("job #{} doesn't exist", args.text(0))));
+    };
+    let by = cx.user.as_ref().map(|u| u.name.clone()).unwrap_or_default();
+    let id = job.id;
+    match tx!(cx, |q| jobs_db::stop(q, &job, &by).await)? {
+        Ok(()) => Ok(Resp::json(obj! {"id" => id})),
+        Err(why) => Ok(Resp::message(409, why)),
+    }
 }
 
 /// Adds or updates some tests of a job. Like the upload of a job, it needs no login

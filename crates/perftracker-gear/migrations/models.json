@@ -1857,6 +1857,26 @@
     "readonly": true
    },
    {
+    "name": "can_stop",
+    "column": "can_stop",
+    "type": "BooleanField",
+    "verbose": "can stop",
+    "help": "The client ends the suite when the answer to its heartbeat says so",
+    "blank": true,
+    "default": false,
+    "readonly": true
+   },
+   {
+    "name": "stop_request",
+    "column": "stop_request",
+    "type": "JSONField",
+    "verbose": "stop request",
+    "help": "Who has asked to stop the job, and which run of the client: {'session': '...', 'by': 'admin'}",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
     "name": "dashboards",
     "column": "dashboards",
     "type": "JSONField",
