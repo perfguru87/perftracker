@@ -37,12 +37,22 @@ fn unknown_job_and_other_methods() {
 
 #[test]
 fn delete() {
+    // It needs no login
     let t = T::new();
-    t.login();
     let jobs = [t.job(json!({})), t.job(json!({}))];
     t.delete(&format!("/job/{}", jobs[0])).ok();
     eq!(each(&t.rows("/job/"), "id"), [jobs[1]]);
     eq!(t.json("/job/status/"), {"newest": jobs[1], "running": 0, "waiting": 0, "jobs": []});
+    // The page marks a job and can restore it, but a change of anything else needs a login
+    let path = format!("/job/{}", jobs[0]);
+    t.patch(&path, json!({"deleted": false})).ok();
+    eq!(each(&t.rows("/job/"), "id"), jobs);
+    t.patch(&path, json!({"deleted": true, "title": "x"})).is(401);
+    t.patch(&path, json!({})).is(401);
+    t.patch(&path, "not json").is(401);
+    eq!(t.rows("/job/").as_array().unwrap().len(), 2);
+    t.patch(&path, json!({"deleted": true})).ok();
+    eq!(each(&t.rows("/job/"), "id"), [jobs[1]]);
 }
 
 #[test]

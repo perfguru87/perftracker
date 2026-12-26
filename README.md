@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.11 (current):
+Version 1.0.0-alpha.12 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -43,7 +43,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.11 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.12 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -303,8 +303,8 @@ threshold is how far from the expected value a point can be, in percents of this
 A point that is better than its zone is fine: above it if higher is better, below it if lower is better (`less_better` of the
 test). `"strict": true` in `expected` marks the points on both sides. `zero`, `below-X` and `above-X` are always checked as they are.
 
-The page of the job shows the allowed zone on the chart and marks the points out of it, if `Show expected load` is on. The browser
-remembers this choice. The filter `Unexpected results` has the charts with such points, and always shows the zone. It does not
+The page of the job shows the allowed zone on the chart and marks the points out of it, if `Show expected range` is on. The browser
+remembers this choice. The filter `To check` has the charts with such points, and always shows the zone. It does not
 change the errors and the status of the tests. perftrackerlib sends it since 0.18.0, and `strict` since 0.19.0, see `expected` of
 `ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has the zone and the numbers of the points out of it in
 `expected` of each line.
@@ -398,9 +398,10 @@ this token.
 - Set `ALLOWED_HOSTS` to the real host name(s)
 - The `perftracker` container gets at most 1 CPU and 2 GB of memory, so that it does not disturb tests on the same computer.
   For a server with many users set `PERFTRACKER_CPUS` and `PERFTRACKER_MEMORY` in `.env`
-- Editing and deleting of jobs, comparisons, problems and artifacts needs a login, and so does pausing a job. Everything else does not: anybody who can
-  reach the server can view the results, upload new ones, also over an existing job or artifact if they know its uuid, and
-  create comparisons and problems. So do not expose the server to the internet
+- Editing of jobs, comparisons, problems and artifacts needs a login, and so do deleting of comparisons and artifacts, and pausing
+  a job. Everything else does not: anybody who can reach the server can view the results, upload new ones, also over an existing
+  job or artifact if they know its uuid, create comparisons and problems, and stop, delete and restore jobs. So do not expose the
+  server to the internet
 - A script signs in with `POST /api/v1.0/auth` and `{"action": "login", "encoded_email": "<base64>", "encoded_password": "<base64>"}`,
   then sends the cookies of the answer
 
@@ -664,8 +665,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.11
-git push origin v1.0.0-alpha.11
+git tag v1.0.0-alpha.12
+git push origin v1.0.0-alpha.12
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -676,4 +677,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.11` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.12` and see `dist`.

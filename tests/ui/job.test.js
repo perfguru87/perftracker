@@ -39,10 +39,10 @@ check('the preview and the data are always by group, in the order of the tests',
 check('"Group by workers" is to the right of the filters, only in the preview', async open => {
   const p = await open(makeJob({change: BROKEN})), box = () => p.d.querySelector('[data-set=wk]');
   const bar = [...box().closest('.bar').children].map(p.text);
-  assert.deepEqual(bar.slice(0, 5), ['All 4', 'Unexpected results 0', 'Test errors 2', 'Server errors 2', 'Group by workers']);
+  assert.deepEqual(bar.slice(0, 5), ['All 4', 'To check 0', 'Test errors 2', 'Server errors 2', 'Group by workers']);
   await p.click('[data-set=wk]');
   assert.deepEqual(p.cards(), ['#1 Write', '#2 Read']);
-  assert.deepEqual(p.filters(), ['All 2', 'Unexpected results 0', 'Test errors 1', 'Server errors 2']);
+  assert.deepEqual(p.filters(), ['All 2', 'To check 0', 'Test errors 1', 'Server errors 2']);
   for (const v of ['data', 'log']) { await p.view(v); assert.equal(box(), null); }
 });
 
@@ -50,9 +50,9 @@ check('the filters select the tests with errors in every view', async open => {
   const p = await open(makeJob({change: BROKEN}));
   const shown = {prev: p.cards, data: p.names, log: p.names};
   const expected = {
-    prev: [['All 4', 'Unexpected results 0', 'Test errors 2', 'Server errors 2'], ['8 workers', '64 workers'], ['64 workers', 'Result']],
-    data: [['All 4', 'Unexpected results 0', 'Test errors 2', 'Server errors 2'], ['8 workers', '64 workers'], ['64 workers', 'Result']],
-    log: [['All 8', 'Unexpected results 0', 'Test errors 2', 'Server errors 2'], ['Write, 64 workers', 'Write, 8 workers'], ['Read', 'Write, 64 workers']],
+    prev: [['All 4', 'To check 0', 'Test errors 2', 'Server errors 2'], ['8 workers', '64 workers'], ['64 workers', 'Result']],
+    data: [['All 4', 'To check 0', 'Test errors 2', 'Server errors 2'], ['8 workers', '64 workers'], ['64 workers', 'Result']],
+    log: [['All 8', 'To check 0', 'Test errors 2', 'Server errors 2'], ['Write, 64 workers', 'Write, 8 workers'], ['Read', 'Write, 64 workers']],
   };
   for (const v of VIEWS) {
     await p.view(v); await p.filter('all'); assert.deepEqual(p.filters(), expected[v][0], v);
@@ -63,13 +63,13 @@ check('the filters select the tests with errors in every view', async open => {
 
 check('a job without errors has no filters of errors', async open => {
   const p = await open(makeJob());
-  for (const [v, all] of [['prev', 4], ['data', 4], ['log', 8]]) { await p.view(v); assert.deepEqual(p.filters(), [`All ${all}`, 'Unexpected results 0']); }
+  for (const [v, all] of [['prev', 4], ['data', 4], ['log', 8]]) { await p.view(v); assert.deepEqual(p.filters(), [`All ${all}`, 'To check 0']); }
 });
 
 check('the page tells if the server errors are not during the tests', async open => {
   const p = await open(makeJob({logErrors: 198}));
   for (const v of VIEWS) {
-    await p.view(v); assert.deepEqual(p.filters().slice(1), ['Unexpected results 0', 'Test errors 0', 'Server errors 0']);
+    await p.view(v); assert.deepEqual(p.filters().slice(1), ['To check 0', 'Test errors 0', 'Server errors 0']);
     await p.filter('srv'); assert.match(p.text(p.d.body), /The server log has 198 errors during the job, but none of them during a test/);
     await p.click('[data-a=jr]'); assert.match(p.pressed()[0], /^All/);
   }
@@ -128,10 +128,10 @@ check('the address keeps the view and the filter', async open => {
 
 check('with a baseline the results also have verdicts, the log does not', async open => {
   const slow = {1: {score: 50}, 2: {score: 100}}, p = await open(makeJob({change: {...slow, 7: {errors: 1}}}), {baseline: makeJob({id: 6}), hash: '#base=6'});
-  assert.deepEqual(p.filters(), ['All 4', 'Unexpected results 0', 'Test errors 1', 'Server errors 0', 'Worse 1', 'No change 2']);
+  assert.deepEqual(p.filters(), ['All 4', 'To check 0', 'Test errors 1', 'Server errors 0', 'Worse 1', 'No change 2']);
   await p.filter('w'); assert.deepEqual(p.cards(), ['1 worker']);
   await p.view('data'); assert.deepEqual(p.names(), ['1 worker']);
-  await p.view('log'); assert.deepEqual(p.filters(), ['All 8', 'Unexpected results 0', 'Test errors 1', 'Server errors 0']); assert.deepEqual(p.pressed(), ['All 8']);
+  await p.view('log'); assert.deepEqual(p.filters(), ['All 8', 'To check 0', 'Test errors 1', 'Server errors 0']); assert.deepEqual(p.pressed(), ['All 8']);
 });
 
 check('the names of the tests are not HTML', async open => {
@@ -640,21 +640,24 @@ const zoneOfTest = (low, high, out, growth = 'flat', threshold = 20) => ({growth
 // The 8 workers have one point out of the zone, it is the test 4. Read is as expected
 const expecting = () => makeJob({expected: {'Write, 8 workers': zoneOfTest(240, 360, [1]), Read: zoneOfTest(null, 900, [], 'below-900', 0)}});
 
-check('the filter "Unexpected results" is next to "All", and has the charts with points out of their zone', async open => {
+check('the filter "To check" is next to "All", and has the charts with points out of their zone', async open => {
   const p = await open(expecting());
-  assert.deepEqual(p.filters(), ['All 4', 'Unexpected results 1']);
+  assert.deepEqual(p.filters(), ['All 4', 'To check 1']);
+  // The badge is only next to the zone
+  assert.deepEqual(p.texts('.pc .v.w'), []); await p.view('data'); assert.doesNotMatch(p.rows().join(), /out of expected zone/); await p.view('prev');
+  await p.click('[data-set=ex]');
   assert.deepEqual(p.texts('.pc .v.w'), ['1 point out of expected zone']);
   assert.match(p.d.querySelector('.pc .v.w').title, /Expected: flat, within 20%\.\nOut of this zone: 400 at 2,000 events/);
   await p.filter('p'); assert.deepEqual(p.cards(), ['8 workers']); assert.match(p.hash(), /f=p/);
   await p.view('data'); assert.deepEqual(p.names(), ['8 workers']); assert.match(p.rows()[0].join(), /1 point out of expected zone/);
-  await p.view('log'); assert.deepEqual(p.filters(), ['All 8', 'Unexpected results 1']); assert.equal(p.rows().length, 1); assert.match(p.rows()[0][0], /Write, 8 workers.*2000 events/);
+  await p.view('log'); assert.deepEqual(p.filters(), ['All 8', 'To check 1']); assert.equal(p.rows().length, 1); assert.match(p.rows()[0][0], /Write, 8 workers.*2000 events/);
 });
 
-check('the expected load is optional, and the page remembers the choice', async open => {
+check('the expected range is optional, and the page remembers the choice', async open => {
   const EX = '[data-set=ex]', notes = ['Expected: flat, within 20%', 'Expected: at most 900'], on = p => [p.d.querySelector(EX).checked, p.d.querySelector(EX).disabled, p.texts('.pc .f').filter(t => /Expected/.test(t))];
   const p = await open(expecting()), saved = () => p.d.defaultView.localStorage.getItem('pt_new_expected');
   assert.deepEqual(on(p), [false, false, []]); assert.match(p.hash(), /expected=0/); assert.equal(saved(), null);
-  assert.deepEqual(p.texts('.chkl'), ['Group by workers', 'Show expected load']);
+  assert.deepEqual(p.texts('.chkl'), ['Group by workers', 'Show expected range']);
   // The filter always shows it, but does not change the choice
   await p.filter('p'); assert.deepEqual(on(p), [true, true, notes.slice(0, 1)]); assert.match(p.hash(), /f=p/); assert.equal(saved(), null);
   await p.filter('all'); assert.deepEqual(on(p), [false, false, []]);
@@ -682,19 +685,21 @@ check('a strict expectation says so', async open => {
 
 check('the flavours on one chart are a problem together', async open => {
   const p = await open(expecting(), {hash: '#workers=1'});
-  assert.deepEqual(p.filters(), ['All 2', 'Unexpected results 1']);
+  assert.deepEqual(p.filters(), ['All 2', 'To check 1']);
   await p.filter('p'); assert.deepEqual(p.cards(), ['#1 Write']);
 });
 
 check('the sidebars tell what is expected and which point is out of the zone', async open => {
-  const p = await open(expecting()); await p.click('.nm[data-x="0.1"]');
+  const off = await open(expecting()); await off.click('.nm[data-x="0.1"]');
+  assert.doesNotMatch(off.text(off.d.querySelector('[data-k=sa]')), /out of expected zone/); assert.equal(off.d.querySelectorAll('.ozm').length, 0);
+  const p = await open(expecting(), {hash: '#expected=1'}); await p.click('.nm[data-x="0.1"]');
   assert.match(p.text(p.d.querySelector('[data-k=sa]')), /Expected: flat, within 20% ?1 point out of expected zone/);
   const rows = p.texts('[data-k=sa] tr.rw'); assert.match(rows[0], /^1,000/); assert.match(rows[1], /^2,000/); assert.deepEqual([...p.d.querySelectorAll('[data-k=sa] tr.rw')].map(r => r.querySelectorAll('.ozm').length), [0, 1]);
   await p.click('[data-k=sa] tr.rw:nth-child(2)');
   assert.match(p.text(p.d.querySelector('[data-k=st]')), /Expected ?Out of expected zone\. 240 to 360 \(flat, within 20%\)/);
 });
 
-check('the filter "Unexpected results" without results tells why it is empty', async open => {
+check('the filter "To check" without results tells why it is empty', async open => {
   let p = await open(makeJob(), {hash: '#f=p'}); assert.match(p.text(p.d.body), /The suite does not say how the charts of this job should grow/);
   p = await open(makeJob({expected: {Read: zoneOfTest(null, 900, [], 'below-900', 0)}}), {hash: '#f=p'}); assert.match(p.text(p.d.body), /All charts are as expected/);
   await p.click('[data-a=jr]'); assert.equal(p.cards().length, 4);
@@ -713,12 +718,13 @@ check('the charts are in panels of up to two levels by the beginning of their na
 
 check('a panel can be closed, and the address keeps it', async open => {
   const p = await open(named(NAMES, {expected: {[NAMES[1]]: zoneOfTest(0, 1, [0])}}));
+  assert.equal(tree(p)[0], 'Filler2 charts'); await p.click('[data-set=ex]');
   const probe = '[data-a=gp][data-x="2.0"]', filler = '[data-a=gp][data-x="0.1"]';
   await p.click(probe); assert.equal(p.d.querySelector(probe).getAttribute('aria-expanded'), 'false'); assert.equal(p.cards().length, 3);
-  await p.click(filler); assert.deepEqual(tree(p), ['Filler2 charts1 unexpected', '  Filler, fixed load2 charts1 unexpected', 'Probe3 charts', '#6 Start up']);
+  await p.click(filler); assert.deepEqual(tree(p), ['Filler2 charts1 to check', '  Filler, fixed load2 charts1 to check', 'Probe3 charts', '#6 Start up']);
   const again = await open(named(NAMES), {hash: p.hash()}); assert.equal(again.cards().length, 1);
   await p.click(probe); await p.click(filler); assert.equal(p.cards().length, 6); assert.doesNotMatch(p.hash(), /hide/);
-  await p.filter('p'); assert.deepEqual(tree(p), ['Filler1 chart1 unexpected', '  Filler, fixed load1 chart1 unexpected', '    #2 Filler, fixed load: create a task, latency']);
+  await p.filter('p'); assert.deepEqual(tree(p), ['Filler1 chart1 to check', '  Filler, fixed load1 chart1 to check', '    #2 Filler, fixed load: create a task, latency']);
 });
 
 check('numbers and words with a hyphen are not parts of a name', async open => {
