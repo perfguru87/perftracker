@@ -49,6 +49,7 @@ impl Gear for PerfTracker {
             grafana: Default::default(),
             next_gc: Default::default(),
             bodies: Default::default(),
+            transfers: Default::default(),
             logins: Default::default(),
             contact: Default::default(),
             config,

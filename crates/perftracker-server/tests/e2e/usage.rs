@@ -146,7 +146,7 @@ fn metrics_are_down() {
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let t = T::with(&[("metrics_url", &format!("http://127.0.0.1:{port}"))]);
     eq!(pick(&usage(&t, json!({})).1, "nodes vm host message"), [{}, {}, {}, "The metrics are not available"]);
-    assert!(t.log().contains("can't read the metrics of the job"));
+    t.wait_log("can't read the metrics of the job");
 }
 
 #[test]

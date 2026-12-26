@@ -116,6 +116,8 @@ gears:
       grafana_user: "${GRAFANA_USER:-admin}"
       grafana_password: "${GRAFANA_PASSWORD:-}"
       grafana_public_url: "${GRAFANA_PUBLIC_URL:-/grafana}"
+      # The largest file of an export or an import of a job, in bytes. It is in the temporary folder while it is in use
+      transfer_max_size: 4294967296
       # For collectstatic
       static_root: "${STATIC_ROOT:-}"
       # The names of the site, with commas between them. "web" is for VictoriaMetrics, "localhost" is for the healthcheck

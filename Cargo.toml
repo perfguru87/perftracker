@@ -74,3 +74,4 @@ tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["fs"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v1", "v4", "v5", "serde"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }

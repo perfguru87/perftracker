@@ -7,6 +7,7 @@ mod auth;
 mod commands;
 mod comparisons;
 mod dashboards;
+mod export;
 mod hosts;
 mod jobs;
 mod ldap;

@@ -269,7 +269,7 @@ check('the title and the status are on one line, the facts are below, and all ac
   const ended = new Date(job.meta.end).toLocaleString('sv-SE').slice(0, 16);   // in the time zone of this computer
   assert.deepEqual(p.texts('.jf > *'), ['8 tests, 2 with errors', '5 server errors', p.text(p.d.querySelector('[data-live="7.duration"]')), `Last results ${ended}`, 'product 2', 'Suite suite, version 1']);
   assert.equal(p.d.querySelector('.jf [data-a=log]').dataset.x, 'a1');                       // the server errors open the server log
-  assert.deepEqual(p.texts('.menu [role=menuitem]'), ['Compare with…', 'New comparison', 'Job details', 'Server log 5', 'Export as JSON', 'Export as Excel', 'Docs ↗', 'Edit', 'Pause', 'Stop', 'Delete']);
+  assert.deepEqual(p.texts('.menu [role=menuitem]'), ['Compare with…', 'New comparison', 'Job details', 'Server log 5', 'Export…', 'Export as Excel', 'Docs ↗', 'Edit', 'Pause', 'Stop', 'Delete']);
   // The menu closes when an action is selected, and by a click beside it
   const menu = p.d.querySelector('.menu');
   menu.open = true; await p.click('.menu [data-a=jd]'); assert.equal(menu.open, false); assert.ok(p.d.querySelector('.side .jinfo'));
@@ -543,6 +543,7 @@ check('stop a running job, after a confirmation', async open => {
   await p.click('.dlg [data-a=cancel]'); assert.equal(dialog(p), null); assert.deepEqual(p.sent, []);
   // The reason of the server is in the dialog
   await p.click('.menu [data-a=stop]'); job.reply = [409, {message: 'The job has already ended'}];
+  assert.deepEqual(p.texts('.dlg > .bar button'), ['Cancel', 'Stop']); assert.ok(p.d.querySelector('[data-a=stopok]').matches('.sp'));   // on the opposite sides
   await p.click('.dlg [data-a=stopok]'); assert.match(p.text(p.d.querySelector('.dlg [role=alert]')), /The job has already ended/);
   job.reply = null; job.meta.status = {...job.meta.status, stop_by: 'admin'}; p.sent.length = 0;
   await p.click('.dlg [data-a=stopok]');
@@ -559,7 +560,7 @@ check('stop a job of an old client, and a silent one', async open => {
   const job = makeJob({status: {...running(null), can_stop: false, stop_by: null}}), p = await open(job);
   await p.click('.menu [data-a=stop]'); assert.match(p.text(dialog(p)), /^The job #7 can't be stopped from here.*Ctrl\+C in the terminal of the suite\..*0\.15\.0/);
   // The button is there, so nobody looks for it, but it does nothing
-  assert.deepEqual([...p.d.querySelectorAll('.dlg .bar button')].map(b => [p.text(b), b.disabled]), [['Stop', true], ['Close', false]]);
+  assert.deepEqual([...p.d.querySelectorAll('.dlg .bar button')].map(b => [p.text(b), b.disabled]), [['Close', false], ['Stop', true]]);
   const named = makeJob(); named.meta.env_node = [node('lab <1>', 'Host')]; named.meta.status = {...running(null), can_stop: false, stop_by: null}; const q = await open(named);
   await q.click('.menu [data-a=stop]'); assert.match(q.text(dialog(q)), /terminal of the suite on lab <1>\./);
   const silent = await open(makeJob({status: {...running(null), name: 'STALE', can_stop: true, stop_by: null}}));
@@ -599,4 +600,37 @@ check('pause a running job, and resume it', async open => {
   p.sent.length = 0; set({pause_by: null}); await p.click('.menu [data-a=resume]');
   assert.deepEqual(p.sent, [['POST', '/job/7/resume', {}]]); assert.equal(state(), 'Resuming, 50%');
   set({name: 'RUNNING', message: ''}); await p.poll(); assert.equal(state(), 'Running, 50%'); assert.deepEqual(acts(p), ['Edit', 'Pause', 'Stop', 'Delete']);
+});
+
+check('export a job: everything or some of its parts, with the sizes, then the progress and the file', async open => {
+  const p = await open(makeJob()), dlg = () => p.text(p.d.querySelector('.dlg')), until = async f => { for (let n = 0; n < 200 && !f(); n++) await new Promise(r => setTimeout(r, 10)); assert.ok(f(), String(f)); };
+  const part = (key, count, size, note = '') => ({key, count, size, note}); let metrics, body, state = {uuid: 'u1', state: 'running', message: '', size: 0, expected: 0, job: null, parts: []};
+  const gone = [];
+  p.serve((method, path, data) => {
+    if (path === '/job/7/export/' && method === 'GET') return {parts: [part('results', 8, 2 ** 20), part('client_logs', 2, 3 * 2 ** 20), part('server_logs', 1, 4 * 2 ** 20), part('output', 0, 0), part('files', 0, 0)], live: false, max_size: 2 ** 32};
+    if (path === '/job/7/export/?metrics=1') return new Promise(r => { metrics = r; });
+    if (path === '/job/7/export/') { body = JSON.parse(data); return state; }
+    if (method === 'DELETE') gone.push(path);
+    return path === '/transfer/u1' ? state : undefined;
+  });
+  await p.click('.menu [data-a=export]');
+  // The metrics take longer, the other sizes do not wait for them
+  assert.deepEqual(p.texts('.xp .chk .sp'), ['~1.00 MB', '2 files, ~3.00 MB', '1 file, ~4.00 MB', 'none', 'none', 'estimating…']);
+  assert.match(dlg(), /About 8\.00 MB and the data of Grafana, which is still being estimated/);
+  assert.equal(p.d.querySelectorAll('.xp input:not([disabled])').length, 0);
+  metrics(Promise.resolve(part('metrics', 2, 12 * 2 ** 20))); await until(() => /About 20\.0 MB/.test(dlg()));
+  // The results are always there
+  const change = async (q, on) => { const e = p.d.querySelector(q); e.checked = on; e.dispatchEvent(new p.d.defaultView.Event('change', {bubbles: true})); };
+  await change('[data-k=xa2]', true); assert.deepEqual([...p.d.querySelectorAll('.xp input:not([disabled])')].map(e => e.value), ['client_logs', 'server_logs', 'metrics']);
+  await change('[data-k=xpmetrics]', false); assert.match(dlg(), /About 8\.00 MB/);
+  await p.click('[data-a=xstart]'); assert.deepEqual(body, {parts: ['results', 'client_logs', 'server_logs', 'output', 'files']});
+  assert.match(dlg(), /Preparing the file/); assert.equal(p.d.querySelector('a[href$="/file"]'), null);
+  state = {...state, size: 2 ** 20, parts: [{key: 'results', state: 'done', done: 1, total: 1, note: ''}, {key: 'client_logs', state: 'running', done: 25, total: 100, note: ''}]};
+  await until(() => /1\.00 MB so far.*Client logs25 B of ~100 B/.test(dlg())); assert.equal(p.d.querySelector('.xbar i').style.width, '25%');
+  state = {...state, state: 'done', size: 7 * 2 ** 20}; await until(() => /The file is ready: 7\.00 MB/.test(dlg()));
+  assert.equal(p.d.querySelector('.dlg a.b.pri').getAttribute('href'), '/api/v1.0/1/transfer/u1/file');
+  await p.click('.dlg .bar [data-a=cancel]'); assert.equal(p.d.querySelector('.dlg'), null); assert.deepEqual(gone, []);   // the download can still go on
+  // A closed dialog cancels the work, and a restarted server is explained
+  state = {...state, state: 'running'}; await p.click('.menu [data-a=export]'); await p.click('[data-a=xstart]'); await p.click('.dlg .bar [data-a=cancel]'); assert.deepEqual(gone, ['/transfer/u1']);
+  await p.click('.menu [data-a=export]'); await p.click('[data-a=xstart]'); state = {error: 404}; await until(() => /The export has failed.*maybe it was restarted/.test(dlg()));
 });

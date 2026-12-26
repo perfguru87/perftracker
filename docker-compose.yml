@@ -90,6 +90,8 @@ services:
       - --promscrape.config=/etc/victoriametrics/scrape.yml
       # Grafana shows new data at once. The default hides it for 30 seconds
       - --search.latencyOffset=1s
+      # An import of a job that is repeated after a failure must not count its metrics twice
+      - --dedup.minScrapeInterval=1ms
     ports:
       - "${VICTORIAMETRICS_BIND:-127.0.0.1}:${VICTORIAMETRICS_PORT:-8031}:8428"
     volumes:

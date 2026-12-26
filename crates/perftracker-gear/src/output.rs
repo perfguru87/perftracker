@@ -54,6 +54,52 @@ async fn last<R: DBRunner>(q: Q<'_, R>, job: i32) -> Res<Option<(i64, i64)>> {
     Ok(row.first().map(|(seq, end)| (i64::from(*seq), *end)))
 }
 
+/// The characters in the whole output
+pub async fn size<R: DBRunner>(q: Q<'_, R>, job: i32) -> Res<u64> {
+    Ok(last(q, job).await?.map_or(0, |(_, end)| u64::try_from(end).unwrap_or(0)))
+}
+
+/// Replaces the output of a job with the one from another server: `[number, stream, time, text]` in each line
+pub async fn replace<R: DBRunner>(q: Q<'_, R>, job: i32, lines: &[u8], max_chars: i64) -> Res<()> {
+    q.delete::<Entity>(all_of().add(Column::JobId.eq(job))).await?;
+    let (mut end, mut rows) = (0, vec![]);
+    for line in lines.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+        let line = py::loads(line)?;
+        let chunk = line.as_list().unwrap_or_default();
+        let text_of = |n: usize| chunk.get(n).and_then(J::as_str);
+        let (Some(stream), Some(text)) = (text_of(1).filter(|s| STREAMS.contains(s)), text_of(3)) else {
+            return suspicious("the output of the job has a wrong line");
+        };
+        let time = match text_of(2).map(py::parse_datetime) {
+            Some(Ok(Some(Parsed::Aware(t)))) => t.into(),
+            _ => py::now(),
+        };
+        if end >= max_chars {
+            break;
+        }
+        let text = py::cut(&py::storable(text), MAX_CHUNK_CHARS).to_owned();
+        end += py::len(&text) as i64;
+        let seq = crate::test::int32(rows.len() as i64)?;
+        rows.push(ActiveModel {
+            job_id: Set(job),
+            seq: Set(seq),
+            stream: Set(stream.to_owned()),
+            time: Set(time),
+            text: Set(text),
+            end: Set(end),
+            ..Default::default()
+        });
+    }
+    let mut rows = rows.into_iter();
+    loop {
+        let part: Vec<_> = rows.by_ref().take(MAX_CHUNKS_PER_REQUEST).collect();
+        if part.is_empty() {
+            return Ok(());
+        }
+        q.insert_many::<Entity>(part).await?;
+    }
+}
+
 /// Adds the chunks to the output of a job. The chunks that the job already has are skipped, so a client can repeat
 /// a request that got no answer.
 ///

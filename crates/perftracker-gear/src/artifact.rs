@@ -22,7 +22,7 @@ use crate::obj;
 use crate::py::{self, Dict, J, PtJson, time_drf};
 use crate::web::{Cx, Resp};
 
-const LOG_KINDS: [&str; 2] = ["server_log", "client_log"];
+pub const LOG_KINDS: [&str; 2] = ["server_log", "client_log"];
 const GC_PERIOD: Duration = Duration::from_secs(3600);
 /// In one pass, an upload must not wait for more
 const GC_MAX_FILES: u64 = 1000;
@@ -138,17 +138,7 @@ pub async fn update(cx: &Cx, mut a: Model, data: &Dict, file: Option<Bytes>, is_
         None => None,
     };
     let saved = crate::tx!(cx, |q| {
-        if a.id == 0 {
-            let mut am = ActiveModel::from(a.clone());
-            for col in <Column as sea_orm::Iterable>::iter() {
-                sea_orm::ActiveModelTrait::reset(&mut am, col);
-            }
-            am.id = NotSet;
-            am.tenant_id = NotSet;
-            a = q.insert::<Entity>(am).await?;
-        } else {
-            q.save::<Entity>(a.clone(), &[]).await?;
-        }
+        a = save_row(q, a).await?;
         update_links(q, a.id, &links[0], &links[1]).await?;
         // The last step: nothing can fail after it and leave a file without its record
         if let Some((path, data)) = file {
@@ -160,6 +150,52 @@ pub async fn update(cx: &Cx, mut a: Model, data: &Dict, file: Option<Bytes>, is_
     let message = format!("Artifact has been {what}, uuid: {}", saved.uuid);
     let resp = Resp::json(obj! {"message" => message, "uuid" => saved.uuid});
     Ok((saved, resp))
+}
+
+async fn save_row<R: DBRunner>(q: Q<'_, R>, a: Model) -> Res<Model> {
+    if a.id != 0 {
+        q.save::<Entity>(a.clone(), &[]).await?;
+        return Ok(a);
+    }
+    let mut am = ActiveModel::from(a);
+    for col in <Column as sea_orm::Iterable>::iter() {
+        sea_orm::ActiveModelTrait::reset(&mut am, col);
+    }
+    am.id = NotSet;
+    am.tenant_id = NotSet;
+    q.insert::<Entity>(am).await
+}
+
+/// Saves the description of an artifact that has come with a job from another server. Its file is already here
+pub async fn adopt<R: DBRunner>(q: Q<'_, R>, a: Model, links: &[Uuid]) -> Res<Model> {
+    let a = save_row(q, a).await?;
+    update_links(q, a.id, links, &[]).await?;
+    Ok(a)
+}
+
+/// The same as `save_file`, for a file that can be too big for the memory. Returns the size of the stored file
+pub fn store(path: &Path, from: &mut dyn Read, compression: bool) -> std::io::Result<u64> {
+    use std::io::Write;
+    std::fs::create_dir_all(path.parent().unwrap_or(path))?;
+    let tmp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4().simple()));
+    let mut write = || {
+        let mut file = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+        if compression {
+            let mut zip = bzip2::write::BzEncoder::new(&mut file, bzip2::Compression::best());
+            std::io::copy(from, &mut zip)?;
+            zip.finish()?;
+        } else {
+            std::io::copy(from, &mut file)?;
+        }
+        file.flush()?;
+        std::fs::rename(&tmp, path)?;
+        Ok(std::fs::metadata(path)?.len())
+    };
+    let result = write();
+    if result.is_err() {
+        _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 async fn save_file(path: PathBuf, data: Bytes) -> Res<()> {

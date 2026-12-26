@@ -24,6 +24,7 @@ Version 1.0.0-alpha.10 (current):
 - hardware locking
 - home page with what needs attention
 - problems: what people decided about the results of tests
+- export of a job as one file with its results, logs, output, metrics and Grafana dashboards, and import of it on another PerfTracker
 - download of jobs, comparisons and regressions as Excel files
 - REST API to read the results and to edit, delete and restore jobs and comparisons
 - admin panel, login via Active Directory
@@ -289,6 +290,23 @@ moments with errors in the server log.
 
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
+
+### Moving a job to another PerfTracker
+
+`Export…` in the menu `Actions` of a job makes a `*.zip` file, and `Import` on the list of jobs of another PerfTracker reads it. So
+two people can share results without a common server.
+
+- The file has the results, the logs of the client and of the server, the output of the suite, the attached files, the metrics of
+  the run from VictoriaMetrics and the dashboards of the suite. The dialog shows the size of each part, and any of them but
+  the results can be left out. `Import` also takes a `*.json` file with results only.
+- The limit is 4 GB, `transfer_max_size` in `config/perftracker.yaml`. The file waits for a download for an hour, in the temporary
+  folder of the server.
+- The links to Grafana open the Grafana of the server with the import. An imported dashboard is a copy with its own uid, like
+  `my-product-5cc0b364`, so it does not replace the version that a suite uses there. The server keeps only the latest
+  version of each dashboard, so the file has that one, also for an old job.
+- VictoriaMetrics drops metrics older than its retention period, 90 days without `VICTORIAMETRICS_RETENTION`.
+- If the server already has the job, it asks before it replaces the results. An import that is repeated adds what is missing.
+- The logs and the output can have names of hosts and passwords: check them before you send the file.
 
 ### Problems, logs and Excel files
 

@@ -167,6 +167,31 @@ pub fn flat_json(n: &Model) -> J {
     }
 }
 
+/// The tree of the nodes in the form that an upload has: the ids mean nothing on another server
+pub async fn upload_json<R: DBRunner>(q: Q<'_, R>, nodes: &[Model]) -> Res<J> {
+    let types: HashMap<i32, String> = q.all::<env_node_type::Entity>(all_of(), &[]).await?.into_iter().map(|t| (t.id, t.name)).collect();
+    let ids = nodes.iter().filter_map(|n| n.hw_node_id);
+    let hosts = q.all::<host::Entity>(all_of().add(host::Column::Id.is_in(ids)), &[]).await?;
+    let hosts: HashMap<i32, Option<Uuid>> = hosts.into_iter().map(|h| (h.id, h.hw_uuid)).collect();
+    let mut children: HashMap<i32, Vec<J>> = HashMap::new();
+    let mut roots = vec![];
+    for n in nodes.iter().rev() {
+        let mut own = children.remove(&n.id).unwrap_or_default();
+        own.reverse();
+        let J::Dict(mut json) = flat_json(n) else { continue };
+        json.0.retain(|(key, _)| !["id", "parent", "hw_chassis", "hw_node", "job"].contains(&key.as_str()));
+        json.set("node_type", n.node_type_id.and_then(|id| types.get(&id)));
+        json.set("hw_uuid", n.hw_node_id.and_then(|id| hosts.get(&id).copied().flatten()));
+        json.set("children", own);
+        match n.parent_id {
+            Some(parent) => children.entry(parent).or_default().push(J::Dict(json)),
+            None => roots.push(J::Dict(json)),
+        }
+    }
+    roots.reverse();
+    Ok(J::List(roots))
+}
+
 /// The tree of the nodes with their files and registered hosts
 pub async fn tree_json<R: DBRunner>(app: &App, q: Q<'_, R>, job: i32) -> Res<J> {
     let nodes = of_jobs(q, &[job], false).await?.remove(&job).unwrap_or_default();

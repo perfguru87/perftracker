@@ -34,6 +34,8 @@ const MAX_SIZE: usize = 1024 * 1024;
 const MAX_COUNT: u64 = 200;
 const MAX_TITLE: usize = 200;
 const MAX_PER_JOB: usize = 20;
+/// The length of the version in the uid of an imported dashboard
+const PINNED: usize = 8;
 
 /// The pages do not look for the same dashboard more often
 const CHECK: Duration = Duration::from_secs(60);
@@ -50,6 +52,11 @@ pub struct State {
 
 pub fn is_uid(text: &str) -> bool {
     (1..=40).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Is it a dashboard of `PerfTracker` itself? Every server has them
+pub fn is_own(uid: &str) -> bool {
+    OWN.contains(&uid)
 }
 
 fn is_on(app: &App) -> bool {
@@ -194,7 +201,7 @@ pub fn parse(dashboard: &J) -> Res<New> {
     let Some(uid) = text("uid").filter(|uid| is_uid(uid)).map(str::to_owned) else {
         return suspicious("the dashboard needs a 'uid': up to 40 letters, digits, '-' and '_'");
     };
-    if OWN.contains(&uid.as_str()) {
+    if is_own(&uid) {
         return suspicious(format!("the dashboard '{uid}' belongs to PerfTracker, choose another 'uid'"));
     }
     let title = text("title").filter(|t| !t.trim().is_empty() && py::len(t) <= MAX_TITLE && py::is_storable(t));
@@ -216,9 +223,36 @@ pub async fn all<R: DBRunner>(q: Q<'_, R>) -> Res<Vec<Model>> {
     q.all::<Entity>(all_of(), &[(Column::Title, Order::Asc), (Column::Id, Order::Asc)]).await
 }
 
+fn hash(content: &str) -> String {
+    Sha256::digest(content.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `my-product-5cc0b364`: a version of a dashboard that has come with a job
+fn is_pinned(uid: &str) -> bool {
+    uid.rsplit_once('-')
+        .is_some_and(|(_, end)| end.len() == PINNED && end.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
+/// Saves a dashboard that has come with a job from another server. A suite here can have another version of it, now or later.
+/// The versions must not replace each other, so this one gets a uid of its own
+pub async fn import<R: DBRunner>(q: Q<'_, R>, content: &J) -> Res<Model> {
+    let new = parse(content)?;
+    let (version, old) = (hash(&new.content), by_uid(q, &new.uid).await?);
+    match old {
+        Some(old) if old.hash == version => return Ok(old),
+        None if is_pinned(&new.uid) => return Ok(save(q, new).await?.0),
+        _ => {}
+    }
+    let version = &version[..PINNED];
+    let mut dashboard = content.as_dict().cloned().unwrap_or_default();
+    dashboard.set("uid", format!("{}-{version}", &new.uid[..new.uid.len().min(40 - PINNED - 1)]));
+    dashboard.set("title", format!("{} ({version})", py::cut(&new.title, MAX_TITLE - PINNED - 3)));
+    Ok(save(q, parse(&J::Dict(dashboard))?).await?.0)
+}
+
 /// Returns the dashboard, and true if it is a new one or a new version
 pub async fn save<R: DBRunner>(q: Q<'_, R>, new: New) -> Res<(Model, bool)> {
-    let hash: String = Sha256::digest(new.content.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    let hash = hash(&new.content);
     let mut am = ActiveModel {
         title: Set(new.title),
         content: Set(new.content),
@@ -298,6 +332,15 @@ fn job_url(app: &App, dashboard: &Model, job: &Job) -> String {
     let mut params = vec![("var-run", run)];
     params.extend(time(&[job]));
     url(app, dashboard, &params)
+}
+
+/// The dashboards of the job as they are saved here, also if Grafana does not have them
+pub async fn with_uids<R: DBRunner>(q: Q<'_, R>, job: &Job) -> Res<Vec<Model>> {
+    let list: Vec<&str> = uids(job).collect();
+    if list.is_empty() {
+        return Ok(vec![]);
+    }
+    q.all::<Entity>(all_of().add(Column::Uid.is_in(list)), &[(Column::Id, Order::Asc)]).await
 }
 
 fn uids(job: &Job) -> impl Iterator<Item = &str> {

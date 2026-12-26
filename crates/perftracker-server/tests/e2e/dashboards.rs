@@ -8,9 +8,9 @@ use crate::common::*;
 const TIME: &str = "&from=1714471200000&to=1714474800000";
 
 #[derive(Default)]
-struct State {
+pub struct State {
     /// {uid: {dashboard, meta}}
-    boards: serde_json::Map<String, Value>,
+    pub boards: serde_json::Map<String, Value>,
     folders: Vec<String>,
     asked: Vec<String>,
     /// It answers with this status to everything
@@ -18,8 +18,8 @@ struct State {
 }
 
 /// A server like Grafana
-struct Grafana {
-    url: String,
+pub struct Grafana {
+    pub url: String,
     state: Arc<Mutex<State>>,
 }
 
@@ -51,7 +51,7 @@ fn answer(state: &mut State, method: &str, path: &str, data: &Value) -> (u16, Va
 }
 
 impl Grafana {
-    fn new() -> Grafana {
+    pub fn new() -> Grafana {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/grafana/", listener.local_addr().unwrap());
         let state: Arc<Mutex<State>> = Arc::default();
@@ -88,10 +88,10 @@ impl Grafana {
     fn server(&self) -> T {
         T::with(&[("grafana_url", &self.url), ("grafana_password", "secret")])
     }
-    fn change<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
+    pub fn change<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
         f(&mut self.state.lock().unwrap())
     }
-    fn board(&self, uid: &str) -> Value {
+    pub fn board(&self, uid: &str) -> Value {
         self.change(|s| s.boards.get(uid).cloned().unwrap_or_default())
     }
 }
