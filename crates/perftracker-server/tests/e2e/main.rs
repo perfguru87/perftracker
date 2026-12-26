@@ -17,6 +17,7 @@ mod pages;
 mod problems;
 mod regressions;
 mod results;
+mod run_locks;
 mod runner;
 mod status;
 mod tenants;

@@ -11,7 +11,7 @@ use crate::app::App;
 use crate::db::{Q, all_of, in_select, int4};
 use crate::entity::{comparison, host, job, lock, lock_host, regression};
 use crate::error::Res;
-use crate::job::{self as jobs, ABORTED, CANCELLED, RUNNING, STALE};
+use crate::job::{self as jobs, ABORTED, ALIVE, CANCELLED, RUNNING, STALE};
 use crate::py::{self, J, Time};
 use crate::{hosts, locks, regression as regr};
 
@@ -124,7 +124,8 @@ impl Home {
         };
         let alive = || all_of().add(C::Status.eq(RUNNING)).add(C::Heartbeat.gt(edge)).add(C::Heartbeat.is_not_null());
         let running = q.all::<job::Entity>(jobs().add(alive()), &[(C::Id, Order::Desc)]).await?;
-        let not_alive = Condition::any().add(C::Status.ne(RUNNING)).add(C::Heartbeat.is_null()).add(C::Heartbeat.lte(edge));
+        // A job that waits for a lock is not running, and it has not ended
+        let not_alive = Condition::any().add(C::Status.is_not_in(ALIVE)).add(C::Heartbeat.is_null()).add(C::Heartbeat.lte(edge));
         let latest_jobs = q
             .find::<job::Entity>(jobs().add(not_alive))
             .order_by(C::End, Order::Desc)
@@ -152,7 +153,7 @@ impl Home {
                     .into_model()
             })
             .await?;
-        let is_alive = |j: &Recent| j.status == RUNNING && j.heartbeat.is_some_and(|h| h > edge);
+        let is_alive = |j: &Recent| ALIVE.contains(&j.status.as_str()) && j.heartbeat.is_some_and(|h| h > edge);
 
         let mut activity: Vec<Day> =
             (0..ACTIVITY_DAYS as i64).map(|n| Day { day: first_day + Duration::days(n), total: 0, problems: 0 }).collect();
@@ -160,7 +161,7 @@ impl Home {
             let Some(end) = &j.end else { continue };
             let Some(day) = activity.iter_mut().find(|d| d.day == py::local(end).date_naive()) else { continue };
             day.total += 1;
-            day.problems += i64::from(j.status == ABORTED || j.tests_errors > 0 || (j.status == RUNNING && !is_alive(j)));
+            day.problems += i64::from(j.status == ABORTED || j.tests_errors > 0 || (ALIVE.contains(&j.status.as_str()) && !is_alive(j)));
         }
 
         // A cancelled run says nothing about the state, so the previous one counts
@@ -174,7 +175,7 @@ impl Home {
         finished.retain(|j| kinds.insert((j.project_id, &j.suite_name, &j.title, profile(j))));
         let bad: Vec<i64> = finished
             .iter()
-            .filter(|j| j.tests_errors != 0 || [ABORTED, RUNNING].contains(&j.status.as_str()))
+            .filter(|j| j.tests_errors != 0 || [ABORTED, RUNNING, jobs::WAITING].contains(&j.status.as_str()))
             .map(|j| j.id.into())
             .collect();
         let problem_jobs = jobs::by_ids(q, 0, &bad).await?;

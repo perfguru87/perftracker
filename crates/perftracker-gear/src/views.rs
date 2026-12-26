@@ -20,7 +20,7 @@ use crate::web::{Cx, Resp, SUCCESS, login_required};
 use crate::{
     analysis, artifact as artifacts_db, comparison as cmps, dashboards as dashboards_db, django, grafana, hosts as hosts_db,
     job as jobs_db, ldap, locks as locks_db, obj, output, problem as problems_db, project as projects_db, regression as regrs,
-    results as results_db, server_log, test as tests_db, train_data, tx, usage,
+    results as results_db, run_lock, server_log, test as tests_db, train_data, tx, usage,
 };
 
 type Answer = Res<Resp>;
@@ -550,6 +550,29 @@ pub async fn job_patch_tests(cx: Arc<Cx>, args: Args) -> Answer {
     explained(save.await)
 }
 
+/// A launcher takes the lock of its host or of its suite before it starts the tests, and releases it in the end.
+/// Like the upload of a job, it needs no login
+pub async fn job_lock(cx: Arc<Cx>, args: Args) -> Answer {
+    if ![Method::POST, Method::DELETE].contains(&cx.req.method) {
+        return method_not_allowed(&cx);
+    }
+    let change = async {
+        let uuid = upload::job_uuid(args.text(0))?;
+        if cx.req.method == Method::DELETE {
+            let released = tx!(cx, |q| run_lock::release(q, uuid).await)?;
+            return Ok(Resp::json(obj! {"released" => released as i64}));
+        }
+        let ask = run_lock::parse(&cx.req.object()?)?;
+        let conn = cx.conn()?;
+        // The first heartbeat creates the job, so a job that asks for a lock is there already
+        let Some(job) = jobs_db::by_uuid(cx.q(&conn), uuid).await?.filter(|j| i64::from(j.project_id) == args.project) else {
+            return Ok(Resp::message(404, format!("job {uuid} doesn't exist in project {}", args.project)));
+        };
+        Ok(Resp::json(tx!(cx, |q| run_lock::acquire(q, &job, &ask).await)?))
+    };
+    explained(change.await)
+}
+
 /// A running client adds what its launcher has printed. Like the upload of a job, it needs no login
 pub async fn job_output_append(cx: Arc<Cx>, args: Args) -> Answer {
     if cx.req.method != Method::POST {
@@ -630,13 +653,14 @@ pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
     let newest = newest.first().and_then(|r| r.0).unwrap_or(0);
     // The jobs that run now, for the menu. A job that does not report is stale, it does not count
     let alive = py::now() - chrono::Duration::seconds(jobs_db::STALE_SEC);
-    let running = q.count::<job_entity::Entity>(cond.add(C::Status.eq(jobs_db::RUNNING)).add(C::Heartbeat.gt(alive))).await?;
+    let running = q.count::<job_entity::Entity>(cond.clone().add(C::Status.eq(jobs_db::RUNNING)).add(C::Heartbeat.gt(alive))).await?;
+    let waiting = q.count::<job_entity::Entity>(cond.add(C::Status.eq(jobs_db::WAITING)).add(C::Heartbeat.gt(alive))).await?;
     // A comparison can have jobs of several projects
     let cond = all_of().add(C::Deleted.eq(false)).add(C::Id.is_in(ids.into_iter().map(int4)));
     let list = q.all::<job_entity::Entity>(cond, &[(C::Id, Order::Asc)]).await?;
     let rows = list.iter().map(jobs_db::changes_json).collect();
     let rows = server_log::add_log_errors(&cx.app, q, &list, rows).await?;
-    Ok(Resp::json(obj! {"newest" => newest, "running" => running as i64, "jobs" => J::List(rows)}))
+    Ok(Resp::json(obj! {"newest" => newest, "running" => running as i64, "waiting" => waiting as i64, "jobs" => J::List(rows)}))
 }
 
 async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
