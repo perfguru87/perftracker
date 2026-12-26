@@ -159,6 +159,64 @@ fn stop_a_job() {
     eq!(pick(&r.status(), "name stop_by"), ["RUNNING", null]);
 }
 
+/// The request is in the database: a restart of the server, an upload and another request do not lose it
+#[test]
+fn a_stop_is_not_lost() {
+    let mut r = Runner::new();
+    r.beat(json!({"can_stop": true})).ok();
+    r.t.login();
+    let stop = format!("/job/{}/stop", r.id());
+    r.t.post(&stop, json!({})).ok();
+    r.t.post(&stop, json!({})).ok();
+    r.upload(json!({"append": true})).ok();
+    r.patch(json!([a_test("a", json!({}))])).ok();
+    r.t.start(&[]);
+    assert!(r.beat(json!({"can_stop": true})).ok().json()["stop"].is_object());
+    // The suite has ended on its own before it got the request: this status stays, with the results
+    r.beat(json!({"status": "COMPLETED"})).ok();
+    eq!(pick(&r.status(), "name stop_by"), ["COMPLETED", null]);
+    eq!(r.t.json(&format!("/job/{}", r.id()))["tests_total"], 2);
+}
+
+/// Only this job stops, and the next one gets its lock when the suite has ended
+#[test]
+fn stop_the_job_that_has_a_lock() {
+    let r = Runner::new();
+    let (first, second) = (uuid(), uuid());
+    let (one, two) = (uuid(), uuid());
+    let beat = |job: &str, session: &str, status: &str| {
+        let data = json!({"session": session, "title": job, "can_stop": true, "status": status});
+        r.t.post(&format!("/job/{job}/heartbeat"), data).ok().json()
+    };
+    let lock = |job: &str| r.t.post(&format!("/job/{job}/lock"), json!({"scope": "host", "key": "h1"})).ok().json()["acquired"].clone();
+    let id = beat(&first, &one, "RUNNING")["id"].clone();
+    beat(&second, &two, "WAITING");
+    eq!([lock(&first), lock(&second)], [true, false]);
+    r.t.login();
+    r.t.post(&format!("/job/{id}/stop"), json!({})).ok();
+    assert!(beat(&first, &one, "RUNNING")["stop"].is_object());
+    eq!(beat(&second, &two, "WAITING")["stop"], null);
+    eq!(lock(&second), false); // the suite still cleans up
+    beat(&first, &one, "CANCELLED");
+    eq!(lock(&second), true);
+}
+
+/// Delete hides a job, it does not stop its suite
+#[test]
+fn delete_a_running_job() {
+    let r = Runner::new();
+    r.beat(json!({"can_stop": true})).ok();
+    r.t.login();
+    let job = format!("/job/{}", r.id());
+    r.t.patch(&job, json!({"deleted": true})).ok();
+    eq!(r.t.rows("/job/"), []);
+    eq!(r.beat(json!({"can_stop": true})).ok().json()["stop"], null);
+    r.t.post(&format!("{job}/stop"), json!({})).is(404);
+    r.t.patch(&job, json!({"deleted": false})).ok();
+    r.t.post(&format!("{job}/stop"), json!({})).ok();
+    assert!(r.beat(json!({"can_stop": true})).ok().json()["stop"].is_object());
+}
+
 #[test]
 fn stop_a_job_of_an_old_client() {
     let r = Runner::new();
