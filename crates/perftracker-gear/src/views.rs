@@ -658,7 +658,7 @@ pub async fn transfer_file(cx: Arc<Cx>, args: Args) -> Answer {
     Ok(t.content().never_cache())
 }
 
-/// Asks the client of a running job to end its suite
+/// Asks the client of a running job to end its suite. It needs no login for now
 pub async fn job_stop(cx: Arc<Cx>, args: Args) -> Answer {
     ask_client(cx, args, Ask::Stop).await
 }
@@ -683,12 +683,14 @@ async fn ask_client(cx: Arc<Cx>, args: Args, ask: Ask) -> Answer {
     if cx.req.method != Method::POST {
         return method_not_allowed(&cx);
     }
-    cx.needs_login(&[Method::POST])?;
+    if !matches!(ask, Ask::Stop) {
+        cx.needs_login(&[Method::POST])?;
+    }
     let conn = cx.conn()?;
     let Some(job) = cx.q(&conn).get::<job_entity::Entity>(args.id(0)).await?.filter(|j| !j.deleted) else {
         return Ok(Resp::message(404, format!("job #{} doesn't exist", args.text(0))));
     };
-    let by = cx.user.as_ref().map(|u| u.name.clone()).unwrap_or_default();
+    let by = cx.user.as_ref().map_or_else(|| "somebody".to_owned(), |u| u.name.clone());
     let id = job.id;
     let done = tx!(cx, |q| match ask {
         Ask::Stop => jobs_db::stop(q, &job, &by).await,

@@ -80,7 +80,6 @@ fn edits_need_a_login() {
     let refused = || {
         for (path, methods) in [
             (format!("/job/{job}"), &["patch", "put", "delete"][..]),
-            (format!("/job/{job}/stop"), &["post"]),
             (format!("/job/{job}/pause"), &["post"]),
             (format!("/job/{job}/resume"), &["post"]),
             (format!("/comparison/{comparison}"), &["patch", "put", "delete"]),

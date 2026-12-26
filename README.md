@@ -246,13 +246,14 @@ Without it, the page shows the latest result of the running job.
 The suite decides what is there, up to 32 values. The server keeps the latest one. perftrackerlib sends it since 0.19.0, see
 `suite.setVolume()` and `volume` of `ptGrowthSuite.run()`.
 
-A running job can be stopped from its page: `Actions`, `Stop`. It needs a login, like Edit and Delete. The same in the API is
-`POST /api/v1.0/<project id>/job/<job id>/stop`. The server can't reach the computer of the suite, so it puts
-`"stop": {"by": "<the user>"}` into the answers to the next heartbeats of this run, and the client ends the suite and reports
-`CANCELLED`. A client that can do it has `"can_stop": true` in its heartbeats, as perftrackerlib from 0.15.0, for the other ones
-the answer is 409. A job that is stale is cancelled at once, and its client is stopped if it reports again.
+A running job can be stopped from its page: `Actions`, `Stop`. It needs no login for now, only a confirmation. The same in the
+API is `POST /api/v1.0/<project id>/job/<job id>/stop`. The server can't reach the computer of the suite, so it puts
+`"stop": {"by": "<the user>"}` into the answers to the next heartbeats of this run (`somebody` without a login), and the client
+ends the suite and reports `CANCELLED`. A client that can do it has `"can_stop": true` in its heartbeats, as perftrackerlib from
+0.15.0, for the other ones the answer is 409. A job that is stale is cancelled at once, and its client is stopped if it reports
+again.
 
-`Actions`, `Pause` works in the same way: `POST /api/v1.0/<project id>/job/<job id>/pause`, then the answers to the heartbeats have
+`Actions`, `Pause` works in the same way, but needs a login: `POST /api/v1.0/<project id>/job/<job id>/pause`, then the answers to the heartbeats have
 `"pause": {"by": "<the user>"}` until `POST .../resume`. The suite finishes the test that runs now, because a frozen test has wrong
 results. Then it waits before the next one, sends heartbeats with the status `PAUSED`, and asks every 3 seconds if it can go on. A
 paused job has its locks, so the jobs that wait for its host still wait. The client must send `"can_pause": true`, as perftrackerlib
@@ -397,7 +398,7 @@ this token.
 - Set `ALLOWED_HOSTS` to the real host name(s)
 - The `perftracker` container gets at most 1 CPU and 2 GB of memory, so that it does not disturb tests on the same computer.
   For a server with many users set `PERFTRACKER_CPUS` and `PERFTRACKER_MEMORY` in `.env`
-- Editing and deleting of jobs, comparisons, problems and artifacts needs a login. Everything else does not: anybody who can
+- Editing and deleting of jobs, comparisons, problems and artifacts needs a login, and so does pausing a job. Everything else does not: anybody who can
   reach the server can view the results, upload new ones, also over an existing job or artifact if they know its uuid, and
   create comparisons and problems. So do not expose the server to the internet
 - A script signs in with `POST /api/v1.0/auth` and `{"action": "login", "encoded_email": "<base64>", "encoded_password": "<base64>"}`,

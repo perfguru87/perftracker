@@ -140,7 +140,12 @@ fn stop_a_job() {
     let asked = |a: R| a.ok().json()["stop"].clone();
     eq!(asked(r.beat(json!({"can_stop": true}))), null);
     eq!(pick(&r.status(), "can_stop stop_by"), [true, null]);
-    stop(&r).is(401);
+    // Everybody can stop a job, also without a login
+    let guest = Runner::new();
+    guest.beat(json!({"can_stop": true})).ok();
+    stop(&guest).ok();
+    eq!(guest.status()["stop_by"], "somebody");
+    eq!(asked(guest.beat(json!({"can_stop": true}))), {"by": "somebody"});
     r.t.login();
     r.t.get(&format!("/job/{}/stop", r.id())).is(405);
     r.t.post("/job/999999/stop", json!({})).is(404);

@@ -537,6 +537,10 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
             ok!(api.send(Method::POST, format!("{project}/problem/"), vec![], Some(fields.into())))
         }
         "pause_job" | "resume_job" | "stop_job" => {
+            // The API lets everybody stop a job, but an assistant must not do it without a user
+            if cx.user.is_none() {
+                return Ok(Err(NEEDS_USER.into()));
+            }
             let what = name.trim_end_matches("_job");
             ok!(api.send(Method::POST, format!("0/job/{job}/{what}"), vec![], None));
             let now = ok!(api.get("0/job/status/".into(), vec![("ids", job.to_string())]));
