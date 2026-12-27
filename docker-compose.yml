@@ -108,6 +108,9 @@ services:
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run compose/gen-env.sh to create .env}
       GF_ANALYTICS_REPORTING_ENABLED: "false"
+      # Everybody can view without a login, nginx asks PerfTracker who may do it. Only the admin can change something
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/perftracker.json
     volumes:
       - ./compose/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro

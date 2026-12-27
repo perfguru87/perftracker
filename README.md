@@ -68,7 +68,7 @@ All of them, except for the demo, start the same stack:
 |---|---|---|
 | http://localhost:8033/ | PerfTracker UI | |
 | http://localhost:8033/admin/ | PerfTracker admin panel | `admin`, `PERFTRACKER_ADMIN_PASSWORD` from `.env` |
-| http://localhost:8032/ or http://localhost:8033/grafana/ | Grafana | `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
+| http://localhost:8032/ or http://localhost:8033/grafana/ | Grafana | Not needed to view. To change something: `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
 | http://localhost:8031/vmui/ | VictoriaMetrics UI, available from the docker host only | |
 
 The first start creates the `.env` file with random passwords. The ports and the other settings are described in the
@@ -527,6 +527,8 @@ services:
 ```
 
 Uploading and viewing need no login by default, `APP__GEARS__PERFTRACKER__CONFIG__ALLOW_ANONYMOUS: "false"` changes it for all requests.
+Grafana follows the same rule: everybody can view its dashboards, or only those who are signed in to PerfTracker. Only the admin of Grafana can
+change them, with the button `Sign in` or on the page `/grafana/login`.
 
 ### Artifacts storage
 
