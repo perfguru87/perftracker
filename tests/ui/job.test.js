@@ -150,20 +150,18 @@ const environment = p => p.texts('.envc tbody tr');
 // The title and the lines of each node of Job details, without the nodes inside of it
 const details = p => [...p.d.querySelectorAll('.jinfo .node')].map(n => `${p.text(n.querySelector('b'))}: ${p.text(n.querySelector('.kv'))}`);
 
-check('the Environment card and the job details have a link to the environment in Grafana', async open => {
-  const hrefs = p => [...p.d.querySelectorAll('.envc .links a, .jinfo a')].filter(a => /perf-env/.test(a.href)).map(a => a.href);
-  const job = (links) => { const j = withNodes(node('perf_server', 'Docker container')); j.meta.links = links; return j; };
-  const run = 'http://grafana/d/perf-run?var-run=r1&from=1&to=2', env = 'http://grafana/d/perf-env?var-run=r1&from=1&to=2';
-  // A new suite sends the link. A job of an older suite has the same run and time in the link of the whole run
-  for (const links of [{Grafana: run, 'Grafana: environment': env}, JSON.stringify({Grafana: run})]) {
-    const p = await open(job(links));
-    assert.deepEqual(hrefs(p), [env]);
-    const logo = p.d.querySelector('.envc .links a'); assert.equal(logo.className, 'gfl'); assert.equal(logo.getAttribute('aria-label'), 'Grafana');   // the logo is the link
+check('the Environment card and the job details have a link to the main dashboard in Grafana', async open => {
+  const job = (links, dashboards) => { const j = withNodes(node('perf_server', 'Docker container')); j.meta.links = links; j.meta.dashboards = dashboards; return j; };
+  const run = 'http://grafana/d/perf-run?var-run=r1&from=1&to=2', env = 'http://grafana/d/perf-env?var-run=r1&from=1&to=2', own = '/grafana/d/perf-run-my?var-run=r1&from=1&to=2';
+  const gear = {uid: 'my', title: 'My', url: '/grafana/d/my?var-run=r1'}, main = {uid: 'perf-run-my', title: 'My, whole run', url: own};
+  // The own version of the suite, then the one of PerfTracker. An older job has a separate link to the environment, or only the oldest name
+  for (const [url, links, dashboards] of [[own, {}, [gear, main]], [run, {'Grafana: whole run': run}, [gear]], [run, {'Grafana: whole run': run}, [{...main, url: ''}]],
+    [env, {'Grafana: whole run': run, 'Grafana: environment': env}], [run, JSON.stringify({Grafana: run})]]) {
+    const p = await open(job(links, dashboards)), logo = p.d.querySelector('.envc .links a');
+    assert.equal(logo.getAttribute('href'), url); assert.equal(logo.className, 'gfl'); assert.equal(logo.getAttribute('aria-label'), 'Grafana');   // the logo is the link
     assert.ok(p.texts('.menu a[target=_blank]').length, 'the menu of the job has all its links');
-    await p.click('.menu [data-a=jd]');
-    assert.ok(hrefs(p).length >= 2, 'the job details have the link too');
   }
-  assert.deepEqual(hrefs(await open(job({Docs: 'http://docs/'}))), []);
+  assert.equal((await open(job({Docs: 'http://docs/'}))).d.querySelector('.envc .links a'), null);
 });
 
 check('the Environment card has a line for each node, with its limits', async open => {

@@ -54,6 +54,24 @@
         "sort": 0
       },
       {
+        "name": "board",
+        "label": "board",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "victoriametrics"
+        },
+        "refresh": 2,
+        "regex": "/dashboard=\"([^\"]+)\"/",
+        "query": {
+          "query": "query_result(label_match(last_over_time(perf_run{run=\"$run\"}[60d] offset -30d), \"dashboard\", \".+\") or label_set(label_mismatch(last_over_time(perf_run{run=\"$run\"}[60d] offset -30d), \"dashboard\", \".+\"), \"dashboard\", \"perf-run\"))",
+          "refId": "board"
+        },
+        "definition": "query_result(label_match(last_over_time(perf_run{run=\"$run\"}[60d] offset -30d), \"dashboard\", \".+\") or label_set(label_mismatch(last_over_time(perf_run{run=\"$run\"}[60d] offset -30d), \"dashboard\", \".+\"), \"dashboard\", \"perf-run\"))",
+        "sort": 7,
+        "hide": 2
+      },
+      {
         "name": "chart",
         "label": "Chart",
         "type": "query",
@@ -464,7 +482,7 @@
     {
       "id": 4,
       "type": "row",
-      "title": "Gears Server",
+      "title": "Gears server",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -4876,8 +4894,14 @@
     {
       "type": "link",
       "title": "Whole run",
-      "url": "/grafana/d/perf-run?var-run=$run&${comparison:queryparam}&from=$begin&to=$end",
-      "icon": "dashboard"
+      "icon": "dashboard",
+      "url": "/grafana/d/$board?var-run=$run&${comparison:queryparam}&from=$begin&to=$end"
+    },
+    {
+      "type": "link",
+      "title": "Results",
+      "icon": "dashboard",
+      "url": "/grafana/d/perf-results?var-run=$run&${comparison:queryparam}"
     }
   ]
 }
