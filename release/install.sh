@@ -180,7 +180,7 @@ main() {
     echo "PerfTracker is ready:"
     echo "  PerfTracker UI   http://$(address 80)/"
     echo "  Admin panel      http://$(address 80)/admin/  (admin, PERFTRACKER_ADMIN_PASSWORD in $dir/.env)"
-    echo "  Grafana          http://$(address 3000)/  (admin, GRAFANA_ADMIN_PASSWORD in $dir/.env)"
+    echo "  Grafana          http://$(address 3000)/  (no login to view; to change something: admin, GRAFANA_ADMIN_PASSWORD in $dir/.env)"
     bind=$(sed -n 's/^HTTP_BIND=//p' .env | tail -n 1)
     if [ "${bind:-127.0.0.1}" = 127.0.0.1 ]; then
         echo

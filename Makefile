@@ -33,7 +33,7 @@ urls: ## Print URLs of the running stack
 	@echo
 	@echo "  PerfTracker UI    http://localhost:$(call port,nginx,80)/"
 	@echo "  Admin panel       http://localhost:$(call port,nginx,80)/admin/  (admin, PERFTRACKER_ADMIN_PASSWORD in .env)"
-	@echo "  Grafana           http://localhost:$(call port,nginx,3000)/  (admin, GRAFANA_ADMIN_PASSWORD in .env)"
+	@echo "  Grafana           http://localhost:$(call port,nginx,3000)/  (no login to view; to change something: admin, GRAFANA_ADMIN_PASSWORD in .env)"
 	@echo "                    http://localhost:$(call port,nginx,80)/grafana/  (the same)"
 	@echo "  VictoriaMetrics   http://localhost:$(call port,victoriametrics,8428)/vmui/"
 	@echo

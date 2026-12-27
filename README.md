@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.13 (current):
+Version 1.0.0-alpha.14 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -43,7 +43,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.13 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.14 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -68,7 +68,7 @@ All of them, except for the demo, start the same stack:
 |---|---|---|
 | http://localhost:8033/ | PerfTracker UI | |
 | http://localhost:8033/admin/ | PerfTracker admin panel | `admin`, `PERFTRACKER_ADMIN_PASSWORD` from `.env` |
-| http://localhost:8032/ or http://localhost:8033/grafana/ | Grafana | `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
+| http://localhost:8032/ or http://localhost:8033/grafana/ | Grafana | Not needed to view. To change something: `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
 | http://localhost:8031/vmui/ | VictoriaMetrics UI, available from the docker host only | |
 
 The first start creates the `.env` file with random passwords. The ports and the other settings are described in the
@@ -527,6 +527,8 @@ services:
 ```
 
 Uploading and viewing need no login by default, `APP__GEARS__PERFTRACKER__CONFIG__ALLOW_ANONYMOUS: "false"` changes it for all requests.
+Grafana follows the same rule: everybody can view its dashboards, or only those who are signed in to PerfTracker. Only the admin of Grafana can
+change them, with the button `Sign in` or on the page `/grafana/login`.
 
 ### Artifacts storage
 
@@ -665,8 +667,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.13
-git push origin v1.0.0-alpha.13
+git tag v1.0.0-alpha.14
+git push origin v1.0.0-alpha.14
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -677,4 +679,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.13` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.14` and see `dist`.
