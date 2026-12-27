@@ -6,6 +6,11 @@ location = /grafana {
     return 302 /grafana/;
 }
 
+# The dashboard of the environment is a part of the one of the whole run now. Old jobs have links to it
+location ~ ^/grafana/d/perf-env(/|$) {
+    return 302 /grafana/d/perf-run$is_args$args;
+}
+
 location /grafana/ {
     proxy_pass $grafana;
 

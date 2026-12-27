@@ -27,8 +27,9 @@ use crate::web::Cx;
 use crate::{job, obj, usage};
 
 const FOLDER: &str = "perftracker-suites";
-/// The dashboards of `PerfTracker` itself, from `compose/grafana/dashboards`
-const OWN: [&str; 4] = ["perftracker", "perf-run", "perf-chart", "perf-env"];
+/// The dashboards of `PerfTracker` itself, from `compose/grafana/dashboards`. `perf-env` was one until 1.0.0-alpha.12, the
+/// links to it in old jobs lead to `perf-run`, see `compose/nginx/grafana.inc`
+const OWN: [&str; 5] = ["perftracker", "perf-run", "perf-chart", "perf-results", "perf-env"];
 /// The uploads need no login
 const MAX_SIZE: usize = 1024 * 1024;
 const MAX_COUNT: u64 = 200;

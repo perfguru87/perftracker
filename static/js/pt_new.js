@@ -810,9 +810,12 @@ function withHosts(env) {
       ram_mb: h.ram_gb ? Math.round(h.ram_gb * 1024) : null, disk_gb: h.storage_tb ? Math.round(h.storage_tb * 1000) : null, disk_iops: null, disk_mbps: null, params: e.params, links: '',   // the parameters of the run stay at the top
       hw_chassis: h.model || h.ram_info ? {model: [h.vendor, h.model].filter(Boolean).join(' '), ram_info: h.ram_info} : null, hw_node: h.id, children: [{...e, hw_node: null, params: null}]}; });
 }
-// The dashboard of Grafana with the load of each node and the used part of its limits. A job of an older suite has only
-// the link to the dashboard of the whole run, the same run and time are in it
-const envGf = j => { const l = object(j.links), u = l['Grafana: environment'] || (isUrl(l.Grafana) && /\/d\/perf-run\b/.test(l.Grafana) ? l.Grafana.replace('/d/perf-run', '/d/perf-env') : ''); return isUrl(u) ? u : ''; };
+// The main dashboard of Grafana, with the load of each node and the used part of its limits: the own version of the suite,
+// or the one of PerfTracker. Jobs before perftrackerlib 0.20.0 have a separate link to the environment, it leads there too
+const envGf = j => {
+  const l = object(j.links), own = dashLinks((j.dashboards || []).filter(d => /^perf-run-/.test(d.uid)))[0]; if (own) return own[1];
+  return [l['Grafana: environment'], l['Grafana: whole run'], /\/d\/perf-run\b/.test(l.Grafana) ? l.Grafana : ''].find(u => isUrl(u)) || '';
+};
 const envGfLink = (j, text, cls = '') => { const u = envGf(j); return u ? `<a href="${esc(u)}" ${cls ? `class="${cls}" aria-label="Grafana"` : ''} target="_blank" rel="noopener noreferrer" title="Open the load of the client, the server and the database in Grafana, with the used part of their limits: it shows which of them is saturated">${text}</a>` : ''; };
 /* ---- The card Environment: what each node may use, and what it used while the job ran ---- */
 const MB = 1048576, cpuN = x => `${about(x)} CPU`, bytes = x => x >= 2 ** 30 ? `${+(x / 2 ** 30).toFixed(1)} GB` : `${Math.round(x / MB)} MB`, perSec = x => x >= 1e6 ? `${+(x / 1e6).toFixed(1)} MB/sec` : `${Math.round(x / 1e3)} KB/sec`;
