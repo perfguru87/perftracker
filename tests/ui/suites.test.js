@@ -66,15 +66,15 @@ test('a comparison says what has changed between the checks', async t => {
 });
 
 const ago = h => new Date(Date.now() - h * 3600e3).toISOString();
-const suite = more => ({id: 4, project: {id: 1, name: 'Project'}, name: 'orders <i>', title: 'T', profile: {name: 'small'}, host: 'lab-1', host_id: 2, about: '8 CPUs, 16 GB', runs: 6, full: 4, last: ago(1), last_job: 9, status: {name: 'ABORTED'}, job: {id: 7, end: ago(30)}, report: report(), ...more});
+const suite = more => ({id: 4, project: {id: 1, name: 'Project'}, name: 'orders <i>', title: 'T', profile: {name: 'small'}, host: 'lab-1', host_id: 2, about: '8 CPUs, 16 GB', runs: 6, main: 4, last: ago(1), last_job: 9, status: {name: 'ABORTED'}, job: {id: 7, end: ago(30)}, report: report(), ...more});
 
 test('all suites: the checks, the latest and the typical problem', async t => {
   const typical = problem({kind: 'typical', check: 1, history: 'dddp', since: {job: 5, ver: ''}, open: false}), empty = suite({id: 5, name: 'new', profile: null, host: '', host_id: null, about: '', job: undefined, report: undefined, status: IDLE});
   const p = await openJob(t, makeJob(), {boot: {page: 'suites'}, suites: {suites: [suite({report: report({problems: [problem(), typical]})}), empty], total: 2, per_page: 50}});
   assert.deepEqual(p.texts('.sus th'), ['#', 'Suite', 'Env profile', 'Verdicts', 'Latest problem', 'Typical problem', 'Charts to decide', 'Lines with expectations', 'Verdicts from']);
   const [a, b] = p.rows();
-  assert.deepEqual(a, ['1', 'orders <i>6 runs, 4 full', 'smalllab-1, 8 CPUs, 16 GB', 'CESDWNLThe last run, #9, ended early', 'Write group: Datasince #7', 'Write group: Errors3 of 4 runs', '1', '50%', '#71 day ago']);
-  assert.deepEqual(b.slice(1, 4), ['new6 runs, 4 full', 'No profileHost not known', 'No full run yet']);
+  assert.deepEqual(a, ['1', 'orders <i>6 runs, 4 main', 'smalllab-1, 8 CPUs, 16 GB', 'CESDWNLThe last run, #9, ended early', 'Write group: Datasince #7', 'Write group: Errors3 of 4 runs', '1', '50%', '#71 day ago']);
+  assert.deepEqual(b.slice(1, 4), ['new6 runs, 4 main', 'No profileHost not known', 'No results yet']);
   assert.equal(p.d.querySelector('.sus tbody a[href*="check="]').getAttribute('href'), '/1/job/7#check=3.Write%20group'); assert.deepEqual(p.errors, []);
 });
 
@@ -82,14 +82,44 @@ test('the page of a suite: problems with their history, charts, coverage and run
   const line = more => ({group: 'Write group', tag: 'Write, 8 workers', metrics: 'ms', less_better: true, axis: 3, unit: 'events', answers: 'pppdeme', expects: true, expected: 'flat, within 10%', from: '1000 events', to: '2000 events', points: 2, texts: ['', '', '', '40 ms', '', '', ''],
     load: [{what: 'CPU', op: '<', bound: 50, unit: '%', guard: false, answer: 'p', value: 31, because: 'Writes wait'}], history: ['pppdeme'], values: [40, 30], noise: .02, problem: null, ratio: 1.33, ...more});
   const lines = [line(), line({tag: 'Read', group: 'Read group', answers: 'epeeeee', expects: false, expected: '', load: [], ratio: 1, noise: null, texts: ['', '', '', '', '', '', '']})];
-  const run = (id, more) => ({id, title: `Run ${id}`, product_ver: 'v2', end: ago(40), duration: 60, tests_total: 5, tests_errors: 0, status: IDLE, full: true, ...more});
-  const data = {...suite(), others: [{id: 12, profile: {name: 'large'}, host: 'lab-2', about: '', runs: 1, job: 11}], lines, history: [run(7, {strip: 'pppdeme', noise: {jobs: [6], typical: .013}}), run(6, {strip: 'ppppeme', noise: {jobs: [], typical: null}}), run(5, {full: false})]};
+  const run = (id, more) => ({id, title: `Run ${id}`, product_ver: 'v2', end: ago(40), duration: 60, tests_total: 5, tests_errors: 0, status: IDLE, main: true, ...more});
+  const data = {...suite(), others: [{id: 12, profile: {name: 'large'}, host: 'lab-2', about: '', runs: 1, job: 11}], lines, history: [run(7, {strip: 'pppdeme', noise: {jobs: [6], typical: .013}}), run(6, {strip: 'ppppeme', noise: {jobs: [], typical: null}}), run(5, {main: false})]};
   const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: data}), body = () => p.text(p.d.querySelector('.page'));
   assert.deepEqual(p.texts('.tabsr button'), ['Problems, 1 chart to decide', 'Charts 2', 'Coverage', 'Runs 6']);
   assert.ok(body().includes('Decide in job #7') && body().includes('Compare job #7 with #11')); assert.equal(p.text(p.d.querySelector('td .vds')), '✓✓✓✕');   // the newest is on the right
   await p.click('[data-a=tab][data-x=charts]'); assert.ok(body().includes('+33%') && body().includes('CPU < 50 %: OK, 31 %'), body());
   await p.click('[data-a=sf][data-x=e]'); assert.deepEqual(p.texts('.sul .nm'), ['Read']);
   await p.click('[data-a=tab][data-x=cover]'); assert.ok(body().includes('Charts that expect nothing 1 of 2') && body().includes('Connections is expected, but the run has not measured it'), body());
-  await p.click('[data-a=tab][data-x=runs]'); assert.deepEqual(p.rows().map(r => r.slice(3, 5)), [['CESDWNL', '1.3%'], ['CESDWNL', 'not known'], ['Not a full run', '']]);
+  await p.click('[data-a=tab][data-x=runs]'); assert.deepEqual(p.rows().map(r => r.slice(3, 5)), [['CESDWNL', '1.3%'], ['CESDWNL', 'not known'], ['Too few tests', '']]);
   assert.deepEqual(p.errors, []);
+});
+
+const stop = more => ({group: 'G', title: 'Create <i>, rate', tag: 'Create, 64 workers', from: 8, to: 64, gain: 1.137, latency: 6.45, unit: 'worker', ...more});
+const scaling = {tests: 34, usual: {from: 8, to: 64, unit: 'worker', tests: 28, gain: 1.1, latency: 6.7}, stops: [stop(), ...Array(28).fill(stop({gain: .95, latency: null}))]};
+
+test('a job says where more workers stop to help, also without a problem', async t => {
+  const none = report({strip: 'epeeeee', problems: [], to_decide: 0, scaling}), p = await openJob(t, makeJob({id: 7}), {verdicts: {7: none}}), said = p.text(p.d.querySelector('.vscale'));
+  assert.ok(said.includes('Throughput stops growing after 8 workersin 28 of 34 tests'), said);
+  assert.ok(said.includes('With 64 workers the throughput is +10%, and the latency is 6.7 times as high, in a typical test. 1 more test stops at another number'), said);
+  assert.ok(said.includes('so it can be the limit too') && said.includes('Create <i>, rate8 workers+14% with 64×6.5') && said.includes('−5% with 64'), said);
+  assert.ok(p.texts('.vst .va').includes('? Concurrency: stops after 8 workers'));
+  const list = await openJob(t, makeJob({id: 7}), {list: [], verdicts: {7: none}}); assert.equal(list.text(list.d.querySelector('[data-go="/1/job/7"]').cells[3]), 'CESDWNLStops scaling after 8 workers');
+  const sure = await openJob(t, makeJob({id: 7}), {verdicts: {7: {...none, strip: 'ppeeeee'}}}); assert.ok(sure.text(sure.d.querySelector('.vscale')).includes('The load client had room'));
+  const unsure = await openJob(t, makeJob({id: 7}), {verdicts: {7: {...none, strip: 'npeeeee'}}}); assert.ok(unsure.text(unsure.d.querySelector('.vscale')).includes('Some checks of the load client or of the computer have failed'));
+  const quiet = await openJob(t, makeJob({id: 7}), {verdicts: {7: report({scaling: {tests: 3, usual: null, stops: []}})}}); assert.equal(quiet.d.querySelector('.vscale'), null);
+  assert.deepEqual(p.errors, []);
+});
+
+test('a run that broke is told first and once', async t => {
+  const broken = problem({kind: 'broken', check: 1, text: 'from this test, at 2000 events, 141 results have errors, in 141 charts'}), p = await openJob(t, makeJob({id: 7}), {verdicts: {7: report({problems: [broken, problem()], scaling})}});
+  assert.deepEqual([...p.d.querySelectorAll('.vsay')].map(e => p.text(e.querySelector('b'))), ['The run broke', 'Throughput stops growing after 8 workers', 'Write group: Data']);
+  assert.ok(p.text(p.d.querySelector('.vsay')).includes('141 results have errors, in 141 charts')); assert.ok(p.d.querySelector('.vsay [data-x="bug.0"]'));
+  await p.click('[data-a=vo]'); assert.equal([...p.d.querySelectorAll('.vsay b')].filter(b => p.text(b) === 'The run broke').length, 1);
+  assert.deepEqual(p.errors, []);
+});
+
+test('the verdicts say if the charts have no limits', async t => {
+  const said = async more => p1((await openJob(t, makeJob({id: 7}), {verdicts: {7: report(more)}}))), p1 = p => p.text(p.d.querySelector('.vcard'));
+  assert.ok((await said({limits: 0})).includes('The suite sets no limits: OK in Start and Data means only that the shape is as expected'));
+  assert.ok((await said({limits: 1})).includes('3 of 4 charts have no limit')); assert.ok(!(await said({limits: 4})).includes('no limit'));
 });

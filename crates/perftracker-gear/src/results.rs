@@ -5,7 +5,7 @@
 //! Flavour : one of them, a line of a chart. It has the same tag in all jobs
 //! X axis  : the categories of the tests
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -111,6 +111,7 @@ struct Row {
     threshold: Option<f64>,
     strict: bool,
     tolerance: Option<f64>,
+    score_limit: Option<f64>,
     style: Option<sea_orm::JsonValue>,
     speedup: Option<sea_orm::JsonValue>,
     expectations: Option<sea_orm::JsonValue>,
@@ -139,6 +140,7 @@ async fn rows<R: DBRunner>(q: Q<'_, R>, cond: Condition) -> Res<Vec<Row>> {
             T::Threshold,
             T::Strict,
             T::Tolerance,
+            T::ScoreLimit,
             T::Style,
             T::Speedup,
             T::Expectations,
@@ -158,7 +160,7 @@ async fn rows<R: DBRunner>(q: Q<'_, R>, cond: Condition) -> Res<Vec<Row>> {
 /// The result of one test in one job
 #[derive(Debug, Clone)]
 pub struct Cell {
-    id: i32,
+    pub id: i32,
     /// None if it is not known: JSON and Excel have no infinite numbers
     pub score: Option<f64>,
     /// In %
@@ -172,9 +174,14 @@ pub struct Cell {
     pub not_valid: Vec<String>,
     /// As the suite has sent them
     pub expectations: Option<sea_orm::JsonValue>,
+    /// It is one of the results after the run broke, see `mark_broken`
+    pub broken: bool,
 }
 
 impl Cell {
+    pub fn is_bad(&self) -> bool {
+        self.failed || self.errors > 0
+    }
     fn new(t: &Row, log_errors: Option<i64>) -> Self {
         let score = t.avg_score.filter(|s| s.is_finite() && (t.status == "SUCCESS" || *s != 0.0));
         let deviation = match (score, t.avg_dev) {
@@ -193,6 +200,7 @@ impl Cell {
             verdicts,
             not_valid,
             expectations: t.expectations.clone(),
+            broken: false,
         }
     }
     fn json(&self) -> J {
@@ -267,7 +275,7 @@ pub struct Flavour {
 }
 
 pub struct Family {
-    title: String,
+    pub title: String,
     pub group: String,
     pub metrics: String,
     pub less_better: bool,
@@ -278,9 +286,52 @@ pub struct Family {
     pub x_unit: String,
 }
 
+/// So many lines must end with errors: a few of them can be a problem of their operation
+const BREAK_LINES: usize = 10;
+/// Such a part of the results after the break has errors
+const BREAK_PART: f64 = 0.8;
+/// So many good results in a row mean that the run was alive
+const BREAK_GAP: usize = 5;
+
+/// Where the run broke: from this result to the end most of them have errors. `bad` are the results in the order of the run
+fn break_at(bad: &[bool]) -> Option<usize> {
+    let (mut found, mut count, mut good) = (None, 0, 0);
+    for (n, is_bad) in bad.iter().enumerate().rev() {
+        if !is_bad {
+            good += 1;
+            if good > BREAK_GAP {
+                break;
+            }
+            continue;
+        }
+        (count, good) = (count + 1, 0);
+        if count as f64 >= BREAK_PART * (bad.len() - n) as f64 {
+            found = Some(n);
+        }
+    }
+    found
+}
+
+/// A server that has died gives errors in all tests after that. This is one problem and not a hundred of them, and these results
+/// say nothing about the speed
+fn mark_broken(families: &mut [Family], job: usize) {
+    let lines = families.iter().flat_map(|f| &f.flavours).enumerate();
+    let mut all: Vec<(i32, bool, usize)> =
+        lines.flat_map(|(n, f)| f.cells[job].iter().flatten().map(move |c| (c.id, c.is_bad(), n))).collect();
+    all.sort_unstable();
+    let Some(at) = break_at(&all.iter().map(|c| c.1).collect::<Vec<_>>()) else { return };
+    let lines: HashSet<usize> = all[at..].iter().filter(|c| c.1).map(|c| c.2).collect();
+    if lines.len() < BREAK_LINES {
+        return;
+    }
+    let first = all[at].0;
+    let cells = families.iter_mut().flat_map(|f| &mut f.flavours).flat_map(|f| f.cells[job].iter_mut().flatten());
+    cells.filter(|c| c.id >= first && c.is_bad()).for_each(|c| c.broken = true);
+}
+
 /// None is a point without a result, or with a result that says nothing about the product
 pub fn scores(line: &[Option<Cell>]) -> Vec<Option<f64>> {
-    line.iter().map(|c| c.as_ref().filter(|c| !c.failed && c.not_valid.is_empty()).and_then(|c| c.score)).collect()
+    line.iter().map(|c| c.as_ref().filter(|c| !c.failed && !c.broken && c.not_valid.is_empty()).and_then(|c| c.score)).collect()
 }
 
 /// What the expectations of the results of a line say together
@@ -366,7 +417,8 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
                     cells: vec![],
                 });
                 let cell = Cell::new(&t, logs.as_ref().and_then(|l| l.count(job, t.begin, t.end)));
-                flavour.expected[n] = Expected { growth: t.expected, threshold: t.threshold, strict: t.strict, tolerance: t.tolerance };
+                flavour.expected[n] =
+                    Expected { growth: t.expected, threshold: t.threshold, strict: t.strict, tolerance: t.tolerance, limit: t.score_limit };
                 flavour.style = t.style.or(flavour.style.take());
                 flavour.speedup[n] = t.speedup;
                 let own = &mut flavour.tests[n];
@@ -411,7 +463,11 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
         (family.x, family.numbers, family.x_unit) = (x.categories, x.numbers, x.unit);
         family
     };
-    Ok(heavy(|| list.into_iter().map(build).collect()))
+    Ok(heavy(|| {
+        let mut families: Vec<Family> = list.into_iter().map(build).collect();
+        (0..jobs.len()).for_each(|job| mark_broken(&mut families, job));
+        families
+    }))
 }
 
 pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp: i32) -> Res<J> {
@@ -434,7 +490,7 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
             }
             let cells = v.cells.iter().map(|line| J::List(line.iter().map(|c| c.as_ref().map(Cell::json).into()).collect())).collect();
             let expected = v.expected.iter().zip(&v.cells).map(|(e, line)| {
-                let errors: Vec<bool> = line.iter().map(|c| c.as_ref().is_some_and(|c| c.failed || c.errors > 0)).collect();
+                let errors: Vec<bool> = line.iter().map(|c| c.as_ref().is_some_and(Cell::is_bad)).collect();
                 growth::check(e, f.less_better, f.numbers.as_deref(), &scores(line), &errors)
             });
             let expected = J::List(expected.collect());
@@ -526,6 +582,18 @@ mod tests {
     fn split(tag: &str) -> (String, String, i64, String) {
         let t = split_tag(tag);
         (t.title, t.name, t.number, t.unit)
+    }
+
+    #[test]
+    fn the_run_broke() {
+        let at = |text: &str| break_at(&text.bytes().map(|b| b == b'x').collect::<Vec<_>>());
+        assert_eq!(at("....xxxx"), Some(4));
+        assert_eq!(at("....xxx.xx"), Some(4)); // a result or two can be good
+        assert_eq!(at("..x......xxxxxxxxxxxxxxxxxxxxxxxxxxxx"), Some(9)); // an earlier error is another problem
+        assert_eq!(at("xxx......"), None); // it is alive again
+        assert_eq!(at("x.x.x.x.x."), None);
+        assert_eq!(at("xxxx"), Some(0));
+        assert_eq!(at(""), None);
     }
 
     #[test]

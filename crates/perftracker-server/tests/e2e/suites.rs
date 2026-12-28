@@ -208,22 +208,129 @@ fn the_page_of_a_suite() {
     let s = S::new();
     let first = s.run("1", FLAT, json!({}));
     let full = s.run("2", SLOW, json!({}));
-    // It has ended early, so the verdicts are from the run before it
-    let early = s.run("3", FLAT, json!({}));
+    // A short check does not say how the product behaves with much data
+    let short = s.run(
+        "3",
+        FLAT,
+        json!({"tests": [{"tag": "Read", "group": "Orders", "category": "1000 events", "metrics": "ms", "scores": [100]}]}),
+    );
+    // It has ended early, but it has almost all tests
+    let early = s.run("3", SLOW, json!({}));
     s.t.exec(&format!("UPDATE perftracker_jobmodel SET status = 'ABORTED' WHERE id = {early}"));
     let large = s.run("2", FLAT, json!({"env_profile": {"name": "large", "cpus": 8}}));
     let d = s.t.json(&format!("/suite/{first}"));
-    eq!(pick(&d, "id name host about runs full last_job"), [first, "orders", "lab-1", "8 CPUs, 16 GB", 3, 2, early]);
-    eq!(d["job"]["id"], full);
+    eq!(pick(&d, "id name host about runs main last_job"), [first, "orders", "lab-1", "8 CPUs, 16 GB", 4, 3, early]);
+    eq!(pick(&d["job"], "id"), [early]);
+    eq!(d["job"]["status"]["name"], "ABORTED");
     eq!(pick(only(&d["others"]), "id job"), [large, large]);
-    eq!(each(&d["history"], "id"), [early, full, first]);
-    eq!(each(&d["history"], "full"), [false, true, true]);
+    eq!(each(&d["history"], "id"), [early, short, full, first]);
+    eq!(each(&d["history"], "main"), [true, false, true, true]);
     eq!(
         pick(only(&d["lines"]), "group tag expects answers history values from to points"),
-        ["Orders", "Read", true, "eppdeee", ["eppdeee", "epppeee"], [160.0, 100.0], "1000 events", "6000 events", 6]
+        ["Orders", "Read", true, "eppdeee", ["eppdeee", "eppdeee", "epppeee"], [160.0, 160.0, 100.0], "1000 events", "6000 events", 6]
     );
     s.t.get("/suite/999999").is(404);
     for page in ["~/suite/".to_owned(), format!("~/suite/{first}")] {
         s.t.get(&page).ok();
     }
+}
+
+/// Lines of three points, one after another as the suite runs them. `bad` says which results have errors, by the point and the line
+fn grid(lines: usize, bad: impl Fn(usize, usize) -> bool) -> Value {
+    let one = |x: usize, n: usize| {
+        json!({"tag": format!("Read {n}"), "group": format!("G{n}"), "category": format!("{} events", 1000 * (x + 1)), "metrics": "ms",
+               "less_better": true, "scores": [if bad(x, n) { 0 } else { 100 }], "errors": i32::from(bad(x, n)),
+               "expected": {"growth": "flat"}, "seq_num": x * lines + n})
+    };
+    (0..3).flat_map(|x| (0..lines).map(move |n| (x, n))).map(|(x, n)| one(x, n)).collect()
+}
+
+#[test]
+fn a_run_that_broke_is_one_problem() {
+    let s = S::new();
+    // The server has died at the last point, in the test 2
+    let job = s.run("1", FLAT, json!({"tests": grid(12, |x, n| x == 2 && n >= 2)}));
+    let v = s.verdict(job);
+    eq!(pick(&v, "strip to_decide lines"), ["edpeeee", 1, 12]);
+    eq!(
+        pick(only(&v["problems"]), "kind group tag text open"),
+        ["broken", "G2", "Read 2", "from this test, at 3000 events, 10 results have errors, in 10 charts", true]
+    );
+    eq!(v["groups"][5]["strip"], "eppeeee");
+    eq!(s.t.json("/home/summary/")["undecided"], [{"job": job, "project": s.t.project, "charts": 1}]);
+    // The zero of a broken result is not a slow one, and it is still in the data
+    let line = s.t.json(&format!("/results/?jobs={job}"))["groups"][5]["flavours"][0].clone();
+    eq!([&line["expected"][0]["out"], &line["expected"][0]["tolerated"], &line["cells"][0][2][3]], [json!([]), json!([]), json!(1)]);
+    // The decision about the first test is about all of them
+    let tests = json!([{"job": job, "group": "G2", "tag": "Read 2"}]);
+    s.t.post("/problem/", json!({"kind": "bug", "title": "It dies", "description": "", "links": [], "tests": tests})).ok();
+    eq!(s.verdict(job)["to_decide"], 0);
+    // A few lines with errors are problems of their operations, and so are errors in the middle of a run. One is decided already
+    eq!(s.verdict(s.run("2", FLAT, json!({"tests": grid(12, |x, n| x == 2 && n >= 9)})))["to_decide"], 3);
+    eq!(s.verdict(s.run("3", FLAT, json!({"tests": grid(12, |x, _| x == 1)})))["to_decide"], 11);
+}
+
+#[test]
+fn where_more_workers_stop_to_help() {
+    let s = S::new();
+    let test = |name: &str, workers: i64, score: f64, more: Value| {
+        merge(
+            json!({"tag": format!("{name}, {workers} worker{}", if workers == 1 { "" } else { "s" }), "group": name, "category": "1000 events",
+                     "scores": [score], "metrics": "tasks/sec"}),
+            more,
+        )
+    };
+    let time = |workers: i64, score: f64| test("Create, latency", workers, score, json!({"metrics": "ms", "less_better": true}));
+    let tests = json!([
+        test("Create, rate", 1, 100.0, json!({})),
+        test("Create, rate", 8, 500.0, json!({})),
+        test("Create, rate", 64, 550.0, json!({})),
+        time(1, 1.0),
+        time(8, 2.0),
+        time(64, 12.0),
+        test("Read, rate", 1, 100.0, json!({})),
+        test("Read, rate", 8, 700.0, json!({})),
+        test("Read, rate", 64, 4000.0, json!({})),
+    ]);
+    let v = s.verdict(s.run("1", FLAT, json!({"tests": tests})));
+    // It is told, but it is not a problem that waits for a decision
+    eq!(pick(&v, "strip to_decide limits"), ["epeeeee", 0, 0]);
+    eq!(v["scaling"]["tests"], 2);
+    eq!(pick(&v["scaling"]["usual"], "from to unit tests gain latency"), [8, 64, "worker", 1, 1.1, 6.0]);
+    eq!(pick(only(&v["scaling"]["stops"]), "title from to"), ["Create, rate", 8, 64]);
+    eq!(s.verdict(s.run("1", FLAT, json!({})))["scaling"], null);
+}
+
+#[test]
+fn a_limit_of_the_suite() {
+    let s = S::new();
+    let job = |limit: Value| {
+        let one = |x: i64| {
+            json!({"tag": "Read", "group": "Orders", "category": format!("{x} events"), "metrics": "ms", "less_better": true,
+                                  "scores": [22000], "expected": {"growth": "flat", "limit": limit}})
+        };
+        s.verdict(s.run("1", FLAT, json!({"tests": [one(1000), one(2000), one(3000)]})))
+    };
+    eq!(pick(&job(Value::Null), "strip limits"), ["eppeeee", 0]);
+    let v = job(json!(50));
+    eq!(pick(&v, "strip limits"), ["epdeeee", 1]);
+    eq!(only(&v["problems"])["text"], "22000 ms at 3000 events, expected at most 50. 3 of 3 points are out of the zone");
+}
+
+#[test]
+fn the_worst_load_is_told() {
+    let s = S::new();
+    let job = |op: &str, bound: i64, values: [i64; 3]| {
+        let is_fine = |v: i64| if op == "=" { v == bound } else { (v > bound) == (op == ">") };
+        let one = |(n, v): (usize, i64)| {
+            let load = json!({"what": "Temporary files", "op": op, "bound": bound, "unit": "B/s", "value": v,
+                              "verdict": if is_fine(v) { "proved" } else { "disproved" }});
+            json!({"tag": "Read", "group": "Orders", "category": format!("{} events", 1000 * (n + 1)), "scores": [5], "expectations": [load]})
+        };
+        let tests: Vec<Value> = values.into_iter().enumerate().map(one).collect();
+        only(&s.verdict(s.run("1", FLAT, json!({"tests": tests})))["problems"])["text"].clone()
+    };
+    eq!(job("=", 0, [0, 28, 3]), "Temporary files is 28 B/s, expected = 0 B/s");
+    eq!(job("<", 10, [5, 28, 30]), "Temporary files is 30 B/s, expected < 10 B/s");
+    eq!(job(">", 10, [50, 8, 3]), "Temporary files is 3 B/s, expected > 10 B/s");
 }

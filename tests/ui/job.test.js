@@ -756,7 +756,7 @@ check('the results preview shows the problems, also without the expected range',
   assert.deepEqual([...p.d.querySelectorAll('.sc')].map(c => c.matches('.bad')), [true, true, true, false]);
   await p.filter('p'); assert.equal(p.cards().length, 1);
   const ok = await open(makeJob({expected: {Read: fine}}));
-  assert.deepEqual(ok.texts('.sc .chs'), ['No problems', 'No problems', 'No problems', 'As expected']);
+  assert.deepEqual(ok.texts('.sc .chs'), ['No problems', 'No problems', 'No problems', 'Shape as expected']);
 });
 
 check('a chart with points out of the zone has only the border that they crossed, dashed', async open => {
@@ -807,7 +807,7 @@ check('a moment that is bad for many charts can be about the environment', async
 check('the points that are tolerated are not a problem, and the card tells about them', async open => {
   const calm = {...zoneOfTest(150, 250, []), tolerance: 5, tolerated: [0]}, p = await open(makeJob({expected: {'Write, 1 worker': calm}}));
   assert.deepEqual(p.filters(), ['All 4', 'To check 0']); assert.equal(p.d.querySelectorAll('.sc.bad').length, 0);
-  assert.equal(p.texts('.sc .chs')[0], 'As expected'); assert.match(p.d.querySelector('.sc .chs .v').title, /^Out of the expected zone, but not a problem: 100 at 1,000 events\./);
+  assert.equal(p.texts('.sc .chs')[0], 'Shape as expected'); assert.match(p.d.querySelector('.sc .chs .v').title, /still be slow\.\nOut of the expected zone, but not a problem: 100 at 1,000 events\./);
   await p.click('.sc [data-a=full]'); assert.match(p.texts('.zrs tbody tr')[0], /1 point out, tolerated/);
 });
 
@@ -943,4 +943,18 @@ check('the job says what the expectations of the suite about the load of the tes
 check('a job without expectations has no line and no filter for them', async open => {
   const p = await open(makeJob());
   assert.equal(p.d.querySelector('.evs'), null); assert.deepEqual(p.filters(), ['All 4', 'To check 0']);
+});
+
+check('only a number of the suite makes a chart as expected, a shape is told as a shape', async open => {
+  const chips = async e => (await open(makeJob({expected: {Read: e}}))).texts('.sc .chs')[3], flat = zoneOfTest(0, 900, []);
+  assert.equal(await chips(flat), 'Shape as expected'); assert.equal(await chips({...flat, limit: 900, limit_side: 'at most'}), 'As expected');
+  assert.equal(await chips(zoneOfTest(null, 900, [], 'below-900', 0)), 'As expected');
+  const p = await open(makeJob({expected: {Read: {...flat, limit: 900, limit_side: 'at most'}}})); assert.match(p.texts('.sc .sd')[3], /flat, within 20%, at most 900/);
+});
+
+check('the number of a card is the last result without errors', async open => {
+  const job = makeJob(), f = job.groups[0].flavours[0], cells = f.cells[0], good = cells[0][1]; cells[1] = [...cells[1]]; cells[1][1] = 0; cells[1][3] = 5;
+  const p = await open(job), card = p.d.querySelector('.sc'); assert.equal(p.text(card.querySelector('.big')), String(good));
+  assert.match(p.text(card.querySelector('.sco')), /at 1,000 events/); assert.match(p.text(card.querySelector('.chs')), /1 result with errors/); assert.doesNotMatch(p.text(card), /−100%/);
+  cells[0] = [...cells[0]]; cells[0][3] = 1; const all = await open(job); assert.equal(all.text(all.d.querySelector('.sc .big')), '0.00');  // all have errors: the last one
 });

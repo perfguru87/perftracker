@@ -178,6 +178,7 @@ pub fn new(uuid: Uuid, seq_num: i32, job_id: i32) -> Model {
         threshold: None,
         strict: false,
         tolerance: None,
+        score_limit: None,
         style: None,
         speedup: None,
         expectations: None,
@@ -268,7 +269,8 @@ pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
     t.attribs = j.dict("attribs")?.dumps();
     t.less_better = j.bool("less_better").unwrap_or(false);
     let expected = growth::parse(&t.tag, data.get("expected"))?;
-    (t.expected, t.threshold, t.strict, t.tolerance) = (expected.growth, expected.threshold, expected.strict, expected.tolerance);
+    (t.threshold, t.strict, t.tolerance, t.score_limit) = (expected.threshold, expected.strict, expected.tolerance, expected.limit);
+    t.expected = expected.growth;
     t.style = charts::style(&t.tag, data.get("style"))?.as_ref().map(Into::into);
     t.speedup = growth::parse_speedup(&t.tag, data.get("speedup"))?.as_ref().map(Into::into);
     t.expectations = crate::expectations::parse(&t.tag, data.get("expectations"))?.as_ref().map(Into::into);
@@ -458,7 +460,7 @@ fn all_fields(t: &Model, nested: bool) -> Dict {
         "group" => &t.group, "description" => &t.description, "scores" => &t.scores, "scores_rejected" => t.scores_rejected,
         "deviations" => &t.deviations, "deviations_rejected" => t.deviations_rejected, "samples" => t.samples, "category" => &t.category,
         "metrics" => &t.metrics, "links" => &t.links, "attribs" => &t.attribs, "less_better" => t.less_better,
-        "expected" => growth::json(&t.expected, t.threshold, t.strict, t.tolerance),
+        "expected" => growth::json(&t.expected, t.threshold, t.strict, t.tolerance, t.score_limit),
         "style" => t.style.as_ref().map(J::from), "speedup" => t.speedup.as_ref().map(J::from),
         "expectations" => t.expectations.as_ref().map(J::from), "errors" => t.errors,
         "warnings" => t.warnings, "begin" => t.begin.as_ref().map(time_drf), "end" => t.end.as_ref().map(time_drf), "loops" => t.loops,

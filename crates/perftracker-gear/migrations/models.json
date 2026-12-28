@@ -2298,6 +2298,15 @@
     "blank": true
    },
    {
+    "name": "score_limit",
+    "column": "score_limit",
+    "type": "FloatField",
+    "verbose": "limit",
+    "help": "The worst result that is still fine, in the units of the chart. The other settings check only the shape of the chart",
+    "null": true,
+    "blank": true
+   },
+   {
     "name": "style",
     "column": "style",
     "type": "JSONField",
