@@ -3,26 +3,28 @@ use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use chrono::{Duration, NaiveDate};
-use sea_orm::{ColumnTrait, Condition, FromQueryResult, Order, QuerySelect};
+use chrono::Duration;
+use sea_orm::{ColumnTrait, Condition, Order};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
 use crate::db::{Q, all_of, in_select, int4};
-use crate::entity::{comparison, host, job, lock, lock_host, regression};
+use crate::entity::{comparison, host, job, lock, lock_host, problem, regression};
 use crate::error::Res;
 use crate::job::{self as jobs, ABORTED, ALIVE, CANCELLED, STALE};
-use crate::py::{self, J, Time};
-use crate::{hosts, locks, regression as regr};
+use crate::py::{self, J, Time, time_drf};
+use crate::{env_node, hosts, locks, obj, problem as problems, regression as regr, results};
 
-pub const RECENT_DAYS: usize = 7;
-pub const ACTIVITY_DAYS: usize = 14;
+/// The jobs on the chart of the hosts, and the ones that can need attention
+const RECENT_DAYS: i64 = 7;
 /// A regression without new jobs for this time is not shown
 const REGRESSION_DAYS: i64 = 30;
 /// The calculation reads all tests of a regression
-const REGRESSIONS_MAX: u64 = 10;
+const REGRESSIONS_MAX: usize = 10;
 const ATTENTION_MAX: usize = 10;
 const LATEST_MAX: u64 = 8;
+/// The check of the results reads all tests of a job
+const CHECKED_MAX: usize = 10;
 
 /// The summaries of the regressions, and until when they are kept
 pub type Cache = HashMap<i32, (Instant, Summary)>;
@@ -32,7 +34,6 @@ pub struct Summary {
     pub total: usize,
     pub degraded: usize,
     degraded_much: usize,
-    pub improved: usize,
     worst: String,
     worst_percent: i128,
 }
@@ -47,22 +48,27 @@ pub struct Attention {
     pub since: Option<Time>,
 }
 
-pub struct Day {
-    pub day: NaiveDate,
-    pub total: i64,
-    pub problems: i64,
+/// The charts of a job with a problem that nobody has decided about
+struct Undecided {
+    job: job::Model,
+    charts: usize,
+    total: usize,
 }
 
 pub struct Home {
-    pub running: Vec<job::Model>,
-    pub latest_jobs: Vec<job::Model>,
-    pub latest_comparisons: Vec<comparison::Model>,
-    pub activity: Vec<Day>,
-    pub regressions: Vec<(regression::Model, job::Model, Summary)>,
-    pub hosts_count: usize,
-    pub hosts_locked: usize,
-    pub attention: Vec<Attention>,
-    pub attention_count: usize,
+    running: usize,
+    latest_jobs: Vec<job::Model>,
+    latest_comparisons: Vec<comparison::Model>,
+    /// The jobs of the last days by their computers: (id of the registered host, name, numbers in `recent`)
+    hosts: Vec<(Option<i32>, String, Vec<usize>)>,
+    recent: Vec<job::Model>,
+    undecided: Vec<Undecided>,
+    bugs: Vec<problem::Model>,
+    bugs_count: i64,
+    regressions: Vec<(regression::Model, job::Model, Summary)>,
+    regressions_count: usize,
+    attention: Vec<Attention>,
+    attention_count: usize,
 }
 
 fn plural(count: impl Into<i64>, noun: &str) -> String {
@@ -85,7 +91,6 @@ async fn summary<R: DBRunner>(app: &App, q: Q<'_, R>, id: i32) -> Res<Summary> {
         total: view.groups.iter().map(|g| g.1.len()).sum(),
         degraded: count(&["pt_regr_neg", "pt_regr_neg2"]),
         degraded_much: count(&["pt_regr_neg2"]),
-        improved: count(&["pt_regr_pos", "pt_regr_pos2"]),
         ..Default::default()
     };
     if let Some(worst) = view.groups.iter().flat_map(|g| &g.1).reduce(|a, b| if b.ratio < a.ratio { b } else { a }) {
@@ -99,20 +104,6 @@ async fn summary<R: DBRunner>(app: &App, q: Q<'_, R>, id: i32) -> Res<Summary> {
     Ok(ret)
 }
 
-/// What the charts need from the jobs of the last days
-#[derive(FromQueryResult)]
-struct Recent {
-    id: i32,
-    end: Option<Time>,
-    status: String,
-    heartbeat: Option<Time>,
-    tests_errors: i32,
-    project_id: i32,
-    suite_name: String,
-    title: String,
-    env_profile: Option<sea_orm::JsonValue>,
-}
-
 impl Home {
     pub async fn load<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64) -> Res<Home> {
         use job::Column as C;
@@ -122,9 +113,9 @@ impl Home {
             let cond = all_of().add(C::Deleted.eq(false));
             if project != 0 { cond.add(C::ProjectId.eq(int4(project))) } else { cond }
         };
-        let alive = || all_of().add(C::Status.is_in(jobs::BEGUN)).add(C::Heartbeat.gt(edge)).add(C::Heartbeat.is_not_null());
-        let running = q.all::<job::Entity>(jobs().add(alive()), &[(C::Id, Order::Desc)]).await?;
+        let is_alive = |j: &job::Model| ALIVE.contains(&j.status.as_str()) && j.heartbeat.is_some_and(|h| h > edge);
         // A job that waits for a lock is not running, and it has not ended
+        let is_running = |j: &job::Model| is_alive(j) && jobs::BEGUN.contains(&j.status.as_str());
         let not_alive = Condition::any().add(C::Status.is_not_in(ALIVE)).add(C::Heartbeat.is_null()).add(C::Heartbeat.lte(edge));
         let latest_jobs = q
             .find::<job::Entity>(jobs().add(not_alive))
@@ -145,60 +136,69 @@ impl Home {
             .all(q.run)
             .await?;
 
-        let today = py::local(&now).date_naive();
-        let first_day = today - Duration::days(ACTIVITY_DAYS as i64 - 1);
-        let recent: Vec<Recent> = q
-            .models::<job::Entity, _>(jobs().add(C::End.gte(py::day_begin(first_day))), |s| {
-                s.columns([C::Id, C::End, C::Status, C::Heartbeat, C::TestsErrors, C::ProjectId, C::SuiteName, C::Title, C::EnvProfile])
-                    .into_model()
-            })
-            .await?;
-        let is_alive = |j: &Recent| ALIVE.contains(&j.status.as_str()) && j.heartbeat.is_some_and(|h| h > edge);
-
-        let mut activity: Vec<Day> =
-            (0..ACTIVITY_DAYS as i64).map(|n| Day { day: first_day + Duration::days(n), total: 0, problems: 0 }).collect();
-        for j in &recent {
-            let Some(end) = &j.end else { continue };
-            let Some(day) = activity.iter_mut().find(|d| d.day == py::local(end).date_naive()) else { continue };
-            day.total += 1;
-            day.problems += i64::from(j.status == ABORTED || j.tests_errors > 0 || (ALIVE.contains(&j.status.as_str()) && !is_alive(j)));
-        }
+        let since = now - Duration::days(RECENT_DAYS);
+        let alive = all_of().add(C::Status.is_in(ALIVE)).add(C::Heartbeat.gt(edge));
+        let cond = jobs().add(Condition::any().add(C::End.gte(since)).add(alive));
+        let recent = q.all::<job::Entity>(cond, &[(C::Id, Order::Desc)]).await?;
+        let running = recent.iter().filter(|j| is_running(j)).count();
 
         // A cancelled run says nothing about the state, so the previous one counts
-        let since = now - Duration::days(RECENT_DAYS as i64);
-        let mut finished: Vec<&Recent> =
+        let mut finished: Vec<&job::Model> =
             recent.iter().filter(|j| j.end.is_some_and(|end| end >= since) && !is_alive(j) && j.status != CANCELLED).collect();
         finished.sort_by_key(|j| Reverse((j.end, j.id)));
         let mut kinds = HashSet::new();
         // The same suite with other limits is another test: its success says nothing about this one
-        let profile = |j: &Recent| j.env_profile.as_ref().and_then(|p| p["name"].as_str()).unwrap_or_default().to_owned();
+        let profile = |j: &job::Model| j.env_profile.as_ref().and_then(|p| p["name"].as_str()).unwrap_or_default().to_owned();
         finished.retain(|j| kinds.insert((j.project_id, &j.suite_name, &j.title, profile(j))));
-        let bad: Vec<i64> = finished
-            .iter()
-            .filter(|j| j.tests_errors != 0 || (j.status == ABORTED || ALIVE.contains(&j.status.as_str())))
-            .map(|j| j.id.into())
-            .collect();
-        let problem_jobs = jobs::by_ids(q, 0, &bad).await?;
+        let is_bad = |j: &&&job::Model| j.tests_errors != 0 || j.status == ABORTED || ALIVE.contains(&j.status.as_str());
+        let bad: Vec<job::Model> = finished.iter().filter(is_bad).map(|j| (*j).clone()).collect();
+        let checked: Vec<job::Model> = finished.iter().filter(|j| j.tests_total > 0).take(CHECKED_MAX).map(|j| (*j).clone()).collect();
+        let found = crate::suites::undecided(app, q, project, &checked).await?;
+        let waiting = checked.into_iter().zip(found).filter(|(_, (charts, _))| *charts > 0);
+        let waiting = waiting.map(|(job, (charts, total))| Undecided { job, charts, total }).collect();
 
-        let regressions = Self::regressions(app, q, project, now).await?;
-        let list = hosts::visible(q, project).await?;
-        let locked: Vec<i32> = list.iter().filter_map(|h| h.locked_by_id).collect();
-        let cond = all_of().add(lock::Column::Id.is_in(locked)).add(lock::Column::Deleted.eq(false));
-        let active: HashSet<i32> = q.all::<lock::Entity>(cond, &[]).await?.iter().filter(|l| locks::is_active(l)).map(|l| l.id).collect();
-        let hosts_locked = list.iter().filter(|h| h.locked_by_id.is_some_and(|l| active.contains(&l))).count();
-
+        let hosts = Self::hosts(app, q, &recent).await?;
+        let (regressions, regressions_count) = Self::regressions(app, q, project, now).await?;
+        let (bugs, bugs_count) = problems::open_bugs(q, project).await?;
         let mut ret = Home {
             running,
             latest_jobs,
             latest_comparisons,
-            activity,
+            hosts,
+            recent,
+            undecided: waiting,
+            bugs,
+            bugs_count,
             regressions,
-            hosts_count: list.len(),
-            hosts_locked,
+            regressions_count,
             attention: vec![],
             attention_count: 0,
         };
-        ret.add_attention(q, project, now, &problem_jobs, &list).await?;
+        ret.add_attention(q, project, now, &bad, &hosts::visible(q, project).await?).await?;
+        Ok(ret)
+    }
+
+    /// The computers of the jobs, the one with the newest job first. The jobs without an environment are the last, under an empty name
+    async fn hosts<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model]) -> Res<Vec<(Option<i32>, String, Vec<usize>)>> {
+        let ids: Vec<i32> = jobs.iter().map(|j| j.id).collect();
+        let nodes = env_node::of_jobs(q, &ids, true).await?;
+        let known: HashMap<i32, String> = hosts::visible(q, 0).await?.into_iter().map(|h| (h.id, h.name)).collect();
+        let mut ret: Vec<(Option<i32>, String, Vec<usize>)> = vec![];
+        for (n, job) in jobs.iter().enumerate() {
+            for node in nodes.get(&job.id).into_iter().flatten() {
+                let host = node.hw_node_id.and_then(|id| Some((id, known.get(&id)?)));
+                let (id, name) = host.map_or_else(|| (None, results::host_name(app, node)), |(id, name)| (Some(id), name.clone()));
+                match ret.iter_mut().find(|h| if id.is_some() { h.0 == id } else { h.0.is_none() && h.1 == name }) {
+                    Some(h) if h.2.last() == Some(&n) => {}
+                    Some(h) => h.2.push(n),
+                    None => ret.push((id, name, vec![n])),
+                }
+            }
+        }
+        let unknown: Vec<usize> = (0..jobs.len()).filter(|n| !nodes.contains_key(&jobs[*n].id)).collect();
+        if !unknown.is_empty() {
+            ret.push((None, String::new(), unknown));
+        }
         Ok(ret)
     }
 
@@ -207,7 +207,7 @@ impl Home {
         q: Q<'_, R>,
         project: i64,
         now: Time,
-    ) -> Res<Vec<(regression::Model, job::Model, Summary)>> {
+    ) -> Res<(Vec<(regression::Model, job::Model, Summary)>, usize)> {
         use regression::Column as C;
         let recent = all_of().add(job::Column::End.gte(now - Duration::days(REGRESSION_DAYS)));
         let mut cond = all_of().add(C::Deleted.eq(false)).add(in_select(C::LastJobId, q.select::<job::Entity>(job::Column::Id, recent)));
@@ -220,13 +220,14 @@ impl Home {
         let mut list: Vec<(regression::Model, job::Model)> =
             all.into_iter().filter_map(|r| Some((r.last_job_id.and_then(|id| last.remove(&id))?, r))).map(|(j, r)| (r, j)).collect();
         list.sort_by_key(|(_, j)| Reverse(j.end));
-        list.truncate(REGRESSIONS_MAX as usize);
+        let count = list.len();
+        list.truncate(REGRESSIONS_MAX);
         let mut ret = vec![];
         for (r, j) in list {
             let s = summary(app, q, r.id).await?;
             ret.push((r, j, s));
         }
-        Ok(ret)
+        Ok((ret, count))
     }
 
     async fn add_attention<R: DBRunner>(
@@ -256,6 +257,21 @@ impl Home {
                 title: format!("#{} {}", job.id, job.title),
                 reason: reasons.join("; "),
                 since: job.end,
+            });
+        }
+        for u in &self.undecided {
+            let url = format!("/{}/job/{}", u.job.project_id, u.job.id);
+            // Errors are a problem of the charts too: the job is in the list only once
+            if items.iter().any(|i: &Attention| i.url == url) {
+                continue;
+            }
+            items.push(Attention {
+                critical: false,
+                kind: "Results",
+                url,
+                title: format!("#{} {}", u.job.id, u.job.title),
+                reason: format!("{} of {} not as expected, nobody has decided why", u.charts, plural(u.total as i64, "chart")),
+                since: u.job.end,
             });
         }
         for (r, last, s) in self.regressions.iter().filter(|r| r.2.degraded > 0) {
@@ -301,17 +317,39 @@ impl Home {
         Ok(())
     }
 
-    pub fn activity_max(&self) -> i64 {
-        self.activity.iter().map(|d| d.total).max().unwrap_or(0)
+    pub fn json(&self) -> J {
+        let at = |t: &Option<Time>| J::from(t.as_ref().map(time_drf));
+        let job = |j: &job::Model| {
+            obj! {
+                "id" => j.id, "project" => j.project_id, "title" => &j.title, "status" => jobs::status_json(j), "begin" => at(&j.begin),
+                "end" => at(&j.end), "tests_total" => j.tests_total, "tests_errors" => j.tests_errors,
+            }
+        };
+        let hosts = self.hosts.iter().map(|(id, name, list)| {
+            let list = list.iter().map(|n| job(&self.recent[*n])).collect();
+            obj! {"id" => *id, "name" => name, "jobs" => J::List(list)}
+        });
+        let attention = self.attention.iter().map(|a| {
+            obj! {
+                "critical" => a.critical, "kind" => a.kind, "url" => &a.url, "title" => &a.title, "reason" => &a.reason,
+                "since" => at(&a.since),
+            }
+        });
+        let bugs = self.bugs.iter().map(|p| {
+            obj! {"id" => p.id, "project" => p.project_id, "title" => &p.title, "created" => time_drf(&p.created)}
+        });
+        let comparisons = self.latest_comparisons.iter().map(|c| {
+            obj! {"id" => c.id, "project" => c.project_id, "title" => &c.title, "updated" => time_drf(&c.updated)}
+        });
+        let undecided = self.undecided.iter().map(|u| obj! {"job" => u.job.id, "project" => u.job.project_id, "charts" => u.charts as i64});
+        obj! {
+            "running" => self.running as i64, "undecided" => J::List(undecided.collect()), "bugs_count" => self.bugs_count,
+            "regressions" => self.regressions_count as i64,
+            "degraded" => self.regressions.iter().filter(|r| r.2.degraded > 0).count() as i64,
+            "days" => RECENT_DAYS, "hosts" => J::List(hosts.collect()),
+            "attention" => J::List(attention.collect()), "attention_count" => self.attention_count as i64,
+            "bugs" => J::List(bugs.collect()), "comparisons" => J::List(comparisons.collect()),
+            "jobs" => J::List(self.latest_jobs.iter().map(job).collect()),
+        }
     }
-    /// The jobs of the last days, and of the same time before them
-    pub fn counts(&self) -> (i64, i64) {
-        let sum = |days: &[Day]| days.iter().map(|d| d.total).sum();
-        let edge = self.activity.len() - RECENT_DAYS;
-        (sum(&self.activity[edge..]), sum(&self.activity[edge - RECENT_DAYS..edge]))
-    }
-}
-
-pub fn status_text(job: &job::Model) -> String {
-    J::dumps(&jobs::status_json(job))
 }

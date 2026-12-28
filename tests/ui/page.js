@@ -15,6 +15,11 @@ export const running = current_test => ({...IDLE, name: 'RUNNING', heartbeat_age
 // The load of the environment is job.usage, see noUsage: a job has none until a test sets it
 export const noUsage = () => ({begin: 0, end: 600, step: 200, nodes: {}, vm: {}, host: {}, message: 'The job has no metrics'});
 // expected: {tag: {growth, threshold, low, high, out}}, titles: [[title, names of the flavours, metrics, less is better]] are other groups
+// What the server says about `expectations` of a test: the counts, and the failed checks of the test itself
+const guards = t => (t.expectations || []).filter(e => e.guard && e.verdict === 'disproved').map(e => `${e.what} ${e.value}, expected ${e.op} ${e.bound}`);
+const verdicts = t => { const e = t.expectations || [], c = {proved: 0, disproved: 0, not_measured: 0, not_valid: 0}; if (!e.length) return null; if (guards(t).length) return {...c, not_valid: 1};
+  for (const x of e) { if (x.verdict === 'not_measured') c.not_measured++; else if (x.verdict === 'disproved') c.disproved++; else if (!x.guard) c.proved++; } return c; };
+const sum = l => l.reduce((a, c) => { for (const k in a) a[k] += c ? c[k] : 0; return a; }, {proved: 0, disproved: 0, not_measured: 0, not_valid: 0});
 export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs = {}, output = [], expected = {}, titles} = {}) {
   const x = ['1000 events', '2000 events'], tests = [], groups = [];
   for (const [title, names, metrics, less] of titles || [['Write', ['1 worker', '8 workers', '64 workers'], 'events/sec', false], ['Read', [''], 'ms, p95', true]]) {
@@ -22,8 +27,10 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs
       flavours: names.map(name => ({name, tag: [title, name].filter(Boolean).join(', '), grafana: [''], expected: [expected[[title, name].filter(Boolean).join(', ')] || null], cells: [x.map(category => {
         const n = tests.length + 1, t = {id: n, tag: [title, name].filter(Boolean).join(', '), group: `${title} group`, category, metrics,
           score: 100 * n, status: 'SUCCESS', errors: 0, log_errors: 0, begin: at(n * 20), end: at(n * 20 + 10), ...change[n]};
-        tests.push(t); return [t.id, t.score, 0, t.errors, +(t.status === 'FAILED'), t.log_errors];
+        tests.push(t); return [t.id, t.score, 0, t.errors, +(t.status === 'FAILED'), t.log_errors, verdicts(t), guards(t)];
       })]}))});
+    // As the server counts them: of each line, and below of the whole job
+    for (const f of groups[groups.length - 1].flavours) f.expectations = [sum(f.cells[0].map(c => c[6]))];
   }
   const failed = tests.filter(t => t.errors || t.status === 'FAILED').length, files = {};
   for (const [n, list] of Object.entries(logs)) tests[n - 1].logs = list.map(({text, ...a}, k) => { const uuid = `log-${n}-${k}`; files[uuid] = text;
@@ -31,14 +38,14 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs
   const info = {id, title: `Job ${id}`, status, suite_name: 'suite', suite_ver: '1', product_name: 'product', product_ver: '2', begin: at(0), end: at(600),
     upload: at(600), duration: 600, tests_total: tests.length, tests_completed: tests.length, tests_errors: failed, cmdline: ''};
   return {tests, groups, files, usage: noUsage(), output: output.map(([stream, text], n) => [n, stream, at(n), text]), meta: {...info, project: {id: 1, name: 'Project'}, log_errors: logErrors, env_node: [], artifacts: [], links: {}},
-    row: {...info, project: 1, env: [], params: []}};
+    row: {...info, project: 1, env: [], params: [], expectations: {...sum(groups.flatMap(g => g.flavours.map(f => f.expectations[0]))), no_expectation: groups.flatMap(g => g.flavours).filter(f => !f.expected[0] && !tests.some(t => t.tag === f.tag && t.expectations)).length}}};
 }
 
 const settle = () => new Promise(r => setTimeout(r, 20));
 
 // comparison: {id, title, jobs: [the other jobs], dashboards} opens the page of a comparison of the job with these jobs instead
 // list: [more jobs] opens the list of jobs with the job and these jobs instead
-export async function openJob(t, job, {hash = '', baseline, comparison, list, boot: boot1 = {}} = {}) {
+export async function openJob(t, job, {hash = '', baseline, comparison, list, home, suites, suite, verdicts: verdicts1, boot: boot1 = {}} = {}) {
   let page = {}; const errors = [], asked = [], sent = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
   let jobs = all;
   const answer = path => {
@@ -57,6 +64,9 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, bo
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
       ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards})};
     if (path.startsWith('/problem/')) return {problems: []};
+    if (home && path === '/home/summary/') return home;
+    if (path.startsWith('/verdicts/')) return verdicts1 || {};
+    if (suites && path.startsWith('/suite/?')) return suites; if (suite && path.startsWith('/suite/')) return suite;
     if (path.startsWith('/comparison/')) return {data: []};
     if (list && path.startsWith('/job/?')) return {data: [job, ...list].map(j => ({...j.meta, env_node: []})), recordsFiltered: list.length + 1};
     if (list && path.startsWith('/hw_lock/timeline/')) return {hosts: [], locks: []};

@@ -10,13 +10,13 @@ fn menu() {
     let links = find(r#"<a href="([^"]*)"[^>]*>([^<]*)(?:<b class="ptn-run" id="ptn_run" hidden></b>)?</a>"#, nav);
     eq!(find(r#">([^<]*)<b class="ptn-run""#, nav), [["Jobs"]]);
     let names: Vec<_> = links.iter().map(|l| l[1].trim()).collect();
-    eq!(names, ["Home", "Jobs", "Comparisons", "Regressions", "Problems", "Test Infrastructure"]);
+    eq!(names, ["Home", "Suites", "Jobs", "Comparisons", "Regressions", "Problems", "Test Infrastructure"]);
     for link in &links {
         let page = t.get(&format!("!{}", link[0])).ok().text();
         eq!(find(r#"<a href="([^"]*)" aria-current="page">([^<]*)(?:<b[^>]*></b>)?</a>"#, &page), [[link[0], link[1].trim()]]);
     }
     eq!(t.get("!/").is(302).header("location"), "/1/home/");
-    t.get("~/home/").ok().has("There are no jobs yet");
+    t.get("~/home/").ok().has("/static/js/pt_new.js").hasnt("bootstrap");
     // The old skin is no longer there
     t.get("~/job/?skin=classic").ok().has("/static/js/pt_new.js").hasnt("Classic");
     t.get("!/redirect/").ok();
@@ -60,17 +60,16 @@ fn lists_of_a_project() {
     }
 }
 
-/// The titles of the tiles with their numbers, and what needs attention
+/// The numbers of the home page, and what needs attention
 fn home(t: &T, project: i64) -> (Value, Value) {
-    let page = t.get(&format!("!/{project}/home/")).ok().text();
-    let tiles = find(r"tile_title'>([^<]*)</div>\s*<div class='pt_home_tile_value'>\s*(\d+)", &page);
-    let number = |name: &str| tiles.iter().find(|x| x[0] == name).unwrap()[1].parse::<i64>().unwrap();
-    let list = find(r"<td class='pt_nowrap pt_home_(critical|warning)'>.*?</span>\s*(.*?)</td>\s*<td><a href='[^']*'>(.*?)</a>", &page);
-    let bars: i64 = find1(r"title='[^':]*: \d+ jobs?, (\d+) with problems'", &page).iter().map(|n| n.parse::<i64>().unwrap()).sum();
+    let d = t.json(&format!("!/api/v1.0/{project}/home/summary/"));
+    let list = |key: &str| d[key].as_array().unwrap().clone();
+    let jobs: usize = list("hosts").iter().map(|h| h["jobs"].as_array().unwrap().len()).sum();
+    let charts: i64 = list("undecided").iter().map(|u| u["charts"].as_i64().unwrap()).sum();
+    let attention = list("attention").iter().map(|a| json!([a["critical"], a["kind"], a["title"]])).collect::<Vec<_>>();
     (
-        json!({"attention": number("Needs attention"), "running": number("Running now"), "recent": number("Jobs in 7 days"),
-            "free": number("Free hosts"), "bars": bars}),
-        json!(list),
+        json!({"attention": d["attention_count"], "running": d["running"], "bugs": d["bugs_count"], "charts": charts, "on_hosts": jobs}),
+        json!(attention),
     )
 }
 
@@ -83,14 +82,14 @@ fn run(t: &T, title: &str, hours_ago: i64, errors: i32) -> i64 {
 fn home_page() {
     let t = T::new();
     run(&t, "Old", 24 * 8, 1);
-    eq!(home(&t, t.project), [{"attention": 0, "running": 0, "recent": 0, "free": 0, "bars": 1}, []]); // two weeks are in the chart
+    eq!(home(&t, t.project), [{"attention": 0, "running": 0, "bugs": 0, "charts": 0, "on_hosts": 0}, []]);
     t.exec("UPDATE perftracker_jobmodel SET \"end\" = \"begin\", deleted = true");
     // Only the latest run of a job counts
     run(&t, "My job", 5, 1);
     run(&t, "Other job", 4, 0);
     let failed = run(&t, "Other job", 3, 2);
     run(&t, "My job", 2, 0);
-    eq!(home(&t, t.project), [{"attention": 1, "running": 0, "recent": 4, "free": 0, "bars": 2}, [["critical", "Job", format!("#{failed} Other job")]]]);
+    eq!(home(&t, t.project), [{"attention": 1, "running": 0, "bugs": 0, "charts": 1, "on_hosts": 4}, [[true, "Job", format!("#{failed} Other job")]]]);
     let (_, other) = t.add_project("Other project");
     eq!((&home(&t, other).0["attention"], &home(&t, 0).0["attention"]), [0, 1]);
 }
@@ -116,7 +115,7 @@ fn home_page_and_live_jobs() {
         t.post(&format!("/job/{}/heartbeat", uuid()), json!({"session": uuid(), "title": "Live job", "status": status})).ok();
         t.exec(&format!("UPDATE perftracker_jobmodel SET heartbeat = {}", quote(&time(-seconds))));
         let (tiles, _) = home(&t, t.project);
-        same(pick(&tiles, "running attention bars"), json!([running, problems, problems]), status);
+        same(pick(&tiles, "running attention"), json!([running, problems]), status);
     }
 }
 
@@ -141,13 +140,38 @@ fn everything_on_the_pages_is_from_this_server() {
 fn home_page_and_locks() {
     let t = T::new();
     let host = t.add_host("s1", json!({}));
-    eq!(home(&t, t.project).0["free"], 1);
     let lock = t.add_lock(&[host], json!({"title": "Mine", "planned_dur_hrs": 2, "begin": time(-3600)}));
     t.apply_lock(lock);
-    let (tiles, list) = home(&t, t.project);
-    eq!((&tiles["free"], list), [0, []]);
+    eq!(home(&t, t.project).1, []);
     t.exec(&format!("UPDATE perftracker_hwfarmnodelockmodel SET \"begin\" = {}", quote(&time(-6 * 3600))));
-    eq!(home(&t, t.project).1, [["warning", "Host lock", "Mine"]]);
+    eq!(home(&t, t.project).1, [[false, "Host lock", "Mine"]]);
+}
+
+/// A chart out of its zone waits until somebody decides about it. An open decision is for the next runs too
+#[test]
+fn home_page_and_decisions() {
+    let t = T::new();
+    t.login();
+    let run = |hours: i64, last: i32| {
+        let at = |hours: i64| time(-3600 * hours).replace(' ', "T");
+        let test = |n: usize, score: i32| json!({"tag": "read", "group": "disk", "category": format!("{n} rows"), "scores": [score], "less_better": true, "expected": {"growth": "flat"}});
+        let tests: Vec<_> = [100, 100, 100, last].iter().enumerate().map(|(n, score)| test(n + 1, *score)).collect();
+        t.job(json!({"begin": at(hours + 1), "end": at(hours), "tests": tests, "env_nodes": [{"name": "s1", "uuid": uuid()}]}))
+    };
+    run(9, 100);
+    eq!(home(&t, t.project), [{"attention": 0, "running": 0, "bugs": 0, "charts": 0, "on_hosts": 1}, []]);
+    let job = run(8, 900);
+    let (numbers, list) = home(&t, t.project);
+    eq!(pick(&numbers, "charts on_hosts"), [1, 2]);
+    assert!(list.as_array().unwrap().iter().any(|a| a[1] == "Results"), "{list}");
+    let problem =
+        t.post("/problem/", json!({"title": "slow", "kind": "bug", "tests": [{"job": job, "group": "disk", "tag": "read"}]})).ok().json();
+    eq!(pick(&home(&t, t.project).0, "charts bugs"), [0, 1]);
+    run(7, 900);
+    eq!(home(&t, t.project).0["charts"], 0);
+    // The bug is fixed, but the result is still bad
+    t.patch(&format!("/problem/{}", problem["id"]), json!({"status": "closed"})).ok();
+    eq!(pick(&home(&t, t.project).0, "charts bugs"), [1, 0]);
 }
 
 #[test]

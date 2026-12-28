@@ -248,7 +248,7 @@ fn pause_and_resume_a_job() {
     eq!(pick(&r.status(), "name eta can_pause can_stop pause_by"), ["PAUSED", null, true, true, by]);
     eq!(pick(&r.t.json("/job/status/"), "running waiting"), [1, 0]);
     eq!(r.t.count("runlockmodel"), 1);
-    r.t.get("!/0/home/").ok().has("My job");
+    eq!(r.t.json("!/api/v1.0/0/home/summary/")["running"], 1);
     // The server forgets nothing in a restart. A silent job can be resumed, and cannot be paused
     r.t.start(&[]);
     r.silence(20);
@@ -447,6 +447,21 @@ fn live_results() {
     let job = r.t.json(&format!("/job/{}", r.id()));
     eq!(pick(&job, "tests_total tests_errors duration"), [1, 0, 3600]);
     eq!(r.t.sql("SELECT scores FROM perftracker_testmodel"), [["[1]"]]);
+}
+
+#[test]
+fn live_expectations() {
+    // The suite knows the load of a test only after its round: the result comes first, the verdict later
+    let r = Runner::new();
+    let e = |value: Value, verdict: &str| json!([{"what": "Disk reads", "op": "<", "bound": 500, "unit": "iops", "because": "it is cached", "guard": false, "value": value, "verdict": verdict}]);
+    r.beat(json!({})).ok();
+    let test = a_test("1", json!({}));
+    r.patch(json!([merge(test.clone(), json!({"expectations": e(Value::Null, "not_measured")}))])).ok();
+    let counts = |r: &Runner| r.t.json(&format!("/results/?jobs={}", r.id()))["jobs"][0]["expectations"].clone();
+    eq!(counts(&r), {"proved": 0, "disproved": 0, "not_measured": 1, "not_valid": 0, "no_expectation": 0});
+    r.patch(json!([merge(test.clone(), json!({"expectations": e(json!(12.5), "proved")}))])).ok();
+    eq!(counts(&r), {"proved": 1, "disproved": 0, "not_measured": 0, "not_valid": 0, "no_expectation": 0});
+    eq!(r.t.sql("SELECT count(*) FROM perftracker_testmodel"), [[1]]);
 }
 
 #[test]

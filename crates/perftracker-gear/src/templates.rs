@@ -1,5 +1,5 @@
 //! The pages that the server renders. They were made from the templates of PerfTracker 0.5
-use chrono::{Datelike, Months, NaiveDate, Timelike};
+use chrono::{Datelike, Timelike};
 use minijinja::value::Value;
 use minijinja::{AutoEscape, Environment, Output, State, UndefinedBehavior};
 
@@ -54,7 +54,6 @@ impl Templates {
         env.add_template("admin/message.html", include_str!("../templates/admin/message.html"))?;
         env.add_template("_nav.html", include_str!("../templates/_nav.html"))?;
         env.add_template("404.html", include_str!("../templates/404.html"))?;
-        env.add_template("home.html", include_str!("../templates/home.html"))?;
         env.add_template("page.html", include_str!("../templates/page.html"))?;
         env.add_template("regression_all.html", include_str!("../templates/regression_all.html"))?;
         env.add_template("regression_id.html", include_str!("../templates/regression_id.html"))?;
@@ -93,42 +92,6 @@ pub fn script(value: &J) -> String {
     value.dumps().replace('<', "\\u003C").replace('>', "\\u003E").replace('&', "\\u0026").replace('\'', "\\u0027")
 }
 
-/// `timesince` of Django: '2 weeks, 3 days'
-pub fn since(time: Option<&Time>) -> String {
-    time.map_or_else(String::new, |t| time_between(t, &py::now()))
-}
-
-fn time_between(from: &Time, now: &Time) -> String {
-    const NBSP: char = '\u{a0}';
-    let zero = format!("0{NBSP}minutes");
-    if (*now - *from).num_seconds() <= 0 {
-        return zero;
-    }
-    let mut months = (now.year() - from.year()) * 12 + now.month() as i32 - from.month() as i32;
-    if (from.day(), from.time()) > (now.day(), now.time()) {
-        months -= 1;
-    }
-    let months = months.max(0) as u32;
-    let mut start = from.checked_add_months(Months::new(months)).unwrap_or(**from);
-    if months > 0 && (start.month(), start.day()) == (2, 29) {
-        start -= chrono::Duration::days(1); // for Django February always has 28 days
-    }
-    let mut rest = (**now - start).num_seconds();
-    let mut parts = vec![("year", i64::from(months / 12)), ("month", i64::from(months % 12))];
-    for (name, secs) in [("week", 7 * 86400), ("day", 86400), ("hour", 3600), ("minute", 60)] {
-        parts.push((name, rest / secs));
-        rest %= secs;
-    }
-    let shown: Vec<String> = parts
-        .iter()
-        .skip_while(|p| p.1 == 0)
-        .take(2)
-        .take_while(|p| p.1 != 0)
-        .map(|(name, n)| format!("{n}{NBSP}{name}{}", if *n == 1 { "" } else { "s" }))
-        .collect();
-    if shown.is_empty() { zero } else { shown.join(", ") }
-}
-
 /// 'April 30, 2024, 10:05 a.m.'
 pub fn full_date(time: &Time) -> String {
     const MONTHS: [&str; 12] = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
@@ -142,11 +105,6 @@ pub fn full_date(time: &Time) -> String {
         }
     };
     format!("{} {}, {}, {clock}", MONTHS[t.month0() as usize], t.day(), t.year())
-}
-
-/// '5 Jan'
-pub fn short_day(day: &NaiveDate) -> String {
-    day.format("%-d %b").to_string()
 }
 
 /// `pt_dur2str()`: '2 days 03:15'
@@ -171,14 +129,6 @@ mod tests {
 
     #[test]
     fn times() {
-        let since = |a: &str, b: &str| time_between(&time(a), &time(b)).replace('\u{a0}', " ");
-        assert_eq!(since("2024-01-01T00:00:00Z", "2024-01-01T00:00:59Z"), "0 minutes");
-        assert_eq!(since("2024-01-02T00:00:00Z", "2024-01-01T00:00:59Z"), "0 minutes");
-        assert_eq!(since("2024-01-01T00:00:00Z", "2024-01-18T05:00:00Z"), "2 weeks, 3 days");
-        assert_eq!(since("2024-01-01T00:00:00Z", "2024-01-15T05:00:00Z"), "2 weeks");
-        assert_eq!(since("2013-02-10T00:00:00Z", "2014-03-10T00:00:00Z"), "1 year, 1 month");
-        assert_eq!(since("2024-01-31T00:00:00Z", "2024-03-01T00:01:00Z"), "1 month");
-        assert_eq!(since("2024-01-31T00:00:00Z", "2024-03-07T00:01:00Z"), "1 month, 1 week");
         assert_eq!(full_date(&time("2024-09-05T00:00:00Z")), "Sept. 5, 2024, midnight");
         assert_eq!(full_date(&time("2024-04-30T13:05:00Z")), "April 30, 2024, 1:05 p.m.");
     }
@@ -197,9 +147,9 @@ mod tests {
             .unwrap();
         assert!(!page.contains("<img>") && page.contains(&boot) && page.contains("&lt;/script&gt;&#x27;&quot;&lt;img&gt;"));
         let empty = || J::List(vec![]);
-        let home = obj! {"running" => empty(), "regressions" => empty(), "degraded_regressions" => empty(), "activity" => empty()};
-        for name in ["404.html", "home.html", "regression_all.html", "regression_id.html", "test_endpoint.html"] {
-            t.render(name, &obj! {"title" => "a", "jobs" => empty(), "screens" => empty(), "home" => home.clone(), "obj" => obj! {"id" => 1, "title" => bad}}).unwrap();
+        for name in ["404.html", "regression_all.html", "regression_id.html", "test_endpoint.html"] {
+            t.render(name, &obj! {"title" => "a", "jobs" => empty(), "screens" => empty(), "obj" => obj! {"id" => 1, "title" => bad}})
+                .unwrap();
         }
     }
 }

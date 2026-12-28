@@ -656,16 +656,6 @@ pub fn local(time: &Time) -> DateTime<Tz> {
     time.with_timezone(time_zone())
 }
 
-/// The beginning of a day of the time zone of the server
-pub fn day_begin(day: NaiveDate) -> Time {
-    let tz = TIME_ZONE.get().unwrap_or(&Tz::UTC);
-    let midnight = day.and_time(chrono::NaiveTime::MIN);
-    (0..3)
-        .find_map(|hour| tz.from_local_datetime(&(midnight + Duration::hours(hour))).earliest())
-        .map_or(midnight.and_utc(), |t| t.to_utc())
-        .into()
-}
-
 pub fn now() -> Time {
     Time::now()
 }

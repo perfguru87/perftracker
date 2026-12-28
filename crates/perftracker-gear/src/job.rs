@@ -272,7 +272,11 @@ fn parse_volume(volume: Option<&J>) -> Res<Option<J>> {
 
 /// The profile of the job. An older suite sends only its name, as the first parameter of its first node: "profile=small, ..."
 pub fn env_profile(job: &Model, nodes: &[env_node::Model]) -> J {
-    if let Some(profile) = &job.env_profile {
+    profile_of(job.env_profile.as_ref(), nodes)
+}
+
+pub fn profile_of(profile: Option<&sea_orm::JsonValue>, nodes: &[env_node::Model]) -> J {
+    if let Some(profile) = profile {
         return J::from(profile);
     }
     let params = nodes.iter().filter(|n| n.parent_id.is_none()).filter_map(|n| n.params.as_deref()).next();

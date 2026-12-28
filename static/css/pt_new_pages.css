@@ -1,4 +1,4 @@
-/* The pages without a new version (home, regressions): the look of the new skin for the old markup */
+/* The pages without a new version (regressions): the look of the new skin for the old markup */
 body {font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f7f8; color: #1d252b; margin: 0 0 30px}
 body > .container {width: auto; max-width: 1560px; padding: 4px 22px 0}
 h1 {font-size: 21px; font-weight: 700; letter-spacing: -.01em; margin: 16px 0 14px; border: 0; padding: 0}
@@ -14,18 +14,8 @@ a {color: #1767ab}
 .pt_kind_expected {color: #59656e}
 
 /* cards, the same as .pn in pt_new.css */
-.pt_home_tile, .pt_home_table, .pt_home_card, table.dataTable, .pt_chart {background: #fff; border: 1px solid #dfe4e8; border-radius: var(--cr)}
-.pt_home_table, table.dataTable {border-collapse: separate; border-spacing: 0; overflow: hidden}
-.pt_home_table > tbody > tr:first-child > td {border-top: 0}
-.pt_home_table > thead + tbody > tr:first-child > td {border-top: 0}
-.table-responsive > .pt_home_table {margin-bottom: 0}
-.pt_home_table, #pt_home .table-responsive {margin-bottom: 12px}
-.pt_home_tiles {gap: 12px}
-.pt_home_tile {padding: var(--cp); color: #1d252b}
-.pt_home_tile:hover, .pt_home_tile:focus {border-color: #b4bec5; color: #1d252b}
-.pt_home_tile_title, .pt_home_tile_note, .pt_home_note, .pt_home_legend, .pt_home_axis {color: #59656e; font-size: 12.5px}
-.pt_home_tile_value {font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums}
-.pt_home_card {padding: var(--cp)}
+table.dataTable, .pt_chart {background: #fff; border: 1px solid #dfe4e8; border-radius: var(--cr)}
+table.dataTable {border-collapse: separate; border-spacing: 0; overflow: hidden}
 
 /* the list of regressions */
 table.dataTable.display > thead > tr > th {background: #fff; color: #59656e; font-weight: 500; border-bottom: 1px solid #dfe4e8; padding: 7px 12px; text-align: left}
@@ -47,6 +37,5 @@ table.dataTable.display > tfoot {display: none}
 .pt_regr_filter > div:first-child {padding-left: 0 !important}
 .pt_regr_chart_title {font-size: 12.5px; margin: 6px 0 4px}
 @media (max-width: 820px) {
-  .pt_home_table td.pt_right.pt_nowrap {white-space: normal; min-width: 90px}
   .dataTables_wrapper {overflow-x: auto}
 }

@@ -64,12 +64,15 @@ const memory = {
 // name: [key in the address, default value]. The type of the default is the type of the value, null is a number or nothing
 const VIEW = {thr: ['t', 5], g: ['g', 0], k: ['k', 0], i: ['i', 0], z: ['z', null], open: ['o', false], d: ['d', false], q: ['j', 0], sc: ['sc', ''], json: ['raw', false], zm: ['zoom', '']};
 const KEYS = {
+  home: {},
+  suites: {find: ['q', ''], page: ['page', 1]},
+  suite: {tab: ['tab', 'sum'], sf: ['f', 'all'], sq: ['q', '']},
   jobs: {find: ['q', ''], page: ['page', 1], sort: ['sort', '-id'], sel: ['sel', '']},
   comparisons: {sel: ['sel', ''], find: ['q', ''], page: ['page', 1], sort: ['sort', '-id']},
   hosts: {find: ['q', ''], page: ['page', 1], sort: ['sort', ''], h: ['host', 0]},
   host: {page: ['page', 1]},
   problems: {find: ['q', ''], page: ['page', 1], status: ['status', 'open'], kind: ['type', ''], p: ['p', '']},
-  job: {base: ['base', 0], tab: ['tab', 'sum'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', null], ex: ['expected', null], jd: ['info', false], hid: ['hide', ''], env: ['env', false], ev: ['envview', ''], ...VIEW},
+  job: {base: ['base', 0], tab: ['tab', 'sum'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], vc: ['check', ''], wk: ['workers', null], ex: ['expected', null], jd: ['info', false], hid: ['hide', ''], env: ['env', false], ev: ['envview', ''], ...VIEW},
   comparison: {jo: ['jl', false], jdf: ['diff', true], jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
 }[B.page];
 const S = {cf: {}, cm: false, cx: '', dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
@@ -175,7 +178,7 @@ const letter = q => LET[q] || '#', col = q => `var(--j${Math.min(q, 5) + 1})`;
 const isCmp = () => B.page === 'comparison';
 function model(r, base) {
   const G = r.groups.map((g, id) => ({id, title: g.title, grp: g.group, metric: g.metrics, less: g.less_better, unit: g.x_unit, x: g.x, num: g.numbers, n: g.x.length, z: Math.min(5, g.x.length),
-    fl: g.flavours.map(f => ({name: f.name, tag: f.tag, gf: f.grafana, c: f.cells, ex: f.expected || [], sp: f.speedup || [], st: styleOf(f.style)}))}));
+    fl: g.flavours.map(f => ({name: f.name, tag: f.tag, gf: f.grafana, c: f.cells, ex: f.expected || [], sp: f.speedup || [], ev: f.expectations || [], st: styleOf(f.style)}))}));
   G.forEach(g => { [g.end, g.tail] = lastX(g, G); });
   return {jobs: r.jobs, G, dash: r.dashboards || [], base: r.jobs.findIndex(j => j.id === base)};
 }
@@ -196,7 +199,7 @@ const metricText = g => `${g.metric ? g.metric + ', ' : ''}${g.less ? 'lower' : 
 const metric = g => `${g.metric ? esc(g.metric) + ', ' : ''}${g.less ? 'lower' : 'higher'} is better`;
 const xl = (g, i) => g.num ? num(g.num[i]) : g.x[i] || '–';
 const unit = g => g.num && g.unit ? ' ' + g.unit : '';
-const R = (q, g, k, i) => { const c = g.fl[k].c[q] && g.fl[k].c[q][i]; return c ? {id: c[0], v: c[4] ? null : c[1], dev: c[2], e: c[3], f: c[4], l: c[5]} : null; };
+const R = (q, g, k, i) => { const c = g.fl[k].c[q] && g.fl[k].c[q][i]; return c ? {id: c[0], v: c[4] ? null : c[1], dev: c[2], e: c[3], f: c[4], l: c[5], nv: c[7] || []} : null; };
 const val = (q, g, k, i) => { const r = R(q, g, k, i); return r ? r.v : null; };
 const bad = r => r && (r.f || r.e > 0);
 const range = (a, b) => Array.from({length: b - a + 1}, (_, i) => a + i);
@@ -312,6 +315,19 @@ async function loadProblems() {
 const expOf = (g, k) => (B.page === 'job' && g.fl[k].ex[mine()]) || null;
 const outOf = (g, k) => { const e = expOf(g, k), s = spOf(g, k); return s && s.out.length ? [...new Set([...(e ? e.out : []), ...s.out])].sort((a, b) => a - b) : e ? e.out : []; };
 // How much more a line gives than the one with one worker. The suite can say how much it must be: {times, out}, out are the points where it is not
+// What the expectations of the suite about the load of the tests say, see `expectations` in the README. A guard is about the test
+// itself: a result with a failed guard is not valid, it says nothing about the product
+const evOf = (g, k) => (B.page === 'job' && g.fl[k].ev[mine()]) || null, evBad = (g, k) => { const e = evOf(g, k); return e ? e.disproved + e.not_valid : 0; };
+const EVN = {proved: 'Proved', disproved: 'Disproved', not_measured: 'Not measured'}, EVC = {proved: 'g', disproved: 'w', not_measured: ''};
+const evTotal = () => (B.page === 'job' && D.jobs[mine()] && D.jobs[mine()].expectations) || null, evAny = () => { const e = evTotal(); return !!e && e.proved + e.disproved + e.not_valid + e.not_measured > 0; };
+const evLine = () => { const e = evTotal(); return evAny() ? `<p class="jf evs" title="The suite says what the load of a test should be, and why. A run proves it or disproves it. A result is not valid if a check of the test itself has failed, for example the client was at its CPU limit"><span>Expectations: <b class="c-g">${num(e.proved)} proved</b></span><span><b class="${e.disproved ? 'c-w' : ''}">${num(e.disproved)} disproved</b></span><span>${num(e.not_valid)} not valid</span><span>${num(e.not_measured)} not measured</span><span>${plural(e.no_expectation, 'line')} with no expectation</span></p>` : ''; };
+const evChips = (g, ks) => { const d = ks.reduce((n, k) => n + ((evOf(g, k) || {}).disproved || 0), 0), v = ks.reduce((n, k) => n + ((evOf(g, k) || {}).not_valid || 0), 0); return (d ? `<span class="v w" title="The load of these tests is not what the suite expects. Open a result to see its expectations">${num(d)} disproved</span>` : '') + (v ? `<span class="v" title="${esc(plural(v, 'result'))} can't be trusted: a check of the test itself has failed. They are gray on the chart, and they are not compared with the expected zone">${num(v)} not valid</span>` : ''); };
+const evNum = v => (+(+v).toPrecision(6)).toLocaleString('en-US', {maximumFractionDigits: 6}), evBound = e => `${esc(e.op)} ${evNum(e.bound)}${e.unit ? ' ' + esc(e.unit) : ''}`;
+function evTable(t, r) {
+  const l = Array.isArray(t.expectations) ? t.expectations : []; if (!l.length) return '';
+  const part = (title, a, note) => a.length ? `<div class="abt"><h4>${title}</h4>${note}<div class="tw"><table class="evt"><thead><tr><th>What</th><th>Expected</th><th class="num">Measured</th><th>Verdict</th></tr></thead><tbody>${a.map(e => `<tr><td>${esc(e.what)}${e.because ? `<div class="mu sm">Because ${esc(e.because)}</div>` : ''}</td><td class="nw">${evBound(e)}</td><td class="num nw">${e.value === null || e.value === undefined ? '–' : evNum(e.value)}</td><td><span class="v ${EVC[e.verdict] || ''}">${EVN[e.verdict] || esc(e.verdict)}</span></td></tr>`).join('')}</tbody></table></div></div>` : '';
+  return part('Expectations', l.filter(e => !e.guard), r.nv.length ? '<p class="mu sm">The result is not valid, so they say nothing about the product.</p>' : '') + part('Checks of the test itself', l.filter(e => e.guard), '');
+}
 const spOf = (g, k) => (B.page === 'job' && g.fl[k].sp[mine()]) || null;
 const oneK = g => g.fl.findIndex(f => (f.name.match(/\d+/) || [])[0] === '1');
 const ratio = (q, g, k, i) => { const o = oneK(g), a = o < 0 || o === k ? null : val(q, g, o, i), v = val(q, g, k, i); return a > 0 && v !== null ? v / a : null; };
@@ -472,6 +488,7 @@ function drawLines(g, k, w, h, m) {
     s += path(p, 'sr' + (isCmp() ? ' cj' : '') + (x.ds ? ' ds' : x.line === 'solid' ? '' : ' ' + x.line), 'stroke:' + x.c);
     p.forEach((o, i) => { if (o && (zb - za < 20 || (!p[i - 1] && !p[i + 1]) || (sel && i === S.i))) s += `<circle class="pt" cx="${o[0]}" cy="${o[1]}" r="${dot}" style="fill:${x.c}"/>`; });
     out.forEach(i => { s += `<circle class="pt" cx="${p[i][0]}" cy="${p[i][1]}" r="${dot}" style="fill:${k === 'all' ? x.c : 'var(--wo)'}"/>`; });
+    p.forEach((o, i) => { const r = o && R(x.q, g, x.k, i); if (r && r.nv.length) s += `<circle class="pt nvp" cx="${o[0]}" cy="${o[1]}" r="${dot}"/>`; });   // not valid
     const f = g.x.map((_, i) => { const r = R(x.q, g, x.k, i); return r && r.f ? i : -1; }).filter(i => i >= 0);
     f.forEach(i => { s += `<text x="${xs[i]}" y="${top + ih - 3 - n * 11}" text-anchor="middle" style="fill:var(--wo);font-weight:700">✕${esc(x.end)}</text>`; });
     const e = p.filter(vis).reverse().find(Boolean); if (e && x.end && !mini) ends.push({x: e[0], y: e[1], t: x.end});
@@ -650,7 +667,7 @@ function groupPanel() {                                    // the job page: the 
   const row = i => {
     if (m) return `<tr><td class="num">${esc(xl(g, i))}</td>${g.fl.map((_, f) => cell(me, g, f, i, null, false)).join('')}${logTd(g.fl.map((_, f) => R(me, g, f, i)))}</tr>`;
     const r = R(me, g, k, i), y = b ? val(D.base, g, k, i) : null; if (!r && y === null) return '';
-    const x = `${me}.${g.id}.${k}.${i}`; return `<tr class="${r ? 'rw' : ''} ${cur(me, g, k, i) || cur(D.base, g, k, i) ? 'on' : ''}" ${r ? `data-r="det" data-x="${x}"` : ''}><td class="num">${outOf(g, k).includes(i) ? '<i class="ozm" role="img" aria-label="Out of the expected zone" title="Out of the expected zone"></i> ' : ''}${esc(xl(g, i))}</td>${b ? (y === null ? cell(D.base, g, k, i, null) : `<td>${btn('det', `${D.base}.${g.id}.${k}.${i}`, fmt(y), 'rv')}</td>`) : ''}${cell(me, g, k, i, null, false)}${b ? change(r && y !== null ? chg(r.v, y) : null) : ''}${dev ? `<td class="num mu">${r && r.dev ? `±${r.dev.toFixed(1)}%` : ''}</td>` : ''}${logTd([r])}</tr>`;
+    const x = `${me}.${g.id}.${k}.${i}`; return `<tr class="${r ? 'rw' : ''} ${cur(me, g, k, i) || cur(D.base, g, k, i) ? 'on' : ''}" ${r ? `data-r="det" data-x="${x}"` : ''}><td class="num">${outOf(g, k).includes(i) ? '<i class="ozm" role="img" aria-label="Out of the expected zone" title="Out of the expected zone"></i> ' : ''}${r && r.nv.length ? `<i class="ozm nvm" role="img" aria-label="Not valid" title="${esc('Not valid: ' + r.nv.join('; '))}"></i> ` : ''}${esc(xl(g, i))}</td>${b ? (y === null ? cell(D.base, g, k, i, null) : `<td>${btn('det', `${D.base}.${g.id}.${k}.${i}`, fmt(y), 'rv')}</td>`) : ''}${cell(me, g, k, i, null, false)}${b ? change(r && y !== null ? chg(r.v, y) : null) : ''}${dev ? `<td class="num mu">${r && r.dev ? `±${r.dev.toFixed(1)}%` : ''}</td>` : ''}${logTd([r])}</tr>`;
   };
   const body = g.n <= 25 ? range(0, g.n - 1).map(row).join('') : Z(g).map(z => { const on = S.z === z, [p, e] = zr(g, z), bads = g.fl.reduce((t, _, f) => t + (m || f === k ? range(p, e).filter(i => bad(R(me, g, f, i))).length : 0), 0); return `<tr class="fh rw" data-r="zone" data-x="${g.id}.${z}"><td colspan="${nc}"><button class="nm" data-a="zone" data-x="${g.id}.${z}" aria-expanded="${on}">${on ? '▾' : '▸'} ${esc(zl(g, z) + unit(g))}</button> ${errB(bads)}</td></tr>${on ? range(p, e).map(row).join('') : ''}`; }).join('');
   const s = series(g, m ? 'all' : k), v = val(me, g, k, S.i), y = b ? val(D.base, g, k, S.i) : null, c = chg(v, y);
@@ -803,7 +820,8 @@ function testPanel() {
     const sc = numbers(t.scores), dv = numbers(t.deviations), c = chg(r.v, bv), cmd = cmdOf(t), differs = f => sibs.some(o => f(o) !== f(t)) ? ' <span class="v" title="Not the same in the other jobs">differs</span>' : '';
     return `<div class="bar" style="margin:8px 0">${r.f ? '<span class="big c-w">Failed</span>' : r.v === null ? '<span class="big">No result</span>' : `<span class="big">${fmt(r.v)}</span>`}<span>${esc(g.metric)}<br><span class="mu sm">${[r.dev ? `±${r.dev.toFixed(1)}%` : '', c === null ? '' : `${pct(c)} to the baseline`].filter(Boolean).join(', ')}</span></span><span class="sp">${seg('json', [['', 'Fields'], ['1', 'Raw JSON']], S.json ? '1' : '')}</span></div>
     ${bad(r) ? `<div class="warn"><b class="c-w">${plural(r.e, 'error')}</b>, the status is ${esc(t.status)}</div>` : ''}
-    ${descHtml(t.description, differs(o => o.description || ''))}
+    ${r.nv.length ? `<div class="warn"><span class="v">Not valid</span> The result says nothing about the product, because a check of the test itself has failed: ${esc(r.nv.join('; '))}</div>` : ''}
+    ${descHtml(t.description, differs(o => o.description || ''))}${S.json ? '' : evTable(t, r)}
     ${S.json ? `<pre>${esc(JSON.stringify(t, null, 2))}</pre><div style="margin-top:8px">${btn('copy', 'json', 'Copy JSON', 'b sml')}</div>` : `
     ${sc.length ? `<div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Score</th>${sc.map((_, n) => `<th class="num">${n + 1}</th>`).join('')}</tr></thead><tbody><tr><td class="mu">${esc(g.metric)}</td>${sc.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join('')}</tr>${dv.some(Boolean) ? `<tr><td class="mu">Deviation</td>${sc.map((v, n) => `<td class="num mu">${dv[n] && v ? `±${Math.abs(dv[n] / v * 100).toFixed(1)}%` : ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>` : ''}
     <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${q === mine() && expOf(g, k) ? row('Expected', `${zoneOut(g, k).includes(i) ? '<b class="c-w">Out of expected zone.</b> ' : calm(g, k).includes(i) ? 'Out of expected zone, but tolerated. ' : ''}${esc([zoneText(expOf(g, k), i), `(${expText(expOf(g, k))})`].filter(Boolean).join(' '))}`) : ''}${q === mine() && timesOf(q, g, k, i) ? row(`Against ${esc(fname(g, oneK(g)))}`, `${timesHtml(g, k, i)}${spOf(g, k) ? ` <span class="mu">(expected ${spNeed(g, k)})</span>` : ''}`) : ''}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}${testLogs(t, j)}`; };
@@ -847,7 +865,7 @@ function fv(g, k) {                                        // a card: errors, th
   const z = D.base >= 0 && run && k !== 'all' ? Z(g).map(q => flav(g, k, q, me)) : [], has = s => z.some(q => q.s === s); let m = 0; z.forEach((q, t) => { if (Math.abs(q.c || 0) > Math.abs(z[m].c || 0)) m = t; });
   const c = z.length && z[m].c !== undefined ? z[m].c : null;
   const l = sumLog(ks.flatMap(f => g.x.map((_, i) => R(me, g, f, i))));
-  return {g, k, run, e, l, z, c, p: ks.reduce((n, f) => n + outOf(g, f).length, 0), s: z.length ? z[m].s : '=', v: e ? 'x' : !z.some(q => q.c !== undefined) ? 'o' : has('w') && has('b') ? 'n' : has('w') ? 'w' : has('b') ? 'g' : 's'};
+  return {g, k, run, e, l, z, c, p: ks.reduce((n, f) => n + outOf(g, f).length, 0), xp: ks.reduce((n, f) => n + evBad(g, f), 0), s: z.length ? z[m].s : '=', v: e ? 'x' : !z.some(q => q.c !== undefined) ? 'o' : has('w') && has('b') ? 'n' : has('w') ? 'w' : has('b') ? 'g' : 's'};
 }
 const isNum = x => typeof x === 'number', sumLog = rs => { const a = rs.filter(r => r && isNum(r.l)); return a.length ? a.reduce((n, r) => n + r.l, 0) : null; };  // null: no log
 // A card for each chart, or one for all its numbers of workers together
@@ -855,7 +873,7 @@ const jobAll = () => D.G.flatMap(g => multi(g) ? [fv(g, 'all')] : g.fl.map((_, k
 const hay = x => `#${x.g.id + 1} ${x.g.title} ${x.g.grp} ${x.g.metric} ${(x.k === 'all' ? x.g.fl : [x.g.fl[x.k]]).map(f => f.name + ' ' + f.tag).join(' ')}`.toLowerCase();
 // The filters of all views: 'x' is the errors of the tests, 'srv' is the server errors during the tests, the others are verdicts
 function jobRows(a) {
-  const words = S.jq.toLowerCase().split(/\s+/); return a.filter(x => (S.jf === 'all' || (S.jf === 'srv' ? x.l > 0 : S.jf === 'p' ? x.p > 0 : x.v === S.jf)) && words.every(w => hay(x).includes(w)));
+  const words = S.jq.toLowerCase().split(/\s+/); return a.filter(x => (S.jf === 'all' || (S.jf === 'srv' ? x.l > 0 : S.jf === 'p' ? x.p > 0 : S.jf === 'ex' ? x.xp > 0 : x.v === S.jf)) && vcHas(x) && words.every(w => hay(x).includes(w)));
 }
 const logRows = l => { const words = S.jq.toLowerCase().split(/\s+/), out = S.jf === 'p' ? outIds() : null; return l.filter(t => (S.jf === 'x' ? failedTest(t) : S.jf === 'srv' ? t.log_errors > 0 : out ? out.has(t.id) : true) && words.every(w => `${t.group} ${t.tag} ${t.category} ${t.metrics || ''}`.toLowerCase().includes(w))); };
 const failedTest = t => t.status === 'FAILED' || t.errors > 0;
@@ -871,14 +889,14 @@ const after = (s, head) => cap((head && s.startsWith(head) && s.slice(head.lengt
 const shortTitle = g => { const p = panelsOf(g); return p.length ? after(g.title, p[p.length - 1].title) : g.title; };
 function sumCard(x) {
   const {g, k} = x, all1 = k === 'all', ks = all1 ? g.fl.map((_, f) => f) : [k], last = ks.map(f => lastOf(g, f)).filter(Boolean), best = last.reduce((a, b) => !a || (g.less ? b.v < a.v : b.v > a.v) ? b : a, null);
-  const v = g.x.map((_, i) => val(mine(), g, ks[0], i)).filter(q => q !== null), c = v.length > 1 ? chg(v[v.length - 1], v[0]) : null, bad1 = x.e || x.p, ex = ks.some(f => expOf(g, f) || spOf(g, f)), id = `${g.id}.${all1 ? 0 : k}`;
+  const v = g.x.map((_, i) => val(mine(), g, ks[0], i)).filter(q => q !== null), c = v.length > 1 ? chg(v[v.length - 1], v[0]) : null, bad1 = x.e || x.p || x.xp, ex = ks.some(f => expOf(g, f) || spOf(g, f)), id = `${g.id}.${all1 ? 0 : k}`;
   const row = (t, s) => `<div><dt>${t}</dt><dd>${s}</dd></div>`, exps = [...new Set(ks.map(f => expOf(g, f)).filter(Boolean).map(expText))], sps = ks.filter(f => spOf(g, f)), end = all1 ? null : lastOf(g, k), still = calmText(g, ks);
   const info = (all1 ? series(g, 'all').map(q => { const l = last.find(e => e.k === q.k); return row(`${swatch(q)}${esc(q.name)}`, l ? `${fmt(l.v)}${oneK(g) < 0 ? '' : timesHtml(g, q.k, l.i) || '<span class="xn"></span>'}` : 'no result'); }).join('')
     : (v.length > 1 && cfg('show_change') ? row('First to last', `${fmt(v[0])} → ${fmt(v[v.length - 1])}${c === null ? '' : ` (${pct(c)})`}`) : '') + (v.length > 1 && cfg('show_range') ? row('Range', `${fmt(Math.min(...v))} to ${fmt(Math.max(...v))}`) : '') + (end && timesOf(mine(), g, k, end.i) ? row(`Against ${esc(fname(g, oneK(g)))}`, timesHtml(g, k, end.i)) : '')) + (exps.length && cfg('show_expected') ? row('Expected', esc(exps.join('; '))) : '')
     + (sps.length && cfg('show_expected') ? row('Expected speedup', all1 ? sps.map(f => `${spNeed(g, f)}<span class="mu"> with ${esc(fname(g, f))}</span>`).join('<br>') : spNeed(g, k)) : '')
     + (x.c !== null ? row(`Against #${D.jobs[D.base].id}`, `<span class="${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}">${pct(x.c)}</span>`) : '');
   const chips = [x.e ? `<span class="v x">${plural(x.e, 'result')} with errors</span>` : '', x.l ? `<span class="v n" title="In the server log while these tests ran">${plural(x.l, 'server error')}</span>` : '',
-    outChip(g, ks), 'wng'.includes(x.v) ? vd(x) : '', ...probsOf(g, mark(k)).slice(0, 2).map(p => probChip(p))].filter(Boolean);
+    outChip(g, ks), evChips(g, ks), 'wng'.includes(x.v) ? vd(x) : '', ...probsOf(g, mark(k)).slice(0, 2).map(p => probChip(p))].filter(Boolean);
   return `<div class="pc sc ${bad1 ? 'bad' : ''} ${isOn(x) ? 'on' : ''}" data-r="l1" data-x="${id}"${cardBg(g, k)}><div class="sh">${icon(g)}<button class="nm" data-a="l1" data-x="${id}" title="${esc(all1 ? g.title : tname(g, k))}">${esc(shortTitle(g))}</button>${all1 ? `<div class="mu sm">${plural(g.fl.length, 'chart')}</div>` : g.fl[k].name ? `<div class="sm ln1">${esc(g.fl[k].name)}</div>` : ''}</div>
    <div class="sco"><b class="big">${best ? fmt(best.v) : '–'}</b><span class="mu sm">${esc(g.metric)}${best ? `<br>${all1 ? `best, ${esc(fname(g, best.k))}` : g.n > 1 ? `at ${esc(xl(g, best.i) + unit(g))}` : 'the only result'}` : ''}</span></div>
    <div>${chart(g, k, cfg('height'), cfg('height') < AXES ? 'mini' : 'card')}</div><dl class="sd sm">${info}</dl><div class="bar low"><span class="bar chs">${chips.join('') || (ex ? `<span class="v g" title="${esc(still)}">As expected</span>` : '<span class="v">No problems</span>')}</span>${cfg('show_buttons') ? `<span class="bar dcs">${decide(g, mark(k))}</span>` : ''}${tools(g, k)}</div></div>`;
@@ -1169,11 +1187,11 @@ function jobPage() {
     + sec1('Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + sec1('In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + sec1('Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envList(rows) : '') + sec1('Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
   // The errors have filters if the job has any. The verdicts are only in a comparison with a baseline, and the log has none
   const isOut1 = S.tab === 'out', isLog1 = S.tab === 'log', l = isLog1 ? testLog() || [] : all1; if (isLog1 && !['all', 'p', 'x', 'srv'].includes(S.jf)) S.jf = 'all'; const outs = isLog1 ? outIds() : null;
-  const F = [['all', 'All', l.length], ['p', 'To check', l.filter(x => outs ? outs.has(x.id) : x.p > 0).length, isLog1 ? 'The tests with a result out of the expected zone of their chart' : 'The charts with points out of the expected zone. The suite says how each chart should grow'], ...(errs || ['x', 'srv'].includes(S.jf) ? [['x', 'Test errors', l.filter(isLog1 ? failedTest : x => x.e).length, 'The tests with errors'], ['srv', 'Server errors', l.filter(x => (isLog1 ? x.log_errors : x.l) > 0).length, 'The tests with errors in the server log while they ran']] : []), ...(isLog1 ? [] : [...'wngs'].map(v => [v, VN[v][0], n(v)]).filter(f => f[2] || f[0] === S.jf))];
-  const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}${isLog1 ? '' : cfgMenu()}</span></div>`;
+  const F = [['all', 'All', l.length], ['p', 'To check', l.filter(x => outs ? outs.has(x.id) : x.p > 0).length, isLog1 ? 'The tests with a result out of the expected zone of their chart' : 'The charts with points out of the expected zone. The suite says how each chart should grow'], ...(!isLog1 && (evAny() || S.jf === 'ex') ? [['ex', 'Disproved', l.filter(x => x.xp > 0).length, 'The charts with a disproved expectation about the load of a test, or with a result that is not valid']] : []), ...(errs || ['x', 'srv'].includes(S.jf) ? [['x', 'Test errors', l.filter(isLog1 ? failedTest : x => x.e).length, 'The tests with errors'], ['srv', 'Server errors', l.filter(x => (isLog1 ? x.log_errors : x.l) > 0).length, 'The tests with errors in the server log while they ran']] : []), ...(isLog1 ? [] : [...'wngs'].map(v => [v, VN[v][0], n(v)]).filter(f => f[2] || f[0] === S.jf))];
+  const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}${VC() && !isLog1 ? `<span class="v r">${esc(VC().group)}: ${CHECKS[VC().check][0]}</span>${btn('vc', S.vc, 'Show all', 'lnk')}` : ''}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}${isLog1 ? '' : cfgMenu()}</span></div>`;
   const main = `<div class="page" data-k="m"><div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/job/">Jobs</a> / #${j.id}</div>${B.deleted ? `<div class="warn bar"><b>This job is deleted.</b> <span>The lists and the search do not show it</span>${btn('restore', '', 'Restore', 'b sml')}</div>` : ''}
    <div class="hdr jh"><h1>${esc(j.title)}</h1>${live(j, 'status')}<div class="bar acts">${base ? `<span class="mu">Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}` : ''}${menu}</div></div>
-   <p class="jf">${facts}</p>${envCard(j, rows)}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Results preview', '', S.tab === 'sum')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? `${flt}${isLog1 ? logTable() : S.tab === 'data' ? dataView(jobRows(all1)) : summary(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
+   <p class="jf">${facts}</p>${verCard() || evLine()}${envCard(j, rows)}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Results preview', '', S.tab === 'sum')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? `${flt}${isLog1 ? logTable() : S.tab === 'data' ? dataView(jobRows(all1)) : summary(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
   // Charts on the left, the table in the middle, the test on the right
   const det = S.jd && !(S.open && D.G.length) ? aside('j', `<div class="ph"><h2>Job details</h2><span class="sp">${xBtn('jd')}</span></div><div class="jinfo">${info}</div>`) : '';
   return `<div class="shr">${main}${det}${S.open && D.G.length ? aside('a', groupPanel(), S.d) : ''}${(S.open && S.d || S.jt) && D.G.length ? aside('t', testPanel(), true) : ''}${S.cur ? aside('t', currentPanel(), true) : ''}</div>`;
@@ -1192,13 +1210,169 @@ const pickBox = (id, what) => `<td style="width:34px"><input type="checkbox" dat
 const runs = j => !!j.status && ['RUNNING', 'PAUSED'].includes(j.status.name), waits = j => !!j.status && j.status.name === 'WAITING', part = j => runs(j) ? 1 : waits(j) ? 2 : 0;
 function jobsPage() {
   if (!LIST) return wait(); const sel = picked(), pages = Math.max(1, Math.ceil(LIST.total / PER)), now = LIST.rows.filter(runs), queue = LIST.rows.filter(waits), rest = LIST.rows.filter(j => !part(j));
-  const row = j => { const env = (j.env_node || []).map(e => e.display_name || e.name); return `<tr class="rw ${sel.includes(j.id) ? 'on' : ''}" data-go="${jobUrl(j)}">${pickBox(j.id, 'job')}<td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${jobUrl(j)}">${esc(j.title)}</a><div class="mu sm">${esc([[j.suite_name, j.suite_ver].filter(Boolean).join(' '), profText(j)].filter(Boolean).join(', '))}${B.project ? '' : `, ${esc(j.project.name)}`}</div></td><td class="wrap">${env.map(esc).join('<br>')}</td><td class="wrap hide1">${esc(j.product_name || '')}<div class="mu sm">${esc(j.product_ver || '')}</div></td><td class="num">${live(j, 'tests')}</td><td class="num">${live(j, 'errors')}</td><td class="num">${live(j, 'log')}</td><td class="num hide0">${live(j, 'duration')}</td><td class="nw hide2">${live(j, 'end')}</td><td>${live(j, 'status')}</td></tr>`; };
+  const row = j => { const env = (j.env_node || []).map(e => e.display_name || e.name); return `<tr class="rw ${sel.includes(j.id) ? 'on' : ''}" data-go="${jobUrl(j)}">${pickBox(j.id, 'job')}<td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${jobUrl(j)}">${esc(j.title)}</a><div class="mu sm">${esc([[j.suite_name, j.suite_ver].filter(Boolean).join(' '), profText(j)].filter(Boolean).join(', '))}${B.project ? '' : `, ${esc(j.project.name)}`}</div></td><td class="wrap">${env.map(esc).join('<br>')}</td><td>${vcell(j)}</td><td class="wrap hide1">${esc(j.product_name || '')}<div class="mu sm">${esc(j.product_ver || '')}</div></td><td class="num">${live(j, 'tests')}</td><td class="num">${live(j, 'errors')}</td><td class="num">${live(j, 'log')}</td><td class="num hide0">${live(j, 'duration')}</td><td class="nw hide2">${live(j, 'end')}</td><td>${live(j, 'status')}</td></tr>`; };
   // The widths of the columns are in the styles and not from the content, so the columns of all the tables are in line
-  const table = (rows, k) => `<div class="pn tw jobs" data-k="${k}"><table><thead><tr><th class="w-pick"></th>${sorted('id', '#', 'num w-id')}${sorted('title', 'Title')}<th class="w-env">Env</th>${sorted('product_ver', 'Product', 'hide1 w-env')}${sorted('tests_total', 'Tests', 'num w-n')}${sorted('tests_errors', 'Errors', 'num w-n')}${logTh('the job', 'w-log')}${sorted('duration', 'Duration', 'num hide0 w-dur')}${sorted('end', 'Finished', 'hide2 w-end')}${sorted('status', 'Status', 'w-st')}</tr></thead><tbody>
-   ${rows.map(row).join('') || `<tr><td colspan="11" class="mu">${S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>`;
+  const table = (rows, k) => `<div class="pn tw jobs" data-k="${k}"><table><thead><tr><th class="w-pick"></th>${sorted('id', '#', 'num w-id')}${sorted('title', 'Title')}<th class="w-env">Env</th><th class="w-ver" title="${esc(CHECKS.map(c => `${c[1]}: ${c[0]}`).join('\n'))}">Verdicts</th>${sorted('product_ver', 'Product', 'hide1 w-env')}${sorted('tests_total', 'Tests', 'num w-n')}${sorted('tests_errors', 'Errors', 'num w-n')}${logTh('the job', 'w-log')}${sorted('duration', 'Duration', 'num hide0 w-dur')}${sorted('end', 'Finished', 'hide2 w-end')}${sorted('status', 'Status', 'w-st')}</tr></thead><tbody>
+   ${rows.map(row).join('') || `<tr><td colspan="12" class="mu">${S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>`;
   return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Jobs</h1><div class="bar">${S.fresh ? btn('fresh', '', 'Show the new jobs', 'b pri') : ''}${search('find', 'Search title, env, version, #', S.find, 'width:270px')}${btn('import', '', 'Import')}</div></div>
    ${timeline()}${pickedBar('job', btn('cnew', sel.join('.'), 'Compare', 'b pri'))}
-   ${now.length ? `<h2 class="jt"><span class="spin">Running jobs</span> <span class="mu">${num(now.length)}</span></h2>${table(now, 'jrun')}` : ''}${queue.length ? `<h2 class="jt">Jobs that wait for a lock <span class="mu">${num(queue.length)}</span></h2>${table(queue, 'jwait')}` : ''}${now.length || queue.length ? (rest.length ? `<h2 class="jt">Other jobs</h2>${table(rest, 'jrest')}` : '') : table(rest, 'jrest')}${pager(S.page, pages, LIST.total, 'job')}</div></div>`;
+   ${now.length ? `<h2 class="jt"><span class="spin">Running jobs</span> <span class="mu">${num(now.length)}</span></h2>${table(now, 'jrun')}` : ''}${queue.length ? `<h2 class="jt">Jobs that wait for a lock <span class="mu">${num(queue.length)}</span></h2>${table(queue, 'jwait')}` : ''}${now.length || queue.length ? (rest.length ? `<h2 class="jt">Other jobs</h2>${table(rest, 'jrest')}` : '') : table(rest, 'jrest')}${pager(S.page, pages, LIST.total, 'job')}<p class="mu sm">${VLETTERS()}</p></div></div>`;
+}
+
+/* ================= Home ================= */
+const ago = s => { const t = (Date.now() - Date.parse(s)) / 1000, d = Math.floor(t / 86400); return isNaN(t) ? '' : `<span class="nw" title="${time(s)}">${t < 60 ? 'just now' : `${t < 3600 ? `${Math.floor(t / 60)} min` : d < 1 ? `${Math.floor(t / 3600)} h` : plural(d, 'day')} ago`}</span>`; };
+// How a job looks on the chart of the hosts: [style, name in the legend]
+const HRUN = {r: 'Running', g: 'Completed', e: 'With errors', w: 'Ended early', n: 'Cancelled'};
+const runKind = j => runs(j) ? 'r' : ['ABORTED', 'STALE'].includes(j.status.name) ? 'w' : j.status.name === 'CANCELLED' ? 'n' : j.tests_errors ? 'e' : 'g';
+function hostRuns(d) {                                     // the jobs of the last days on each computer, today is the last day
+  const day = n => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() + n); return +x; }, days = range(1 - d.days, 0), from = day(1 - d.days), to = day(1), now = Date.now(), at1 = t => (t - from) / (to - from) * 100, used = new Set();
+  const line = h => {
+    const lanes = [], bars = h.jobs.filter(j => j.begin && !waits(j)).map(j => ({j, a: Date.parse(j.begin), b: runs(j) ? now : Date.parse(j.end || j.begin)})).filter(x => x.b >= from && x.a < to).sort((x, y) => x.a - y.a || x.j.id - y.j.id);
+    // The jobs that ran at the same time are one under another
+    bars.forEach(x => { let n = lanes.findIndex(end => end <= x.a); if (n < 0) n = lanes.push(0) - 1; lanes[n] = x.b; x.n = n; });
+    const html = bars.map(({j, a, b, n}) => {
+      const x = Math.max(0, at1(a)), w = Math.min(100, at1(b)) - x, k = runKind(j); used.add(k);
+      const about = `#${j.id} ${j.title}\n${HRUN[k]}${j.tests_errors ? `, ${plural(j.tests_errors, 'test')} with errors` : ''}\n${time(j.begin)}${runs(j) ? ', runs now' : ` to ${time(j.end)}`}, ${span(Math.max(0, Math.round((b - a) / 1000)))}`;
+      return `<a class="hr hr-${k}" href="${jobUrl(j)}" style="left:${x}%;width:${w}%;top:${4 + n * 24}px" title="${esc(about)}" aria-label="${esc(about)}">${w > 8 ? esc(`#${j.id} ${j.title}`) : ''}</a>`;
+    }).join('');
+    return `<div class="tlh">${h.id ? `<a href="/${B.project}/hw_farm/${h.id}">${esc(h.name)}</a>` : h.name ? esc(h.name) : '<span class="mu" title="A suite sends its environment with the results, so a job can have none in the beginning">Host not known</span>'}<span class="mu sm">${bars.length ? plural(bars.length, 'job') : 'No jobs'}</span></div><div class="tlr" style="height:${Math.max(40, lanes.length * 24 + 6)}px">${html}<i class="nowl" style="left:${at1(now)}%"></i></div>`;
+  };
+  const rows = d.hosts.map(line).join('');
+  return `<div class="pn tl hrs"><div class="bar"><b>${d.days} days on the ${d.hosts.length > 1 ? 'hosts' : 'host'}</b><span class="sp bar mu sm">${Object.keys(HRUN).filter(k => used.has(k)).map(k => `<span class="hl"><i class="hr-${k}"></i>${HRUN[k]}</span>`).join('')}</span></div>
+   ${rows ? `<div class="tw"><div class="tgr"><div></div><div class="tld">${days.map(n => `<span class="${n ? '' : 'now'}">${n ? new Date(day(n)).toLocaleDateString('en-US', {weekday: 'short', day: 'numeric'}) : 'Today'}</span>`).join('')}</div>${rows}</div></div>` : `<p class="mu" style="margin:6px 0 0">No jobs in the last ${d.days} days</p>`}</div>`;
+}
+function homePage() {
+  if (!META) return wait(); const d = META, root1 = `/${B.project}`, charts = sumOf(d.undecided.map(u => u.charts)), most = d.undecided.reduce((a, u) => !a || u.charts > a.charts ? u : a, null);
+  const card = (url, name, value, note, cls = '') => `<a class="pn pd hc" href="${url}"><span class="mu">${name}</span><span class="big ${cls}">${value}</span><span class="mu sm">${note}</span></a>`;
+  const list = (name, url, rows, none) => `<h2 class="jt">${name}${url ? ` <a class="sm" href="${url}">Show all</a>` : ''}</h2><div class="pn tw"><table><tbody>${rows.join('') || `<tr><td class="mu">${none}</td></tr>`}</tbody></table></div>`;
+  const row = (url, cells) => `<tr class="rw" data-go="${esc(url)}">${cells}</tr>`, name = (url, id, title) => `<a class="nm" href="${esc(url)}">${id ? `<span class="mu">#${id}</span> ` : ''}${esc(title)}</a>`, when = t => `<td class="num mu sm">${ago(t)}</td>`;
+  const empty = !d.jobs.length && !d.running, hidden = d.attention_count - d.attention.length;
+  return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Home</h1></div>
+   <div class="hcs">${card(`${root1}/job/`, 'Running now', num(d.running), d.running === 1 ? 'job' : 'jobs')}
+    ${card(most ? `/${most.project}/job/${most.job}` : `${root1}/job/`, 'Results wait for a decision', num(charts), charts ? `${charts === 1 ? 'chart' : 'charts'} with a problem, in ${plural(d.undecided.length, 'job')}` : 'All charts are as expected or decided', charts ? 'c-n' : '')}
+    ${card(`${root1}/problem/#type=bug`, 'Open bugs', num(d.bugs_count), d.bugs_count ? `the latest is #${d.bugs[0].id}` : 'No open bugs', d.bugs_count ? 'c-w' : '')}
+    ${card(`${root1}/regression/`, 'Tracked / degraded regressions', `${num(d.regressions)} <span class="nb">/</span> <span class="${d.degraded ? 'c-w' : ''}">${num(d.degraded)}</span>`, d.degraded ? 'some tests are worse than before' : d.regressions ? 'None is degraded' : 'No regression with jobs in 30 days')}</div>
+   ${hostRuns(d)}
+   <div class="hgr"><div>${list('Needs your attention', '', d.attention.map(a => row(a.url, `<td class="hk"><span class="v ${a.critical ? 'w' : 'n'}">${esc(a.kind)}</span></td><td class="wrap">${name(a.url, 0, a.title)}<div class="mu sm">${esc(a.reason)}</div></td>${when(a.since)}`)), empty ? 'There are no jobs yet. Run a test suite that uses <a href="https://github.com/perfguru87/perftracker-lib" target="_blank" rel="noopener noreferrer">perftracker-lib</a>, or import a job on the page <a href="' + root1 + '/job/">Jobs</a>' : 'Nothing: the latest jobs have no errors, all charts are as expected, no regression is degraded')}
+     ${hidden > 0 ? `<p class="mu sm">and ${num(hidden)} more</p>` : ''}
+     ${list('Open bugs', `${root1}/problem/#type=bug`, d.bugs.map(p => { const url = `/${p.project}/problem/#p=${p.id}`; return row(url, `<td class="wrap">${name(url, p.id, p.title)}</td>${when(p.created)}`); }), 'No open bugs')}</div>
+    <div>${list('Latest comparisons', `${root1}/comparison/`, d.comparisons.map(c => { const url = `/${c.project}/comparison/${c.id}`; return row(url, `<td class="wrap">${name(url, c.id, c.title)}</td>${when(c.updated)}`); }), 'No comparisons yet')}
+     ${list('Latest jobs', `${root1}/job/`, d.jobs.map(j => row(jobUrl(j), `<td class="wrap">${name(jobUrl(j), j.id, j.title)}<div class="sm hj">${jobSt(j.status)}<span class="mu">${plural(j.tests_total, 'test')}</span>${j.tests_errors ? `<span class="c-w">${num(j.tests_errors)} with errors</span>` : ''}</div></td>${when(j.end)}`)), 'No jobs yet')}</div></div></div></div>`;
+}
+
+/* ================= Verdicts ================= */
+// What a job says about the product, in seven checks. They have the same order and the same letters on all pages
+const CHECKS = [['Client', 'C', 'The load client had room, so the results are about the product'], ['Errors', 'E', 'No test has errors'], ['Start', 'S', 'The first three points of a chart are as expected'],
+  ['Data', 'D', 'The next points are as expected, while the data grows'], ['Concurrency', 'W', 'More workers give the gain that they should'], ['Connections', 'N', 'It stays as expected with more open connections'],
+  ['Limits', 'L', 'The CPU, the disk and the rows that are read are under their bounds']];
+const ANSWER = {p: ['OK', '✓'], d: ['problem', '✕'], n: ['unsure', '?', 'The load client was at its limit, or another check of the test itself has failed. It says nothing about the product'],
+  u: ['unsure', '?', 'It is not as expected, but by less than the noise of this job. Run it again'], m: ['not measured', '–', 'The run has no data for it'], e: ['not checked', '–', 'The suite does not say what it expects']};
+const ansTip = (k, i) => `${CHECKS[i][0]}: ${ANSWER[k][0]}. ${ANSWER[k][2] || (k === 'd' ? `Expected: ${CHECKS[i][2].charAt(0).toLowerCase()}${CHECKS[i][2].slice(1)}` : CHECKS[i][2])}`;
+const VLETTERS = () => `Verdicts: ${CHECKS.map(c => `<b>${c[1]}</b> ${c[0]}`).join(', ')}. Red is a problem, yellow is unsure, and white is not checked`;
+const vdots = s => `<span class="vds">${[...s].map((k, i) => `<i class="a-${k}" title="${esc(ansTip(k, i))}">${CHECKS[i][1]}</i>`).join('')}</span>`;
+const vchip = (k, i, t) => `<span class="va a-${k}" title="${esc(ansTip(k, i))}">${ANSWER[k][1]} ${t}</span>`;
+const vstrip = s => `<div class="vst">${[...s].map((k, i) => vchip(k, i, CHECKS[i][0] + (k === 'p' ? '' : `: ${ANSWER[k][0]}`))).join('')}</div>`;
+// The newest run is the last one here
+const vhist = (h, runs) => `<span class="vds">${[...h].map((k, n) => [k, runs[n]]).reverse().map(([k, id]) => `<i class="a-${k === '-' ? 'e' : k}" title="Job #${id}: ${k === '-' ? 'has no such tests' : ANSWER[k][0]}">${k === '-' ? '' : ANSWER[k][1]}</i>`).join('')}</span>`;
+const badRuns = p => [...p.history].filter(k => 'du'.includes(k)).length, hasRuns = p => [...p.history].filter(k => 'pdu'.includes(k)).length;
+const VKIND = {new: ['New', 'w', 'It was fine in an earlier run'], first: ['First check', 'w', 'No earlier full run has checked it'], typical: ['Typical', 'w', 'It is in at least a half of the last full runs'], not_valid: ['Not valid', 'n', ANSWER.n[2]],
+  noise: ['Noise', 'n', 'It comes and goes, or it is smaller than the noise of the job'], fixed: ['Fixed', 'g', 'It is fine in the last two runs']};
+const vkind = p => `<span class="v ${VKIND[p.kind][1]}" title="${esc(VKIND[p.kind][2])}">${VKIND[p.kind][0]}</span>`;
+const vname = p => `${esc(p.group || 'Tests')}: ${CHECKS[p.check][0]}`;
+const share = x => `${x * 100 < 10 ? +(x * 100).toFixed(1) : Math.round(x * 100)}%`;
+function vwords(r) {
+  const p = r.problems.find(x => x.kind !== 'fixed'), none = [...r.strip].filter(k => 'em'.includes(k)).length;
+  if (!p) return `<span class="mu">OK${none ? `, ${plural(none, 'check')} missing` : ''}</span>`;
+  const more = r.problems.filter(x => x.kind !== 'fixed').length - 1;
+  return `<b>${CHECKS[p.check][0]}:</b> ${{new: 'new problem', first: 'problem', typical: `typical, ${badRuns(p)} of ${hasRuns(p)} runs`, not_valid: 'not valid', noise: 'noise'}[p.kind]}${more ? `<span class="mu">, ${num(more)} more</span>` : ''}`;
+}
+const vdecision = p => p.problem ? `<a class="prb" href="/${p.problem.project}/problem/#p=${p.problem.id}&status=all" title="${esc(p.problem.title)}"><b class="k-${esc(p.problem.kind)}">${KIND[p.problem.kind]}</b><span>#${p.problem.id}${p.problem.status === 'open' ? '' : ' closed'}</span></a>` : '';
+const vnoise = n => !n ? '' : n.jobs.length ? `Noise of this job: ${n.typical === null ? 'no common tests' : `${share(n.typical)} in a typical chart, up to ${share(n.worst)} in "${esc(n.worst_tag)}"`}. Measured with ${n.jobs.map(i => `<a href="/${B.project}/job/${i}">#${i}</a>`).join(', ')}: ${n.exact ? 'the same suite, environment and version of the product' : 'the same suite, environment and version, but the product has changes that are not committed. A part of the noise can be these changes, so it does not make a problem smaller'}`
+  : 'Noise of this job is not known: no other full run has the same suite, environment and version of the product. Run it again to know it';
+// {id of a job: its verdicts, null if it has none}. They are loaded after the page, because the server reads the tests of several jobs for them
+const VER = new Map(); let verNow = false;
+async function loadVer(jobs, noise = '') {
+  const key = j => `${j.id}.${ms(j.upload)}`, todo = jobs.filter(j => !isLive(j.status) && (VER.get(j.id) || {}).key !== key(j)); if (verNow || !todo.length) return; verNow = true;
+  try {
+    for (let n = 0; n < todo.length; n += 10) { const part = todo.slice(n, n + 10), r = await api('verdicts/?jobs=' + part.map(j => j.id) + noise); part.forEach(j => VER.set(j.id, {key: key(j), r: r[j.id] || null})); render(); }
+  } catch (e) { todo.forEach(j => VER.has(j.id) || VER.set(j.id, {key: key(j), r: null})); toast('The verdicts are not loaded: ' + e.message); } finally { verNow = false; }
+}
+const verOf = id => (VER.get(id) || {}).r || null;
+const vcell = j => { const v = VER.get(j.id); return isLive(j.status) ? '' : !v ? '<span class="mu sm">…</span>' : v.r ? `${vdots(v.r.strip)}<div class="sm">${vwords(v.r)}</div>` : ''; };
+/* The page of a job */
+const VC = () => { const m = /^(\d)\.([\s\S]*)$/.exec(S.vc); return m && CHECKS[m[1]] ? {check: +m[1], group: m[2]} : null; };
+function vcHas(x) {                                        // is a chart in the cell that the user has clicked
+  const c = VC(), r = c && verOf(B.id); if (!r) return true; const p = r.problems.find(q => q.check === c.check && q.group === c.group && q.tags.length);
+  return x.g.grp === c.group && (!p || (x.k === 'all' ? x.g.fl : [x.g.fl[x.k]]).some(f => p.tags.includes(f.tag)));
+}
+// The only chart group that has all tests of a problem: then one decision is enough for them
+const vfamily = p => { const a = D.G.filter(g => g.grp === p.group && g.fl.some(f => p.tags.includes(f.tag))); return a.length === 1 ? a[0] : null; };
+function verCard() {
+  const r = verOf(B.id); if (!r) return ''; const list = r.problems.map((p, n) => ({p, n})).filter(({p}) => p.kind !== 'fixed'), alike = list.filter(({p}, i) => !p.text || list.findIndex(x => x.p.text === p.text && x.p.check === p.check && x.p.kind === p.kind) === i), MAX = 8, bad = g => /[dnu]/.test(g.strip), most = r.groups.filter(bad), rows = S.vo ? r.groups : most.length || r.groups.length > 3 ? most.slice(0, MAX) : r.groups, c = VC();
+  const say = ({p, n}) => `<div class="vsay ${p.answer === 'd' ? '' : 'q'}"><div class="bar"><b>${vname(p)}</b>${vkind(p)}${vdecision(p)}</div><div>${esc(p.tag || '')}${p.text ? `: ${esc(p.text)}` : ''}${p.tags.length > 1 ? ` <span class="mu">and ${plural(p.tags.length - 1, 'more chart')}</span>` : ''}${S.vo ? '' : (k => k > 1 ? ` <span class="mu">The same in ${plural(k - 1, 'more group')}</span>` : '')(p.text ? list.filter(x => x.p.text === p.text && x.p.check === p.check && x.p.kind === p.kind).length : 1)}</div>
+     <div class="mu sm">${[p.since && r.runs.length > 1 && 'du'.includes(p.answer) ? `Since job <a href="/${B.project}/job/${p.since.job}">#${p.since.job}</a>${p.since.ver ? `, version ${esc(p.since.ver)}` : ''}` : '', p.noise !== null && p.noise !== undefined ? `the noise of this chart is ${share(p.noise)}` : '', p.kind === 'typical' ? `in ${badRuns(p)} of ${hasRuns(p)} full runs` : ''].filter(Boolean).join('; ')}</div>
+     <div class="bar" style="margin-top:4px">${btn('vc', `${p.check}.${p.group}`, 'Show the charts', 'b sml')}${p.open && vfamily(p) ? Object.keys(KIND).map(k => btn('vdec', `${k}.${n}`, KIND[k], 'pill')).join('') : ''}</div></div>`;
+  return `<div class="pn pd vcard" data-k="ver"><div class="bar"><b>Verdicts</b><a class="sp sm" href="/${B.project}/suite/${r.suite}">History of the suite</a></div>${vstrip(r.strip)}${(S.vo ? list : alike.slice(0, 3)).map(say).join('')}
+   ${rows.length ? `<div class="tw"><table class="vmx"><thead><tr><th>Test group</th>${CHECKS.map(x => `<th title="${esc(x[2])}">${x[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(g => `<tr><td><b>${esc(g.group || 'Tests')}</b><span class="mu sm">, ${plural(g.lines, 'chart')}</span></td>${[...g.strip].map((k, i) => `<td>${'em'.includes(k) ? vchip(k, i, '') : `<button class="lnk" data-a="vc" data-x="${i}.${esc(g.group)}" aria-pressed="${!!c && c.check === i && c.group === g.group}" aria-label="${esc(`${g.group}, ${ansTip(k, i)} Show its charts`)}">${vchip(k, i, k === 'p' ? '' : ANSWER[k][0])}</button>`}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+   ${S.vo || rows.length < r.groups.length || list.length > 3 ? btn('vo', S.vo ? '' : '1', S.vo ? 'Show less' : `Show all ${plural(r.groups.length, 'group')}${list.length > 3 ? ` and ${plural(list.length, 'problem')}` : ''}`, 'lnk') : ''}<p class="mu sm" style="margin:8px 0 0">${vnoise(r.noise)}</p></div>`;
+}
+// How many charts of two jobs differ by less than their noise: [such charts, charts with a known noise]
+function vquiet(a, b) {
+  const noise = new Map(); for (const x of [a, b]) for (const [group, tag, n] of x.r.lines_noise || []) { const key = group + '\n' + tag; noise.set(key, Math.max(noise.get(key) || 0, n)); }
+  let n = 0, all = 0; for (const g of D.G) g.fl.forEach((f, k) => { const own = noise.get(g.grp + '\n' + f.tag), d = g.x.map((_, i) => { const x = R(a.q, g, k, i), y = R(b.q, g, k, i); return x && y && x.v && isNum(y.v) ? Math.abs(y.v / x.v - 1) : null; }).filter(isNum).sort((x, y) => x - y);
+    if (own !== undefined && d.length) { all++; if (d[d.length >> 1] <= own) n++; } });
+  return [n, all];
+}
+/* The page of a comparison: the strips of the jobs, and what has changed between them in words */
+function cmpVer() {
+  const js = D.jobs.map((j, q) => ({q, j, r: verOf(j.id)})); if (!js.some(x => x.r)) return ''; const a = js[D.base >= 0 ? D.base : 0], said = [];
+  for (const b of js) if (a.r && b.r && b !== a) for (const g of b.r.groups) { const was = a.r.groups.find(x => x.group === g.group); if (was) [...g.strip].forEach((k, i) => { const o = was.strip[i], text = r => (r.problems.find(p => p.check === i && p.group === g.group) || {}).text || '';
+    if (k === 'd' && 'pem'.includes(o)) said.push([0, `${jm(b.q)} <b>${o === 'p' ? 'Worse' : 'Problem'}: ${esc(g.group)}, ${CHECKS[i][0]}.</b> ${esc(text(b.r))}`]); else if (k === 'p' && o === 'd') said.push([1, `${jm(b.q)} <b>Fixed: ${esc(g.group)}, ${CHECKS[i][0]}.</b> <span class="mu">It was ${esc(text(a.r))}</span>`]); }); }
+  const quiet = js.filter(b => a.r && b.r && b !== a).map(b => [b, vquiet(a, b)]).filter(x => x[1][1]).map(([b, [n, all]]) => `${jm(b.q)} differs from ${jm(a.q)} by less than the noise in ${num(n)} of ${plural(all, 'chart')} with a known noise`);
+  said.sort((x, y) => x[0] - y[0]); const cut = S.vo ? said : said.slice(0, 3);
+  return `<div class="cver" data-k="cver">${js.map(({q, j, r}) => `<div class="bar">${jm(q)}<a class="sm" href="${jobUrl(j)}">#${j.id}</a>${r ? `${vdots(r.strip)}<span class="sm">${vwords(r)}</span>` : '<span class="mu sm">No verdicts</span>'}</div>`).join('')}
+   ${cut.map(([k, h]) => `<div class="vsay ${k ? 'g' : ''}">${h}</div>`).join('') || (js.filter(x => x.r).length > 1 ? '<div class="mu sm">No check has changed between a problem and OK</div>' : '')}${said.length > 3 ? btn('vo', S.vo ? '' : '1', S.vo ? 'Show less' : `Show all ${plural(said.length, 'change')}`, 'lnk') : ''}${quiet.map(h => `<div class="mu sm">${h}</div>`).join('')}</div>`;
+}
+
+/* ================= Suites ================= */
+const envOf = s => `${s.profile && s.profile.name ? `<b>${esc(s.profile.name)}</b>` : '<span class="mu">No profile</span>'}<div class="mu sm">${s.host ? s.host_id ? `<a href="/${B.project}/hw_farm/${s.host_id}">${esc(s.host)}</a>` : esc(s.host) : 'Host not known'}${s.about ? `, ${esc(s.about)}` : ''}</div>`;
+const lastBad = s => s.status && ['ABORTED', 'STALE'].includes(s.status.name);
+const expShare = r => r.lines ? `${Math.round(100 * r.expects / r.lines)}%` : '';
+function suitesPage() {
+  if (!LIST) return wait(); const pages = Math.max(1, Math.ceil(LIST.total / LIST.per)), url = s => `/${s.project.id}/suite/${s.id}`, none = '<span class="mu">–</span>';
+  const prob = (p, s) => p ? `<a href="/${s.project.id}/job/${s.job.id}#check=${encodeURIComponent(`${p.check}.${p.group}`)}">${vname(p)}</a><div class="mu sm">${p.kind === 'typical' ? `${badRuns(p)} of ${hasRuns(p)} runs` : p.kind === 'new' && p.since ? `since #${p.since.job}` : 'no earlier run has checked it'}</div>` : none;
+  const row = (s, n) => { const r = s.report, latest = r && r.problems.find(p => ['new', 'first'].includes(p.kind)), typical = r && r.problems.filter(p => p.kind === 'typical').sort((a, b) => badRuns(b) - badRuns(a))[0], early = lastBad(s) && (!s.job || s.last_job !== s.job.id);
+    return `<tr class="rw" data-go="${url(s)}"><td class="num mu">${(S.page - 1) * LIST.per + n + 1}</td><td class="wrap"><a class="nm" href="${url(s)}">${esc(s.name)}</a><div class="mu sm">${plural(s.runs, 'run')}, ${num(s.full)} full${B.project ? '' : `, ${esc(s.project.name)}`}</div></td><td class="wrap">${envOf(s)}</td>
+     <td class="nw">${r ? vdots(r.strip) : '<span class="mu">No full run yet</span>'}${early ? `<div class="sm c-w">The last run, <a href="/${s.project.id}/job/${s.last_job}">#${s.last_job}</a>, ended early</div>` : ''}</td><td class="wrap">${prob(latest, s)}</td><td class="wrap">${prob(typical, s)}</td>
+     <td class="num">${r ? r.to_decide ? `<b class="c-n">${num(r.to_decide)}</b>` : '<span class="mu">0</span>' : ''}</td><td class="num hide1" title="${r ? `${num(r.expects)} of ${plural(r.lines, 'line')}` : ''}">${r ? expShare(r) : ''}</td><td class="nw hide1">${s.job ? `<a href="/${s.project.id}/job/${s.job.id}">#${s.job.id}</a><div class="mu sm">${ago(s.job.end)}</div>` : ''}</td></tr>`; };
+  return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Suites</h1><div class="bar">${search('find', 'Search suite, profile, host', S.find, 'width:270px')}</div></div>
+   <div class="pn tw"><table class="sus"><thead><tr><th class="num">#</th><th>Suite</th><th>Env profile</th><th title="${esc(CHECKS.map(c => `${c[1]}: ${c[0]}`).join('\n'))}">Verdicts</th><th title="Not in the run before, or not in most of the last runs">Latest problem</th><th title="In at least a half of the last full runs">Typical problem</th><th class="num" title="The lines of charts with a problem that nobody has decided about">Charts to decide</th><th class="num hide1" title="A line of a chart that says what the product should do. A check of the test itself, for example of the load client, does not count">Lines with expectations</th><th class="hide1" title="The latest full run: it has ended, and it has at least a half of the tests of the biggest one">Verdicts from</th></tr></thead>
+   <tbody>${LIST.rows.map(row).join('') || `<tr><td colspan="9" class="mu">${S.find ? 'No suites match the search' : 'No suites yet'}</td></tr>`}</tbody></table></div>${pager(S.page, pages, LIST.total, 'suite')}
+   <p class="mu sm">A row is a suite with one profile on one host. ${VLETTERS()}</p></div></div>`;
+}
+const vSpark = (a, bad) => { const p = a.map((y, x) => [x, y]).filter(q => isNum(q[1])).map(([x, y]) => [a.length - 1 - x, y]).reverse(); if (p.length < 2) return ''; const ys = p.map(q => q[1]), lo = Math.min(...ys), hi = Math.max(...ys);
+  return `<svg class="vspk" width="96" height="24" aria-hidden="true"><polyline points="${p.map(([x, y]) => `${(2 + x / (a.length - 1) * 92).toFixed(1)},${(21 - (hi > lo ? (y - lo) / (hi - lo) : .5) * 18).toFixed(1)}`).join(' ')}" fill="none" stroke="var(${bad ? '--wo' : '--ac'})" stroke-width="2"/></svg>`; };
+const SUF = [['all', 'All', () => true], ['p', 'With problems', l => /[dnu]/.test(l.answers)], ['w', 'Worse than the run before', l => isNum(l.ratio) && (l.less_better ? l.ratio > 1.1 : l.ratio < .9)], ['e', 'Nothing expected', l => !l.expects]];
+function suitePage() {
+  if (!META) return wait(); const s = META, r = s.report, url = id => `/${B.project}/job/${id}`, tab = ['charts', 'cover', 'runs'].includes(S.tab) ? S.tab : 'sum';
+  const head = `<div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/suite/">Suites</a> / ${esc(s.name)}</div><div class="hdr"><h1>${esc(s.name)}</h1></div>
+   <p class="jf"><span>${s.profile && s.profile.name ? `Profile ${esc(s.profile.name)}` : 'No profile'}</span><span>${s.host ? esc(s.host) : 'Host not known'}${s.about ? `, ${esc(s.about)}` : ''}</span><span>${plural(s.runs, 'run')}, ${num(s.full)} full</span>${s.job ? `<span>Verdicts from <a href="${url(s.job.id)}">#${s.job.id}</a>, ${ago(s.job.end)}</span>` : ''}</p>`;
+  const runs = `<div class="pn tw"><table><thead><tr><th class="num">#</th><th>Title</th><th>Product</th><th>Verdicts</th><th class="num" title="How much a typical chart differs from other full runs of the same version in this environment">Noise</th><th class="num">Tests</th><th class="num">Errors</th><th class="num hide1">Duration</th><th>Finished</th><th class="hide2">Status</th><th></th></tr></thead><tbody>${s.history.map(j => `<tr class="rw" data-go="${url(j.id)}"><td class="num mu">${j.id}</td><td class="wrap"><a class="nm" href="${url(j.id)}">${esc(j.title)}</a></td><td class="mono sm">${esc(j.product_ver || '')}</td><td class="nw">${j.strip ? vdots(j.strip) : `<span class="mu sm">${j.full ? 'Older than the last 8' : 'Not a full run'}</span>`}</td><td class="num">${j.noise && isNum(j.noise.typical) ? share(j.noise.typical) : j.strip ? '<span class="mu" title="No other full run of the same version">not known</span>' : ''}</td><td class="num">${num(j.tests_total)}</td><td class="num">${j.tests_errors ? `<b class="c-w">${num(j.tests_errors)}</b>` : '0'}</td><td class="num hide1">${span(j.duration)}</td><td class="nw">${ago(j.end)}</td><td class="hide2">${jobSt(j.status)}</td><td>${s.job && j.id !== s.job.id && j.tests_total ? `<a class="nw" href="${url(s.job.id)}#base=${j.id}" title="Compare job #${s.job.id} with this one">Compare</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  if (!r) return `<div class="shr"><div class="page" data-k="m">${head}<div class="pn pd mu" style="margin-bottom:12px">No run has ended with results yet, so there are no verdicts.</div>${runs}</div></div>`;
+  const L = s.lines;
+  const problems = () => `<div class="pn tw"><table><thead><tr><th>Problem</th><th>Last ${plural(r.runs.length, 'full run')}, the newest on the right</th><th>Kind</th><th>Decision</th></tr></thead><tbody>${r.problems.map(p => `<tr><td class="wrap"><b>${vname(p)}</b><div class="sm mu">${p.tag ? `${esc(p.tag)}${p.text ? `: ${esc(p.text)}` : ''}${p.tags.length > 1 ? `, and ${plural(p.tags.length - 1, 'more chart')}` : ''}` : ''}</div></td><td class="nw">${vhist(p.history, r.runs)}</td><td>${vkind(p)}${p.since && ['new', 'fixed'].includes(p.kind) ? `<div class="sm mu nw">since <a href="${url(p.since.job)}">#${p.since.job}</a> ${esc(p.since.ver || '')}</div>` : ''}</td><td class="nw">${vdecision(p) || (p.open ? `<a href="${url(s.job.id)}#check=${encodeURIComponent(`${p.check}.${p.group}`)}">Decide in job #${s.job.id}</a>` : p.answer === 'u' || p.answer === 'n' ? '<span class="mu">Run it again</span>' : '<span class="mu">–</span>')}</td></tr>`).join('') || '<tr><td colspan="4" class="mu">No problems in the last full runs</td></tr>'}</tbody></table></div>
+   ${s.others.length ? `<h2 class="jt">The same suite in other environments</h2><div class="pn tw"><table><tbody>${s.others.map(o => `<tr class="rw" data-go="/${B.project}/suite/${o.id}"><td class="wrap">${envOf(o)}</td><td>${plural(o.runs, 'run')}</td><td>${o.job ? `<a href="${url(s.job.id)}#base=${o.job}" title="What another profile or host gives">Compare job #${s.job.id} with #${o.job}</a>` : '<span class="mu">No full run</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  const words = S.sq.toLowerCase().split(/\s+/), f = SUF.find(x => x[0] === S.sf) || SUF[0], hit = L.filter(l => f[2](l) && words.every(w => `${l.group} ${l.tag} ${l.metrics}`.toLowerCase().includes(w)));
+  const load = e => `<div class="ld"><b>${esc(e.what)}</b> ${esc(e.op)} ${num(e.bound)} ${esc(e.unit)}${e.guard ? ' <span class="mu">(a check of the test)</span>' : ''}: <span class="${e.answer === 'd' ? 'c-w' : ''}">${{p: 'OK', d: 'no', m: 'not measured'}[e.answer] || ''}${isNum(e.value) ? `, ${about(e.value)} ${esc(e.unit)}${e.at ? ` at ${esc(e.at)}` : ''}` : ''}</span>${e.because ? `<div class="mu">Because ${esc(e.because.charAt(0).toLowerCase() + e.because.slice(1))}</div>` : ''}</div>`;
+  const change = l => isNum(l.ratio) ? `<span class="${Math.abs(l.ratio - 1) <= Math.max(r.noise.exact && l.noise || 0, .1) ? 'mu' : l.ratio > 1 === l.less_better ? 'c-w' : 'c-b'}">${l.ratio >= 1 ? '+' : '−'}${share(Math.abs(l.ratio - 1))}</span>` : '<span class="mu">–</span>';
+  const charts = () => `<div class="bar" style="margin-bottom:12px">${SUF.map(([k, t, has]) => btn('sf', k, `${t} ${num(L.filter(has).length)}`, 'b sml', S.sf === k)).join('')}<span class="sp">${search('sq', 'Filter tests', S.sq, 'width:180px')}</span></div>
+   <div class="pn tw"><table class="sul"><thead><tr><th>Test</th><th>Expected</th><th>Verdicts</th><th>Last point, ${plural(r.runs.length, 'run')}</th><th class="num" title="The median change of all points to the full run before">Change</th><th class="num" title="The biggest difference from other full runs of the same version in this environment">Noise</th></tr></thead><tbody>${hit.map(l => `<tr data-k="${esc(`${l.group}|${l.tag}|${l.metrics}`)}"><td class="wrap"><a class="nm" href="${url(s.job.id)}#q=${encodeURIComponent(l.tag)}">${esc(l.tag)}</a><div class="mu sm">${esc([l.group, l.metrics].filter(Boolean).join(', '))}${l.points ? `; ${l.points > 1 ? `${esc(l.from)} to ${esc(l.to)}, ${plural(l.points, 'point')}` : esc(l.from)}` : ''}</div>${l.texts.map((t, i) => t ? `<div class="sm"><b>${CHECKS[i][0]}:</b> ${esc(t)}</div>` : '').join('')}</td><td class="wrap sm">${esc(l.expected) || (l.expects ? '' : '<span class="mu">Nothing</span>')}${l.load.length ? `<details><summary>${plural(l.load.length, 'bound')} on the load</summary>${l.load.map(load).join('')}</details>` : ''}</td><td class="nw">${vdots(l.answers)}</td><td class="nw">${vSpark(l.values, /[d]/.test(l.answers))} ${isNum(l.values[0]) ? about(l.values[0]) : ''}</td><td class="num">${change(l)}</td><td class="num">${isNum(l.noise) ? share(l.noise) : '<span class="mu">–</span>'}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">No tests</td></tr>'}</tbody></table></div>`;
+  const cover = () => { const none = L.filter(l => !l.expects), miss = CHECKS.map((c, i) => [c, r.strip[i]]).filter(x => 'em'.includes(x[1])), dims = r.groups.map(g => [g.group, [...new Set(L.filter(l => l.group === g.group && l.points > 1).map(l => `${l.from} to ${l.to}`))]]);
+    return `<div class="pn tw" style="margin-bottom:12px"><table class="vmx"><thead><tr><th>Test group</th>${CHECKS.map(c => `<th title="${esc(c[2])}">${c[0]}</th>`).join('')}</tr></thead><tbody>${r.groups.map(g => `<tr><td><b>${esc(g.group || 'Tests')}</b><span class="mu sm">, ${plural(g.lines, 'chart')}</span></td>${[...g.strip].map((k, i) => { const own = L.filter(l => l.group === g.group), n = own.filter(l => !'em'.includes(l.answers[i])).length; return `<td><span title="${esc(`${n} of ${plural(own.length, 'chart')} answer it`)}">${vchip(k, i, 'em'.includes(k) ? '' : `<small>${n}/${own.length}</small>`)}</span></td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+     <div class="hgr"><div><h2 class="jt">Charts that expect nothing <span class="mu">${num(none.length)} of ${num(L.length)}</span></h2><div class="pn tw"><table><tbody>${none.slice(0, 30).map(l => `<tr><td class="wrap"><a class="nm" href="${url(s.job.id)}#q=${encodeURIComponent(l.tag)}">${esc(l.tag)}</a> <span class="mu sm">${esc(l.group)}</span></td></tr>`).join('') || '<tr><td class="mu">Every chart says what it expects</td></tr>'}</tbody></table></div>${none.length > 30 ? `<p class="mu sm">and ${num(none.length - 30)} more</p>` : ''}</div>
+     <div><h2 class="jt">Checks that the suite does not have</h2><div class="pn pd">${miss.map(([c, k]) => `<div><b>${c[0]}</b> <span class="mu">${k === 'm' ? 'is expected, but the run has not measured it' : c[2].charAt(0).toLowerCase() + c[2].slice(1)}</span></div>`).join('') || '<span class="mu">It has all seven</span>'}</div><h2 class="jt">How far the tests go</h2><div class="pn pd">${dims.filter(d => d[1].length).map(([g, a]) => `<div><b>${esc(g || 'Tests')}</b> <span class="mu">${a.slice(0, 3).map(esc).join('; ')}</span></div>`).join('') || '<span class="mu">Every test has one point</span>'}</div></div></div>`; };
+  return `<div class="shr"><div class="page" data-k="m">${head}<div class="pn pd vcard">${vstrip(r.strip)}<p class="mu sm" style="margin:8px 0 0">${vnoise(r.noise)}</p></div>
+   <div class="tabsr">${[['sum', `Problems${r.to_decide ? `, ${plural(r.to_decide, 'chart')} to decide` : ''}`], ['charts', `Charts ${num(L.length)}`], ['cover', 'Coverage'], ['runs', `Runs ${num(s.runs)}`]].map(([k, t]) => btn('tab', k, t, '', tab === k)).join('')}</div>${{sum: problems, charts, cover, runs: () => runs}[tab]()}</div></div>`;
 }
 
 /* ================= Test infrastructure ================= */
@@ -1324,7 +1498,7 @@ function topPanel() {
   return `<div class="top ct"><div class="crumb mu sm"><a href="/${META.project.id}/comparison/">Comparisons</a> / #${META.id}</div>
    <div class="hdr jh">${S.edit !== null ? `<input type="text" data-k="edit" data-f="edit" value="${esc(S.edit)}" maxlength="512" aria-label="Title" style="font-size:18px;font-weight:600;flex:1;max-width:560px">${btn('tsave', '', 'Save', 'b pri')}${btn('tno', '', 'Cancel')}` : `<h1>${esc(META.title)}</h1>${strB(why)}${B.deleted ? `<b class="c-w">Deleted</b>${btn('restore', '', 'Restore', 'b sml')}` : ''}`}<div class="bar acts">${uns}${menu}</div></div>
    <div class="bar cf"><p class="jf">${facts.map(t => `<span>${t}</span>`).join('')}</p><span class="bar sp" style="gap:6px 14px"><label>Baseline <select data-set="cbase" data-k="cbase"><option value="0">None, side by side</option>${options(js.map((j, q) => [j.id, `${letter(q)} ${label(q)}`]), D.base >= 0 ? js[D.base].id : 0)}</select></label>${thrSel('Ignore changes under')}</span></div>
-   ${cmpJobs(tests, errs, ch)}</div>`;
+   ${cmpJobs(tests, errs, ch)}${cmpVer()}</div>`;
 }
 // Which job is better on one chart: its letter, '=' they are equal, '~' not the same job in all zones, '-' nothing to compare
 function winner(g, k) {
@@ -1480,7 +1654,7 @@ const DLG = {
 const dialog = () => S.dlg ? `<div class="ov ${S.dlg.type === 'chart' ? 'full' : ''}" data-out="1" data-k="ov"><div class="dlg ${S.dlg.type === 'log' ? 'xl' : ''}" role="dialog" aria-modal="true" data-k="dlg">${DLG[S.dlg.type](S.dlg)}</div></div>` : '';
 
 /* ================= Frame ================= */
-const PAGE = {jobs: jobsPage, job: jobPage, comparisons: comparisonsPage, comparison: comparisonPage, hosts: hostsPage, host: hostPage, problems: problemsPage}[B.page];
+const PAGE = {home: homePage, suites: suitesPage, suite: suitePage, jobs: jobsPage, job: jobPage, comparisons: comparisonsPage, comparison: comparisonPage, hosts: hostsPage, host: hostPage, problems: problemsPage}[B.page];
 const seen = new ResizeObserver(a => a.forEach(e => { const w = e.target.clientWidth + 'x' + e.target.clientHeight; if (w !== e.target._w) { e.target._w = w; draw(e.target); } }));
 // Makes `old` the same as `neu`, and touches only what differs. So the scroll, the focus and a selected text stay,
 // and nothing blinks when a running job brings new results
@@ -1527,19 +1701,22 @@ function openG(id, k0) {                                   // start at the most 
 const getResults = async (js, base) => model(await api(`results/?jobs=${js.join(',')}${isCmp() ? '&comparison=' + B.id : ''}`), base);
 
 const LOAD = {
+  async home() { const r = await latest(() => api('home/summary/')); if (r) { META = r; render(); } },
+  async suites() { const r = await latest(() => api(`suite/?page=${S.page}&search=${encodeURIComponent(S.find)}`)); if (r) { LIST = {rows: r.suites, total: r.total, per: r.per_page}; render(); } },
+  async suite() { const r = await latest(() => api('suite/' + B.id)); if (r) { META = r; render(); } },
   async jobs() {
     const d = S.sort[0] === '-', c = JC[S.sort.replace('-', '')] || 1, r = await latest(() => api(`job/?with_logs=1&start=${(S.page - 1) * PER}&length=${PER}&order%5B0%5D%5Bcolumn%5D=${c}&order%5B0%5D%5Bdir%5D=${d ? 'desc' : 'asc'}&q=${encodeURIComponent(S.find)}`));
-    if (!r) return; LIST = {rows: remember(r.data), total: r.recordsFiltered}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.jobs(); } render();
+    if (!r) return; LIST = {rows: remember(r.data), total: r.recordsFiltered}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.jobs(); } render(); loadVer(LIST.rows);
   },
   async job() {
     const js = S.base && S.base !== B.id ? [S.base, B.id] : [B.id], r = await latest(() => Promise.all([api('job/' + B.id), getResults(js, js.length > 1 ? S.base : 0)])); if (!r) return;
-    [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems();
+    [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems(); loadVer(D.jobs.filter(j => j.id === B.id));
     (META.artifacts || []).filter(a => isLog(a) && a.size < 1e6).slice(0, 3).forEach(readLog); loadUse();
   },
   async comparisons() { const r = await latest(() => api('comparison/')); if (r) { LIST = r.data; render(); } },
   async comparison() {
     const r = await latest(async () => { const m = META || await api('comparison/' + B.id); META = m; return getResults(ids(), baseId()); }); if (!r) return;
-    const first = !D && !/(^#|&)(g|i)=/.test(location.hash); D = r; remember(D.jobs); clamp(); if (first && D.G.length) openG(0); render(); loadProblems();
+    const first = !D && !/(^#|&)(g|i)=/.test(location.hash); D = r; remember(D.jobs); clamp(); if (first && D.G.length) openG(0); render(); loadProblems(); loadVer(D.jobs, '&noise=1');
   },
   async hosts() {
     const r = await latest(() => api('hw_farm/?start=0&length=5000')); if (!r) return; LIST = r.data; render(); if (S.h && (!META || META.id !== S.h)) ACT.host(S.h);
@@ -1668,7 +1845,11 @@ const ACT = {
     if (over.length) unpin(cf); render(); toast(`Saved for ${SCOPES[x]}${over.length ? `. You still see what is saved for ${over.map(o => SCOPES[o]).join(' and ')}` : ''}`);
   },
   cfr: async x => { const old = CH[x]; try { await saveCfg(x, Object.fromEntries(Object.keys(old).map(k => [k, null])), () => unpin(old)); } catch (e) { return toast(e.message); } render(); toast(`Removed for ${SCOPES[x]}`); },
-  tab: x => { S.tab = x; render(); if (x === 'out') outEnd(true); }, os: x => { S.os = x; render(); outEnd(true); }, jf: x => { S.jf = x; render(); }, gp: x => { const a = hiddenPanels(); S.hid = (a.includes(x) ? a.filter(q => q !== x) : [...a, x]).join('_'); render(); const e = a.includes(x) ? null : app.querySelector(`[data-k="gp${x}"]`); if (e) e.scrollIntoView({block: 'nearest'}); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
+  tab: x => { S.tab = x; render(); if (x === 'out') outEnd(true); }, os: x => { S.os = x; render(); outEnd(true); }, jf: x => { S.jf = x; S.vc = ''; render(); }, vo: x => { S.vo = !!x; render(); }, sf: x => { S.sf = x; render(); },
+  vc: x => { S.vc = S.vc === x ? '' : x; S.jf = 'all'; S.jq = ''; if (!['sum', 'data'].includes(S.tab)) S.tab = 'sum'; render(); const e = S.vc && app.querySelector('.tabsr'); if (e) e.scrollIntoView({block: 'start'}); },
+  vdec: x => { const [kind, n] = x.split('.'), p = verOf(B.id).problems[+n], g = vfamily(p), ks = g.fl.map((_, k) => k).filter(k => p.tags.includes(g.fl[k].tag)), name = `${p.group}: ${p.tag}`;
+    S.dlg = {type: 'problem', back: null, kind, g: D.G.indexOf(g), ks, mode: 'new', title: {bug: name, expected: `${name}: expected change`, rerun: `Rerun ${name}`}[kind], description: p.text || '', links: '', q: '', pick: 0, prev: false}; render(); },
+  gp: x => { const a = hiddenPanels(); S.hid = (a.includes(x) ? a.filter(q => q !== x) : [...a, x]).join('_'); render(); const e = a.includes(x) ? null : app.querySelector(`[data-k="gp${x}"]`); if (e) e.scrollIntoView({block: 'nearest'}); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
   log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   env: () => { S.env = !S.env; render(); },
@@ -1905,6 +2086,7 @@ async function follow(now) {
 }
 setInterval(follow, 5000); setInterval(outPoll, 1500); setInterval(() => { if (B.page === 'job' && META && isLive(META.status) && !document.hidden && !S.dlg) loadUse(); }, 15000); document.addEventListener('visibilitychange', () => follow(true));
 document.querySelectorAll('.flash').forEach(e => { toast(e.textContent); });
+if (B.page === 'home') setInterval(() => { if (!document.hidden) reload(); }, 30000);
 load(); reload(); if (B.page === 'jobs' || B.page === 'hosts' || B.page === 'host') loadTL();
 if (B.page === 'job') api('comparison/?job=' + B.id).then(r => { CMPS = r.data; render(); }, () => {});
 })();

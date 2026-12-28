@@ -16,6 +16,7 @@ use crate::app::App;
 use crate::db::{Q, all_of, in_select, int4};
 use crate::entity::{env_node, job, test};
 use crate::error::Res;
+use crate::expectations::{self, Counts};
 use crate::growth::{self, Expected};
 use crate::job::{self as jobs, Planned};
 use crate::limits::heavy;
@@ -112,6 +113,7 @@ struct Row {
     tolerance: Option<f64>,
     style: Option<sea_orm::JsonValue>,
     speedup: Option<sea_orm::JsonValue>,
+    expectations: Option<sea_orm::JsonValue>,
     avg_score: Option<f64>,
     avg_dev: Option<f64>,
     errors: i32,
@@ -139,6 +141,7 @@ async fn rows<R: DBRunner>(q: Q<'_, R>, cond: Condition) -> Res<Vec<Row>> {
             T::Tolerance,
             T::Style,
             T::Speedup,
+            T::Expectations,
             T::AvgScore,
             T::AvgDev,
             T::Errors,
@@ -163,6 +166,12 @@ pub struct Cell {
     pub errors: i32,
     pub failed: bool,
     log_errors: Option<i64>,
+    /// What the expectations of the suite about the load of this test say, see `expectations`
+    pub verdicts: Counts,
+    /// The guards that the test has failed. With one, the result says nothing about the product
+    pub not_valid: Vec<String>,
+    /// As the suite has sent them
+    pub expectations: Option<sea_orm::JsonValue>,
 }
 
 impl Cell {
@@ -173,7 +182,18 @@ impl Cell {
             _ => None,
         };
         let deviation = deviation.filter(|d| d.is_finite());
-        Cell { id: t.id, score, deviation, errors: t.errors, failed: t.status == "FAILED", log_errors }
+        let (verdicts, not_valid) = (Counts::of(t.expectations.as_ref()), expectations::failed_guards(t.expectations.as_ref()));
+        Cell {
+            id: t.id,
+            score,
+            deviation,
+            errors: t.errors,
+            failed: t.status == "FAILED",
+            log_errors,
+            verdicts,
+            not_valid,
+            expectations: t.expectations.clone(),
+        }
     }
     fn json(&self) -> J {
         J::List(vec![
@@ -183,6 +203,8 @@ impl Cell {
             self.errors.into(),
             i32::from(self.failed).into(),
             self.log_errors.into(),
+            if self.verdicts.is_empty() { J::Null } else { self.verdicts.json() },
+            self.not_valid.clone().into(),
         ])
     }
 }
@@ -231,11 +253,11 @@ pub struct Flavour {
     pub tag: String,
     grafana: Vec<String>,
     /// What the latest test of each job expects
-    expected: Vec<Expected>,
+    pub expected: Vec<Expected>,
     /// How to draw the chart, see `charts::style`: of the latest test that says it
     style: Option<sea_orm::JsonValue>,
     /// The number of workers, threads, etc. of this line
-    number: i64,
+    pub number: i64,
     /// What the latest test of each job expects from the lines with more workers, see `growth::parse_speedup`
     speedup: Vec<Option<sea_orm::JsonValue>>,
     /// By the category, in the order of the tests, for each job
@@ -249,22 +271,29 @@ pub struct Family {
     pub group: String,
     pub metrics: String,
     pub less_better: bool,
-    unit: String,
+    pub unit: String,
     pub flavours: Vec<Flavour>,
     pub x: Vec<String>,
     pub numbers: Option<Vec<f64>>,
-    x_unit: String,
+    pub x_unit: String,
 }
 
-/// None is a point without a result
-fn scores(line: &[Option<Cell>]) -> Vec<Option<f64>> {
-    line.iter().map(|c| c.as_ref().filter(|c| !c.failed).and_then(|c| c.score)).collect()
+/// None is a point without a result, or with a result that says nothing about the product
+pub fn scores(line: &[Option<Cell>]) -> Vec<Option<f64>> {
+    line.iter().map(|c| c.as_ref().filter(|c| !c.failed && c.not_valid.is_empty()).and_then(|c| c.score)).collect()
+}
+
+/// What the expectations of the results of a line say together
+fn verdicts(line: &[Option<Cell>]) -> Counts {
+    let mut all = Counts::default();
+    line.iter().flatten().for_each(|c| all.add(c.verdicts));
+    all
 }
 
 impl Family {
     /// For each line and each job: how much better than the line of one worker it must be, and the points where it is not. Null
     /// if the suite expects nothing
-    fn speedups(&self) -> Vec<J> {
+    pub fn speedups(&self) -> Vec<J> {
         let one = self.flavours.iter().find(|f| f.number == 1);
         let of = |f: &Flavour, job: usize| -> Option<J> {
             let one = one.filter(|_| f.number > 1)?;
@@ -389,9 +418,20 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
     let groups = families(app, q, jobs, cmp, true).await?;
     let ids: Vec<i32> = jobs.iter().map(|j| j.id).collect();
     let env = crate::env_node::of_jobs(q, &ids, true).await?;
+    // For each job: what all its expectations say, and the number of its lines that expect nothing
+    let mut totals = vec![(Counts::default(), 0i64); jobs.len()];
     let groups = groups.into_iter().map(|f| {
         let speedups = f.speedups();
         let flavours = f.flavours.into_iter().zip(speedups).map(|(v, speedup)| {
+            let counts: Vec<Counts> = v.cells.iter().map(|line| verdicts(line)).collect();
+            for (n, counts) in counts.iter().enumerate() {
+                let has_results = v.cells[n].iter().any(Option::is_some);
+                let expects = !v.expected[n].growth.is_empty()
+                    || matches!(&speedup, J::List(l) if l.get(n).is_some_and(|s| !s.is_null()))
+                    || !counts.is_empty();
+                totals[n].0.add(*counts);
+                totals[n].1 += i64::from(has_results && !expects);
+            }
             let cells = v.cells.iter().map(|line| J::List(line.iter().map(|c| c.as_ref().map(Cell::json).into()).collect())).collect();
             let expected = v.expected.iter().zip(&v.cells).map(|(e, line)| {
                 let errors: Vec<bool> = line.iter().map(|c| c.as_ref().is_some_and(|c| c.failed || c.errors > 0)).collect();
@@ -401,6 +441,7 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
             obj! {
                 "name" => v.name, "tag" => v.tag, "grafana" => v.grafana, "style" => v.style.as_ref().map(J::from),
                 "cells" => J::List(cells), "expected" => expected, "speedup" => speedup,
+                "expectations" => counts.iter().map(Counts::json).collect::<Vec<_>>(),
             }
         });
         let flavours = J::List(flavours.collect());
@@ -410,7 +451,15 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
         }
     });
     let groups = J::List(heavy(|| groups.collect()));
-    let info = jobs.iter().map(|j| job_info(app, j, env.get(&j.id).map_or(&[], Vec::as_slice))).collect();
+    let info = jobs.iter().zip(&totals).map(|(j, (counts, no_expectation))| {
+        let mut info = job_info(app, j, env.get(&j.id).map_or(&[], Vec::as_slice));
+        if let (J::Dict(info), J::Dict(mut counts)) = (&mut info, counts.json()) {
+            counts.set("no_expectation", *no_expectation);
+            info.set("expectations", J::Dict(counts));
+        }
+        info
+    });
+    let info = info.collect();
     let info = crate::server_log::add_log_errors(app, q, jobs, info).await?;
     Ok(obj! {"jobs" => J::List(info), "groups" => groups})
 }

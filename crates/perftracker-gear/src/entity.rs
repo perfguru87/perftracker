@@ -877,6 +877,7 @@ pub mod test {
         pub tolerance: Option<f64>,
         pub style: Option<Json>,
         pub speedup: Option<Json>,
+        pub expectations: Option<Json>,
         pub errors: i32,
         pub warnings: i32,
         pub begin: Option<crate::dbtypes::Time>,

@@ -263,11 +263,53 @@ pub async fn page<R: DBRunner>(q: Q<'_, R>, project: i64, req: &Req) -> Res<J> {
     Ok(obj! {"counts" => counts, "page" => page, "pages" => pages, "per_page" => per_page, "problems" => json(q, &list).await?})
 }
 
-/// The latest open problems for the home page
-pub async fn latest<R: DBRunner>(q: Q<'_, R>, project: i64) -> Res<Vec<Model>> {
-    let mut cond = all_of().add(Column::Status.eq(STATUSES[0]));
+/// The latest open bugs for the home page, and the number of all of them
+pub async fn open_bugs<R: DBRunner>(q: Q<'_, R>, project: i64) -> Res<(Vec<Model>, i64)> {
+    let mut cond = all_of().add(Column::Status.eq(STATUSES[0])).add(Column::Kind.eq(KINDS[0].0));
     if project != 0 {
         cond = cond.add(Expr::col(Column::ProjectId).eq(int4(project)));
     }
-    Ok(q.find::<Entity>(cond).order_by(Column::Id, Order::Desc).limit(8).all(q.run).await?)
+    let count = q.count::<Entity>(cond.clone()).await? as i64;
+    Ok((q.find::<Entity>(cond).order_by(Column::Id, Order::Desc).limit(8).all(q.run).await?, count))
+}
+
+/// What people have decided about a test
+#[derive(Clone)]
+pub struct Decision {
+    id: i32,
+    project: i32,
+    kind: String,
+    status: String,
+    title: String,
+}
+
+impl Decision {
+    pub fn json(&self) -> J {
+        obj! {"id" => self.id, "project" => self.project, "kind" => &self.kind, "status" => &self.status, "title" => &self.title}
+    }
+}
+
+/// By the (group, tag) of a test: what is decided about it in this job, or in a problem of the project that is still open, so
+/// that nobody decides the same again after each run. The newest problem counts, and an open one is before a closed one
+pub async fn decisions<R: DBRunner>(q: Q<'_, R>, job: i32, project: i32) -> Res<HashMap<(String, String), Decision>> {
+    let open = q.select::<Entity>(Column::Id, all_of().add(Column::Status.eq(STATUSES[0])).add(Column::ProjectId.eq(project)));
+    let cond = Condition::any().add(ptest::Column::JobId.eq(job)).add(in_select(ptest::Column::ProblemId, open));
+    let tests = q.all::<ptest::Entity>(cond, &[]).await?;
+    let ids: Vec<i32> = tests.iter().map(|t| t.problem_id).collect();
+    let mut known: HashMap<i32, Decision> = HashMap::new();
+    for part in ids.chunks(500) {
+        for p in q.all::<Entity>(all_of().add(Column::Id.is_in(part.iter().copied())), &[]).await? {
+            known.insert(p.id, Decision { id: p.id, project: p.project_id, kind: p.kind, status: p.status, title: p.title });
+        }
+    }
+    let mut ret: HashMap<(String, String), Decision> = HashMap::new();
+    let rank = |d: &Decision| (d.status == STATUSES[0], d.id);
+    for t in tests {
+        let Some(found) = known.get(&t.problem_id) else { continue };
+        let old = ret.entry((t.group, t.tag)).or_insert_with(|| found.clone());
+        if rank(found) > rank(old) {
+            *old = found.clone();
+        }
+    }
+    Ok(ret)
 }
