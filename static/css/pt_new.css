@@ -342,7 +342,8 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .sd dt {color: var(--mu); display: flex; gap: 6px; align-items: center}
 .sd dd {margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere}
 .sc .low {align-items: end; gap: 4px 6px; justify-content: space-between}
-.sc .chs {margin: 0; gap: 4px 6px}
+.sc .chs {margin: 0; gap: 4px 6px; min-width: 0}
+.sc .chs .v {white-space: normal; text-wrap: balance}   /* a long one has two lines in a narrow card */
 .sc .tls {margin-left: auto}
 .sc .dcs {gap: 4px; flex-basis: 100%; order: 1}
 .sc .dcs .pill {padding: 1px 9px; font-size: 12px}
