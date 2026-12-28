@@ -68,7 +68,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, ho
     if (path.startsWith('/verdicts/')) return verdicts1 || {};
     if (suites && path.startsWith('/suite/?')) return suites; if (suite && path.startsWith('/suite/')) return suite;
     if (path.startsWith('/comparison/')) return {data: []};
-    if (list && path.startsWith('/job/?')) return {data: [job, ...list].map(j => ({...j.meta, env_node: []})), recordsFiltered: list.length + 1};
+    if (list && path.startsWith('/job/?')) return {data: [job, ...list].map(j => ({...j.meta})), recordsFiltered: list.length + 1};
     if (list && path.startsWith('/hw_lock/timeline/')) return {hosts: [], locks: []};
     if (list && path.startsWith('/job/status/')) return {newest: Math.max(job.meta.id, ...list.map(j => j.meta.id)), jobs: [job, ...list].map(j => ({...j.meta}))};
     if (path.startsWith('/job/?')) return {data: [], recordsFiltered: 0};   // the selector of a job to compare with

@@ -21,7 +21,7 @@ test('the running jobs are in a table of their own above the other jobs', async 
 
 test('the profile of a job is under its title', async t => {
   const job = makeJob({id: 7}), p = await openJob(t, (job.meta.env_profile = {name: 'small', about: ''}, job), {list: [makeJob({id: 8})]});
-  assert.deepEqual(p.texts('.page tr.rw .nm + .mu').sort(), ['suite 1', 'suite 1, small profile']); assert.deepEqual(p.errors, []);
+  assert.deepEqual(p.texts('.page tr.rw td:nth-child(2) .mu').sort(), ['suite 1', 'suite 1, small profile']); assert.deepEqual(p.errors, []);
 });
 
 test('the jobs that wait for a lock are in a table of their own, and tell what they wait for', async t => {
@@ -70,5 +70,27 @@ test('import a file of another server: it goes in pieces, and the page shows the
   state = {...state, state: 'done', parts: [...parts('done', 'done'), {key: 'metrics', state: 'skipped', done: 0, total: 0, note: 'This server has them already'}]};
   await until(() => /The job #5 is imported/.test(dlg())); assert.match(dlg(), /Grafana datanot included ?This server has them already/);
   assert.equal(p.d.querySelector('.dlg a.b.pri').getAttribute('href'), '/1/job/5');
+  assert.deepEqual(p.errors, []);
+});
+
+test('a row of the list has two lines at most, and the whole texts are in the tooltips', async t => {
+  const job = makeJob({id: 7}), hosts = ['lab-1', 'lab-2 <b>', 'lab-3'], year = new Date().getFullYear();
+  Object.assign(job.meta, {title: 'A <i>long</i> title', product_name: 'Shop', product_ver: 'v1+changes', env_node: hosts.map((name, id) => ({id, name})), end: `${year}-03-05T10:07:00`, status: {...IDLE, name: 'RUNNING', percent: 17, done: 17, total: 100, eta: 9600, heartbeat_age: 1}});
+  const old = makeJob({id: 8}); old.meta.end = '2020-03-05T10:07:00';
+  const p = await openJob(t, job, {list: [old]}), row = id => p.d.querySelector(`[data-go="/1/job/${id}"]`), cells = [...row(7).cells];
+  cells.filter(c => c.matches('.el')).forEach(c => assert.ok(c.querySelectorAll(':scope > div').length <= 2 && !c.querySelector('br')));
+  assert.equal(cells[1].title, 'A <i>long</i> title\nsuite 1'); assert.equal(cells[2].title, hosts.join('\n')); assert.equal(p.text(cells[2]), 'lab-1and 2 more');
+  // The bar and the time that is left are in one line under the status
+  assert.equal(p.text(row(7).querySelector('.jsl')), '2 h 40 min left'); assert.ok(row(7).querySelector('.jsl .prg'));
+  // The date is short, the year is there only for the other years
+  const end = id => row(id).querySelector('[data-live$=".fin"] span'); assert.equal(p.text(end(7)), 'Mar 5, 10:07'); assert.equal(end(7).title, `${year}-03-05 10:07`); assert.equal(p.text(end(8)), 'Mar 5, 2020');
+  assert.deepEqual(p.errors, []);
+});
+
+test('the checkbox of a job is in the cell of its number, and all rows show it while a job is selected', async t => {
+  const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8})]}), box = id => p.d.querySelector(`[data-pick="${id}"]`), on = () => !!p.d.querySelector('.jobs.pkon');
+  assert.equal(p.text(box(7).closest('td')), '7'); assert.equal(box(7).getAttribute('aria-label'), 'Select job #7'); assert.equal(on(), false);
+  box(7).click(); assert.ok(on()); assert.ok(box(7).checked && !box(8).checked); assert.match(p.text(p.d.querySelector('.warn')), /^1 job selected: #7/);
+  box(7).click(); assert.equal(on(), false); assert.equal(p.d.querySelector('.warn'), null);
   assert.deepEqual(p.errors, []);
 });
