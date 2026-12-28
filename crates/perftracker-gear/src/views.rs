@@ -19,9 +19,10 @@ use crate::transfers::Phase;
 use crate::upload::{self, Form};
 use crate::web::{Cx, Resp, SUCCESS, login_required};
 use crate::{
-    analysis, artifact as artifacts_db, comparison as cmps, dashboards as dashboards_db, django, export, grafana, hosts as hosts_db,
-    import, job as jobs_db, ldap, limits, locks as locks_db, obj, output, problem as problems_db, project as projects_db,
-    regression as regrs, results as results_db, run_lock, server_log, test as tests_db, train_data, transfers, tx, usage,
+    analysis, artifact as artifacts_db, charts, comparison as cmps, dashboards as dashboards_db, django, export, grafana,
+    hosts as hosts_db, import, job as jobs_db, ldap, limits, locks as locks_db, obj, output, problem as problems_db,
+    project as projects_db, regression as regrs, results as results_db, run_lock, server_log, test as tests_db, train_data, transfers, tx,
+    usage,
 };
 
 type Answer = Res<Resp>;
@@ -1169,6 +1170,35 @@ pub async fn dashboard(cx: Arc<Cx>, args: Args) -> Answer {
         }
         _ => method_not_allowed(&cx),
     }
+}
+
+// Charts ###
+
+/// ?job=1 also returns the settings of this job
+pub async fn chart_settings(cx: Arc<Cx>, args: Args) -> Answer {
+    let job = match cx.req.method {
+        Method::GET => cx.req.id("job")?,
+        Method::PATCH => {
+            let Some(user) = &cx.user else { return Ok(login_required()) };
+            let save = async {
+                let change = charts::Change::parse(&cx.req.safe_object()?)?;
+                let conn = cx.conn()?;
+                if let (charts::Scope::Job, Some(id)) = (change.scope, change.job)
+                    && jobs_db::by_ids(cx.q(&conn), args.project, &[id]).await?.is_empty()
+                {
+                    return Ok(Resp::message(404, format!("job {id} doesn't exist")));
+                }
+                let job = change.job;
+                let user = user.clone();
+                tx!(cx, |q| charts::save(q, &user, change).await)?;
+                Ok(Resp::json(charts::settings(cx.q(&conn), cx.user.as_ref(), job).await?).never_cache())
+            };
+            return explained(save.await);
+        }
+        _ => return method_not_allowed(&cx),
+    };
+    let conn = cx.conn()?;
+    Ok(Resp::json(charts::settings(cx.q(&conn), cx.user.as_ref(), job).await?).never_cache())
 }
 
 // Problems ###

@@ -303,15 +303,56 @@ threshold is how far from the expected value a point can be, in percents of this
 A point that is better than its zone is fine: above it if higher is better, below it if lower is better (`less_better` of the
 test). `"strict": true` in `expected` marks the points on both sides. `zero`, `below-X` and `above-X` are always checked as they are.
 
-The page of the job shows the allowed zone on the chart and marks the points out of it, if `Show expected range` is on. The browser
-remembers this choice. The filter `To check` has the charts with such points, and always shows the zone. It does not
+The page of the job shows the allowed zone on the chart and marks the points out of it, if `Show expected range` is on in
+the settings of the charts. The filter `To check` has the charts with such points, and always shows the zone. It does not
 change the errors and the status of the tests. perftrackerlib sends it since 0.18.0, and `strict` since 0.19.0, see `expected` of
 `ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has the zone and the numbers of the points out of it in
 `expected` of each line.
 
+A test can also say how much better it must be with more workers than with one: `"speedup": {"8": 4, "64": 12}` is at least 4 times
+better with 8 workers, and 12 times with 64. The tests of a chart differ only by this number: `Read, 1 worker` and `Read, 8 workers`.
+Threads, clients, users and so on work too. The server compares them at each point of the X axis, and the points that are not good
+enough are in the filter `To check`. There is no default, it depends on the test. The results are in `speedup` of each line of
+`/results/`. The page always shows `×9.5` next to a result with more workers: it is 9.5 times the result with one.
+
+`"style"` of a test is how to draw its chart. Each field is optional, and without it the page decides:
+
+| Field | Values | Default, higher is better | Default, lower is better |
+|-------|--------|---------------------------|--------------------------|
+| `line` | `solid`, `dashed`, `dotted` | `solid` | `solid` |
+| `shading`, the area under the line | `true`, `false` | `true` | `false` |
+| `shading_color` | `#rrggbb` | The color of the line | The color of the line |
+| `shading_transparency` | 0 to 100 | 85 | 85 |
+| `background` | `#rrggbb` | White | White |
+| `background_transparency` | 0 to 100 | 0 | 80 |
+
+A color or a transparency of the shading turns the shading on. perftrackerlib sends `style` and `speedup` since 0.21.0, see
+`ptStyle`, `ptTest`, `ptStep` and `ptResult`.
+
+The gear to the right of the filter has the settings of the charts: the shading, the line and the transparency of the background,
+separately for the charts where higher and lower is better, `Group by workers`, `Show expected range`, and the number of charts in a
+row. The page shows a change at once, and then asks where to keep it: for the user, for this job, or for everyone. The first of these
+that has a setting decides, then the style of the test, and then the default. `Auto` is the style of the test or the default. Any
+user who is signed in can change the settings of a job and of everyone. Without a login, the own settings stay in the browser.
+The API is `GET` and `PATCH /api/v1.0/<project id>/chart_settings/`:
+
+```json
+{"scope": "job", "job": 1, "settings": {"higher_line": "dashed", "lower_transparency": 50, "columns": null}}
+```
+
+The scope is `user`, `job` or `all`, and `null` removes a setting.
+
+The tab `Results preview` of the page of a job has a small card for each chart, five in a row, and fewer on a narrow screen: the last
+result, the chart, how it changed, and its problems. A family of charts, for example of 1, 8 and 64 workers, has a card of its own
+before them, and `Group by workers` leaves only the cards of the families. The badge of the points out of the expected zone is always
+there. The tab `Large charts` has the same charts in the full size.
+
+The arrow of a chart tells which results are better: up is higher, down is lower. It explains itself under the mouse.
+
 The page of a job puts its charts into panels by the beginning of their names, up to two levels, and a click on the name of a panel closes it.
 `Filler, fixed load: create a task, rate` is in the panel `Filler`, and there in `Filler, fixed load`. A comma, a colon and a
-dash between spaces end a part of a name. A panel needs at least two groups of tests.
+dash between spaces end a part of a name. A panel needs at least two groups of tests. The bars of the open panels stay at the top
+of the page while you scroll, so the names of the charts do not repeat them.
 
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.

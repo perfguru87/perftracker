@@ -10,6 +10,9 @@ use crate::obj;
 use crate::py::{self, J};
 
 const MAX_THRESHOLD: f64 = 1000.0;
+const MAX_SPEEDUP: f64 = 1_000_000.0;
+/// In `speedup` of a test
+const MAX_LINES: usize = 100;
 /// In %, for the shapes. A limit is exact by default
 const THRESHOLD: f64 = 20.0;
 /// The most points for the fit, it compares all pairs of them
@@ -219,9 +222,54 @@ pub fn check(expected: &Expected, less_better: bool, numbers: Option<&[f64]>, sc
     }
 }
 
+/// `{"8": 4, "64": 12}`: the result with 8 workers must be at least 4 times better than with one, and with 64 workers 12 times
+pub fn parse_speedup(tag: &str, value: Option<&J>) -> Res<Option<J>> {
+    let data = match value {
+        None | Some(J::Null) => return Ok(None),
+        Some(J::Dict(data)) => data,
+        Some(_) => return suspicious(format!("{tag}: 'speedup' must be an object like {{'8': 4, '64': 12}}")),
+    };
+    let is_right = |(workers, times): &(String, J)| {
+        let digits = workers.len() < 10 && workers.bytes().all(|b| b.is_ascii_digit()) && !workers.starts_with('0');
+        digits && workers.parse::<u32>().is_ok_and(|n| n > 1) && matches!(times, J::Int(_) | J::Float(_)) && {
+            let times = py::number(times);
+            times > 0.0 && times <= MAX_SPEEDUP
+        }
+    };
+    if data.0.len() > MAX_LINES || !data.0.iter().all(is_right) {
+        return suspicious(format!(
+            "{tag}: 'speedup' must be like {{'8': 4, '64': 12}}: numbers of workers from 2, and how many times better than one worker"
+        ));
+    }
+    Ok((!data.0.is_empty()).then(|| J::Dict(data.clone())))
+}
+
+/// The points where a line is not `times` better than the line of one worker. A point without both results is fine
+pub fn slower(times: f64, less_better: bool, one: &[Option<f64>], line: &[Option<f64>]) -> Vec<i64> {
+    let is_slower = |one: f64, value: f64| {
+        let (more, less) = if less_better { (one, value) } else { (value, one) };
+        // Nothing can be said about zero
+        one > 0.0 && more < less * times * (1.0 - 1e-9)
+    };
+    let points = one.iter().zip(line).enumerate();
+    points.filter_map(|(n, (one, value))| is_slower((*one)?, (*value)?).then_some(n as i64)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn speedup() {
+        let v = |a: &[f64]| a.iter().map(|v| Some(*v)).collect::<Vec<_>>();
+        let one = v(&[100.0, 100.0, 0.0]);
+        assert_eq!(slower(4.0, false, &one, &v(&[400.0, 399.0, 1.0])), [1]);
+        assert_eq!(slower(4.0, false, &one, &[None, Some(0.0), None]), [1]);
+        assert_eq!(slower(1.1, false, &v(&[0.1]), &v(&[0.11])), [0i64; 0]); // the edge
+        // The latency must fall
+        assert_eq!(slower(2.0, true, &one, &v(&[50.0, 51.0, 1.0])), [1]);
+        assert_eq!(slower(0.5, true, &one, &v(&[200.0, 201.0, 1.0])), [1]); // may be two times worse
+    }
 
     fn out(name: &str, threshold: f64, x: &[f64], y: &[f64]) -> Vec<usize> {
         let scores: Vec<_> = y.iter().map(|y| Some(*y)).collect();

@@ -4,6 +4,7 @@ mod analysis;
 mod app;
 mod artifact;
 mod auth;
+mod charts;
 pub mod commands;
 mod comparison;
 pub mod connect;

@@ -90,6 +90,129 @@ fn expected_growth() {
     }
 }
 
+#[test]
+fn style() {
+    let t = T::new();
+    let all = json!({
+        "line": "dotted", "shading": false, "shading_color": "#1767ab", "shading_transparency": 0, "background": "#FFF4D6",
+        "background_transparency": 100
+    });
+    // A client without it, an empty one, and a field of a newer client
+    let styles = [all.clone(), json!({"line": "dashed"}), Value::Null, json!({}), json!({"glow": 1, "line": null, "shading": true})];
+    let expected = [all, json!({"line": "dashed"}), Value::Null, Value::Null, json!({"shading": true})];
+    let tests: Vec<Value> =
+        styles.iter().enumerate().map(|(n, s)| json!({"tag": "t", "group": format!("g{n}"), "scores": [1], "style": s})).collect();
+    let id = t.job(json!({"tests": tests}));
+    let groups = t.json(&format!("/results/?jobs={id}"))["groups"].clone();
+    let sent = t.json(&format!("~/job/{id}?as_json=1"))["tests"].clone();
+    for (n, style) in expected.iter().enumerate() {
+        eq!([&groups[n]["flavours"][0]["style"], &sent[n]["style"]], [style, style]);
+    }
+    // It becomes a part of a style on the page
+    let bad = [
+        json!("dashed"),
+        json!({"line": "spanned"}),
+        json!({"shading": 1}),
+        json!({"shading_color": "red"}),
+        json!({"background": "#1767ab;x"}),
+        json!({"background": "#1767ab\n"}),
+        json!({"background_transparency": 101}),
+        json!({"shading_transparency": 1.5}),
+        json!({"shading_transparency": "5%"}),
+    ];
+    for style in bad {
+        t.upload(json!({"tests": [{"tag": "t", "scores": [1], "style": style}]})).is(400);
+    }
+}
+
+#[test]
+fn speedup() {
+    let t = T::new();
+    let test = |workers: i32, rows: i32, score: f64, speedup: Value| json!({"tag": format!("Read, {workers} workers"), "group": "db", "category": format!("{rows} rows"), "scores": [score], "speedup": speedup});
+    let all = json!({"8": 4, "64": 12.5});
+    let tests = json!([
+        test(1, 10, 100.0, all.clone()),
+        test(8, 10, 400.0, all.clone()),
+        test(64, 10, 950.0, all.clone()),
+        test(1, 20, 100.0, all.clone()),
+        test(8, 20, 390.0, all.clone()),
+        test(64, 20, 1250.0, all.clone()),
+        test(128, 10, 1.0, all.clone()),
+    ]);
+    let id = t.job(json!({"tests": tests}));
+    let flavours = t.json(&format!("/results/?jobs={id}"))["groups"][0]["flavours"].clone();
+    let found: Vec<_> = flavours.as_array().unwrap().iter().map(|f| f["speedup"].clone()).collect();
+    eq!(found, [json!([null]), json!([{"times": 4.0, "out": [1]}]), json!([{"times": 12.5, "out": [0]}]), json!([null])]);
+    eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["speedup"], all);
+    // Nothing to compare with
+    let id = t.job(json!({"tests": [test(8, 10, 1.0, all.clone()), test(64, 10, 1.0, Value::Null)]}));
+    eq!(t.json(&format!("/results/?jobs={id}"))["groups"][0]["flavours"][0]["speedup"], [null]);
+    for bad in [
+        json!(4),
+        json!([4]),
+        json!({"1": 4}),
+        json!({"08": 4}),
+        json!({"many": 4}),
+        json!({"8": 0}),
+        json!({"8": "4"}),
+        json!({"8": true}),
+    ] {
+        t.upload(json!({"tests": [test(8, 10, 1.0, bad)]})).is(400);
+    }
+}
+
+#[test]
+fn chart_settings() {
+    let t = T::new();
+    let tests = || json!({"tests": [{"tag": "t", "scores": [1]}]});
+    let (job, other) = (t.job(tests()), t.job(tests()));
+    let path = "/chart_settings/";
+    let save = |scope: &str, settings: Value| t.patch(path, json!({"scope": scope, "job": job, "settings": settings}));
+    save("user", json!({"columns": 3})).is(401);
+    t.login();
+    save("user", json!({"columns": 3, "higher_line": "dashed"})).ok();
+    save("job", json!({"columns": 4, "workers": true})).ok();
+    let saved = save("all", json!({"lower_shading": "show", "lower_transparency": 0})).ok().json();
+    let user = json!({"columns": 3, "higher_line": "dashed"});
+    let all = json!({"lower_shading": "show", "lower_transparency": 0});
+    eq!(saved, {"user": user, "job": {"columns": 4, "workers": true}, "all": all});
+    eq!(t.json(&format!("{path}?job={job}")), saved);
+    eq!(t.json(&format!("{path}?job={other}"))["job"], {});
+    eq!(t.json(path)["job"], {});
+    // The page has them at once, and it is safe
+    let page = t.get(&format!("~/job/{job}")).ok().text();
+    assert!(page.contains(r#""higher_line": "dashed""#) || page.contains(r#""higher_line":"dashed""#), "{page}");
+    // Only the given ones change, null removes
+    eq!(save("user", json!({"columns": null, "expected": false})).ok().json()["user"], {"higher_line": "dashed", "expected": false});
+    eq!(save("user", json!({"higher_line": null, "expected": null})).ok().json()["user"], {});
+    eq!(t.count("chartsettingsmodel"), 2);
+    // Another user has only the common ones
+    t.add_user("second", json!({}));
+    t.sign_in("second", PASSWORD).ok();
+    save("user", json!({"columns": 1})).ok();
+    t.sign_in("admin", PASSWORD).ok();
+    eq!(t.json(path)["user"], {});
+
+    let bad = [
+        json!({"columns": 7}),
+        json!({"columns": true}),
+        json!({"higher_line": "spanned"}),
+        json!({"lower_shading": true}),
+        json!({"higher_transparency": -1}),
+        json!({"workers": "yes"}),
+        json!({"color": "red"}),
+        json!([]),
+    ];
+    for settings in bad {
+        save("all", settings).is(400);
+    }
+    t.patch(path, json!({"scope": "project", "settings": {}})).is(400);
+    t.patch(path, json!({"scope": "job", "settings": {}})).is(400);
+    t.patch(path, json!({"scope": "job", "job": 99999, "settings": {}})).is(404);
+    t.post(path, json!({})).is(405);
+    eq!(t.json(path)["all"], all);
+}
+
 /// The X axis is the number of clients, and each size of the data is a line of the same chart
 #[test]
 fn lines_by_the_size_of_the_data() {

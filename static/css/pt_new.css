@@ -85,7 +85,14 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .j {display: inline-flex; align-items: center; gap: 6px; white-space: nowrap}
 .jb {display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 5px; font: 700 11.5px/1 system-ui, sans-serif; background: color-mix(in srgb, var(--c) 24%, var(--pn)); color: color-mix(in srgb, var(--c) 58%, var(--ink))}
 .sw {width: 16px; height: 0; border-top: 3px solid var(--c); flex: none; display: inline-block}
-.sw.ds {border-top-style: dashed}
+.sw.ds, .sw.dashed {border-top-style: dashed}
+.sw.dotted {border-top-style: dotted}
+.sw.shaded {height: 8px; background: color-mix(in srgb, var(--c) 22%, transparent)}
+/* The icon of a chart, see ICONS in pt_new.js. It is after the title, or at the right edge above the charts */
+.ki {display: inline-block; vertical-align: -2px; margin-left: 5px}
+.pgh > .ki, .sh > .ki {float: right; margin: 2px 1px 0 10px}
+.ki svg {display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round}
+.ki-higher {color: #0b7d5c} .ki-lower {color: #8a3fb0}
 
 /* tables */
 /* All cards look the same: --cr and --cp are in pt_new_nav.css, for the pages with the old markup too */
@@ -287,6 +294,12 @@ a.b.pri, a.b.pri:hover {color: #fff}
 #tp .st b.hot {color: #a63d33}
 #tp p {margin: 8px 0 0}
 #tp .rw {display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; color: var(--mu)}
+#tp.kt {display: flex; gap: 11px; width: auto; max-width: min(320px, calc(100vw - 16px)); z-index: 60; padding: 11px 14px 12px 11px}
+#tp.kt[hidden] {display: none}
+#tp.kt > span {flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 7px; background: color-mix(in srgb, currentColor 11%, transparent)}
+#tp.kt svg {width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round}
+#tp.kt b {font-size: 14px}
+#tp.kt p {margin: 1px 0 0}
 #tp .rw b {color: var(--ink); font-weight: 600; text-align: right}
 .pcx {display: grid; grid-template-columns: auto 1fr; gap: 0 6px}
 .pcx .spk {height: 112px; background: linear-gradient(var(--ln), var(--ln)) 0 50%/100% 1px no-repeat, var(--bg); border: solid var(--ln); border-width: 1px 0}
@@ -315,15 +328,41 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 /* The preview has three columns. A group takes a column for each of its charts, so the small groups share a row */
 .pv {display: grid; gap: 18px 12px; grid-template-columns: repeat(3, minmax(0, 1fr))}
 .pv.flat {gap: 12px; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 24px) / 3)), 1fr))}
-/* The panels with the charts whose names begin in the same way */
+/* The summary: four small cards in a row. A family begins a row, and its charts follow it */
+/* Up to --n in a row, and as many as fit on a narrow screen */
+.sgr {display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(192px, (100% - (var(--n) - 1) * 12px) / var(--n) - .5px)), 1fr))}
+.sgr + .gp, .gp + .sgr {margin-top: 14px}
+.pc.sc {grid-row: span 5; row-gap: 6px; padding: 10px 12px}
+.sc.fam {border-color: var(--lk)}
+.sc.bad, .sc.bad:hover {border-left: 3px solid var(--wo); padding-left: 10px}
+.sh {line-height: 1.3; min-width: 0; overflow-wrap: anywhere}
+.sh .nm {display: inline}
+.sh .ln1 {font-weight: 600; color: var(--mu)}
+.sco {display: flex; gap: 9px; align-items: center; line-height: 1.25}
+.sco span {min-width: 0; overflow-wrap: anywhere}
+.sd {margin: 0; display: grid; gap: 1px; align-content: start}
+.sd > div {display: flex; justify-content: space-between; gap: 10px}
+.sd dt {color: var(--mu); display: flex; gap: 6px; align-items: center}
+.sd dd {margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere}
+.sc .low {align-items: end; gap: 4px 6px; justify-content: space-between}
+.sc .chs {margin: 0; gap: 4px 6px}
+.sc .tls {margin-left: auto}
+.xn {display: inline-block; min-width: 38px; margin-left: 6px; text-align: right; font-size: 12px; cursor: help}
+.xn:empty {cursor: auto}
+.xn.c-w {font-weight: 600}
+/* The panels with the charts whose names begin in the same way. Their bars stay at the top while their charts are scrolled: the
+   second one is below the first. The shadow covers the charts behind the round corners */
 .gp + .gp, .pv + .gp, .gp + .pv {margin-top: 14px}
-.gp > h2 {display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 17px; border-bottom: 1px solid var(--lk); padding-bottom: 5px}
-.gp1 > h2 {font-size: 15px; border-bottom-color: var(--ln)}
+.gp > h2 {display: flex; align-items: center; gap: 10px; margin: 0; height: 36px; padding: 0 12px 0 9px; font-size: 16px; white-space: nowrap; border-radius: 7px; background: #2b363e; color: #fff; position: sticky; top: var(--bt, -18px); z-index: 2; box-shadow: 0 -7px 0 var(--bg)}   /* -18px: the padding of .page, which scrolls */
+.gp1 > h2 {height: 30px; font-size: 14px; background: #e3e8ec; color: var(--ink); top: calc(var(--bt, -18px) + 38px); z-index: 1}
+.gp0 > h2 > .mu, .gp0 > h2 > .gph::before {color: #c3ccd2; border-color: #c3ccd2}
+.page:has(.gp), .shr:has(.gp) {scroll-padding-top: 76px}
 .gp h2 .sm, .gp h2 .v {font-weight: 400}
-.gph {font: inherit; font-weight: 650; background: none; border: 0; padding: 2px 0; text-align: left; overflow-wrap: anywhere}
+.gph {font: inherit; font-weight: 650; background: none; border: 0; padding: 2px 0; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis}
 .gph::before {content: ""; display: inline-block; width: 7px; height: 7px; border: solid var(--mu); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin: 0 10px 2px 3px}
 .gph[aria-expanded=true]::before {transform: translateY(-2px) rotate(45deg)}
-.gpb {padding: 12px 0 4px 14px}
+.gpb {padding: 12px 0 4px}
+.gp0 > .gpb:has(> .gp1:first-child) {padding-top: 6px}
 .pg {display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: 6px; min-width: 0}   /* the titles of a row have the same height */
 .pg.n2 {grid-column: span 2}
 .pg.n3 {grid-column: span 3}
@@ -503,6 +542,10 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .ch .sr {fill: none; stroke-width: 2; stroke-linejoin: round}
 .ch .cj {stroke-width: 2.75}                       /* the compared jobs: the light colours need a thicker line */
 .ch .ds {stroke-dasharray: 5 4}
+.ch .dashed {stroke-dasharray: 8 5}
+.ch .dotted {stroke-dasharray: .1 6; stroke-linecap: round}
+.ch .ar {fill-opacity: .15}
+.ch .ar.lt1 {fill-opacity: .06}                       /* a zone is on the chart too, and it must stay visible */
 .ch .bd {fill: color-mix(in srgb, var(--mu) 17%, transparent)}
 .ch .ezf {fill: color-mix(in srgb, var(--z) 13%, transparent)}   /* where the results are allowed to be */
 .ch .ezl {fill: none; stroke: color-mix(in srgb, var(--z) 45%, var(--pn))}
@@ -562,7 +605,7 @@ details > summary {cursor: pointer}
 }
 @container m (max-width: 820px) {
   .shr {display: block; overflow: auto}
-  .page, .rt {overflow: visible}
+  .page, .rt {overflow: visible; --bt: 0px}                /* .shr scrolls, and it has no padding */
   .hd {display: none}
   .lf, .lf.mini {width: auto; max-height: 300px; border-right: 0}
   .lf.mini {display: flex; overflow-x: auto; max-height: none}
@@ -658,3 +701,25 @@ details > summary {cursor: pointer}
   .top .pop {left: 12px; right: 12px}
   .top:has(.pop), .top:has(.menu[open]) {overflow: visible; z-index: 4}
 }
+
+/* ===== Settings of the charts ===== */
+.cfw {position: relative}
+.cfb {position: relative; padding: 6px; border-radius: 6px}
+.cfb[aria-expanded=true] {background: var(--sel); color: var(--ac)}
+.cfb.new::after {content: ""; position: absolute; right: 2px; top: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--ac); border: 1.5px solid var(--bg)}
+.pop.cfg {left: auto; right: 0; max-width: none; width: min(480px, 92vw); padding: 14px; gap: 12px; z-index: 6; text-align: left; cursor: default}
+.cfl {display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center}
+.cft {display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px 14px; align-items: center; border-top: 1px solid var(--ln); padding-top: 12px}
+.cft b {display: flex; gap: 5px; align-items: center; font-size: 12.5px}
+.cft b svg {width: 13px; height: 13px; fill: none; stroke: var(--mu); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round}
+.cfg > .cft:first-child {border-top: 0; padding-top: 0}
+.cfv {display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
+.cft select, .cfp input {width: 86px}
+.cfp input {border: 1px solid var(--lk); border-radius: var(--r); background: var(--pn); color: var(--ink); font: inherit; padding: 5px 8px}
+.cfp {white-space: nowrap}
+.pop .cfp input {width: min(86px, 17vw)}
+.cfg small:empty {display: none}
+.cfg p {margin: 0}
+.cfs {display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; border-top: 1px solid var(--ln); padding-top: 12px}
+.cfk {display: grid; gap: 4px; border-top: 1px solid var(--ln); padding-top: 10px}
+.cfk .warn {margin: 0}

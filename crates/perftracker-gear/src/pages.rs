@@ -16,7 +16,7 @@ use crate::routes::Args;
 use crate::templates::{duration, full_date, script, short_day, since};
 use crate::upload::{self, Form};
 use crate::web::{Cx, ERROR, Resp, SUCCESS};
-use crate::{comparison as cmps, excel, home as homes, job as jobs_db, obj, project as projects, regression as regrs};
+use crate::{charts, comparison as cmps, excel, home as homes, job as jobs_db, obj, project as projects, regression as regrs};
 
 type Answer = Res<Resp>;
 
@@ -83,9 +83,15 @@ async fn page(cx: &Cx, project: i64, kind: &str, name: &str, obj: Option<(i32, &
         return Err(Error::Http404);
     }
     let (id, title, deleted) = obj.unwrap_or_default();
+    // In the page, so that the charts do not change after they are drawn
+    let charts = match kind {
+        "job" => charts::settings(q, cx.user.as_ref(), Some(id.into())).await?,
+        "comparison" => charts::settings(q, cx.user.as_ref(), None).await?,
+        _ => J::Null,
+    };
     let boot = obj! {
         "page" => kind, "project" => project, "api" => format!("/api/v{API_VER}/{project}"), "user" => cx.user.is_some(), "id" => id,
-        "title" => title, "deleted" => deleted,
+        "title" => title, "deleted" => deleted, "charts" => charts,
     };
     render(cx, q, project, name, "page.html", obj! {"boot_json" => script(&boot), "boot" => boot}).await
 }

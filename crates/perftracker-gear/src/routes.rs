@@ -125,6 +125,8 @@ static ROUTES: &[Route] = routes! {
         [GET "The dashboards of the test suites in Grafana", POST "Uploads a dashboard"]
     "/api/v{v}/{p}/dashboard/{d}" views::dashboard as "pt_dashboard_uid_json" [GET "A dashboard", DELETE "Deletes a dashboard"]
     "/api/v{v}/{p}/history/" views::history as "pt_history_json" [GET "The scores of some tests in the latest jobs"]
+    "/api/v{v}/{p}/chart_settings/" views::chart_settings as "pt_chart_settings_json"
+        [GET "How the pages draw the charts, for the user, for a job and for everybody", PATCH "Changes some of these settings"]
     "/api/v{v}/{p}/problem/" views::problems as "pt_problem_all_json" [GET "A page of problems", POST "Creates a problem"]
     "/api/v{v}/{p}/problem/{n}" views::problem as "pt_problem_id_json" [GET "A problem", PATCH "Changes some fields of a problem"]
 

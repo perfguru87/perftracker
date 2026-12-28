@@ -10,7 +10,7 @@ use crate::entity::test::{ActiveModel, Column, Entity, Model};
 use crate::entity::test_group;
 use crate::error::{Error, Res, suspicious};
 use crate::py::{self, Dict, J, PtJson, number, time_drf};
-use crate::{growth, obj, stats};
+use crate::{charts, growth, obj, stats};
 
 const STATUSES: [&str; 5] = ["NOTTESTED", "SKIPPED", "INPROGRESS", "SUCCESS", "FAILED"];
 /// PostgreSQL takes up to 65535 parameters in a query
@@ -177,6 +177,8 @@ pub fn new(uuid: Uuid, seq_num: i32, job_id: i32) -> Model {
         expected: String::new(),
         threshold: None,
         strict: false,
+        style: None,
+        speedup: None,
         errors: 0,
         warnings: 0,
         begin: None,
@@ -265,6 +267,8 @@ pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
     t.less_better = j.bool("less_better").unwrap_or(false);
     let expected = growth::parse(&t.tag, data.get("expected"))?;
     (t.expected, t.threshold, t.strict) = (expected.growth, expected.threshold, expected.strict);
+    t.style = charts::style(&t.tag, data.get("style"))?.as_ref().map(Into::into);
+    t.speedup = growth::parse_speedup(&t.tag, data.get("speedup"))?.as_ref().map(Into::into);
     t.begin = j.datetime_tz("begin")?;
     t.end = j.datetime_tz("end")?;
     t.loops = Some(int32(j.int("loops")?.unwrap_or(0))?);
@@ -451,7 +455,8 @@ fn all_fields(t: &Model, nested: bool) -> Dict {
         "group" => &t.group, "description" => &t.description, "scores" => &t.scores, "scores_rejected" => t.scores_rejected,
         "deviations" => &t.deviations, "deviations_rejected" => t.deviations_rejected, "samples" => t.samples, "category" => &t.category,
         "metrics" => &t.metrics, "links" => &t.links, "attribs" => &t.attribs, "less_better" => t.less_better,
-        "expected" => growth::json(&t.expected, t.threshold, t.strict), "errors" => t.errors,
+        "expected" => growth::json(&t.expected, t.threshold, t.strict),
+        "style" => t.style.as_ref().map(J::from), "speedup" => t.speedup.as_ref().map(J::from), "errors" => t.errors,
         "warnings" => t.warnings, "begin" => t.begin.as_ref().map(time_drf), "end" => t.end.as_ref().map(time_drf), "loops" => t.loops,
         "duration" => if nested { J::Str(py::duration_string(&py::parse_interval(&t.duration))) } else { rounded_duration(t) },
         "status" => &t.status,

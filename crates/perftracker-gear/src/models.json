@@ -2289,6 +2289,24 @@
     "default": false
    },
    {
+    "name": "style",
+    "column": "style",
+    "type": "JSONField",
+    "verbose": "style",
+    "help": "How to draw the chart, instead of the defaults of the page: {'line': 'dashed', 'shading': true, 'shading_color': '#1767ab', 'shading_transparency': 80, 'background': '#fff4d6', 'background_transparency': 50}",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "speedup",
+    "column": "speedup",
+    "type": "JSONField",
+    "verbose": "speedup",
+    "help": "How many times better the results with more workers must be than with one: {'8': 4, '64': 12}",
+    "null": true,
+    "blank": true
+   },
+   {
     "name": "errors",
     "column": "errors",
     "type": "IntegerField",
@@ -3014,6 +3032,74 @@
     "type": "DateTimeField",
     "verbose": "heartbeat",
     "help": "Time of the last report of the job, by the server clock"
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "chartsettingsmodel",
+  "object": "ChartSettingsModel",
+  "table": "perftracker_chartsettingsmodel",
+  "verbose": "chart settings model",
+  "verbose_plural": "chart settings models",
+  "unique_together": [
+   [
+    "scope",
+    "key"
+   ]
+  ],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "scope",
+    "column": "scope",
+    "type": "CharField",
+    "verbose": "scope",
+    "help": "user, job, or all",
+    "max_length": 8
+   },
+   {
+    "name": "key",
+    "column": "key",
+    "type": "CharField",
+    "verbose": "key",
+    "help": "The id of the user or of the job, empty for all",
+    "blank": true,
+    "max_length": 150
+   },
+   {
+    "name": "settings",
+    "column": "settings",
+    "type": "JSONField",
+    "verbose": "settings",
+    "help": "Only what somebody has chosen: {'higher_line': 'dashed', 'columns': 4}",
+    "blank": true,
+    "default": "@dict"
+   },
+   {
+    "name": "author",
+    "column": "author",
+    "type": "CharField",
+    "verbose": "author",
+    "help": "Who has changed them last",
+    "blank": true,
+    "max_length": 150
+   },
+   {
+    "name": "updated",
+    "column": "updated",
+    "type": "DateTimeField",
+    "verbose": "updated",
+    "help": "When it was"
    }
   ],
   "many": []

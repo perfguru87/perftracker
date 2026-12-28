@@ -40,7 +40,7 @@ tables! {
     "auth_user_groups" user_group, "auth_user_user_permissions" user_permission, "django_content_type" content_type,
     "django_admin_log" log_entry, "django_session" session, "perftracker_artifactlinkmodel" artifact_link,
     "perftracker_artifactlogerrorsmodel" artifact_log_errors, "perftracker_artifactmetamodel" artifact,
-    "perftracker_comparisonmodel" comparison, "perftracker_comparisonmodel__jobs" comparison_job, "perftracker_dashboardmodel" dashboard, "perftracker_envnodemodel" env_node,
+    "perftracker_chartsettingsmodel" chart_settings, "perftracker_comparisonmodel" comparison, "perftracker_comparisonmodel__jobs" comparison_job, "perftracker_dashboardmodel" dashboard, "perftracker_envnodemodel" env_node,
     "perftracker_envnodetypemodel" env_node_type, "perftracker_hwchassismodel" hw_chassis, "perftracker_hwfarmnodelockmodel" lock,
     "perftracker_hwfarmnodelockmodel_hw_nodes" lock_host, "perftracker_hwfarmnodelocktypemodel" lock_type,
     "perftracker_hwfarmnodemodel" host, "perftracker_hwfarmnodemodel_projects" host_project, "perftracker_jobmodel" job,
