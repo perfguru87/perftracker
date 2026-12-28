@@ -180,6 +180,7 @@ pub fn new(uuid: Uuid, seq_num: i32, job_id: i32) -> Model {
         tolerance: None,
         style: None,
         speedup: None,
+        expectations: None,
         errors: 0,
         warnings: 0,
         begin: None,
@@ -270,6 +271,7 @@ pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
     (t.expected, t.threshold, t.strict, t.tolerance) = (expected.growth, expected.threshold, expected.strict, expected.tolerance);
     t.style = charts::style(&t.tag, data.get("style"))?.as_ref().map(Into::into);
     t.speedup = growth::parse_speedup(&t.tag, data.get("speedup"))?.as_ref().map(Into::into);
+    t.expectations = crate::expectations::parse(&t.tag, data.get("expectations"))?.as_ref().map(Into::into);
     t.begin = j.datetime_tz("begin")?;
     t.end = j.datetime_tz("end")?;
     t.loops = Some(int32(j.int("loops")?.unwrap_or(0))?);
@@ -457,7 +459,8 @@ fn all_fields(t: &Model, nested: bool) -> Dict {
         "deviations" => &t.deviations, "deviations_rejected" => t.deviations_rejected, "samples" => t.samples, "category" => &t.category,
         "metrics" => &t.metrics, "links" => &t.links, "attribs" => &t.attribs, "less_better" => t.less_better,
         "expected" => growth::json(&t.expected, t.threshold, t.strict, t.tolerance),
-        "style" => t.style.as_ref().map(J::from), "speedup" => t.speedup.as_ref().map(J::from), "errors" => t.errors,
+        "style" => t.style.as_ref().map(J::from), "speedup" => t.speedup.as_ref().map(J::from),
+        "expectations" => t.expectations.as_ref().map(J::from), "errors" => t.errors,
         "warnings" => t.warnings, "begin" => t.begin.as_ref().map(time_drf), "end" => t.end.as_ref().map(time_drf), "loops" => t.loops,
         "duration" => if nested { J::Str(py::duration_string(&py::parse_interval(&t.duration))) } else { rounded_duration(t) },
         "status" => &t.status,

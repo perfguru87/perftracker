@@ -2316,6 +2316,15 @@
     "blank": true
    },
    {
+    "name": "expectations",
+    "column": "expectations",
+    "type": "JSONField",
+    "verbose": "expectations",
+    "help": "What the suite expects from the load of the test, and what the run has said: [{'what': 'Disk requests: database: reads', 'op': '<', 'bound': 500, 'unit': 'iops', 'because': 'it is read from the cache', 'guard': false, 'value': 12.5, 'verdict': 'proved'}]",
+    "null": true,
+    "blank": true
+   },
+   {
     "name": "errors",
     "column": "errors",
     "type": "IntegerField",

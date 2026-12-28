@@ -89,11 +89,14 @@ fn a_degraded_regression_is_on_the_home_page() {
         let end = |hours: i64| time(-3600 * hours).replace(' ', "T");
         t.job(json!({"begin": end(n + 1), "end": end(n), "regression_tag": "v2", "tests": [{"tag": "latency", "group": "disk", "scores": [score]}]}))
     };
-    let attention = || find(r"<td class='pt_nowrap pt_home_(critical|warning)'>.*?</span>\s*(.*?)</td>", &t.get("~/home/").ok().text());
+    let attention = || {
+        let d = t.json("/home/summary/");
+        json!([d["regressions"], d["degraded"], d["attention"][0]["critical"], d["attention"][0]["kind"]])
+    };
     for (n, score) in [(9, 100), (8, 100), (7, 80)] {
         run(n, score);
     }
-    eq!(attention(), [["warning", "Regression"]]);
+    eq!(attention(), [1, 1, false, "Regression"]);
     run(1, 10);
-    eq!(attention(), [["critical", "Regression"]]);
+    eq!(attention(), [1, 1, true, "Regression"]);
 }

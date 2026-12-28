@@ -9,14 +9,12 @@ use crate::app::App;
 use crate::db::Q;
 use crate::entity::{comparison as cmp_entity, host as host_entity, job as job_entity, project, regression as regr_entity};
 use crate::error::{Error, Res};
-use crate::home::{ACTIVITY_DAYS, Home, RECENT_DAYS};
-use crate::problem::{self as problems_db, KINDS};
 use crate::py::{self, J};
 use crate::routes::Args;
-use crate::templates::{duration, full_date, script, short_day, since};
+use crate::templates::{duration, full_date, script};
 use crate::upload::{self, Form};
 use crate::web::{Cx, ERROR, Resp, SUCCESS};
-use crate::{charts, comparison as cmps, excel, home as homes, job as jobs_db, obj, project as projects, regression as regrs};
+use crate::{charts, comparison as cmps, excel, job as jobs_db, obj, project as projects, regression as regrs};
 
 type Answer = Res<Resp>;
 
@@ -24,6 +22,7 @@ const API_VER: &str = "1.0";
 const PT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const HOME: &str = "Home";
 const JOBS: &str = "Jobs";
+const SUITES: &str = "Suites";
 const COMPARISONS: &str = "Comparisons";
 const REGRESSIONS: &str = "Regressions";
 const PROBLEMS: &str = "Problems";
@@ -45,6 +44,7 @@ async fn render<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64, name: &str, tem
     let verb = if parts.len() > 3 { parts[2] } else { "home" };
     let screens = [
         (HOME, "home"),
+        (SUITES, "suite"),
         (JOBS, "job"),
         (COMPARISONS, "comparison"),
         (REGRESSIONS, "regression"),
@@ -101,74 +101,18 @@ pub fn not_found(app: &App) -> Resp {
     Resp::text(404, html.unwrap_or_else(|_| "Not found".into()))
 }
 
-fn percent(part: i64, all: i64) -> J {
-    J::Int(if all == 0 { 0 } else { py::round_int(100.0 * part as f64 / all as f64) })
-}
-
-fn home_json(h: &Home) -> J {
-    let running = h.running.iter().map(|j| {
-        obj! {
-            "id" => j.id, "project_id" => j.project_id, "title" => &j.title, "status_text" => homes::status_text(j),
-            "product_name" => j.product_name.clone(), "product_ver" => j.product_ver.clone(), "tests_errors" => j.tests_errors,
-            "begin" => since(j.begin.as_ref()),
-        }
-    });
-    let latest = h.latest_jobs.iter().map(|j| {
-        obj! {
-            "id" => j.id, "project_id" => j.project_id, "title" => &j.title, "tests_completed" => j.tests_completed,
-            "tests_total" => j.tests_total, "tests_errors" => j.tests_errors, "end" => since(j.end.as_ref()),
-        }
-    });
-    let comparisons = h.latest_comparisons.iter().map(|c| {
-        obj! {"id" => c.id, "project_id" => c.project_id, "title" => &c.title, "updated" => since(Some(&c.updated))}
-    });
-    let max = h.activity_max();
-    let activity = h.activity.iter().map(|d| {
-        let clean = d.total - d.problems;
-        obj! {
-            "day" => short_day(&d.day), "total" => d.total, "problems" => d.problems, "clean" => clean, "clean_percent" => percent(clean, max),
-            "problems_percent" => percent(d.problems, max),
-        }
-    });
-    let regressions = h.regressions.iter().map(|(r, last, s)| {
-        obj! {
-            "id" => r.id, "project_id" => r.project_id, "title" => &r.title, "tag" => &r.tag, "jobs" => r.jobs,
-            "last_job" => obj! {"product_ver" => last.product_ver.clone(), "end" => since(last.end.as_ref())},
-            "summary" => obj! {"total" => s.total as i64, "degraded" => s.degraded as i64, "improved" => s.improved as i64},
-        }
-    });
-    let regressions: Vec<J> = regressions.collect();
-    let degraded: Vec<J> = regressions.iter().filter(|r| r.get("summary").get("degraded").is_true()).map(|r| r.get("id").clone()).collect();
-    let attention = h.attention.iter().map(|a| {
-        obj! {
-            "severity" => if a.critical { "critical" } else { "warning" }, "kind" => a.kind, "url" => &a.url, "title" => &a.title,
-            "reason" => &a.reason, "since" => since(a.since.as_ref()), "since_full" => a.since.as_ref().map(full_date),
-        }
-    });
-    let (recent, previous) = h.counts();
-    obj! {
-        "attention" => J::List(attention.collect()), "attention_count" => h.attention_count as i64,
-        "attention_hidden" => (h.attention_count - h.attention.len()) as i64, "running" => J::List(running.collect()),
-        "recent_days" => RECENT_DAYS as i64, "recent_count" => recent, "previous_count" => previous, "degraded_regressions" => J::List(degraded),
-        "regressions" => J::List(regressions), "hosts_free" => (h.hosts_count - h.hosts_locked) as i64, "hosts_count" => h.hosts_count as i64,
-        "hosts_locked" => h.hosts_locked as i64, "latest_jobs" => J::List(latest.collect()), "activity_days" => ACTIVITY_DAYS as i64,
-        "activity_max" => max, "activity" => J::List(activity.collect()), "latest_comparisons" => J::List(comparisons.collect()),
-    }
-}
-
 pub async fn home(cx: Arc<Cx>, args: Args) -> Answer {
+    page(&cx, args.project, "home", HOME, None).await
+}
+
+pub async fn suite(cx: Arc<Cx>, args: Args) -> Answer {
     let conn = cx.conn()?;
-    let q = cx.q(&conn);
-    let home = home_json(&Home::load(&cx.app, q, args.project).await?);
-    let problems = problems_db::latest(q, args.project).await?.into_iter().map(|p| {
-        let kind = KINDS.iter().find(|(name, _)| *name == p.kind).map_or(p.kind.as_str(), |k| k.1);
-        obj! {
-            "id" => p.id, "project_id" => p.project_id, "kind" => &p.kind, "kind_title" => kind, "title" => p.title,
-            "created" => since(Some(&p.created)),
-        }
-    });
-    let problems = J::List(problems.collect());
-    render(&cx, q, args.project, HOME, "home.html", obj! {"home" => home, "problems" => problems}).await
+    let (id, name) = crate::suites::name(&cx.app, cx.q(&conn), args.project, args.id(0)).await?;
+    page(&cx, args.project, "suite", SUITES, Some((id, &name, false))).await
+}
+
+pub async fn suites(cx: Arc<Cx>, args: Args) -> Answer {
+    page(&cx, args.project, "suites", SUITES, None).await
 }
 
 pub async fn problems(cx: Arc<Cx>, args: Args) -> Answer {

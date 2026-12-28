@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.16 (current):
+Version 1.0.0-alpha.17 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -22,7 +22,8 @@ Version 1.0.0-alpha.16 (current):
 - jobs comparison with tables and charts, and a table of the differences of the jobs: status, errors, product, suite, profile. The menu `Actions` has the views
 - automated regressions
 - hardware locking
-- home page with what needs attention
+- home page with what needs attention, and the jobs of the last days on each host
+- verdicts of jobs, comparisons and suites: what is a problem, is it new or typical, and is it more than the noise
 - problems: what people decided about the results of tests
 - export of a job as one file with its results, logs, output, metrics and Grafana dashboards, and import of it on another PerfTracker
 - download of jobs, comparisons and regressions as Excel files
@@ -43,7 +44,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.16 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.17 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -227,8 +228,35 @@ containers. A comparison names its jobs after the profile, if they have the same
 job of an older version, PerfTracker takes the name from the parameters of the host, if they begin with `profile=`.
 
 The page 'Home' shows what needs attention: jobs that crashed, hang or have errors, regressions with degraded tests, and
-overdue locks of hosts. If a job was run several times (the same suite, title and profile), only its latest run of the last 7 days counts,
+overdue locks of hosts. It also has the jobs of the last 7 days on each host, the results that wait for a decision, the open bugs,
+and the latest comparisons and jobs. If a job was run several times (the same suite, title and profile), only its latest run of the last 7 days counts,
 so a successful run removes it from the list.
+
+**The verdicts** say in short what a job tells about the product. The lists of jobs and of suites show them as letters, the pages of a
+job and of a comparison also tell them in words. There are seven checks:
+
+| Letter | Check | What it is about |
+|--------|-------|------------------|
+| C | Client | The load client had room: the `guard` items of `expectations` |
+| E | Errors | The tests have no errors |
+| S | Start | The first three points of a chart are in the zone of `expected` |
+| D | Data | The next points are in the zone while the data or the time grows |
+| W | Concurrency | The same for workers, and the gain of `speedup` |
+| N | Connections | The same for connections, sessions and streams |
+| L | Limits | The other items of `expectations`: CPU, disk, rows that are read |
+
+A check is OK, a problem, unsure, or not checked if the suite does not say what it expects. It is unsure if a guard has failed, or if
+the problem is smaller than the noise of the chart. A group of tests has the worst verdict of its charts, and a job has the worst one
+of its groups. A problem waits for a decision until somebody marks the test as a bug, as expected or for a rerun. An open problem
+covers the next runs of the same test too.
+
+**The noise** belongs to a job. It is how much its charts differ from other full runs of the same suite, profile, host, product and
+version. A full run is a completed one with at least a half of the tests of the biggest of the last runs. If the version ends with `+changes`,
+the code was not committed and can differ between the runs, so the noise is only shown and does not make a problem unsure.
+
+The page 'Suites' has a row for each suite with one profile on one host, with the verdicts of its latest full run. The page of a suite
+says if a problem is new, typical (in at least a half of the last 8 full runs), a noise that comes and goes, or fixed. It also shows
+what each chart expects, and which checks the suite does not have.
 
 The column 'Status' of the page 'Jobs' shows which jobs are running, their progress and the remaining time. The client sends
 `POST /api/v1.0/<project id>/job/<job uuid>/heartbeat` every 5 seconds with a JSON that has `session` (a random UUID of this run),
@@ -338,6 +366,35 @@ Threads, clients, users and so on work too. The server compares them at each poi
 enough are in the filter `To check`. There is no default, it depends on the test. The results are in `speedup` of each line of
 `/results/`. The page always shows `×9.5` next to a result with more workers: it is 9.5 times the result with one.
 
+A test can also say what its load should be, and what the run has said about it. This is `"expectations"`, a list of up to 50
+items. The suite measures and decides, the server stores, counts and shows:
+
+    "expectations": [{"what": "Disk requests: database: reads", "op": "<", "bound": 500, "unit": "iops",
+                      "because": "the order is read from the cache", "guard": false, "value": 12.5, "verdict": "proved"}]
+
+| Field | Meaning |
+|-------|---------|
+| `what` | The name of the measured thing, any text up to 200 characters |
+| `op`, `bound`, `unit` | The expected value: `<`, `<=`, `>`, `>=` or `=`, a number, and its unit |
+| `because` | The reason, up to 500 characters. The page shows it next to the verdict |
+| `guard` | `true` if it is about the test itself and not about the product: the load client, the environment |
+| `value` | The measured number, or `null` |
+| `verdict` | `proved`, `disproved`, or `not_measured` when the run has no data for it. It is `not_measured` by default |
+
+Only `what`, `op` and `bound` are required. A suite can send a test again when it knows the load: the later upload wins.
+
+**A result with a disproved guard is not valid.** It says nothing about the product, for example because the client was at its
+CPU limit. Its point is gray on the charts, it is not compared with the expected zone and with the speedup, and its other
+expectations are not counted. The page of a job without verdicts, for example while it runs, has the line `Expectations: 12 proved, 1 disproved, 2 not valid, 0 not measured,
+3 lines with no expectation`, the filter `Disproved` with the charts that have a disproved expectation or a result that is not
+valid, and the list of the expectations in the details of a test. A line has no expectation if its tests have no `expected`,
+no `speedup` and no `expectations`.
+
+In `/results/`, a cell has two more items: the counts of its test `{"proved", "disproved", "not_measured", "not_valid"}` or null,
+and the list of its failed guards as texts. Each line has the same counts in `expectations`, one for each job. Each job has them
+in `expectations` too, with `no_expectation`, the number of its lines that expect nothing. A proved guard is not counted. The test
+itself, `/job/<id>/group/0/test/<id>`, has the whole list.
+
 `"style"` of a test is how to draw its chart. Each field is optional, and without it the page decides:
 
 | Field | Values | Default, higher is better | Default, lower is better |
@@ -426,6 +483,8 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 | `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
 | `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page` |
 | `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests` |
+| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `noise=1` adds the noise of each line |
+| `GET suite/?search=words&page=1`, `GET suite/<id>` | The suites with the verdicts of their latest full runs, and one suite with its lines and runs |
 | `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones |
 
 `PATCH` and `POST` of this table take a JSON object with the `Content-Type: application/json`, and `deleted: false` restores
@@ -732,8 +791,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.16
-git push origin v1.0.0-alpha.16
+git tag v1.0.0-alpha.17
+git push origin v1.0.0-alpha.17
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -744,4 +803,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.16` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.17` and see `dist`.

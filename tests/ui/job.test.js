@@ -921,3 +921,26 @@ check('how many times more the lines with more workers give, and how much the su
   assert.match(p.texts('.sc:first-child .chs')[0], /^Low speedup at 1 point$/); assert.deepEqual(p.filters(), ['All 2', 'To check 1']);
   const q = await open(job); assert.match(q.texts('.sc .sd')[1], /Against 1 worker ?×2/); assert.equal(q.d.querySelectorAll('.sc .low .tls [data-a=full]').length, 4);
 });
+
+check('the job says what the expectations of the suite about the load of the tests are: proved, disproved, not valid', async open => {
+  const e = (what, verdict, value, guard = false) => ({what, op: '<', bound: 70, unit: '%', because: guard ? '' : 'it is read from the cache', guard, value, verdict});
+  // Test 1 is as expected, test 3 is not, the client of test 5 was at its limit, nothing is measured for test 7
+  const change = {1: {expectations: [e('Disk reads', 'proved', 5), e('CPU: client', 'proved', 40, true)]}, 3: {expectations: [e('Disk reads', 'disproved', 90)]},
+    5: {expectations: [e('Disk reads', 'proved', 5), e('CPU: client', 'disproved', 93, true)]}, 7: {expectations: [e('Disk reads', 'not_measured', null)]}};
+  const p = await open(makeJob({change})); layout(p); await p.view('data'); await p.view('sum');
+  assert.equal(p.text(p.d.querySelector('.evs')), 'Expectations: 1 proved1 disproved1 not valid1 not measured0 lines with no expectation');
+  assert.deepEqual(p.filters(), ['All 4', 'To check 0', 'Disproved 2']);
+  await p.click('[data-a=jf][data-x=ex]');
+  assert.deepEqual(p.lines(), ['8 workers', '64 workers']);
+  assert.deepEqual(p.texts('.pc .chs .v'), ['1 disproved', '1 not valid']);
+  assert.equal(p.d.querySelectorAll('.pt.nvp').length, 1);                        // the gray point of test 5
+  await p.click('[data-a=jf][data-x=all]');
+  await p.click('.pc .nm'); await p.click('tr[data-r=det]');                      // test 1
+  assert.deepEqual(p.texts('.abt h4').filter(t => /^(Expect|Checks)/.test(t)), ['Expectations', 'Checks of the test itself']);
+  assert.deepEqual(p.texts('.evt tbody tr'), ['Disk readsBecause it is read from the cache< 70 %5Proved', 'CPU: client< 70 %40Proved']);
+});
+
+check('a job without expectations has no line and no filter for them', async open => {
+  const p = await open(makeJob());
+  assert.equal(p.d.querySelector('.evs'), null); assert.deepEqual(p.filters(), ['All 4', 'To check 0']);
+});

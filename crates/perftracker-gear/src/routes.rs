@@ -72,6 +72,10 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/auth" views::auth as "pt_auth" [GET "Who is signed in", POST "Sign in or sign out"]
     "/api/v{v}/{p}/project/" views::projects as "pt_project_json" [GET "Projects"]
     "/api/v{v}/{p}/home/" views::home as "pt_home_json" [GET "Nothing, for the old clients"]
+    "/api/v{v}/{p}/home/summary/" views::home_summary as "pt_home_summary_json" [GET "What the home page shows"]
+    "/api/v{v}/{p}/verdicts/" views::verdicts as "pt_verdicts_json" [GET "What some jobs say about the product, in short"]
+    "/api/v{v}/{p}/suite/{n}" views::suite as "pt_suite_id_json" [GET "What the runs of a suite say. The number is of any of its jobs"]
+    "/api/v{v}/{p}/suite/" views::suites as "pt_suite_all_json" [GET "The suites with the verdicts of their latest full runs"]
     "/api/v{v}/{p}/regression/{n}" views::regression as "pt_regression_id_json" [GET "A regression with its jobs"]
     "/api/v{v}/{p}/regression/" views::regressions as "pt_regression_all_json" [GET "A table of regressions"]
     "/api/v{v}/{p}/comparison/{n}/group/{n}/test/{n}" views::comparison_test as "pt_comparison_test_id_json" [GET "The same test in all jobs of a comparison"]
@@ -132,6 +136,8 @@ static ROUTES: &[Route] = routes! {
 
     "/{p}/problem/" pages::problems as "pt_problem_all_html" [GET "The page of problems"]
     "/{p}/home/" pages::home as "pt_home_html" [GET "The home page"]
+    "/{p}/suite/{n}" pages::suite as "pt_suite_id_html" [GET "The page of a suite"]
+    "/{p}/suite/" pages::suites as "pt_suite_all_html" [GET "The page of suites"]
     "/{p}/job/{n}" pages::job as "pt_job_id_html" [GET "The page of a job, its JSON or its Excel file"]
     "/{p}/job/" pages::jobs as "pt_job_all_html" [GET "The page of jobs", POST "Uploads a file with the results of a job"]
     "/{p}/comparison/{n}" pages::comparison as "pt_comparison_id_html" [GET "The page of a comparison, or its Excel file"]
@@ -190,6 +196,7 @@ fn view_name(route: &Route, args: &Args) -> String {
         "root" => "django.views.generic.base.RedirectView",
         "pt_problem_all_html" => "Problems",
         "pt_home_html" | "pt_test_endpoint_home" => "Home",
+        "pt_suite_id_html" | "pt_suite_all_html" => "Suites",
         "pt_job_id_html" | "pt_job_all_html" => "Jobs",
         "pt_comparison_id_html" | "pt_comparison_all_html" => "Comparisons",
         "pt_regression_id_html" | "pt_regression_all_html" => "Regressions",

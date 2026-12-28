@@ -22,5 +22,6 @@ mod results;
 mod run_locks;
 mod runner;
 mod status;
+mod suites;
 mod tenants;
 mod usage;

@@ -114,6 +114,7 @@ pub struct App {
     pub metrics: Metrics,
     pub templates: Templates,
     pub regressions: Mutex<crate::home::Cache>,
+    pub suites: Mutex<crate::suites::Cache>,
     pub grafana: crate::dashboards::State,
     pub next_gc: tokio::sync::Mutex<Option<std::time::Instant>>,
     pub bodies: crate::limits::Bodies,

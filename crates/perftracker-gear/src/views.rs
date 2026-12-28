@@ -165,6 +165,29 @@ pub async fn home(_: Arc<Cx>, _: Args) -> Answer {
     nothing(200)
 }
 
+pub async fn home_summary(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    Ok(Resp::json(crate::home::Home::load(&cx.app, cx.q(&conn), args.project).await?.json()))
+}
+
+pub async fn verdicts(cx: Arc<Cx>, _: Args) -> Answer {
+    let ids = cx.req.ids("jobs", crate::suites::MAX_JOBS)?;
+    let conn = cx.conn()?;
+    Ok(Resp::json(crate::suites::verdicts(&cx.app, cx.q(&conn), &ids, cx.req.get("noise") == Some("1")).await?))
+}
+
+pub async fn suites(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let page = cx.req.get("page").and_then(|p| p.parse().ok()).unwrap_or(1);
+    let search = cx.req.get("search").unwrap_or_default();
+    Ok(Resp::json(crate::suites::list_json(&cx.app, cx.q(&conn), args.project, page, search).await?))
+}
+
+pub async fn suite(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    Ok(Resp::json(crate::suites::json(&cx.app, cx.q(&conn), args.project, args.id(0)).await?))
+}
+
 async fn get_job<R: DBRunner>(q: Q<'_, R>, id: i64) -> Res<job_entity::Model> {
     q.get::<job_entity::Entity>(id).await?.ok_or(Error::Http404)
 }

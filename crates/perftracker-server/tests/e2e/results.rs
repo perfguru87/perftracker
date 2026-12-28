@@ -178,6 +178,58 @@ fn speedup() {
 }
 
 #[test]
+fn expectations() {
+    let t = T::new();
+    let e = |guard: bool, verdict: &str, value: Value| json!({"what": if guard { "CPU: client" } else { "Disk reads" }, "op": "<", "bound": 70, "unit": "%", "because": "", "guard": guard, "value": value, "verdict": verdict});
+    let test = |tag: &str, rows: i32, score: f64, list: Value| json!({"tag": tag, "group": "db", "category": format!("{rows} rows"), "scores": [score], "expected": {"growth": "flat"}, "expectations": list});
+    let proved = json!([e(false, "proved", json!(5)), e(true, "proved", json!(40))]);
+    let tests = json!([
+        test("Read", 10, 100.0, proved.clone()),
+        test("Read", 20, 100.0, json!([e(false, "disproved", json!(90.5)), e(true, "not_measured", Value::Null)])),
+        // The client was at its limit: the result is not valid, so it is not out of the zone
+        test("Read", 30, 10.0, json!([e(false, "proved", json!(5)), e(true, "disproved", json!(93))])),
+        test("Read", 40, 100.0, Value::Null),
+        {"tag": "Write", "group": "db", "category": "10 rows", "scores": [1]},
+    ]);
+    let id = t.job(json!({"tests": tests}));
+    let results = t.json(&format!("/results/?jobs={id}"));
+    let read = &results["groups"][0]["flavours"][0];
+    eq!(read["expectations"], [{"proved": 1, "disproved": 1, "not_measured": 1, "not_valid": 1}]);
+    eq!(read["expected"][0]["out"], json!([]));
+    let cells = read["cells"][0].as_array().unwrap();
+    eq!(cells[0][6], {"proved": 1, "disproved": 0, "not_measured": 0, "not_valid": 0});
+    eq!(cells[0][7], json!([]));
+    eq!(cells[2][6], {"proved": 0, "disproved": 0, "not_measured": 0, "not_valid": 1});
+    eq!(cells[2][7], ["CPU: client 93 %, expected < 70 %"]);
+    eq!(cells[3][6], Value::Null);
+    eq!(results["groups"][1]["flavours"][0]["expectations"], [{"proved": 0, "disproved": 0, "not_measured": 0, "not_valid": 0}]);
+    // 'Write' expects nothing
+    eq!(results["jobs"][0]["expectations"], {"proved": 1, "disproved": 1, "not_measured": 1, "not_valid": 1, "no_expectation": 1});
+    let job = t.json(&format!("~/job/{id}?as_json=1"));
+    eq!(job["tests"][0]["expectations"], proved);
+    eq!(job["tests"][3]["expectations"], Value::Null);
+    // Without the guard, the same point is out of the zone
+    let id = t.job(
+        json!({"tests": [test("Read", 10, 100.0, Value::Null), test("Read", 20, 100.0, Value::Null), test("Read", 30, 10.0, Value::Null)]}),
+    );
+    let results = t.json(&format!("/results/?jobs={id}"));
+    eq!(results["groups"][0]["flavours"][0]["expected"][0]["out"], [2]);
+    eq!(results["jobs"][0]["expectations"], {"proved": 0, "disproved": 0, "not_measured": 0, "not_valid": 0, "no_expectation": 0});
+    for bad in [
+        json!({}),
+        json!(["CPU"]),
+        json!([{"op": "<", "bound": 1}]),
+        json!([{"what": "a", "op": "!=", "bound": 1}]),
+        json!([{"what": "a", "op": "<", "bound": "1"}]),
+        json!([{"what": "a", "op": "<", "bound": 1, "verdict": "ok"}]),
+        json!([{"what": "a", "op": "<", "bound": 1, "verdict": "proved"}]),
+        json!(vec![json!({"what": "a", "op": "<", "bound": 1}); 51]),
+    ] {
+        t.upload(json!({"tests": [test("Read", 10, 1.0, bad)]})).is(400);
+    }
+}
+
+#[test]
 fn chart_settings() {
     let t = T::new();
     let tests = || json!({"tests": [{"tag": "t", "scores": [1]}]});
