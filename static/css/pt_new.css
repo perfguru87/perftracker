@@ -623,22 +623,38 @@ details > summary {cursor: pointer}
   .top:has(.cj.open) {max-height: 75%}
 }
 
-/* The tables of the jobs: the same widths in all of them. The title takes the rest, and the other texts shrink before it */
-.jobs table {table-layout: fixed; min-width: 1398px}
-.jobs .w-pick {width: 38px} .jobs .w-id {width: 72px} .jobs .w-n {width: 84px} .jobs .w-log {width: 114px} .jobs .w-dur {width: 116px} .jobs .w-end {width: 148px}
-.jobs .w-env {width: clamp(120px, calc((100cqw - 700px) * .21), 260px)} .jobs .w-st {width: clamp(172px, calc((100cqw - 700px) * .25), 300px)}
-.jobs .wrap {min-width: 0}
-@container m (max-width: 1140px) {.jobs .w-log {width: 84px}}
+/* The tables of the jobs: the same widths in all of them. The title takes the rest. A row has two lines at most */
+.jobs table {table-layout: fixed; min-width: 1300px}
+.jobs th, .jobs td {padding: 6px 10px}
+.jobs th.wr {white-space: normal}
+.jobs .w-id {width: 62px} .jobs .w-n {width: 70px} .jobs .w-log {width: 76px} .jobs .w-dur {width: 106px} .jobs .w-end {width: 112px} .jobs .w-st {width: 168px}
+.jobs .w-env {width: clamp(130px, calc((100cqw - 1000px) * .4), 230px)} .jobs .w-prod {width: clamp(140px, calc((100cqw - 1000px) * .29), 230px)}
+.jobs .el, .jobs .el > div, .jobs .jsl .sm {overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
 /* The duration makes room for the verdicts, so that the status is seen without a scroll */
-@container rt (max-width: 1420px) {.jobs .hide0 {display: none} .jobs table {min-width: 1282px}}
-@container rt (max-width: 1000px) {.jobs table {min-width: 1256px}}
-@container rt (max-width: 860px) {.jobs table {min-width: 1136px}}
-@container rt (max-width: 560px) {.jobs table {min-width: 988px}}
+@container rt (max-width: 1300px) {.jobs .hide0 {display: none} .jobs table {min-width: 1180px}}
+@container rt (max-width: 860px) {.jobs table {min-width: 1050px}}
+@container rt (max-width: 560px) {.jobs table {min-width: 940px}}
+
+/* The checkbox of a row takes the place of its number under the mouse. While something is selected, and without a mouse, it is under the number */
+.m .pkn {padding: 0}
+.pkn label {display: grid; align-content: center; justify-items: end; row-gap: 2px; min-height: 38px; padding: 0 10px; cursor: pointer}
+.pkn span, .pkn input {grid-area: 1 / 1; align-self: center}
+.pkn input {margin: 0; width: 16px; height: 16px; opacity: 0; cursor: pointer}
+.pkn input:focus-visible, .pkon .pkn input {opacity: 1}
+.pkon .pkn input {grid-area: 2 / 1}
+@media (hover: hover) {:not(.pkon) > table .rw:hover .pkn input {opacity: 1}}
+@media (hover: hover) {:not(.pkon) > table :is(.rw:hover .pkn, .pkn:has(input:focus-visible)) span {opacity: 0}}
+@media (hover: none) {.pkn input {grid-area: 2 / 1; opacity: 1}}
 
 /* running jobs */
 .jst {display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
 .m td .jst {display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap}
 .m td .jst .wr {white-space: normal; max-width: 36ch}
+.jsl {display: contents}
+.jobs .jsl {display: flex; align-items: center; gap: 7px; max-width: 100%}
+.jobs .jsl .prg {flex: 0 0 36px}
+.jobs .jsl .wr {max-width: none}
+.jobs .jst .v.n + .jsl .prg {display: none}             /* no heartbeat: how long it is silent is more important */
 .prg {display: inline-block; width: 92px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--mu) 20%, var(--pn)); overflow: hidden}
 .prg i {display: block; height: 100%; background: var(--ac)}
 
@@ -729,7 +745,7 @@ details > summary {cursor: pointer}
 @container rt (max-width: 900px) {.hcs {grid-template-columns: repeat(2, minmax(0, 1fr))} .hgr {grid-template-columns: minmax(0, 1fr)}}
 
 /* the verdicts: OK is green, a problem is red, unsure is yellow, and what is not checked has only a border */
-.jobs .w-ver {width: 170px}
+.jobs .w-ver {width: 166px}
 .vds {display: inline-flex; gap: 2px}
 .vds i {width: 18px; height: 18px; border-radius: 4px; font: 700 11px/18px inherit; font-style: normal; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; border: 0}
 .va {display: inline-block; border-radius: 10px; padding: 0 9px; font-size: 12.5px; font-weight: 600; white-space: nowrap}

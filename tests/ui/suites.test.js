@@ -11,8 +11,8 @@ const letters = e => [...e.querySelectorAll('i')].map(i => i.className.slice(2))
 
 test('the list of jobs has the seven checks and the first problem in words', async t => {
   const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8}), makeJob({id: 9}), makeJob({id: 10, status: running(null)})], verdicts: {7: report(), 8: good}});
-  const cell = id => p.d.querySelector(`[data-go="/1/job/${id}"]`).cells[4];
-  assert.equal(p.text(cell(7)), 'CESDWNLData: new problem'); assert.equal(letters(cell(7)), 'pppdeme');
+  const cell = id => p.d.querySelector(`[data-go="/1/job/${id}"]`).cells[3];
+  assert.equal(p.text(cell(7)), 'CESDWNLData: new'); assert.equal(letters(cell(7)), 'pppdeme');
   assert.equal(p.text(cell(8)), 'CESDWNLOK'); assert.equal(p.text(cell(9)), ''); assert.equal(p.text(cell(10)), '');
   assert.deepEqual(p.errors, []);
 });
