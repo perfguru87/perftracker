@@ -167,10 +167,11 @@ fn change(file: &[u8], name: &str, edit: impl Fn(Value) -> Value) -> Vec<u8> {
         let mut data = vec![];
         let mut entry = old.by_index(n).unwrap();
         entry.read_to_end(&mut data).unwrap();
-        if entry.name() == name {
+        let path = entry.name().unwrap().into_owned();
+        if path == name {
             data = edit(serde_json::from_slice(&data).unwrap()).to_string().into();
         }
-        new.start_file(entry.name(), zip::write::SimpleFileOptions::default()).unwrap();
+        new.start_file(path, zip::write::SimpleFileOptions::default()).unwrap();
         new.write_all(&data).unwrap();
     }
     new.finish().unwrap().into_inner()
@@ -268,7 +269,7 @@ fn a_job_moves_to_another_server() {
     assert!(a.json(&format!("/job/{}/export/?metrics=1", job.id))["size"].as_i64().unwrap() > 0);
 
     let file = export(&a, job.id, json!({}));
-    let mut names: Vec<_> = unzip(&file).file_names().map(str::to_owned).collect();
+    let mut names: Vec<_> = unzip(&file).file_names().map(|name| name.unwrap().into_owned()).collect();
     names.sort();
     eq!(
         names,
@@ -391,7 +392,7 @@ fn selected_parts() {
     let a = T::with(&[("metrics_url", &vm.url)]);
     let job = full(&a);
     let file = export(&a, job.id, json!({"parts": ["client_logs"]}));
-    let mut names: Vec<_> = unzip(&file).file_names().map(str::to_owned).collect();
+    let mut names: Vec<_> = unzip(&file).file_names().map(|name| name.unwrap().into_owned()).collect();
     names.sort();
     eq!(names, ["job.json", "logs/client/0001-k6.log", "manifest.json"]);
     // The server has neither metrics nor files
