@@ -99,4 +99,6 @@
     migration!("perftracker_rust/0006_test_expected"),
     migration!("perftracker_rust/0007_job_volume"),
     migration!("perftracker_rust/0008_test_strict"),
+    migration!("perftracker_rust/0009_test_style_speedup"),
+    migration!("perftracker_rust/0010_chart_settings"),
 ]

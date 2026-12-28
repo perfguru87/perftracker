@@ -69,13 +69,54 @@ const KEYS = {
   hosts: {find: ['q', ''], page: ['page', 1], sort: ['sort', ''], h: ['host', 0]},
   host: {page: ['page', 1]},
   problems: {find: ['q', ''], page: ['page', 1], status: ['status', 'open'], kind: ['type', ''], p: ['p', '']},
-  job: {base: ['base', 0], tab: ['tab', 'prev'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', false], ex: ['expected', null], jd: ['info', false], hid: ['hide', ''], env: ['env', false], ev: ['envview', ''], ...VIEW},
+  job: {base: ['base', 0], tab: ['tab', 'sum'], os: ['out', 'all'], jf: ['f', 'all'], jq: ['q', ''], wk: ['workers', null], ex: ['expected', null], jd: ['info', false], hid: ['hide', ''], env: ['env', false], ev: ['envview', ''], ...VIEW},
   comparison: {jo: ['jl', false], jdf: ['diff', true], jobs: ['jobs', ''], base: ['base', null], view: ['view', ''], lp: ['list', ''], v: ['f', 'all'], gq: ['q', ''], ...VIEW},
 }[B.page];
-const S = {dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
+const S = {cf: {}, cm: false, cx: '', dlg: null, form: null, edit: null, tests: {}, hist: {}, log: null};
 let D = null, P = [], LIST = null, META = null, TL = null, CMPS = [], USE = null, error = '';
 const PER = 50, KNOWN = new Map();                         // rows on a page, the jobs that the server has already sent
 const remember = js => { js.forEach(j => KNOWN.set(j.id, {...KNOWN.get(j.id), ...j})); return js; };
+
+/* ================= Settings of the charts ================= */
+// The first one that has a setting decides: what is not saved yet (S.cf), the user, the job, everybody, the style of the suite, the default.
+// 'auto' is a choice too: the style of the suite, whatever the settings after it say
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const CFG = {workers: false, expected: false, columns: 5}, SCOPES = {user: B.user ? 'me' : 'this browser', job: 'this job', all: 'everyone'};
+// Without a login the own settings are in the browser
+const CH = {user: {}, job: {}, all: {}}, setCh = c => { Object.assign(CH, c); if (!B.user) try { CH.user = JSON.parse(memory.get('charts', '{}')) || {}; } catch (e) { CH.user = {}; } };
+setCh(B.charts || {});
+const saved = (name, from = ['user', 'job', 'all']) => { const o = from.find(q => has(CH[q], name)); return o ? [CH[o][name], o] : [has(CFG, name) ? CFG[name] : 'auto', '']; };
+const cfg = name => has(S.cf, name) ? S.cf[name] : saved(name)[0];
+function setCfg(name, v) { S.cf = {...S.cf}; if (v === saved(name)[0]) delete S.cf[name]; else S.cf[name] = v; }
+async function saveCfg(scope, settings, done) {
+  if (scope === 'user' && !B.user) { const own = {...CH.user, ...settings}; Object.keys(own).forEach(k => { if (own[k] === null) delete own[k]; }); memory.set('charts', JSON.stringify(own)); setCh({}); }
+  else setCh(await api('chart_settings/', 'PATCH', {scope, settings, ...(B.page === 'job' ? {job: B.id} : {})}));
+  S.cx = ''; done();
+}
+// The choice in the address is stronger than the settings. It goes away together with the settings that it came from
+const unpin = o => { if (has(o, 'workers')) S.wk = null; if (has(o, 'expected')) S.ex = null; };
+const GEAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+const LINE_OF = [['auto', 'Auto'], ['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']], SHADE_OF = [['auto', 'Auto'], ['show', 'Show'], ['hide', 'Hide']];
+const countOf = o => plural(Object.keys(o).length, 'setting');
+// The button to the right of the filter, and its panel. It stays open while the user tries the settings on the charts, and asks where to keep them
+function cfgMenu() {
+  const n = Object.keys(S.cf).length, job = B.page === 'job', sel = (name, list, label) => `<select data-set="cf" data-n="${name}" data-k="cf${name}" aria-label="${label}">${list.map(([v, t]) => `<option value="${v}" ${cfg(name) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const from = name => { const o = has(S.cf, name) ? '' : saved(name)[1]; return `<small class="mu">${o ? `for ${SCOPES[o]}` : ''}</small>`; };
+  const pair = (t, f) => `<span>${t}</span>${['higher', 'lower'].map(q => `<span class="cfv">${f(q, `${t}, ${ICONS[q][0].toLowerCase()}`)}</span>`).join('')}`;
+  const pc = (q, label) => { const name = q + '_transparency', v = cfg(name); return `<span class="cfp"><input type="number" min="0" max="100" step="5" placeholder="Auto" data-set="cf" data-n="${name}" data-k="cf${name}" value="${v === 'auto' ? '' : v}" aria-label="${label}, percent. Empty is auto"> %</span>${from(name)}`; };
+  const keep = q => `<button class="b sml ${q === 'user' ? 'pri' : ''}" data-a="cfs" data-x="${q}" ${q !== 'user' && !B.user ? 'disabled title="Sign in to change it for others"' : ''}>${cap(SCOPES[q])}</button>`;
+  const kept = Object.keys(SCOPES).filter(q => (q !== 'job' || job) && Object.keys(CH[q]).length);
+  const panel = () => `<div class="pop cfg" role="dialog" aria-label="Settings of the charts">
+   ${job && (wkCan() || hasExp() || S.tab === 'sum') ? `<div class="cfl">${wkCan() && ['prev', 'sum'].includes(S.tab) ? `<label class="chkl"><input type="checkbox" data-set="wk" data-k="wk" ${wkSet() ? 'checked' : ''}> Group by workers</label>${from('workers')}` : ''}
+    ${hasExp() ? `<label class="chkl" title="${S.jf === 'p' ? 'The filter To check always shows it' : 'The zone where the suite expects the results, on each chart'}"><input type="checkbox" data-set="ex" data-k="ex" ${expOn() ? 'checked' : ''} ${S.jf === 'p' ? 'disabled' : ''}> Show expected range</label>${from('expected')}` : ''}
+    ${S.tab === 'sum' ? `<span>Charts in a row</span><span class="cfv"><span class="seg" role="group" aria-label="Charts in a row, on a wide screen">${range(1, 6).map(v => btn('cfn', v, v, 'b sml', cfg('columns') === v)).join('')}</span>${from('columns')}</span>` : ''}</div>` : ''}
+   <div class="cft"><span></span><b>${kiSvg('higher')} Higher is better</b><b>${kiSvg('lower')} Lower is better</b>
+    ${pair('Shading', (q, l) => sel(q + '_shading', SHADE_OF, l) + from(q + '_shading'))}${pair('Line', (q, l) => sel(q + '_line', LINE_OF, l) + from(q + '_line'))}${pair('Background transparency', pc)}</div>
+   <p class="mu sm">Auto is what the test suite asks for, or else the default.</p>
+   ${n ? `<div class="cfs"><b>Keep the changes for</b><span class="bar">${keep('user')}${job ? keep('job') : ''}${keep('all')}</span>${btn('cf0', '', 'Discard', 'lnk')}</div>` : ''}
+   ${kept.length ? `<div class="cfk sm">${kept.map(q => S.cx === q ? `<div class="warn bar"><span>Remove ${countOf(CH[q])} for ${SCOPES[q]}?</span>${btn('cfr', q, 'Remove', 'b sml')}${btn('cfx', '', 'Cancel', 'lnk')}</div>` : `<div class="bar"><span>Saved for ${SCOPES[q]}: ${countOf(CH[q])}</span>${q !== 'user' && !B.user ? '' : btn(q === 'user' ? 'cfr' : 'cfx', q, 'Remove', 'lnk')}</div>`).join('')}</div>` : ''}</div>`;
+  return `<span class="pk cfw"><button class="ic cfb ${n ? 'new' : ''}" data-a="cm" data-x="" data-k="cfb" aria-expanded="${S.cm}" aria-label="Settings of the charts${n ? ', not saved' : ''}" title="Settings of the charts${n ? ', not saved' : ''}">${GEAR}</button>${S.cm ? panel() : ''}</span>`;
+}
 
 function load() {
   S.jt = false; S.cur = false;
@@ -92,9 +133,11 @@ function load() {
 function address() {
   const u = new URLSearchParams();
   // What this browser remembers is in the address too, so a shared link looks the same for everybody
-  if (B.page === 'job' && D) { if (S.ex === null && hasExp()) S.ex = +(memory.get('expected', '0') === '1'); if (!S.ev && envMode() !== 'bars') S.ev = envMode(); }
+  if (B.page === 'job' && D) { if (!S.ev && envMode() !== 'bars') S.ev = envMode(); }
   if (isCmp() && !S.view && view() !== 'grid') S.view = view();
   for (const [name, [key, def]] of Object.entries(KEYS)) if (S[name] !== def) u.set(key, S[name] === true ? '1' : S[name] === false ? '0' : S[name]);
+  // My own choice, if the others see something else
+  if (B.page === 'job') for (const [name, key] of [['wk', 'workers'], ['ex', 'expected']]) if (S[name] === null && has(CH.user, key) && CH.user[key] !== saved(key, ['job', 'all'])[0]) u.set(key, CH.user[key] ? '1' : '0');
   const h = u.toString();
   return location.pathname + location.search + (h ? '#' + h : '');
 }
@@ -127,7 +170,7 @@ const letter = q => LET[q] || '#', col = q => `var(--j${Math.min(q, 5) + 1})`;
 const isCmp = () => B.page === 'comparison';
 function model(r, base) {
   const G = r.groups.map((g, id) => ({id, title: g.title, grp: g.group, metric: g.metrics, less: g.less_better, unit: g.x_unit, x: g.x, num: g.numbers, n: g.x.length, z: Math.min(5, g.x.length),
-    fl: g.flavours.map(f => ({name: f.name, tag: f.tag, gf: f.grafana, c: f.cells, ex: f.expected || []}))}));
+    fl: g.flavours.map(f => ({name: f.name, tag: f.tag, gf: f.grafana, c: f.cells, ex: f.expected || [], sp: f.speedup || [], st: styleOf(f.style)}))}));
   G.forEach(g => { [g.end, g.tail] = lastX(g, G); });
   return {jobs: r.jobs, G, dash: r.dashboards || [], base: r.jobs.findIndex(j => j.id === base)};
 }
@@ -144,6 +187,7 @@ const mine = () => D.jobs.length - 1;                      // the job of the pag
 const all = () => D.jobs.map((_, q) => q), others = () => all().filter(q => q !== D.base);
 const fname = (g, k) => g.fl[k].name || 'Result';
 const tname = (g, k) => [g.title, g.fl[k].name].filter(Boolean).join(', ');
+const metricText = g => `${g.metric ? g.metric + ', ' : ''}${g.less ? 'lower' : 'higher'} is better`;
 const metric = g => `${g.metric ? esc(g.metric) + ', ' : ''}${g.less ? 'lower' : 'higher'} is better`;
 const xl = (g, i) => g.num ? num(g.num[i]) : g.x[i] || '–';
 const unit = g => g.num && g.unit ? ' ' + g.unit : '';
@@ -212,6 +256,39 @@ function label(q) {
   return names.a[q] || '';
 }
 
+/* ================= Kinds of charts ================= */
+// The icon of a chart tells which results are better. design/perftracker-chart-icons-after-title.html has other styles of it
+const ICONS = {
+  higher: ['Higher is better', '<path d="M8 14V2.5M3.5 7L8 2.5 12.5 7"/>'],
+  lower: ['Lower is better', '<path d="M8 2v11.5M3.5 9L8 13.5 12.5 9"/>'],
+};
+const kiSvg = k => `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[k][1]}</svg>`;
+// Two short sentences for a person who sees such a chart for the first time
+function kindText(g, k) {
+  if (k === 'higher') return / per |\/\s*(s|sec|second|min|minute|h|hour)\b/i.test(g.metric) ? 'This chart shows a speed. When the line goes up, the system does more work in the same time.' : 'A larger number is a better result. When the line goes up, it is good.';
+  return isTime(g.metric) ? 'This chart shows a time. When the line goes up, people wait longer, so the system got slower.' : 'A smaller number is a better result. When the line goes up, it is bad.';
+}
+const icon = g => { const k = g.less ? 'lower' : 'higher'; return `<span class="ki ki-${k}" role="img" aria-label="${ICONS[k][0]}" data-ki="${k}" data-g="${g.id}">${kiSvg(k)}</span>`; };
+const gtitle = g => `${esc(g.title)} ${icon(g)}`;
+// Only for the text about the icon: 'tasks/sec' and 'MB per second' are not a time
+const TIME = /^(ns|nsecs?|nanosec(ond)?s?|[uµμ]s|[uµμ]secs?|microsec(ond)?s?|ms|msecs?|millisec(ond)?s?|s|secs?|seconds?|minutes?|hours?)$/i;
+const isTime = m => (m || '').replace(/(\/|\bper\b)\s*[\wµμ]+/gi, '').split(/[^\wµμ]+/).some(w => TIME.test(w));
+// The colors of a suite become a part of a style
+const styleOf = s => { const r = {...(s || {})}; for (const k of ['shading_color', 'background']) if (!/^#[0-9a-f]{6}$/i.test(r[k] || '')) delete r[k]; return r; };
+// How to draw a line and its background: the settings, then the style of the suite (`style` of a test), then the defaults. By default a chart has a
+// shaded area if higher is better, and a tinted background if lower is better
+function look(g, k) {
+  const s = g.fl[k].st, side = g.less ? 'lower' : 'higher', set = n => { const v = cfg(`${side}_${n}`); return v === 'auto' ? undefined : v; }, shade = set('shading'), of = (...a) => a.find(v => v !== undefined && v !== null);
+  return {line: of(set('line'), s.line, 'solid'), ar: shade ? shade === 'show' : of(s.shading, s.shading_color || isNum(s.shading_transparency) ? true : undefined, !g.less),
+    fill: {c: s.shading_color, t: s.shading_transparency}, bg: {c: s.background, t: of(set('transparency'), s.background_transparency, g.less ? 80 : 0)}};
+}
+// The card of a family has the background of its charts, if they have the same one
+function cardBg(g, k) {
+  const a = (k === 'all' ? g.fl.map((_, f) => look(g, f).bg) : [look(g, k).bg]), same1 = a.every(b => b.c === a[0].c && b.t === a[0].t), b = same1 ? a[0] : {t: cfg(g.less ? 'lower_transparency' : 'higher_transparency')};
+  if (!isNum(b.t)) b.t = g.less ? 80 : 0;
+  return b.c || b.t ? ` style="background:color-mix(in srgb, ${b.c || 'var(--pn)'} ${100 - b.t}%, transparent)"` : '';
+}
+
 /* ================= Problems of the results ================= */
 const KIND = {bug: 'Bug', expected: 'Expected', rerun: 'Rerun'};
 const probsOf = (g, k) => P.filter(p => p.tests.some(t => t.group === g.grp && D.jobs.some(j => j.id === t.job) && (k === undefined ? g.fl.some(f => f.tag === t.tag) : g.fl[k].tag === t.tag)));
@@ -227,16 +304,28 @@ async function loadProblems() {
 // What the suite expects from a line of a chart: {growth, threshold, low, high, out}, see growth.rs. low and high are the
 // allowed values at each point of the X axis, null is no limit. out are the points that are out of this zone
 const expOf = (g, k) => (B.page === 'job' && g.fl[k].ex[mine()]) || null;
-const outOf = (g, k) => { const e = expOf(g, k); return e ? e.out : []; };
+const outOf = (g, k) => { const e = expOf(g, k), s = spOf(g, k); return s && s.out.length ? [...new Set([...(e ? e.out : []), ...s.out])].sort((a, b) => a - b) : e ? e.out : []; };
+// How much more a line gives than the one with one worker. The suite can say how much it must be: {times, out}, out are the points where it is not
+const spOf = (g, k) => (B.page === 'job' && g.fl[k].sp[mine()]) || null;
+const oneK = g => g.fl.findIndex(f => (f.name.match(/\d+/) || [])[0] === '1');
+const ratio = (q, g, k, i) => { const o = oneK(g), a = o < 0 || o === k ? null : val(q, g, o, i), v = val(q, g, k, i); return a > 0 && v !== null ? v / a : null; };
+const xn = r => '×' + (r >= 100 ? num(Math.round(r)) : r >= 1 ? +r.toFixed(1) : +r.toPrecision(2));
+const spNeed = (g, k) => { const t = spOf(g, k).times; return g.less ? `at most ×${+(1 / t).toPrecision(3)}` : `at least ×${+t.toPrecision(6)}`; };
+// The number for a point: '×9.5'. A bad one must not look like the expected one after the rounding
+function timesOf(q, g, k, i) { const r = ratio(q, g, k, i); if (r === null) return ''; const s = q === mine() ? spOf(g, k) : null, t = xn(r); return s && s.out.includes(i) && spNeed(g, k).endsWith(t) ? '×' + r.toFixed(2) : t; }
+const timesHtml = (g, k, i) => { const t = timesOf(mine(), g, k, i), s = spOf(g, k); return t ? `<span class="xn ${s && s.out.includes(i) ? 'c-w' : 'mu'}" title="${esc(`${t.slice(1)} times the result of ${fname(g, oneK(g))}${g.n > 1 ? ` at ${xl(g, i)}${unit(g)}` : ''}${s ? `. Expected: ${spNeed(g, k)}` : ''}`)}">${t}</span>` : ''; };
+const spText = (g, ks) => ks.filter(k => spOf(g, k)).map(k => `${spNeed(g, k)} with ${fname(g, k)}`).join(', ');
+const spChip = (g, ks) => { const a = ks.filter(k => spOf(g, k) && spOf(g, k).out.length), n = a.reduce((t, k) => t + spOf(g, k).out.length, 0); return n ? `<span class="v w" title="${esc(a.map(k => `${fname(g, k)}: expected ${spNeed(g, k)} of ${fname(g, oneK(g))}, got ${spOf(g, k).out.slice(0, 5).map(i => `${timesOf(mine(), g, k, i)}${g.n > 1 ? ` at ${xl(g, i)}${unit(g)}` : ''}`).join(', ')}`).join('\n'))}">Low speedup at ${plural(n, 'point')}</span>` : ''; };
+const zoneOut = (g, k) => { const e = expOf(g, k); return e ? e.out : []; };
 const GROWTH = {flat: 'flat', 'linear-growing': 'linear growth', 'linear-stick': 'flat, then linear growth', zero: 'always 0'};
 // The zones on the charts are optional, but the filter "To check" makes no sense without them
-const expOn = () => S.jf === 'p' || (S.ex === null ? memory.get('expected', '0') === '1' : S.ex === 1);
+const expOn = () => S.jf === 'p' || (S.ex === null ? cfg('expected') : S.ex === 1);
 // The marks and the badges of the points out of the zone are only next to the zone. The filter and its number always work
 const outShown = (g, k) => expOn() ? outOf(g, k) : [];
 const expText = e => (GROWTH[e.growth] || e.growth.replace(/^below-/, 'at most ').replace(/^above-/, 'at least ')) + (e.threshold ? `, within ${about(e.threshold)}%` : '') + (e.strict ? ', strict' : '');
 const zoneText = (e, i) => { const l = e.low[i], h = e.high[i]; return l === null ? h === null ? '' : `at most ${fmt(h)}` : h === null ? `at least ${fmt(l)}` : l === h ? fmt(l) : `${fmt(l)} to ${fmt(h)}`; };
-const outChip = (g, ks) => { const a = ks.map(k => [k, outShown(g, k)]).filter(q => q[1].length), n = a.reduce((s, q) => s + q[1].length, 0); return n ? `<span class="v w" title="${esc(a.map(([k, o]) => `${a.length > 1 ? fname(g, k) + '. ' : ''}Expected: ${expText(expOf(g, k))}.\nOut of this zone: ${o.slice(0, 5).map(i => `${fmt(val(mine(), g, k, i))}${g.n > 1 ? ` at ${xl(g, i)}${unit(g)}` : ''}`).join(', ')}${o.length > 5 ? ` and ${o.length - 5} more` : ''}`).join('\n'))}">${plural(n, 'point')} out of expected zone</span>` : ''; };
-const expNote = (g, ks) => { const a = [...new Set(ks.map(k => expOf(g, k)).filter(Boolean).map(expText))]; return a.length ? `<span>Expected: ${esc(a.join('; '))}</span>` : ''; };
+const outChip = (g, ks) => { const a = ks.map(k => [k, expOn() ? zoneOut(g, k) : []]).filter(q => q[1].length), n = a.reduce((s, q) => s + q[1].length, 0); return `${n ? `<span class="v w" title="${esc(a.map(([k, o]) => `${a.length > 1 ? fname(g, k) + '. ' : ''}Expected: ${expText(expOf(g, k))}.\nOut of this zone: ${o.slice(0, 5).map(i => `${fmt(val(mine(), g, k, i))}${g.n > 1 ? ` at ${xl(g, i)}${unit(g)}` : ''}`).join(', ')}${o.length > 5 ? ` and ${o.length - 5} more` : ''}`).join('\n'))}">${plural(n, 'point')} out of expected zone</span>` : ''}${expOn() ? spChip(g, ks) : ''}`; };
+const expNote = (g, ks) => { const a = [...new Set(ks.map(k => expOf(g, k)).filter(Boolean).map(expText)), spText(g, ks)].filter(Boolean); return a.length ? `<span>Expected: ${esc(a.join('; '))}</span>` : ''; };
 const outIds = () => new Set(D.G.flatMap(g => g.fl.flatMap((_, k) => outOf(g, k).map(i => R(mine(), g, k, i).id))));
 // The zone is drawn from the first to the last result, because a suite that is running has not come to the rest yet
 function growthZone(xs, e, v, y, top, bottom, c) {
@@ -249,10 +338,13 @@ function growthZone(xs, e, v, y, top, bottom, c) {
 
 /* ================= Charts ================= */
 const flCol = (g, k) => g.fl.length <= 5 ? `var(--c${k + 1})` : `color-mix(in oklab, var(--c3) ${Math.round(25 + 75 * k / (g.fl.length - 1))}%, #fff)`;
-const wkOn = () => B.page === 'job' && S.wk && S.tab === 'prev' && wkCan(), wkCan = () => D.base < 0 && D.G.some(g => g.fl.length > 2);
+const wkSet = () => S.wk === null ? cfg('workers') : S.wk === 1, wkOn = () => B.page === 'job' && wkSet() && ['prev', 'sum'].includes(S.tab) && wkCan(), wkCan = () => D.base < 0 && D.G.some(g => g.fl.length > 2);
 const multi = g => wkOn() && g.fl.length > 1;
 // The curves of a chart. k is 'all' when the flavours are on the same chart
-function series(g, k) {
+// line is 'solid', 'dashed' or 'dotted', ar is the area under it, and fill is its look if the suite asks for it, see look(). The baseline is always dashed,
+// without an area
+function series(g, k) { return lines(g, k).map(x => { const l = look(g, x.k); return {...x, line: x.ds ? 'solid' : l.line, ar: !x.ds && l.ar, fill: l.fill}; }); }
+function lines(g, k) {
   if (k === 'all') return g.fl.map((f, n) => ({q: mine(), k: n, c: flCol(g, n), name: fname(g, n), end: (f.name.match(/\d+/) || [''])[0]}));
   if (isCmp()) return all().map(q => ({q, k: +k, c: col(q), name: `${letter(q)} ${label(q)}`, end: letter(q), ds: q === D.base}));
   return all().map(q => ({q, k: +k, c: q === D.base ? 'var(--bs)' : 'var(--ac)', name: q === D.base ? `Baseline #${D.jobs[q].id}` : D.base < 0 ? fname(g, +k) : 'This job', end: '', ds: q === D.base}));
@@ -261,9 +353,17 @@ const barsH = n => 40 * n + 8;
 // A test with one result and no number on the X axis has no curve. One point of a growing X axis is still a chart with this axis
 const isBars = g => g.n === 1 && !g.num;
 const chart = (g, k, h, m = '') => `<div class="ch" data-ch="ln" data-m="${m}" data-g="${g.id}" data-f="${k}" data-k="ch${m}${g.id}.${k}" style="height:${isBars(g) ? barsH(k === 'all' ? g.fl.length : D.jobs.length) + 'px' : h ? h + 'px' : 'auto'}" tabindex="0" role="img" aria-label="${esc(k === 'all' ? g.title : tname(g, +k))}. Arrow keys move between the points, Enter selects, plus and minus zoom, 0 resets the zoom"></div>`;
-const legend = s => s.map(x => `<span class="j"><span class="sw ${x.ds ? 'ds' : ''}" style="--c:${x.c}"></span>${esc(x.name)}</span>`).join('');
+const swatch = x => `<span class="sw ${[x.ds ? 'ds' : x.line === 'solid' ? '' : x.line, x.ar ? 'shaded' : ''].filter(Boolean).join(' ')}" style="--c:${x.c}${x.ar && (x.fill.c || isNum(x.fill.t)) ? `;background:color-mix(in srgb, ${x.fill.c || x.c} ${isNum(x.fill.t) ? 100 - x.fill.t : 22}%, transparent)` : ''}"></span>`;
+const legend = s => s.map(x => `<span class="j">${swatch(x)}${esc(x.name)}</span>`).join('');
 // A line goes over the points that were not run (undefined), and breaks at the failed ones (null)
 const path = (p, cls, st) => { let d = '', pen = 0; p.forEach(q => { if (q === undefined) return; if (!q) { pen = 0; return; } d += (pen ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1); pen = 1; }); return d ? `<path class="${cls}" style="${st}" d="${d}"/>` : ''; };
+const areaSt = x => `fill:${x.fill.c || x.c}${isNum(x.fill.t) ? `;fill-opacity:${(100 - x.fill.t) / 100}` : ''}`;
+// The area under a line, down to zero. It has the same breaks as the line
+function area(p, y0, cls, st) {
+  let d = '', run = []; const flush = () => { if (run.length > 1) d += `M${run[0][0].toFixed(1)},${y0.toFixed(1)}L${run.map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join('L')}L${run[run.length - 1][0].toFixed(1)},${y0.toFixed(1)}Z`; run = []; };
+  p.forEach(q => { if (q === undefined) return; if (q) run.push(q); else flush(); }); flush();
+  return d ? `<path class="${cls}" style="${st}" d="${d}"/>` : '';
+}
 // The zone of the baseline follows its curve: within the threshold above and below each point
 function band(xs, ref, y) {
   const t = S.thr / 100; let out = '', run = [];
@@ -274,7 +374,7 @@ function band(xs, ref, y) {
 function draw(el) {
   const w = el.clientWidth, h = el.clientHeight, g = D && D.G[+el.dataset.g]; if (!w || !g) return; clipId = 'cp' + el.dataset.k.replace(/\W/g, '_');
   const r = el.dataset.ch === 'hist' ? drawHist(g, +el.dataset.f, w, h) : isBars(g) ? drawBars(g, el.dataset.f, w, h) : drawLines(g, el.dataset.f, w, h, el.dataset.m);
-  const svg = `<svg width="${w}" height="${h}" aria-hidden="true">${r.s}<rect class="zr" y="8" height="${Math.max(0, h - 28)}"/><line class="xh" y1="8" y2="${h - 20}"/></svg>`;
+  const svg = `<svg width="${w}" height="${h}" aria-hidden="true">${r.s}<rect class="zr" y="8" height="${Math.max(0, h - 28)}"/><line class="xh" y1="${el.dataset.m === 'mini' ? 2 : 8}" y2="${h - (el.dataset.m === 'mini' ? 2 : 20)}"/></svg>`;
   if (el._s !== svg) { el.innerHTML = svg; el._s = svg; } el._x = r;   // the same chart is not drawn again
 }
 // The last rows of the tooltip of a point: the errors of its tests, and of the server log while they ran. Zero is shown too
@@ -295,17 +395,17 @@ function drawBars(g, k, w, h) {                            // the tests with one
 }
 let clipId = 'cp';                                         // of the chart that is drawn now, the same every time
 function drawLines(g, k, w, h, m) {
-  const card = m === 'card', side = m === 'side';     // in a card of the list, and in the sidebar of a test: it marks its test
-  const ss = series(g, k), L = 50, rr = ss.some(x => x.end) ? 26 : 10, top = 8, bot = 20, iw = w - L - rr, ih = h - top - bot, t = S.thr / 100, [za, zb] = zoomOf(g) || [0, g.n - 1], vis = (_, i) => i >= za && i <= zb, tail = zoomOf(g) ? 0 : g.tail; let s = '';
+  const mini = m === 'mini', card = mini || m === 'card', side = m === 'side';     // in a card of the list, and in the sidebar of a test: it marks its test
+  const ss = series(g, k), L = mini ? 2 : 50, rr = mini ? 2 : ss.some(x => x.end) ? 26 : 10, top = mini ? 5 : 8, bot = mini ? 3 : 20, iw = w - L - rr, ih = h - top - bot, t = S.thr / 100, [za, zb] = zoomOf(g) || [0, g.n - 1], vis = (_, i) => i >= za && i <= zb, tail = zoomOf(g) ? 0 : g.tail; let s = '';
   const V = ss.map(x => g.x.map((_, i) => val(x.q, g, x.k, i))), ref = D.base >= 0 && k !== 'all' ? g.x.map((_, i) => val(D.base, g, +k, i)) : null;
   const ex = ss.map(x => expOn() && x.q === mine() ? expOf(g, x.k) : null), top1 = Math.max(0, ...V.flatMap(v => v.filter(vis)));
   // The Y axis has the whole zone, but not a limit that is far above the results: they would be a flat line at the bottom
   const sides = ex.flatMap((e, n) => e ? [...e.low, ...e.high].filter((v, i) => v !== null && vis(0, i % g.n) && V[n][i % g.n] !== null && (v <= top1 * 1.5 || e.out.length)) : []);
-  const F = [...sides, ...V.flatMap(v => v.filter(vis)), ...(ref || []).filter(vis).map(v => v === null ? null : v + Math.abs(v) * t)].filter(v => v !== null), mn = Math.min(0, ...F), lines = h > 330 ? 10 : 5, mx = Math.max(...F, 0) > 0 ? Math.max(...F) : mn < 0 ? 0 : 1, step = niceStep((mx * 1.02 - mn) / lines);   // a chart of zeroes has the axis from 0 to 1
+  const F = [...sides, ...V.flatMap(v => v.filter(vis)), ...(ref || []).filter(vis).map(v => v === null ? null : v + Math.abs(v) * t)].filter(v => v !== null), mn = Math.min(0, ...F), lines = h > 330 ? 10 : mini ? 2 : 5, mx = Math.max(...F, 0) > 0 ? Math.max(...F) : mn < 0 ? 0 : 1, step = niceStep((mx * 1.02 - mn) / lines);   // a chart of zeroes has the axis from 0 to 1
   const hi = Math.ceil(mx * 1.02 / step) * step, lo = Math.floor(mn / step) * step;
   const y = v => top + ih - (v - lo) / (hi - lo) * ih, xs = g.x.map((_, i) => zb - za + tail ? L + 6 + (i - za) * (iw - 12) / (zb - za + tail) : L + iw / 2), edge = z => z === 0 ? L : z === g.z ? w - rr : (xs[zr(g, z)[0]] + xs[zr(g, z)[0] - 1]) / 2;
   const ran = (q, k1, i) => R(q, g, k1, i) ? null : undefined;
-  range(Math.round(lo / step), Math.round(hi / step)).map(n => +(n * step).toPrecision(12)).forEach(v => { s += `<line class="gl" x1="${L}" x2="${w - rr}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${tick(v)}</text>`; });
+  range(Math.round(lo / step), Math.round(hi / step)).map(n => +(n * step).toPrecision(12)).forEach(v => { s += `<line class="gl" x1="${L}" x2="${w - rr}" y1="${y(v)}" y2="${y(v)}"/>${mini ? '' : `<text x="${L - 5}" y="${y(v) + 4}" text-anchor="end">${tick(v)}</text>`}`; });
   const clip0 = clipId; s += `<clipPath id="${clip0}"><rect x="${L - 2}" y="0" width="${iw + 8}" height="${top + ih + 4}"/></clipPath><g clip-path="url(#${clip0})">`;
   ex.forEach((e, n) => { if (e) s += growthZone(xs, e, V[n], y, top, top + ih, k === 'all' ? ss[n].c : 'var(--be)'); });
   if (ref) s += band(xs, ref.map((v, i) => v === null ? ran(D.base, +k, i) : v), y);
@@ -320,23 +420,27 @@ function drawLines(g, k, w, h, m) {
   // a line has a label if there is room for it. The first and the last always
   const wide = Math.max(...marks.map(m => m[1].length)) * 7 + 10, last = marks.length - 1; let axis = '', free = -Infinity;
   marks.forEach(([x, t], n) => { if (n && n !== last && (x < free || marks[last][0] - x < wide - .01)) return; free = x + wide - .01; axis += `<text x="${x}" y="${h - 4}" text-anchor="${n === 0 ? 'start' : n === last ? 'end' : 'middle'}">${esc(t)}</text>`; });
-  const ends = [];
+  if (mini) axis = '';                                     // there is only room for the curve, and its tooltip has the numbers
+  const ends = [], dot = mini ? 3 : 4, points = ss.map((x, n) => V[n].map((v, i) => v === null ? ran(x.q, x.k, i) : [xs[i], y(v)]));
+  ss.forEach((x, n) => { if (x.ar) s += area(points[n], y(Math.max(lo, Math.min(hi, 0))), ex[n] || ref ? 'ar lt1' : 'ar', areaSt(x)); });   // behind all lines
   ss.forEach((x, n) => {
-    const p = V[n].map((v, i) => v === null ? ran(x.q, x.k, i) : [xs[i], y(v)]), out = ex[n] ? ex[n].out.filter(i => p[i]) : [];
+    const p = points[n], out = x.q === mine() ? outShown(g, x.k).filter(i => p[i]) : [];
     out.forEach(i => { s += `<circle class="oz" cx="${p[i][0]}" cy="${p[i][1]}" r="8"/>`; });   // behind the line
-    s += path(p, 'sr' + (isCmp() ? ' cj' : '') + (x.ds ? ' ds' : ''), 'stroke:' + x.c);
-    p.forEach((o, i) => { if (o && (zb - za < 20 || (!p[i - 1] && !p[i + 1]) || (sel && i === S.i))) s += `<circle class="pt" cx="${o[0]}" cy="${o[1]}" r="4" style="fill:${x.c}"/>`; });
+    s += path(p, 'sr' + (isCmp() ? ' cj' : '') + (x.ds ? ' ds' : x.line === 'solid' ? '' : ' ' + x.line), 'stroke:' + x.c);
+    p.forEach((o, i) => { if (o && (zb - za < 20 || (!p[i - 1] && !p[i + 1]) || (sel && i === S.i))) s += `<circle class="pt" cx="${o[0]}" cy="${o[1]}" r="${dot}" style="fill:${x.c}"/>`; });
     out.forEach(i => { s += `<circle class="pt" cx="${p[i][0]}" cy="${p[i][1]}" r="4" style="fill:${x.c}"/>`; });
     const f = g.x.map((_, i) => { const r = R(x.q, g, x.k, i); return r && r.f ? i : -1; }).filter(i => i >= 0);
     f.forEach(i => { s += `<text x="${xs[i]}" y="${top + ih - 3 - n * 11}" text-anchor="middle" style="fill:var(--wo);font-weight:700">✕${esc(x.end)}</text>`; });
-    const e = p.filter(vis).reverse().find(Boolean); if (e && x.end) ends.push({x: e[0], y: e[1], t: x.end});
+    const e = p.filter(vis).reverse().find(Boolean); if (e && x.end && !mini) ends.push({x: e[0], y: e[1], t: x.end});
   });
   s += '</g>' + axis;
   ends.sort((a, c) => a.y - c.y).forEach((e, i) => { if (i && e.y - ends[i - 1].y < 12) e.y = ends[i - 1].y + 12; });
   const over = ends.length ? Math.max(0, ends[ends.length - 1].y - (top + ih)) : 0;
   ends.forEach(e => { s += `<text class="lt" x="${e.x + 7}" y="${e.y + 4 - over}">${esc(e.t)}</text>`; });
+  // The tooltip of a small chart also has what the axes and the title of a large one say
+  const full = (i, [x, ...a]) => mini ? [k === 'all' ? g.title : tname(g, +k), [g.n > 1 || g.num ? 'At' : 'Test', xl(g, i) + unit(g)], ...a, ['Metric', metricText(g)]] : [x, ...a];
   return {s, xs, a: za, b: zb,
-    rows: i => [`${k === 'all' || !g.fl[k].name ? '' : fname(g, +k) + ', '}${xl(g, i)}${unit(g)}`, ...ss.map((x, n) => { const v = V[n][i], r = R(x.q, g, x.k, i), c = ref && x.q !== D.base ? chg(v, ref[i]) : null; return [x.name, v === null ? (r ? (r.f ? 'failed' : 'no result') : 'not run') : fmt(v) + (c === null ? '' : ` (${pct(c)})`) + (ex[n] && ex[n].out.includes(i) ? ', out of expected zone' : '')]; }), ...ss.map((x, n) => ex[n] && zoneText(ex[n], i) ? [ss.length > 1 && k === 'all' ? `Expected, ${x.name}` : 'Expected', zoneText(ex[n], i)] : null).filter(Boolean), ...errRows(ss.map(x => R(x.q, g, x.k, i)))],
+    rows: i => full(i, [`${k === 'all' || !g.fl[k].name ? '' : fname(g, +k) + ', '}${xl(g, i)}${unit(g)}`, ...ss.map((x, n) => { const v = V[n][i], r = R(x.q, g, x.k, i), c = ref && x.q !== D.base ? chg(v, ref[i]) : null; return [x.name, v === null ? (r ? (r.f ? 'failed' : 'no result') : 'not run') : fmt(v) + (B.page === 'job' && timesOf(x.q, g, x.k, i) ? ' ' + timesOf(x.q, g, x.k, i) : '') + (c === null ? '' : ` (${pct(c)})`) + (ex[n] && ex[n].out.includes(i) ? ', out of expected zone' : '')]; }), ...ss.map((x, n) => ex[n] && zoneText(ex[n], i) ? [ss.length > 1 && k === 'all' ? `Expected, ${x.name}` : 'Expected', zoneText(ex[n], i)] : null).filter(Boolean), ...(expOn() ? ss.filter(x => x.q === mine() && spOf(g, x.k) && val(x.q, g, x.k, i) !== null).map(x => [`Expected, ${fname(g, x.k)}`, spNeed(g, x.k)]) : []), ...errRows(ss.map(x => R(x.q, g, x.k, i)))]),
     pick: (i, py) => { let b = 0, m = Infinity; ss.forEach((x, n) => { const v = V[n][i], a = v === null ? Infinity : Math.abs(y(v) - py); if (a < m) { m = a; b = n; } }); return ss[b].k; }};
 }
 
@@ -507,7 +611,7 @@ function groupPanel() {                                    // the job page: the 
   };
   const body = g.n <= 25 ? range(0, g.n - 1).map(row).join('') : Z(g).map(z => { const on = S.z === z, [p, e] = zr(g, z), bads = g.fl.reduce((t, _, f) => t + (m || f === k ? range(p, e).filter(i => bad(R(me, g, f, i))).length : 0), 0); return `<tr class="fh rw" data-r="zone" data-x="${g.id}.${z}"><td colspan="${nc}"><button class="nm" data-a="zone" data-x="${g.id}.${z}" aria-expanded="${on}">${on ? '▾' : '▸'} ${esc(zl(g, z) + unit(g))}</button> ${errB(bads)}</td></tr>${on ? range(p, e).map(row).join('') : ''}`; }).join('');
   const s = series(g, m ? 'all' : k), v = val(me, g, k, S.i), y = b ? val(D.base, g, k, S.i) : null, c = chg(v, y);
-  return `<div class="ph"><div><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3><div class="mu sm">${metric(g)}</div></div><span class="sp">${xBtn('l1x')}</span></div>
+  return `<div class="ph"><div><h3><span class="nb">#${g.id + 1}</span> ${gtitle(g)}</h3><div class="mu sm">${metric(g)}</div></div><span class="sp">${xBtn('l1x')}</span></div>
    ${g.fl.length > 1 && !m ? `<div class="bar" style="gap:4px;margin-bottom:8px">${g.fl.map((_, q) => btn('fl', q, esc(fname(g, q)), 'b sml', q === k)).join('')}</div>` : ''}
    ${b ? `<div class="facts"><div><span class="mu">Baseline</span><b>${y === null ? ((R(D.base, g, k, S.i) || {}).f ? 'failed' : '–') : fmt(y)}</b></div><div><span class="mu">This job${g.n > 1 ? `, ${esc(xl(g, S.i) + unit(g))}` : ''}</span><b>${v === null ? '–' : fmt(v)}</b></div>${c === null ? '' : `<div><span class="mu">Change</span><b class="${same(c) ? '' : good(g, c) ? 'c-g' : 'c-w'}">${pct(c)}</b></div>`}</div><div style="margin-bottom:8px">${esc(phrase(g, k, me))}</div>` : ''}
    ${hasExp() ? `<div class="bar sm" style="margin-bottom:8px">${expNote(g, m ? g.fl.map((_, f) => f) : [k])}${outChip(g, m ? g.fl.map((_, f) => f) : [k])}</div>` : ''}<div class="bar">${decide(g, kk)}${probsOf(g, kk).map(p => probChip(p, 1)).join('')}</div>
@@ -659,8 +763,8 @@ function testPanel() {
     ${descHtml(t.description, differs(o => o.description || ''))}
     ${S.json ? `<pre>${esc(JSON.stringify(t, null, 2))}</pre><div style="margin-top:8px">${btn('copy', 'json', 'Copy JSON', 'b sml')}</div>` : `
     ${sc.length ? `<div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Score</th>${sc.map((_, n) => `<th class="num">${n + 1}</th>`).join('')}</tr></thead><tbody><tr><td class="mu">${esc(g.metric)}</td>${sc.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join('')}</tr>${dv.some(Boolean) ? `<tr><td class="mu">Deviation</td>${sc.map((v, n) => `<td class="num mu">${dv[n] && v ? `±${Math.abs(dv[n] / v * 100).toFixed(1)}%` : ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>` : ''}
-    <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${q === mine() && expOf(g, k) ? row('Expected', `${outShown(g, k).includes(i) ? '<b class="c-w">Out of expected zone.</b> ' : ''}${esc([zoneText(expOf(g, k), i), `(${expText(expOf(g, k))})`].filter(Boolean).join(' '))}`) : ''}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}${testLogs(t, j)}`; };
-  return `<div class="ph"><div><h3>${esc(g.title)}</h3><div class="mu">${esc([g.fl[k].name, g.n > 1 ? xl(g, i) + unit(g) : ''].filter(Boolean).join(', '))}</div></div><span class="sp nw">${g.n > 1 ? `<button class="ic" data-a="dstep" data-x="-1" aria-label="Previous point" title="Previous point">‹</button><button class="ic" data-a="dstep" data-x="1" aria-label="Next point" title="Next point">›</button>` : ''}${xBtn('dclose')}</span></div>
+    <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${q === mine() && expOf(g, k) ? row('Expected', `${expOn() && zoneOut(g, k).includes(i) ? '<b class="c-w">Out of expected zone.</b> ' : ''}${esc([zoneText(expOf(g, k), i), `(${expText(expOf(g, k))})`].filter(Boolean).join(' '))}`) : ''}${q === mine() && timesOf(q, g, k, i) ? row(`Against ${esc(fname(g, oneK(g)))}`, `${timesHtml(g, k, i)}${spOf(g, k) ? ` <span class="mu">(expected ${spNeed(g, k)})</span>` : ''}`) : ''}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf))}${testLogs(t, j)}`; };
+  return `<div class="ph"><div><h3>${gtitle(g)}</h3><div class="mu">${esc([g.fl[k].name, g.n > 1 ? xl(g, i) + unit(g) : ''].filter(Boolean).join(', '))}</div></div><span class="sp nw">${g.n > 1 ? `<button class="ic" data-a="dstep" data-x="-1" aria-label="Previous point" title="Previous point">‹</button><button class="ic" data-a="dstep" data-x="1" aria-label="Next point" title="Next point">›</button>` : ''}${xBtn('dclose')}</span></div>
    ${D.jobs.length > 1 ? `<div class="tabs">${all().map(p => { const x = R(p, g, k, i), v = !x ? 'not run' : x.f ? 'failed' : x.v === null ? 'no result' : fmt(x.v); return `<button data-a="dtab" data-x="${p}" aria-pressed="${p === q}">${isCmp() ? J(p, v) : `${p === D.base ? 'Baseline' : 'This job'}: ${v}`}</button>`; }).join('')}</div>` : ''}${where}${body()}`;
 }
 
@@ -703,7 +807,9 @@ function fv(g, k) {                                        // a card: errors, th
   return {g, k, run, e, l, z, c, p: ks.reduce((n, f) => n + outOf(g, f).length, 0), s: z.length ? z[m].s : '=', v: e ? 'x' : !z.some(q => q.c !== undefined) ? 'o' : has('w') && has('b') ? 'n' : has('w') ? 'w' : has('b') ? 'g' : 's'};
 }
 const isNum = x => typeof x === 'number', sumLog = rs => { const a = rs.filter(r => r && isNum(r.l)); return a.length ? a.reduce((n, r) => n + r.l, 0) : null; };  // null: no log
-const jobAll = () => D.G.flatMap(g => multi(g) ? [fv(g, 'all')] : g.fl.map((_, k) => fv(g, k))).filter(x => x.run);
+// The results preview also has a card for each family, before the cards of its charts. fam: it is not a chart of its own, so the numbers of charts are without it
+const jobAll = () => D.G.flatMap(g => multi(g) ? [fv(g, 'all')] : [...(S.tab === 'sum' && g.fl.length > 1 ? [{...fv(g, 'all'), fam: true}] : []), ...g.fl.map((_, k) => fv(g, k))]).filter(x => x.run);
+const charts = a => a.filter(x => !x.fam);
 const hay = x => `#${x.g.id + 1} ${x.g.title} ${x.g.grp} ${x.g.metric} ${(x.k === 'all' ? x.g.fl : [x.g.fl[x.k]]).map(f => f.name + ' ' + f.tag).join(' ')}`.toLowerCase();
 // The filters of all views: 'x' is the errors of the tests, 'srv' is the server errors during the tests, the others are verdicts
 function jobRows(a) {
@@ -712,7 +818,7 @@ function jobRows(a) {
 const logRows = l => { const words = S.jq.toLowerCase().split(/\s+/), out = S.jf === 'p' ? outIds() : null; return l.filter(t => (S.jf === 'x' ? failedTest(t) : S.jf === 'srv' ? t.log_errors > 0 : out ? out.has(t.id) : true) && words.every(w => `${t.group} ${t.tag} ${t.category} ${t.metrics || ''}`.toLowerCase().includes(w))); };
 const failedTest = t => t.status === 'FAILED' || t.errors > 0;
 const isOn = x => S.open && S.g === x.g.id && (x.k === 'all' || S.k === x.k);
-const hasExp = () => D.G.some(g => g.fl.some((_, k) => expOf(g, k)));
+const hasExp = () => D.G.some(g => g.fl.some((_, k) => expOf(g, k) || spOf(g, k)));
 const noRes = () => `<div class="pn pd mu">${S.jf === 'srv' && !S.jq && META.log_errors ? `The server log has ${plural(META.log_errors, 'error')} during the job, but none of them during a test` : S.jf === 'x' && !S.jq ? 'No test has errors' : S.jf === 'p' && !S.jq ? hasExp() ? 'All charts are as expected' : 'The suite does not say how the charts of this job should grow, so there is nothing to check' : 'No results match'}. ${btn('jr', '', 'Show all', 'lnk')}</div>`;
 const mark = k => k === 'all' ? undefined : k;
 function preview(a) {
@@ -723,17 +829,37 @@ function preview(a) {
     const fs = k === 'all' ? g.fl.map((_, f) => f) : [k], chips = `${x.v === 'o' ? '' : vd(x)}${outChip(g, fs)}${probsOf(g, mark(k)).slice(0, 2).map(p => probChip(p)).join('')}${k === 'all' ? `<span class="mu sm">${metric(g)}</span>` : ''}`;
     const tip = x.c !== null ? `The largest change against the baseline #${D.jobs[D.base].id}: ${pct(x.c)}, ${x.s === 'w' ? 'worse' : x.s === 'b' ? 'better' : 'not significant'}.\nIt is the change of the average result in one zone of the chart` : end !== undefined ? `The last result on the chart${g.n > 1 ? `, at ${esc(xl(g, end) + unit(g))}` : ''}: ${fmt(val(me, g, k, end))}${g.metric ? ' ' + esc(g.metric) : ''}, ${g.less ? 'lower' : 'higher'} is better` : '';
     const foot = `${x.z.length > 1 ? strip(g, me, k) : ''}${k === 'all' ? legend(series(g, k)) : x.e ? `<span>${plural(x.e, 'result')} with errors</span>` : x.c !== null ? `<span>Largest change: ${pct(x.c)}</span>` : flat ? `<span>${metric(g)}</span>` : ''}${expOn() ? expNote(g, fs) : ''}`;
-    return `<div class="pc ${isOn(x) ? 'on' : ''}" data-r="l1" data-x="${id}"><div><div class="h"><button class="nm" data-a="l1" data-x="${id}">${!flat ? esc(fname(g, k)) : `<span class="nb">#${g.id + 1}</span> ${esc(k === 'all' ? g.title : tname(g, k))}`}</button>${big ? `<span class="big ${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}" title="${tip}">${big}</span>` : ''}</div>
+    return `<div class="pc ${isOn(x) ? 'on' : ''}" data-r="l1" data-x="${id}"${cardBg(g, k)}><div><div class="h"><button class="nm" data-a="l1" data-x="${id}">${!flat ? esc(fname(g, k)) : `<span class="nb">#${g.id + 1}</span> ${esc(k === 'all' ? shortTitle(g) : [shortTitle(g), g.fl[k].name].filter(Boolean).join(', '))} ${icon(g)}`}</button>${big ? `<span class="big ${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}" title="${tip}">${big}</span>` : ''}</div>
      ${chips ? `<div class="bar chs">${chips}</div>` : ''}</div><div>${chart(g, k, 150, 'card')}</div>
      ${foot ? `<div class="f mu sm bar">${foot}</div>` : '<div></div>'}
      <div class="bar low" style="gap:6px">${decide(g, mark(k))}${tools(g, k)}</div></div>`; };
   if (!a.length) return noRes();
   return panels(a, 0, b => flat ? `<div class="pv flat">${b.map(card).join('')}</div>` : sections(b, card));
 }
+// Results preview: a small card for each family of charts and for each chart, up to `columns` in a row
+const lastOf = (g, k) => { const i = range(0, g.n - 1).reverse().find(q => val(mine(), g, k, q) !== null); return i === undefined ? null : {i, k, v: val(mine(), g, k, i)}; };
+// The bars above a chart have the beginning of its name: 'Filler, fixed load: create a task, rate' is 'Create a task, rate' there
+const after = (s, head) => cap((head && s.startsWith(head) && s.slice(head.length).replace(/^[\s,:–—-]+/, '')) || s);
+const shortTitle = g => { const p = panelsOf(g); return p.length ? after(g.title, p[p.length - 1].title) : g.title; };
+function sumCard(x) {
+  const {g, k} = x, all1 = k === 'all', ks = all1 ? g.fl.map((_, f) => f) : [k], last = ks.map(f => lastOf(g, f)).filter(Boolean), best = last.reduce((a, b) => !a || (g.less ? b.v < a.v : b.v > a.v) ? b : a, null);
+  const v = g.x.map((_, i) => val(mine(), g, ks[0], i)).filter(q => q !== null), c = v.length > 1 ? chg(v[v.length - 1], v[0]) : null, bad1 = x.e || x.p, ex = ks.some(f => expOf(g, f) || spOf(g, f)), id = `${g.id}.${all1 ? 0 : k}`;
+  const row = (t, s) => `<div><dt>${t}</dt><dd>${s}</dd></div>`, exps = [...new Set(ks.map(f => expOf(g, f)).filter(Boolean).map(expText))], sps = ks.filter(f => spOf(g, f)), end = all1 ? null : lastOf(g, k), out = ks.reduce((n, f) => n + zoneOut(g, f).length, 0);
+  const info = (all1 ? series(g, 'all').map(q => { const l = last.find(e => e.k === q.k); return row(`${swatch(q)}${esc(q.name)}`, l ? `${fmt(l.v)}${oneK(g) < 0 ? '' : timesHtml(g, q.k, l.i) || '<span class="xn"></span>'}` : 'no result'); }).join('')
+    : (v.length > 1 ? row('First to last', `${fmt(v[0])} → ${fmt(v[v.length - 1])}${c === null ? '' : ` (${pct(c)})`}`) + row('Range', `${fmt(Math.min(...v))} to ${fmt(Math.max(...v))}`) : '') + (end && timesOf(mine(), g, k, end.i) ? row(`Against ${esc(fname(g, oneK(g)))}`, timesHtml(g, k, end.i)) : '')) + (exps.length ? row('Expected', esc(exps.join('; '))) : '')
+    + (sps.length ? row('Expected speedup', all1 ? sps.map(f => `${spNeed(g, f)}<span class="mu"> with ${esc(fname(g, f))}</span>`).join('<br>') : spNeed(g, k)) : '')
+    + (x.c !== null ? row(`Against #${D.jobs[D.base].id}`, `<span class="${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}">${pct(x.c)}</span>`) : '');
+  const chips = [x.e ? `<span class="v x">${plural(x.e, 'result')} with errors</span>` : '', x.l ? `<span class="v n" title="In the server log while these tests ran">${plural(x.l, 'server error')}</span>` : '',
+    out ? `<span class="v w" title="Where the suite does not expect the results. Show expected range in the settings of the charts draws the zone">${plural(out, 'point')} out of expected zone</span>` : '', spChip(g, ks), 'wng'.includes(x.v) ? vd(x) : '', ...probsOf(g, mark(k)).slice(0, 2).map(p => probChip(p))].filter(Boolean);
+  return `<div class="pc sc ${x.fam ? 'fam' : ''} ${bad1 ? 'bad' : ''} ${isOn(x) && all1 === !!x.fam ? 'on' : ''}" data-r="l1" data-x="${id}"${cardBg(g, k)}><div class="sh">${icon(g)}<button class="nm" data-a="l1" data-x="${id}" title="${esc(all1 ? g.title : tname(g, k))}">${esc(shortTitle(g))}</button>${all1 ? `<div class="mu sm">${plural(g.fl.length, 'chart')}</div>` : g.fl[k].name ? `<div class="sm ln1">${esc(g.fl[k].name)}</div>` : ''}</div>
+   <div class="sco"><b class="big">${best ? fmt(best.v) : '–'}</b><span class="mu sm">${esc(g.metric)}${best ? `<br>${all1 ? `best, ${esc(fname(g, best.k))}` : g.n > 1 ? `at ${esc(xl(g, best.i) + unit(g))}` : 'the only result'}` : ''}</span></div>
+   <div>${chart(g, k, 64, 'mini')}</div><dl class="sd sm">${info}</dl><div class="bar low"><span class="bar chs">${chips.join('') || (ex ? '<span class="v g">As expected</span>' : '<span class="v">No problems</span>')}</span>${tools(g, k)}</div></div>`;
+}
+const summary = a => a.length ? panels(a, 0, b => `<div class="sgr" style="--n:${cfg('columns')}">${b.map(sumCard).join('')}</div>`) : noRes();
 function sections(a, card) {
   const groups = []; a.forEach(x => { const last = groups[groups.length - 1]; if (last && last.g === x.g) last.a.push(x); else groups.push({g: x.g, a: [x]}); });
   // A group with one or two charts leaves the rest of its row to the next groups
-  return `<div class="pv">${groups.map(({g, a: c}) => `<section class="pg n${Math.min(3, c.length)}"><div class="pgh"><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3><div class="mu sub">${metric(g)}</div></div><div class="pgc">${c.map(card).join('')}</div></section>`).join('')}</div>`;
+  return `<div class="pv">${groups.map(({g, a: c}) => `<section class="pg n${Math.min(3, c.length)}"><div class="pgh">${icon(g)}<h3 title="${esc(g.title)}"><span class="nb">#${g.id + 1}</span> ${esc(shortTitle(g))}</h3><div class="mu sub">${metric(g)}</div></div><div class="pgc">${c.map(card).join('')}</div></section>`).join('')}</div>`;
 }
 // The charts are in panels by the beginning of their names: 'Filler, fixed load: create a task, rate' is in 'Filler', and there
 // in 'Filler, fixed load'. A comma and a colon end a part of a name, but not in a number: '1,000' or '10:30'. So does a dash
@@ -759,15 +885,15 @@ function panels(a, level, draw1) {
   });
   return list.map(({p, a: b}) => {
     if (!p) return draw1(b);
-    const open = !hid.includes(p.id), bads = b.filter(x => x.p).length, errs = b.filter(x => x.e).length;
-    return `<section class="gp gp${level}" data-k="gp${p.id}"><h2><button class="gph" data-a="gp" data-x="${p.id}" aria-expanded="${open}">${esc(p.title)}</button><span class="mu sm">${plural(b.length, 'chart')}</span>${bads && expOn() ? `<span class="v w" title="The charts with points out of the expected zone">${num(bads)} to check</span>` : ''}${errs ? `<span class="v x" title="The charts with errors of the tests">${num(errs)} with errors</span>` : ''}</h2>${open ? `<div class="gpb">${panels(b, level + 1, draw1)}</div>` : ''}</section>`;
+    const open = !hid.includes(p.id), own = charts(b), bads = own.filter(x => x.p).length, errs = own.filter(x => x.e).length;
+    return `<section class="gp gp${level}" data-k="gp${p.id}"><h2><button class="gph" data-a="gp" data-x="${p.id}" aria-expanded="${open}" title="${esc(p.title)}">${esc(level ? after(p.title, panelsOf(b[0].g)[level - 1].title) : p.title)}</button><span class="mu sm">${plural(own.length, 'chart')}</span>${bads && expOn() ? `<span class="v w" title="The charts with points out of the expected zone">${num(bads)} to check</span>` : ''}${errs ? `<span class="v x" title="The charts with errors of the tests">${num(errs)} with errors</span>` : ''}</h2>${open ? `<div class="gpb">${panels(b, level + 1, draw1)}</div>` : ''}</section>`;
   }).join('');
 }
 function dataView(a) {
   const b = D.base >= 0, me = mine(), rs = x => x.g.x.map((_, i) => R(me, x.g, x.k, i)), logs = a.some(x => x.l !== null), devs = !b && a.some(x => rs(x).some(r => r && r.dev)), n = (b ? 8 : 5) + (devs ? 1 : 0) + (logs ? 1 : 0); let last = -1;
   const bar = c => { const w = Math.min(1, Math.abs(c)) * 44; return w < 1 ? '' : `<i style="width:${w}px;${c > 0 ? 'left:45px' : 'right:45px'};background:var(${same(c) ? '--bs' : c > 0 ? '--be' : '--wo'})"></i>`; };
   return a.length ? `<div class="pn tw"><table><thead><tr><th class="num">#</th><th>Test</th><th class="num hide1">First … last</th>${b ? '<th class="num">Largest change</th><th class="hide2" title="Bars to the left are worse, to the right are better">Worse | Better</th><th class="hide1">By zone</th><th>Result</th>' : `${devs ? '<th class="num hide2">Deviation</th>' : ''}<th>Result</th>`}${logs ? logTh('these tests') : ''}<th class="hide2">Problems</th></tr></thead><tbody>${a.map(x => {
-    const {g, k} = x, h = g.id !== last ? `<tr class="fh"><td class="num">${g.id + 1}</td><td colspan="${n - 1}">${esc(g.title)} <span class="mu sm" style="font-weight:400">${metric(g)}</span></td></tr>` : ''; last = g.id;
+    const {g, k} = x, h = g.id !== last ? `<tr class="fh"><td class="num">${g.id + 1}</td><td colspan="${n - 1}">${gtitle(g)} <span class="mu sm" style="font-weight:400">${metric(g)}</span></td></tr>` : ''; last = g.id;
     const v = g.x.map((_, i) => val(me, g, k, i)).filter(q => q !== null), dev = Math.max(0, ...g.x.map((_, i) => (R(me, g, k, i) || {dev: 0}).dev));
     return `${h}<tr class="rw ${isOn(x) ? 'on' : ''}" data-r="l1" data-x="${g.id}.${k}"><td></td><td class="wrap"><button class="nm" data-a="l1" data-x="${g.id}.${k}">${esc(fname(g, k))}</button></td><td class="num hide1">${v.length ? fmt(v[0]) + (v.length > 1 ? ' … ' + fmt(v[v.length - 1]) : '') : ''}</td>${b ? `<td class="num"><b class="${x.s === 'w' ? 'c-w' : x.s === 'b' ? 'c-g' : 'mu'}">${x.c === null ? '' : pct(x.c)}</b></td><td class="hide2">${x.c === null ? '' : `<span class="dvb">${bar(g.less ? -x.c : x.c)}</span>`}</td><td class="hide1">${strip(g, me, k)}</td>` : devs ? `<td class="num mu hide2">${dev ? `±${dev.toFixed(1)}%` : ''}</td>` : ''}<td>${vd(x)} ${outChip(g, [k])}</td>${logs ? `<td class="num">${logN(x.l)}</td>` : ''}<td class="hide2">${probsOf(g, k).map(p => probChip(p)).join(' ')}</td></tr>`; }).join('')}</tbody></table></div>` : noRes();
 }
@@ -1019,12 +1145,12 @@ function jobPage() {
   const info = sec1('Data volume', j.volume ? live(j, 'volume', 'div') : '') + sec1('Parameters', params) + sec1('Links and files', links.map(([t, u]) => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></div>`).join('') + arts.map(a => { const l = logOf(a); return `<div>${isLog(a) ? btn('log', a.uuid, `${esc(a.filename)}${l && l.ls ? `, ${l.run ? `<b class="c-w">${plural(l.run, 'error')}</b> during the job` : 'no errors during the job'}` : ''}`, 'lnk') : `<a href="${artUrl(a)}">${esc(a.filename)}</a>`}</div>`; }).join('') + (isLive(j.status) && !log ? '<div class="mu">The server log is not uploaded yet. Some suites upload it only when the run ends</div>' : ''))
     + sec1('Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + sec1('In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + sec1('Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envList(rows) : '') + sec1('Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
   // The errors have filters if the job has any. The verdicts are only in a comparison with a baseline, and the log has none
-  const isOut1 = S.tab === 'out', isLog1 = S.tab === 'log', l = isLog1 ? testLog() || [] : all1; if (isLog1 && !['all', 'p', 'x', 'srv'].includes(S.jf)) S.jf = 'all'; const outs = isLog1 ? outIds() : null;
+  const isOut1 = S.tab === 'out', isLog1 = S.tab === 'log', l = isLog1 ? testLog() || [] : charts(all1); if (isLog1 && !['all', 'p', 'x', 'srv'].includes(S.jf)) S.jf = 'all'; const outs = isLog1 ? outIds() : null;
   const F = [['all', 'All', l.length], ['p', 'To check', l.filter(x => outs ? outs.has(x.id) : x.p > 0).length, isLog1 ? 'The tests with a result out of the expected zone of their chart' : 'The charts with points out of the expected zone. The suite says how each chart should grow'], ...(errs || ['x', 'srv'].includes(S.jf) ? [['x', 'Test errors', l.filter(isLog1 ? failedTest : x => x.e).length, 'The tests with errors'], ['srv', 'Server errors', l.filter(x => (isLog1 ? x.log_errors : x.l) > 0).length, 'The tests with errors in the server log while they ran']] : []), ...(isLog1 ? [] : [...'wngs'].map(v => [v, VN[v][0], n(v)]).filter(f => f[2] || f[0] === S.jf))];
-  const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}${S.tab === 'prev' && wkCan() ? `<label class="chkl"><input type="checkbox" data-set="wk" data-k="wk" ${S.wk ? 'checked' : ''}> Group by workers</label>` : ''}${S.tab === 'prev' && hasExp() ? `<label class="chkl" title="${S.jf === 'p' ? 'The filter To check always shows it' : 'The zone where the suite expects the results, on each chart'}"><input type="checkbox" data-set="ex" data-k="ex" ${expOn() ? 'checked' : ''} ${S.jf === 'p' ? 'disabled' : ''}> Show expected range</label>` : ''}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}</span></div>`;
+  const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}${isLog1 ? '' : cfgMenu()}</span></div>`;
   const main = `<div class="page" data-k="m"><div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/job/">Jobs</a> / #${j.id}</div>${B.deleted ? `<div class="warn bar"><b>This job is deleted.</b> <span>The lists and the search do not show it</span>${btn('restore', '', 'Restore', 'b sml')}</div>` : ''}
    <div class="hdr jh"><h1>${esc(j.title)}</h1>${live(j, 'status')}<div class="bar acts">${base ? `<span class="mu">Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}` : ''}${menu}</div></div>
-   <p class="jf">${facts}</p>${envCard(j, rows)}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'prev', 'Results preview', '', S.tab === 'prev')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'prev', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? `${flt}${isLog1 ? logTable() : S.tab === 'prev' ? preview(jobRows(all1)) : dataView(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
+   <p class="jf">${facts}</p>${envCard(j, rows)}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Results preview', '', S.tab === 'sum')}${btn('tab', 'prev', 'Large charts', '', S.tab === 'prev')}${btn('tab', 'data', 'Data view', '', S.tab === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? `${flt}${isLog1 ? logTable() : S.tab === 'sum' ? summary(jobRows(all1)) : S.tab === 'prev' ? preview(jobRows(all1)) : dataView(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
   // Charts on the left, the table in the middle, the test on the right
   const det = S.jd && !(S.open && D.G.length) ? aside('j', `<div class="ph"><h2>Job details</h2><span class="sp">${xBtn('jd')}</span></div><div class="jinfo">${info}</div>`) : '';
   return `<div class="shr">${main}${det}${S.open && D.G.length ? aside('a', groupPanel(), S.d) : ''}${(S.open && S.d || S.jt) && D.G.length ? aside('t', testPanel(), true) : ''}${S.cur ? aside('t', currentPanel(), true) : ''}</div>`;
@@ -1129,7 +1255,7 @@ const FL = () => {
 const shown = () => D.G.filter(g => { const s = status(g), v = S.v; return (v === 'all' || (v === 'e' ? s.e > 0 : /^w./.test(v) ? s.w.length === 1 && s.w[0] === v[1] : s[v])) && S.gq.toLowerCase().split(/\s+/).every(w => `#${g.id + 1} ${g.title} ${g.grp} ${g.fl.map(f => f.name).join(' ')}`.toLowerCase().includes(w)); });
 function item(g) {
   const s = status(g), b = D.base >= 0, n = s.miss ? s.c.map(x => x.n ? num(x.n) : '–').join('/') : num(s.c[0].n);
-  return `<div class="gi ${S.g === g.id ? 'on' : ''}" data-r="grp" data-x="${g.id}"><div class="l1"><button class="nm" data-a="grp" data-x="${g.id}" ${S.g === g.id ? 'aria-current="true"' : ''}><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</button><span class="${s.miss ? 'c-n' : 'mu'} num sm" title="Tests: ${esc(all().map(q => `${letter(q)} ${s.c[q].n}`).join(', '))}">${n}</span></div>
+  return `<div class="gi ${S.g === g.id ? 'on' : ''}" data-r="grp" data-x="${g.id}"><div class="l1"><button class="nm" data-a="grp" data-x="${g.id}" ${S.g === g.id ? 'aria-current="true"' : ''}><span class="nb">#${g.id + 1}</span> ${gtitle(g)}</button><span class="${s.miss ? 'c-n' : 'mu'} num sm" title="Tests: ${esc(all().map(q => `${letter(q)} ${s.c[q].n}`).join(', '))}">${n}</span></div>
    ${D.jobs.length < 2 && !probsOf(g).length && !s.e ? '' : (b ? others() : [null]).map((q, x) => `<div class="l2">${q !== null && others().length > 1 ? J(q, '') : ''}${D.jobs.length > 1 ? strip(g, q, undefined, 1) : ''}<span class="sp bar" style="gap:4px">${x ? '' : probsOf(g).slice(0, 1).map(p => probChip(p)).join('')}${errB(q !== null ? s.c[q].e : s.e)}</span></div>`).join('')}</div>`;
 }
 const barBg = s => isLet(s) ? `background:${col(LET.indexOf(s))}` : VAR[s] ? `background:var(${VAR[s]})` : '';
@@ -1192,22 +1318,22 @@ function gridView() {
   rows.forEach(x => { const last = groups[groups.length - 1]; if (last && last.g === x.g) last.a.push(x); else groups.push({g: x.g, a: [x]}); });
   const badge = w => !many ? '' : isLet(w) ? `<span class="win" title="${esc(label(LET.indexOf(w)))} is better than the other jobs on the whole chart">${J(LET.indexOf(w), 'is better')}</span>` : WIN[w] ? `<span class="v ${WIN[w][1]}" title="${WIN[w][2]}">${WIN[w][0]}</span>` : '';
   const card = ({g, k, w}) => { const id = `${g.id}.${k}`, e = others().reduce((t, q) => t + g.x.filter((_, i) => bad(R(q, g, k, i))).length, 0);
-    return `<div class="pc ${S.open && S.g === g.id && S.k === k ? 'on' : ''}" data-r="l1" data-x="${id}"><div><div class="h"><button class="nm" data-a="l1" data-x="${id}">${esc(fname(g, k))}</button>${badge(w)}</div></div><div>${chart(g, k, 150, 'card')}</div>
+    return `<div class="pc ${S.open && S.g === g.id && S.k === k ? 'on' : ''}" data-r="l1" data-x="${id}"${cardBg(g, k)}><div><div class="h"><button class="nm" data-a="l1" data-x="${id}">${esc(fname(g, k))}</button>${badge(w)}</div></div><div>${chart(g, k, 150, 'card')}</div>
      <div class="f mu sm bar">${many && g.n > 1 ? (D.base >= 0 ? others().map(q => `<span class="j">${others().length > 1 ? J(q, '') : ''}${strip(g, q, k, 1)}</span>`).join('') : strip(g, null, k, 1)) : ''}${e ? `<span class="c-w">${plural(e, 'result')} with errors</span>` : ''}</div>
      <div class="bar low" style="gap:6px">${decide(g, k)}${tools(g, k)}</div></div>`; };
-  return `<div class="rt" data-k="r"><div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${esc(tip)}">${btn('v', k, `${t} ${num(c)}`, 'b sml', S.v === k)}</span>`).join('')}<span class="sp bar">${search('gq', 'Filter tests', S.gq, 'width:170px')}</span></div>
-   ${groups.length ? `<div class="pv">${groups.map(({g, a: c}) => `<section class="pg n${Math.min(3, c.length)}"><div class="pgh"><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3><div class="mu sub">${metric(g)}</div></div><div class="pgc">${c.map(card).join('')}</div></section>`).join('')}</div>` : `<div class="pn pd mu">No charts match. ${btn('reset', '', 'Show all', 'lnk')}</div>`}</div>`;
+  return `<div class="rt" data-k="r"><div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${esc(tip)}">${btn('v', k, `${t} ${num(c)}`, 'b sml', S.v === k)}</span>`).join('')}<span class="sp bar">${search('gq', 'Filter tests', S.gq, 'width:170px')}${cfgMenu()}</span></div>
+   ${groups.length ? `<div class="pv">${groups.map(({g, a: c}) => `<section class="pg n${Math.min(3, c.length)}"><div class="pgh">${icon(g)}<h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3><div class="mu sub">${metric(g)}</div></div><div class="pgc">${c.map(card).join('')}</div></section>`).join('')}</div>` : `<div class="pn pd mu">No charts match. ${btn('reset', '', 'Show all', 'lnk')}</div>`}</div>`;
 }
 function comparisonPage() {
   if (!D || !META) return wait(); if (!D.G.length) return `${topPanel()}<div class="page"><div class="pn pd mu">These jobs have no results.</div></div>`;
   const g = D.G[S.g], v = view(), n = g.fl.length, c = n === 4 ? 2 : Math.min(n, 3), h = n === 1 ? 300 : n === 2 ? 250 : 220, b = D.base >= 0;
   const zb = g.n > 1 && D.jobs.length > 1 ? `<div class="zn" style="--n:${g.z}">${Z(g).map(z => `<button data-a="zone" data-x="${g.id}.${z}" aria-pressed="${S.z === z}"><span>${esc(zl(g, z))}</span><span class="stp">${(b ? others() : [null]).map(q => { const s = zone(g, z, q); return `<span class="${symCls(s)}" style="${symBg(s)}" title="${esc((q !== null ? label(q) + ': ' : '') + say(s))}">${SYM[s] || s}</span>`; }).join('')}</span></button>`).join('')}</div>` : '';
   const strips = k => D.jobs.length < 2 || g.n < 2 ? '' : b ? `<span class="bar" style="gap:3px 8px">${others().map(q => `<span class="j">${others().length > 1 ? J(q, '') : ''}${strip(g, q, k, 1)}</span>`).join('')}</span>` : strip(g, null, k, 1);
-  const main = `<div class="rt" data-k="r"><div class="bar"><h1 style="font-size:18px"><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h1><span class="mu">${metric(g)}</span>${probsOf(g).map(p => probChip(p)).join('')}<span class="sp bar">${decide(g)}</span></div>${zb}
+  const main = `<div class="rt" data-k="r"><div class="bar"><h1 style="font-size:18px"><span class="nb">#${g.id + 1}</span> ${gtitle(g)}</h1><span class="mu">${metric(g)}</span>${probsOf(g).map(p => probChip(p)).join('')}<span class="sp bar">${decide(g)}</span></div>${zb}
    <div class="bar sm" style="gap:6px 14px;margin-top:10px">${legend(series(g, 0))}${b && g.n > 1 ? `<span class="mu">Shaded: within ${S.thr}% of the baseline</span>` : ''}</div>
-   <div class="charts" style="--n:${c}">${g.fl.map((_, k) => `<div class="cc ${S.k === k && S.open ? 'on' : ''}"><div class="ct"><b>${esc(fname(g, k))}</b>${strips(k)}</div>${chart(g, k, h)}<div class="bar">${tools(g, k)}</div></div>`).join('')}</div>
+   <div class="charts" style="--n:${c}">${g.fl.map((_, k) => `<div class="cc ${S.k === k && S.open ? 'on' : ''}"${cardBg(g, k)}><div class="ct"><b>${esc(fname(g, k))}</b>${strips(k)}</div>${chart(g, k, h)}<div class="bar">${tools(g, k)}</div></div>`).join('')}</div>
    ${v === 'side' ? results(g) : S.open ? '' : `<div class="mu">${btn('l1', `${g.id}.${S.k}`, 'Show the results')} or click a chart</div>`}${history(g)}</div>`;
-  const panel = v !== 'side' && S.open ? aside('a', `<div class="ph"><div><h3><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h3></div><span class="sp">${xBtn('l1x')}</span></div>${results(g, true)}`, S.d) : '';
+  const panel = v !== 'side' && S.open ? aside('a', `<div class="ph"><div><h3><span class="nb">#${g.id + 1}</span> ${gtitle(g)}</h3></div><span class="sp">${xBtn('l1x')}</span></div>${results(g, true)}`, S.d) : '';
   return `${topPanel()}<div class="shr">${v === 'grid' ? gridView() : listPanel() + main}${panel}${S.d ? aside('t', testPanel(), !!panel) : ''}</div>`;
 }
 
@@ -1270,7 +1396,7 @@ const transferRows = t => `<div class="xp">${t.parts.map(p => { const [, name] =
 const DLG = {
   chart: d => {
     const g = D.G[d.g]; if (!g) return ''; const k = d.k, ss = series(g, k), m = multi(g), one = g.n <= 2 ? 'disabled' : '';
-    return `<div class="ph"><div><h1><span class="nb">#${g.id + 1}</span> ${esc(g.title)}</h1><div class="mu">${metric(g)}</div></div><span class="sp bar">${g.fl.length > 1 ? `<span class="seg">${(m ? [['all', 'All']] : []).concat(g.fl.map((_, f) => [f, esc(fname(g, f))])).map(([f, t]) => btn('full', `${g.id}.${f}`, t, 'b sml', String(f) === String(k))).join('')}</span>` : ''}
+    return `<div class="ph"><div><h1><span class="nb">#${g.id + 1}</span> ${gtitle(g)}</h1><div class="mu">${metric(g)}</div></div><span class="sp bar">${g.fl.length > 1 ? `<span class="seg">${(m ? [['all', 'All']] : []).concat(g.fl.map((_, f) => [f, esc(fname(g, f))])).map(([f, t]) => btn('full', `${g.id}.${f}`, t, 'b sml', String(f) === String(k))).join('')}</span>` : ''}
      <span class="seg"><button class="b sml" data-a="zin" data-x="${g.id}" ${one} aria-label="Zoom in" title="Zoom in">+</button><button class="b sml" data-a="zout" data-x="${g.id}" ${zoomOf(g) ? '' : 'disabled'} aria-label="Zoom out" title="Zoom out">−</button><button class="b sml" data-a="zx" data-x="${g.id}" ${zoomOf(g) ? '' : 'disabled'}>Reset zoom</button></span>${gfLink(g, k)}${xBtn('cancel')}</span></div>
      <div class="bar sm" style="gap:6px 16px;margin-bottom:8px">${legend(ss)}${D.base >= 0 && g.n > 1 && k !== 'all' ? `<span class="mu">Shaded: within ${S.thr}% of the baseline</span>` : ''}<span class="mu sp">${g.n > 2 ? 'Drag over the chart to zoom. ' : ''}Click a point to see its results</span></div>${chart(g, k, 0, 'full')}`;
   },
@@ -1499,7 +1625,17 @@ const ACT = {
   zone: x => { const [g, z, k] = x.split('.').map(Number); if (S.g !== g) openG(g); if (k !== undefined) S.k = k; if (S.z === z) { S.z = null; S.sc = ''; } else { S.z = z; S.i = zr(D.G[g], z)[1]; if (D.G[g].n > 5) S.sc = 'zone'; } render(); },
   copy: x => copy(x === 'json' ? JSON.stringify(test(S.q, D.G[S.g], S.k, S.i), null, 2) : app.querySelector(`[data-k="code${x}"]`).textContent),
   // job
-  tab: x => { S.tab = x; render(); if (x === 'out') outEnd(true); }, os: x => { S.os = x; render(); outEnd(true); }, jf: x => { S.jf = x; render(); }, gp: x => { const a = hiddenPanels(); S.hid = (a.includes(x) ? a.filter(q => q !== x) : [...a, x]).join('_'); render(); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
+  cm: () => { S.cm = !S.cm; S.cx = ''; render(); }, cfn: x => { setCfg('columns', +x); render(); }, cfx: x => { S.cx = x; render(); },
+  cf0: () => { unpin(S.cf); S.cf = {}; render(); },
+  cfs: async x => {
+    const cf = S.cf, order = Object.keys(SCOPES);
+    try { await saveCfg(x, cf, () => { S.cf = {}; }); } catch (e) { return toast(e.message); }
+    // A stronger setting still hides the new one here
+    const over = [...new Set(Object.keys(cf).map(k => saved(k)[1]).filter(o => order.indexOf(o) >= 0 && order.indexOf(o) < order.indexOf(x)))];
+    if (over.length) unpin(cf); render(); toast(`Saved for ${SCOPES[x]}${over.length ? `. You still see what is saved for ${over.map(o => SCOPES[o]).join(' and ')}` : ''}`);
+  },
+  cfr: async x => { const old = CH[x]; try { await saveCfg(x, Object.fromEntries(Object.keys(old).map(k => [k, null])), () => unpin(old)); } catch (e) { return toast(e.message); } render(); toast(`Removed for ${SCOPES[x]}`); },
+  tab: x => { S.tab = x; render(); if (x === 'out') outEnd(true); }, os: x => { S.os = x; render(); outEnd(true); }, jf: x => { S.jf = x; render(); }, gp: x => { const a = hiddenPanels(); S.hid = (a.includes(x) ? a.filter(q => q !== x) : [...a, x]).join('_'); render(); const e = a.includes(x) ? null : app.querySelector(`[data-k="gp${x}"]`); if (e) e.scrollIntoView({block: 'nearest'}); }, jr: () => { S.jf = 'all'; S.jq = ''; render(); },
   log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
   env: () => { S.env = !S.env; render(); },
@@ -1567,6 +1703,7 @@ const swallow = () => { skip = true; setTimeout(() => { skip = false; }, 50); };
 document.addEventListener('click', ev => {
   if (skip) { skip = false; return; }
   if (S.pk && !(ev.target.closest && ev.target.closest('.pk'))) { S.pk = null; app.querySelectorAll('.pop').forEach(e => e.remove()); }
+  if (S.cm && !(ev.target.closest && ev.target.closest('.cfw'))) { S.cm = false; S.cx = ''; app.querySelectorAll('.cfg').forEach(e => e.remove()); }
   app.querySelectorAll('details.menu[open]').forEach(m => { if (!m.contains(ev.target) || ev.target.closest('.menu > div')) m.open = false; });
   if (ev.target.dataset.out) return downOut && !atWork(S.dlg) ? ACT.cancel() : undefined;  // not the end of a selection of a text
   const c = ev.target.closest('.ch'); if (c && c._x && c.dataset.ch === 'ln') return choose(c, near(c, ev.clientX), ev.clientY - c.getBoundingClientRect().top);
@@ -1578,7 +1715,8 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('change', ev => {
   const e = ev.target, k = e.dataset.set, v = e.value, d = S.dlg; if (e.dataset.pick) return ACT.pick(e.dataset.pick); if (e.name === 'job_file') { if (d && d.type === 'import') { d.file = e.files[0] || null; d.err = ''; render(); } return; } if (!k) return;
-  if (k === 'thr') S.thr = +v; else if (k === 'wk') S.wk = e.checked; else if (k === 'ex') { S.ex = +e.checked; memory.set('expected', S.ex); } else if (k === 'jdf') S.jdf = e.checked;
+  if (k === 'thr') S.thr = +v; else if (k === 'wk') { S.wk = +e.checked; setCfg('workers', e.checked); } else if (k === 'ex') { S.ex = +e.checked; setCfg('expected', e.checked); }
+  else if (k === 'cf') setCfg(e.dataset.n, e.type !== 'number' ? v : v === '' ? 'auto' : Math.max(0, Math.min(100, Math.round(+v)))); else if (k === 'jdf') S.jdf = e.checked;
   else if (k === 'lkind') d.kind = v; else if (k === 'luntil') { const t = Date.parse(v); if (!isNaN(t)) d.until = t; return; } else if (k === 'lhost') d.hosts = e.checked ? [...d.hosts, +v] : d.hosts.filter(x => x !== +v);
   else if (k === 'cbase') { S.base = +v === (META.baseline || 0) ? null : +v; S.v = 'all'; D.base = D.jobs.findIndex(j => j.id === +v); }
   else if (k === 'kind') { if (!leave()) return render(); S.kind = v; S.page = 1; return reload(); } else if (k === 'fkind') { S.form.kind = v; S.form.dirty = true; }
@@ -1595,7 +1733,7 @@ document.addEventListener('input', ev => {
 let drag = null, zsel = null, order = null;
 // A part of a chart selected with the mouse is the new zoom
 document.addEventListener('pointerdown', ev => {
-  if (ev.button || !ev.target.closest) return; const c = ev.target.closest('.ch[data-ch=ln]'); if (c && c._x && c._x.xs.length > 2 && ev.pointerType !== 'touch') { zsel = {c, x: ev.clientX, on: false}; return; }
+  if (ev.button || !ev.target.closest) return; const c = ev.target.closest('.ch[data-ch=ln]'); if (c && c._x && c._x.xs.length > 2 && c.dataset.m !== 'mini' && ev.pointerType !== 'touch') { zsel = {c, x: ev.clientX, on: false}; return; }
   const j = ev.target.closest('[data-job]'), g = ev.target.closest('.grip'); if (!j || !j.querySelector('.grip') || (ev.pointerType === 'touch' && !g) || (!g && ev.target.closest('a,button,input')) || (j.matches('.cjc') && !ev.target.closest('.cjn'))) return;
   order = {el: j, box: j.parentNode, x: ev.clientX, y: ev.clientY, on: false}; if (!g) ev.preventDefault();
 });
@@ -1665,6 +1803,14 @@ function envChartPoint(ev) {
 }
 document.addEventListener('pointermove', ev => { if (ev.target.closest && ev.target.closest('.envc .plot')) envChartPoint(ev); });
 document.addEventListener('pointerover', envPoint); document.addEventListener('focusin', envPoint);
+// An icon after the title of a chart. It goes after envPoint(), which hides the tooltip of the last place
+function kindPoint(ev) {
+  const at = ev.target.closest && ev.target.closest('.ki'), g = at && D && D.G[+at.dataset.g], k = at && at.dataset.ki; if (!g) return;
+  tp.className = 'kt'; tp.innerHTML = `<span class="ki-${k}">${kiSvg(k)}</span><div><b>${ICONS[k][0]}</b><p>${esc(kindText(g, k))}</p></div>`; tp.hidden = false;
+  const b = at.getBoundingClientRect(), w = tp.offsetWidth, hh = tp.offsetHeight;
+  tp.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left - 14)) + 'px'; tp.style.top = (b.bottom + 8 + hh > innerHeight - 8 ? Math.max(8, b.top - hh - 8) : b.bottom + 8) + 'px';
+}
+document.addEventListener('pointerover', kindPoint);
 document.addEventListener('scroll', () => { tp.hidden = true; }, {passive: true, capture: true}); document.documentElement.addEventListener('pointerleave', () => { tp.hidden = true; });
 function chartKey(ev, a, key) {
   const ar = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, {xs, a: from = 0, b: to = xs.length - 1} = a._x, g = D.G[+a.dataset.g], line = a.dataset.ch === 'ln' && g.n > 2; if (!xs.length) return false;
@@ -1684,6 +1830,7 @@ document.addEventListener('keydown', ev => {
   if (ev.metaKey || ev.ctrlKey || ev.altKey) return; const a = document.activeElement, key = ev.key;
   if (S.pk && a.closest('.pk') && pickerKey(ev, key)) return;
   const menu = key === 'Escape' && app.querySelector('details.menu[open]'); if (menu) { menu.open = false; menu.querySelector('summary').focus(); tp.hidden = true; return; }
+  if (key === 'Escape' && S.cm && !S.dlg) { S.cm = false; render(); const e = app.querySelector('.cfb'); if (e) e.focus(); return; }
   if (key === 'Escape' && !tp.hidden) { tp.hidden = true; return; }
   if (a.classList.contains('ch') && a._x && chartKey(ev, a, key)) return;
   if (a.classList.contains('grip') && /^Arrow/.test(key)) { ev.preventDefault(); const box = a.closest('[data-dnd]'), l = [...box.querySelectorAll('[data-job]')].map(e => +e.dataset.job), i = l.indexOf(+a.dataset.x), to = i + (key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1); if (to >= 0 && to < l.length) { l.splice(to, 0, l.splice(i, 1)[0]); reorder(box.dataset.dnd, l); } return; }

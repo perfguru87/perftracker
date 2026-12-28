@@ -175,7 +175,8 @@ fn texts_are_not_scripts() {
     }
     let boot = find1(r#"<script id="boot" type="application/json">(.*?)</script>"#, &t.get(&format!("~/job/{job}")).ok().text());
     eq!(serde_json::from_str::<Value>(&boot[0]).unwrap(),
-        {"page": "job", "project": t.project, "api": t.api, "user": false, "id": job, "title": SCRIPT, "deleted": false});
+        {"page": "job", "project": t.project, "api": t.api, "user": false, "id": job, "title": SCRIPT, "deleted": false,
+         "charts": {"user": {}, "job": {}, "all": {}}});
     // And the messages
     let file = Body::File(
         vec![("job_title".into(), String::new())],

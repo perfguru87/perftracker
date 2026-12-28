@@ -109,6 +109,8 @@ struct Row {
     expected: String,
     threshold: Option<f64>,
     strict: bool,
+    style: Option<sea_orm::JsonValue>,
+    speedup: Option<sea_orm::JsonValue>,
     avg_score: Option<f64>,
     avg_dev: Option<f64>,
     errors: i32,
@@ -133,6 +135,8 @@ async fn rows<R: DBRunner>(q: Q<'_, R>, cond: Condition) -> Res<Vec<Row>> {
             T::Expected,
             T::Threshold,
             T::Strict,
+            T::Style,
+            T::Speedup,
             T::AvgScore,
             T::AvgDev,
             T::Errors,
@@ -226,6 +230,12 @@ pub struct Flavour {
     grafana: Vec<String>,
     /// What the latest test of each job expects
     expected: Vec<Expected>,
+    /// How to draw the chart, see `charts::style`: of the latest test that says it
+    style: Option<sea_orm::JsonValue>,
+    /// The number of workers, threads, etc. of this line
+    number: i64,
+    /// What the latest test of each job expects from the lines with more workers, see `growth::parse_speedup`
+    speedup: Vec<Option<sea_orm::JsonValue>>,
     /// By the category, in the order of the tests, for each job
     tests: Vec<Vec<(String, Cell)>>,
     /// [job][category of the X axis]
@@ -242,6 +252,29 @@ pub struct Family {
     pub x: Vec<String>,
     pub numbers: Option<Vec<f64>>,
     x_unit: String,
+}
+
+/// None is a point without a result
+fn scores(line: &[Option<Cell>]) -> Vec<Option<f64>> {
+    line.iter().map(|c| c.as_ref().filter(|c| !c.failed).and_then(|c| c.score)).collect()
+}
+
+impl Family {
+    /// For each line and each job: how much better than the line of one worker it must be, and the points where it is not. Null
+    /// if the suite expects nothing
+    fn speedups(&self) -> Vec<J> {
+        let one = self.flavours.iter().find(|f| f.number == 1);
+        let of = |f: &Flavour, job: usize| -> Option<J> {
+            let one = one.filter(|_| f.number > 1)?;
+            // The test with these workers knows it best, but any test of the chart can say it
+            let number = f.number.to_string();
+            let said = |f: &Flavour| f.speedup[job].as_ref()?.get(&number)?.as_f64();
+            let times = said(f).or_else(|| self.flavours.iter().find_map(said))?;
+            let out = growth::slower(times, self.less_better, &scores(&one.cells[job]), &scores(&f.cells[job]));
+            Some(obj! {"times" => times, "out" => out})
+        };
+        self.flavours.iter().map(|f| J::List((0..f.cells.len()).map(|job| of(f, job).unwrap_or_default()).collect())).collect()
+    }
 }
 
 struct Building {
@@ -295,11 +328,16 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
                     tag: t.tag.clone(),
                     grafana: vec![String::new(); jobs.len()],
                     expected: vec![Expected::default(); jobs.len()],
+                    style: None,
+                    number: tag.number,
+                    speedup: vec![None; jobs.len()],
                     tests: jobs.iter().map(|_| vec![]).collect(),
                     cells: vec![],
                 });
                 let cell = Cell::new(&t, logs.as_ref().and_then(|l| l.count(job, t.begin, t.end)));
                 flavour.expected[n] = Expected { growth: t.expected, threshold: t.threshold, strict: t.strict };
+                flavour.style = t.style.or(flavour.style.take());
+                flavour.speedup[n] = t.speedup;
                 let own = &mut flavour.tests[n];
                 match place {
                     Entry::Occupied(place) => own[*place.get()].1 = cell,
@@ -350,14 +388,16 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
     let ids: Vec<i32> = jobs.iter().map(|j| j.id).collect();
     let env = crate::env_node::of_jobs(q, &ids, true).await?;
     let groups = groups.into_iter().map(|f| {
-        let flavours = f.flavours.into_iter().map(|v| {
+        let speedups = f.speedups();
+        let flavours = f.flavours.into_iter().zip(speedups).map(|(v, speedup)| {
             let cells = v.cells.iter().map(|line| J::List(line.iter().map(|c| c.as_ref().map(Cell::json).into()).collect())).collect();
-            let expected = v.expected.iter().zip(&v.cells).map(|(expected, line)| {
-                let scores: Vec<_> = line.iter().map(|c| c.as_ref().filter(|c| !c.failed).and_then(|c| c.score)).collect();
-                growth::check(expected, f.less_better, f.numbers.as_deref(), &scores)
-            });
+            let expected =
+                v.expected.iter().zip(&v.cells).map(|(e, line)| growth::check(e, f.less_better, f.numbers.as_deref(), &scores(line)));
             let expected = J::List(expected.collect());
-            obj! {"name" => v.name, "tag" => v.tag, "grafana" => v.grafana, "cells" => J::List(cells), "expected" => expected}
+            obj! {
+                "name" => v.name, "tag" => v.tag, "grafana" => v.grafana, "style" => v.style.as_ref().map(J::from),
+                "cells" => J::List(cells), "expected" => expected, "speedup" => speedup,
+            }
         });
         let flavours = J::List(flavours.collect());
         obj! {
