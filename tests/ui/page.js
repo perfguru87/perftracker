@@ -98,6 +98,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, bo
     filters: () => texts('[data-a=jf]'),
     pressed: () => texts('[data-a=jf][aria-pressed=true]'),
     cards: () => texts('.pc .nm'),
+    lines: () => [...d.querySelectorAll('.pc')].map(c => { const e = c.querySelector('.ln1'); return e ? text(e) : ''; }),   // the numbers of workers of the cards
     names: () => texts('tr.rw .nm'),
     rows: () => [...d.querySelectorAll('tr.rw')].map(r => [...r.cells].map(text)),
     hash: () => window.location.hash,

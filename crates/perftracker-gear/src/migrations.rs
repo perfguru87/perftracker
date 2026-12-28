@@ -261,6 +261,7 @@ mod tests {
         let names = |p: Plan| p.iter().map(|(m, up)| format!("{}{}", if *up { "+" } else { "-" }, m.name)).collect::<Vec<_>>();
         let back = plan(&everything, &Target::Migration(find("perftracker", "0067").unwrap()));
         let expected = [
+            "-0011_test_tolerance",
             "-0010_chart_settings",
             "-0009_test_style_speedup",
             "-0008_test_strict",

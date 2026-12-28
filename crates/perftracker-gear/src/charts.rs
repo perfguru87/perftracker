@@ -67,10 +67,16 @@ const AUTO_LINE: &str = "'auto', 'solid', 'dashed' or 'dotted'";
 const AUTO_SHADING: &str = "'auto', 'show' or 'hide'";
 const AUTO_PERCENT: &str = "'auto' or a whole number from 0 to 100";
 /// 'auto' is a choice too: the style of the suite, whatever a weaker setting says
-const SETTINGS: [Field; 9] = [
+const SETTINGS: [Field; 14] = [
     ("workers", IS_BOOL, "true or false"),
     ("expected", IS_BOOL, "true or false"),
     ("columns", |v| matches!(v, J::Int(1..=6)), "a whole number from 1 to 6"),
+    ("height", |v| matches!(v, J::Int(40..=600)), "a whole number of pixels from 40 to 600"),
+    // The lines and the buttons of a card
+    ("show_change", IS_BOOL, "true or false"),
+    ("show_range", IS_BOOL, "true or false"),
+    ("show_expected", IS_BOOL, "true or false"),
+    ("show_buttons", IS_BOOL, "true or false"),
     ("higher_shading", IS_SHADING, AUTO_SHADING),
     ("lower_shading", IS_SHADING, AUTO_SHADING),
     ("higher_line", IS_LINE, AUTO_LINE),

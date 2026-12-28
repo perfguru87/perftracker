@@ -109,6 +109,7 @@ struct Row {
     expected: String,
     threshold: Option<f64>,
     strict: bool,
+    tolerance: Option<f64>,
     style: Option<sea_orm::JsonValue>,
     speedup: Option<sea_orm::JsonValue>,
     avg_score: Option<f64>,
@@ -135,6 +136,7 @@ async fn rows<R: DBRunner>(q: Q<'_, R>, cond: Condition) -> Res<Vec<Row>> {
             T::Expected,
             T::Threshold,
             T::Strict,
+            T::Tolerance,
             T::Style,
             T::Speedup,
             T::AvgScore,
@@ -335,7 +337,7 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
                     cells: vec![],
                 });
                 let cell = Cell::new(&t, logs.as_ref().and_then(|l| l.count(job, t.begin, t.end)));
-                flavour.expected[n] = Expected { growth: t.expected, threshold: t.threshold, strict: t.strict };
+                flavour.expected[n] = Expected { growth: t.expected, threshold: t.threshold, strict: t.strict, tolerance: t.tolerance };
                 flavour.style = t.style.or(flavour.style.take());
                 flavour.speedup[n] = t.speedup;
                 let own = &mut flavour.tests[n];
@@ -391,8 +393,10 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
         let speedups = f.speedups();
         let flavours = f.flavours.into_iter().zip(speedups).map(|(v, speedup)| {
             let cells = v.cells.iter().map(|line| J::List(line.iter().map(|c| c.as_ref().map(Cell::json).into()).collect())).collect();
-            let expected =
-                v.expected.iter().zip(&v.cells).map(|(e, line)| growth::check(e, f.less_better, f.numbers.as_deref(), &scores(line)));
+            let expected = v.expected.iter().zip(&v.cells).map(|(e, line)| {
+                let errors: Vec<bool> = line.iter().map(|c| c.as_ref().is_some_and(|c| c.failed || c.errors > 0)).collect();
+                growth::check(e, f.less_better, f.numbers.as_deref(), &scores(line), &errors)
+            });
             let expected = J::List(expected.collect());
             obj! {
                 "name" => v.name, "tag" => v.tag, "grafana" => v.grafana, "style" => v.style.as_ref().map(J::from),

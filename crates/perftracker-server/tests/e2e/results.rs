@@ -52,7 +52,7 @@ fn expected_growth() {
     let expected = |id: i64| only(&t.json(&format!("/results/?jobs={id}"))["groups"])["flavours"][0]["expected"].clone();
     let flat = job(&[100.0, 100.0, 150.0, 100.0], json!({"less_better": true, "expected": {"growth": "flat"}}));
     let found = expected(flat)[0].clone();
-    eq!(pick(&found, "growth threshold out"), ["flat", 20, [2]]);
+    eq!(pick(&found, "growth threshold out tolerance tolerated"), ["flat", 20, [2], 5, []]);
     eq!([&found["low"], &found["high"]], [[80, 80, 80, 80], [120, 120, 120, 120]]);
     // A point that is better than expected is fine, unless the suite is strict
     for (less_better, strict, out) in
@@ -62,8 +62,22 @@ fn expected_growth() {
         let found = expected(job(&[100.0, 50.0, 150.0, 100.0], sent))[0].clone();
         eq!(pick(&found, "strict out"), [strict, out]);
     }
-    let limit = expected(job(&[1.0, 5.0], json!({"expected": {"growth": "below-4", "threshold": 10}})))[0].clone();
+    let limit = expected(job(&[1.0, 5.0], json!({"expected": {"growth": "below-4", "threshold": 10, "tolerance": 0}})))[0].clone();
     eq!(pick(&limit, "threshold low high out"), [10, [null, null], [4.4, 4.4], [1]]);
+    // The last point alone can be out of the zone, and so can a few points if the line comes back. The suite says how many
+    let last = expected(job(&[1.0, 5.0], json!({"expected": {"growth": "below-4"}})))[0].clone();
+    eq!(pick(&last, "out tolerated"), [[], [1]]);
+    // Unless it is 3 times worse
+    let far = expected(job(&[1.0, 12.0], json!({"expected": {"growth": "below-4"}})))[0].clone();
+    eq!(pick(&far, "out tolerated"), [[1], []]);
+    let mut long = [100.0; 25];
+    long[3] = 50.0;
+    for (tolerance, out, tolerated) in
+        [(Value::Null, json!([]), json!([3])), (json!(4), json!([3]), json!([])), (json!(4.5), json!([]), json!([3]))]
+    {
+        let found = expected(job(&long, json!({"expected": {"growth": "flat", "tolerance": tolerance}})))[0].clone();
+        eq!(pick(&found, "out tolerated"), [out, tolerated]);
+    }
     let none = job(&[1.0, 5.0], json!({"less_better": true}));
     eq!(expected(none), [null]);
     // Each job of a comparison has its own expectation
@@ -76,7 +90,7 @@ fn expected_growth() {
     let id = job(&[7.0], json!({"expected": {"growth": "linear-stick", "threshold": 0}}));
     let sent = json!({"growth": "linear-stick", "threshold": 0});
     eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["expected"], sent);
-    let strict = json!({"growth": "flat", "threshold": null, "strict": true});
+    let strict = json!({"growth": "flat", "threshold": null, "strict": true, "tolerance": 7.5});
     let id = job(&[7.0], json!({"expected": strict}));
     eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["expected"], strict);
     for wrong in [
@@ -85,6 +99,8 @@ fn expected_growth() {
         json!({"growth": "flat", "threshold": -1}),
         json!({"growth": "flat", "threshold": "5"}),
         json!({"growth": "flat", "strict": "yes"}),
+        json!({"growth": "flat", "tolerance": 101}),
+        json!({"growth": "flat", "tolerance": "5"}),
     ] {
         t.upload(json!({"tests": [{"tag": "read", "scores": [1], "expected": wrong}]})).is(400);
     }
@@ -170,6 +186,9 @@ fn chart_settings() {
     let save = |scope: &str, settings: Value| t.patch(path, json!({"scope": scope, "job": job, "settings": settings}));
     save("user", json!({"columns": 3})).is(401);
     t.login();
+    let card = json!({"height": 200, "show_change": false, "show_range": false, "show_expected": true, "show_buttons": true});
+    eq!(save("user", card.clone()).ok().json()["user"], card);
+    save("user", json!({"height": null, "show_change": null, "show_range": null, "show_expected": null, "show_buttons": null})).ok();
     save("user", json!({"columns": 3, "higher_line": "dashed"})).ok();
     save("job", json!({"columns": 4, "workers": true})).ok();
     let saved = save("all", json!({"lower_shading": "show", "lower_transparency": 0})).ok().json();
@@ -196,6 +215,9 @@ fn chart_settings() {
     let bad = [
         json!({"columns": 7}),
         json!({"columns": true}),
+        json!({"height": 39}),
+        json!({"height": "64px"}),
+        json!({"show_range": "yes"}),
         json!({"higher_line": "spanned"}),
         json!({"lower_shading": true}),
         json!({"higher_transparency": -1}),

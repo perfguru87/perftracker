@@ -327,13 +327,10 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .chkl {display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer}
 /* The preview has three columns. A group takes a column for each of its charts, so the small groups share a row */
 .pv {display: grid; gap: 18px 12px; grid-template-columns: repeat(3, minmax(0, 1fr))}
-.pv.flat {gap: 12px; grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 24px) / 3)), 1fr))}
-/* The summary: four small cards in a row. A family begins a row, and its charts follow it */
 /* Up to --n in a row, and as many as fit on a narrow screen */
 .sgr {display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(192px, (100% - (var(--n) - 1) * 12px) / var(--n) - .5px)), 1fr))}
 .sgr + .gp, .gp + .sgr {margin-top: 14px}
 .pc.sc {grid-row: span 5; row-gap: 6px; padding: 10px 12px}
-.sc.fam {border-color: var(--lk)}
 .sc.bad, .sc.bad:hover {border-left: 3px solid var(--wo); padding-left: 10px}
 .sh {line-height: 1.3; min-width: 0; overflow-wrap: anywhere}
 .sh .nm {display: inline}
@@ -347,6 +344,8 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .sc .low {align-items: end; gap: 4px 6px; justify-content: space-between}
 .sc .chs {margin: 0; gap: 4px 6px}
 .sc .tls {margin-left: auto}
+.sc .dcs {gap: 4px; flex-basis: 100%; order: 1}
+.sc .dcs .pill {padding: 1px 9px; font-size: 12px}
 .xn {display: inline-block; min-width: 38px; margin-left: 6px; text-align: right; font-size: 12px; cursor: help}
 .xn:empty {cursor: auto}
 .xn.c-w {font-weight: 600}
@@ -549,7 +548,10 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .ch .bd {fill: color-mix(in srgb, var(--mu) 17%, transparent)}
 .ch .ezf {fill: color-mix(in srgb, var(--z) 13%, transparent)}   /* where the results are allowed to be */
 .ch .ezl {fill: none; stroke: color-mix(in srgb, var(--z) 45%, var(--pn))}
+/* The border that the points crossed: red, or the color of the line if the chart has more than one */
+.ch .ezl.over {stroke: var(--zo, var(--z)); stroke-width: 1.5; stroke-dasharray: 5 4}
 .ch .oz {fill: color-mix(in srgb, var(--wo) 24%, transparent)}   /* a point out of this zone */
+.ch .oz.ok {fill: color-mix(in srgb, var(--mu) 24%, transparent)}   /* and it is tolerated */
 .ozm {display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--wo) 35%, transparent)}
 .ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent)}
 .ch .zb {stroke: color-mix(in srgb, var(--ac) 28%, var(--pn))}   /* the left and the right side of the selected zone */
@@ -642,6 +644,10 @@ details > summary {cursor: pointer}
 .ch .zr {fill: color-mix(in srgb, var(--ac) 18%, transparent); opacity: 0; pointer-events: none}
 .ov.full .dlg {width: min(1400px, 100%); height: min(820px, calc(100vh - 64px)); display: flex; flex-direction: column}
 .ov.full .ch {flex: 1 1 auto; min-height: 200px}
+.zrs {flex: none; max-height: 180px; overflow: auto; margin-bottom: 8px}
+.same {flex: none; margin-bottom: 8px}
+.zrs table {width: auto}
+.zrs td, .zrs th {padding: 3px 18px 3px 0; vertical-align: middle}
 
 /* selector of a job */
 .pk {position: relative; display: inline-block; max-width: 100%}
@@ -713,6 +719,7 @@ details > summary {cursor: pointer}
 .cft b {display: flex; gap: 5px; align-items: center; font-size: 12.5px}
 .cft b svg {width: 13px; height: 13px; fill: none; stroke: var(--mu); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round}
 .cfg > .cft:first-child {border-top: 0; padding-top: 0}
+.cfc {display: grid; justify-items: start}
 .cfv {display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
 .cft select, .cfp input {width: 86px}
 .cfp input {border: 1px solid var(--lk); border-radius: var(--r); background: var(--pn); color: var(--ink); font: inherit; padding: 5px 8px}
