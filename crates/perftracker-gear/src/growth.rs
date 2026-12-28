@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::error::{Res, suspicious};
 use crate::obj;
-use crate::py::{self, J};
+use crate::py::{self, Dict, J};
 
 const MAX_THRESHOLD: f64 = 1000.0;
 const MAX_SPEEDUP: f64 = 1_000_000.0;
@@ -15,6 +15,14 @@ const MAX_SPEEDUP: f64 = 1_000_000.0;
 const MAX_LINES: usize = 100;
 /// In %, for the shapes. A limit is exact by default
 const THRESHOLD: f64 = 20.0;
+/// In % of the results of a line. Fewer points than that can be out of the zone if the line comes back to it
+const TOLERANCE: f64 = 5.0;
+/// So many last results out of the zone are a problem, whatever the tolerance is
+const LAST: usize = 3;
+/// A point is just out of the zone if it is not further from the border than this part of the way from the middle to the border
+const NEAR: f64 = 0.1;
+/// A result that is so many times worse than expected is a problem even alone
+const FAR: f64 = 3.0;
 /// The most points for the fit, it compares all pairs of them
 const MAX_FIT: usize = 200;
 /// The places for the end of the flat part between two points
@@ -59,9 +67,11 @@ pub struct Expected {
     pub threshold: Option<f64>,
     /// A point that is better than the zone is out of it too
     pub strict: bool,
+    /// See `is_problem`. 0 is to report every point out of the zone
+    pub tolerance: Option<f64>,
 }
 
-/// `{"growth": "flat", "threshold": 10, "strict": true}`. Only the growth is required
+/// `{"growth": "flat", "threshold": 10, "strict": true, "tolerance": 5}`. Only the growth is required
 pub fn parse(tag: &str, expected: Option<&J>) -> Res<Expected> {
     let Some(expected) = expected.filter(|e| e.is_true()) else { return Ok(Expected::default()) };
     let Some(name) = expected.get("growth").as_str().filter(|n| n.len() <= 64 && Growth::parse(n).is_some()) else {
@@ -80,18 +90,29 @@ pub fn parse(tag: &str, expected: Option<&J>) -> Res<Expected> {
         J::Bool(strict) => *strict,
         _ => return suspicious(format!("{tag}: 'strict' must be true or false")),
     };
-    Ok(Expected { growth: name.to_owned(), threshold, strict })
+    let tolerance = match expected.get("tolerance") {
+        J::Null => None,
+        value @ (J::Int(_) | J::Float(_)) if (0.0..=100.0).contains(&py::number(value)) => Some(py::number(value)),
+        _ => return suspicious(format!("{tag}: 'tolerance' must be a number of percents from 0 to 100")),
+    };
+    Ok(Expected { growth: name.to_owned(), threshold, strict, tolerance })
 }
 
 /// The same object as `parse()` takes
-pub fn json(name: &str, threshold: Option<f64>, strict: bool) -> J {
+pub fn json(name: &str, threshold: Option<f64>, strict: bool, tolerance: Option<f64>) -> J {
     if name.is_empty() {
-        J::Null
-    } else if strict {
-        obj! {"growth" => name, "threshold" => threshold, "strict" => true}
-    } else {
-        obj! {"growth" => name, "threshold" => threshold}
+        return J::Null;
     }
+    let mut ret = Dict::default();
+    ret.set("growth", name);
+    ret.set("threshold", threshold);
+    if strict {
+        ret.set("strict", true);
+    }
+    if tolerance.is_some() {
+        ret.set("tolerance", tolerance);
+    }
+    J::Dict(ret)
 }
 
 fn median(mut a: Vec<f64>) -> f64 {
@@ -161,12 +182,16 @@ impl Bad {
 }
 
 /// The allowed values at each point of the X axis, and the numbers of the points that are out of them
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Zone {
     /// None: there is no limit on this side
     low: Vec<Option<f64>>,
     high: Vec<Option<f64>>,
     out: Vec<usize>,
+    /// The ones of `out` that are just out of the zone, see `NEAR`
+    near: Vec<usize>,
+    /// The ones of `out` that are very far from it, see `FAR`
+    far: Vec<usize>,
 }
 
 /// `numbers` are the values of the X axis if it has any, `scores` are the results of one line. None is a point without
@@ -176,16 +201,19 @@ fn zone(growth: Growth, threshold: f64, bad: Bad, numbers: Option<&[f64]>, score
     let part = threshold / 100.0;
     let known: Vec<(f64, f64)> = scores.iter().enumerate().filter_map(|(n, s)| Some((x(n), (*s)?))).collect();
     let known: Vec<_> = known.iter().step_by(known.len().div_ceil(MAX_FIT).max(1)).copied().collect();
+    // The middle of the zone at each point, and the value that the threshold is a part of
     let around = |fit: &dyn Fn(f64) -> f64| {
         let fits: Vec<f64> = (0..scores.len()).map(|n| fit(x(n))).collect();
         // A line that crosses zero must not have a zone without any height there
         let least = known.iter().map(|p| fit(p.0).abs()).fold(0.0, f64::max) / 10.0;
-        let side = |sign: f64| fits.iter().map(|f| Some(f + sign * f.abs().max(least) * part)).collect::<Vec<_>>();
-        (side(-1.0), side(1.0))
+        let middle: Vec<_> = fits.iter().map(|f| (*f, f.abs().max(least))).collect();
+        let side = |sign: f64| middle.iter().map(|(f, of)| Some(f + sign * of * part)).collect::<Vec<_>>();
+        (side(-1.0), side(1.0), middle)
     };
     let all = |limit: Option<f64>| vec![limit; scores.len()];
-    let (low, high) = match growth {
-        _ if known.is_empty() => (all(None), all(None)),
+    let middle = |limit: f64| vec![(limit, limit.abs()); scores.len()];
+    let (low, high, middle) = match growth {
+        _ if known.is_empty() => (all(None), all(None), middle(0.0)),
         Growth::Flat => {
             let level = median(known.iter().map(|p| p.1).collect());
             around(&|_| level)
@@ -198,27 +226,67 @@ fn zone(growth: Growth, threshold: f64, bad: Bad, numbers: Option<&[f64]>, score
             let (knee, level, slope) = stick(&known);
             around(&|x| level + slope * (x - knee).max(0.0))
         }
-        Growth::Zero => (all(Some(0.0)), all(Some(0.0))),
-        Growth::Below(limit) => (all(None), all(Some(limit + limit.abs() * part))),
-        Growth::Above(limit) => (all(Some(limit - limit.abs() * part)), all(None)),
+        Growth::Zero => (all(Some(0.0)), all(Some(0.0)), middle(0.0)),
+        Growth::Below(limit) => (all(None), all(Some(limit + limit.abs() * part)), middle(limit)),
+        Growth::Above(limit) => (all(Some(limit - limit.abs() * part)), all(None), middle(limit)),
     };
     // The last digits of a calculated value are not exact
     let slack = |limit: f64| limit.abs() * 1e-9;
     let lower = |n: usize, s: f64| bad != Bad::Higher && low[n].is_some_and(|l| s < l - slack(l));
     let higher = |n: usize, s: f64| bad != Bad::Lower && high[n].is_some_and(|h| s > h + slack(h));
-    let out = (0..scores.len()).filter(|n| scores[*n].is_some_and(|s| lower(*n, s) || higher(*n, s))).collect();
-    Zone { low, high, out }
+    let out: Vec<usize> = (0..scores.len()).filter(|n| scores[*n].is_some_and(|s| lower(*n, s) || higher(*n, s))).collect();
+    // How far a point is from the middle, in the values that the threshold is a part of
+    let some = |is: &dyn Fn(f64) -> bool| -> Vec<usize> {
+        let distance = |n: usize| scores[n].filter(|_| middle[n].1 > 0.0).map(|s| (s - middle[n].0) / middle[n].1);
+        out.iter().copied().filter(|n| distance(*n).is_some_and(is)).collect()
+    };
+    let near = some(&|d| d.abs() <= part * (1.0 + NEAR) + 1e-9);
+    let far = some(&|d| d >= FAR - 1.0 - 1e-9 || d <= 1.0 / FAR - 1.0 + 1e-9);
+    Zone { low, high, out, near, far }
 }
 
-/// What the page of a job draws for one line of a chart. Null if the suite expects nothing
-pub fn check(expected: &Expected, less_better: bool, numbers: Option<&[f64]>, scores: &[Option<f64>]) -> J {
+/// Are the points out of the zone worth attention? One slow moment of a long run is not: the line comes back to the zone.
+/// `known` are the numbers of all points with a result, in the order of the X axis.
+/// - A point that is very far from the zone is a problem even alone
+/// - `LAST` last results are a problem: the line does not come back
+/// - The last result alone is fine, the next one can be in the zone again
+/// - A point that is just out of the zone is fine, unless it is one of `LAST` or more in a row: a small but steady change is real
+/// - The other points are a problem if they are `tolerance` percents of the results or more
+fn is_problem(tolerance: f64, known: &[usize], zone: &Zone) -> bool {
+    // Nothing can come back if there is only one result
+    if zone.out.is_empty() || tolerance == 0.0 || known.len() == 1 {
+        return !zone.out.is_empty();
+    }
+    let is_out: Vec<bool> = known.iter().map(|n| zone.out.binary_search(n).is_ok()).collect();
+    let (mut counted, mut at, mut last) = (0, 0, 0);
+    for run in is_out.chunk_by(|a, b| a == b) {
+        let points = &known[at..at + run.len()];
+        at += run.len();
+        last = if run[0] { run.len() } else { 0 };
+        if !run[0] || (last == 1 && at == known.len()) {
+            continue;
+        }
+        counted += if last >= LAST { last } else { points.iter().filter(|n| zone.near.binary_search(n).is_err()).count() };
+    }
+    !zone.far.is_empty() || last >= LAST || (counted > 0 && counted as f64 * 100.0 >= tolerance * known.len() as f64)
+}
+
+/// What the page of a job draws for one line of a chart. Null if the suite expects nothing. `out` are the points to show and to
+/// count, `tolerated` are the points out of the zone that are not a problem. One of these lists is always empty.
+/// `errors` are the points with errors. The chart is a problem because of them already, so one such point is not very far too
+pub fn check(expected: &Expected, less_better: bool, numbers: Option<&[f64]>, scores: &[Option<f64>], errors: &[bool]) -> J {
     let Some(growth) = Growth::parse(&expected.growth) else { return J::Null };
     let threshold = if growth == Growth::Zero { 0.0 } else { expected.threshold.unwrap_or(growth.threshold()) };
-    let zone = zone(growth, threshold, Bad::of(growth, less_better, expected.strict), numbers, scores);
-    let out: Vec<i64> = zone.out.into_iter().map(|n| n as i64).collect();
+    let tolerance = expected.tolerance.unwrap_or(TOLERANCE);
+    let mut zone = zone(growth, threshold, Bad::of(growth, less_better, expected.strict), numbers, scores);
+    zone.far.retain(|n| !errors.get(*n).is_some_and(|e| *e));
+    let known: Vec<usize> = (0..scores.len()).filter(|n| scores[*n].is_some()).collect();
+    let is_problem = is_problem(tolerance, &known, &zone);
+    let points: Vec<i64> = zone.out.into_iter().map(|n| n as i64).collect();
+    let (out, tolerated) = if is_problem { (points, vec![]) } else { (vec![], points) };
     obj! {
         "growth" => &expected.growth, "threshold" => threshold, "strict" => expected.strict, "low" => zone.low, "high" => zone.high,
-        "out" => out,
+        "out" => out, "tolerance" => tolerance, "tolerated" => tolerated,
     }
 }
 
@@ -276,7 +344,7 @@ mod tests {
         zone(Growth::parse(name).unwrap(), threshold, Bad::Both, Some(x), &scores).out
     }
     fn expect(growth: &str, threshold: Option<f64>, strict: bool) -> Expected {
-        Expected { growth: growth.to_owned(), threshold, strict }
+        Expected { growth: growth.to_owned(), threshold, strict, tolerance: Some(0.0) }
     }
     fn x(n: usize) -> Vec<f64> {
         (0..n).map(|n| n as f64 * 1000.0).collect()
@@ -354,7 +422,7 @@ mod tests {
         let found = zone(Growth::Flat, 10.0, Bad::Both, None, &[None, Some(100.0), None, Some(200.0), Some(100.0)]);
         assert_eq!((found.low[0], found.high[0], found.out), (Some(90.0), Some(110.0), vec![3]));
         let nothing = zone(Growth::Linear, 10.0, Bad::Both, None, &[None, None]);
-        assert_eq!(nothing, Zone { low: vec![None; 2], high: vec![None; 2], out: vec![] });
+        assert_eq!(nothing, Zone { low: vec![None; 2], high: vec![None; 2], ..Zone::default() });
         for name in ["flat", "linear-growing", "linear-stick"] {
             assert_eq!(out(name, 0.0, &x(1), &[5.0]), [0; 0]); // one point is always as expected
         }
@@ -367,7 +435,7 @@ mod tests {
     fn better_than_expected() {
         let bad = |name: &str, y: &[f64], less_better, strict| {
             let scores: Vec<_> = y.iter().map(|y| Some(*y)).collect();
-            check(&expect(name, None, strict), less_better, None, &scores).get("out").clone()
+            check(&expect(name, None, strict), less_better, None, &scores, &[]).get("out").clone()
         };
         let list = |a: &[i64]| J::from(a.to_vec());
         let line: Vec<f64> = (1..=10)
@@ -400,9 +468,101 @@ mod tests {
     }
 
     #[test]
+    fn tolerance() {
+        // The points out of the zone among `n` results: are they a problem?
+        let zone_of = |out: &[usize]| Zone { out: out.to_vec(), ..Zone::default() };
+        let is = |tolerance: f64, n: usize, out: &[usize]| is_problem(tolerance, &(0..n).collect::<Vec<_>>(), &zone_of(out));
+        for (n, out, problem) in [
+            (34, &[][..], false),
+            (34, &[7], false),     // 2.9%, and it came back
+            (34, &[7, 20], true),  // 5.9%
+            (41, &[7, 20], false), // 4.9%
+            (21, &[0], false),     // 4.8%
+            (20, &[0], true),      // exactly 5% is not less than 5%
+            (4, &[3], false),      // only the last one, whatever its part is
+            (2, &[1], false),
+            (1, &[0], true),       // there is nothing to come back to
+            (34, &[7, 33], false), // both reasons at once
+            (4, &[1, 3], true),
+            (4, &[2, 3], true), // two last ones count as the others
+            (100, &[98, 99], false),
+            (100, &[97, 98, 99], true), // three last ones are always a problem
+            (1000, &[997, 998, 999], true),
+            (1000, &[996, 997, 998], false), // it came back
+            (1000, &[995, 997, 999], false),
+        ] {
+            assert_eq!(is(TOLERANCE, n, out), problem, "{n}: {out:?}");
+        }
+        assert!(is(0.0, 1000, &[999]) && is(0.0, 1000, &[5]) && !is(0.0, 1000, &[]));
+        assert!(!is(50.0, 10, &[1, 2, 3, 4]) && is(50.0, 10, &[1, 2, 3, 4, 5]) && is(100.0, 10, &[7, 8, 9]));
+        // A point without a result is not in between
+        assert!(is_problem(TOLERANCE, &[0, 1, 2, 3, 4, 5, 7, 9], &zone_of(&[5, 7, 9])));
+
+        let mut scores = vec![Some(100.0); 34];
+        scores[7] = Some(60.0);
+        let found = |tolerance, scores: &[Option<f64>]| {
+            let expected = Expected { growth: "flat".to_owned(), tolerance, ..Expected::default() };
+            let found = check(&expected, false, None, scores, &[]);
+            [found.get("out").clone(), found.get("tolerated").clone(), found.get("tolerance").clone()]
+        };
+        let list = |a: &[i64]| J::from(a.to_vec());
+        assert_eq!(found(None, &scores), [list(&[]), list(&[7]), J::Float(5.0)]);
+        assert_eq!(found(Some(2.0), &scores), [list(&[7]), list(&[]), J::Float(2.0)]);
+        scores[33] = Some(60.0);
+        scores[32] = Some(60.0);
+        assert_eq!(found(None, &scores), [list(&[7, 32, 33]), list(&[]), J::Float(5.0)]);
+    }
+
+    #[test]
+    fn near_and_far() {
+        // The level is 100, and the zone is from 80 to 120. `at` are the points with other results
+        let found = |growth: &str, less_better: bool, n: usize, at: &[(usize, f64)]| {
+            let mut scores = vec![Some(100.0); n];
+            at.iter().for_each(|(n, s)| scores[*n] = Some(*s));
+            let expected = Expected { growth: growth.to_owned(), threshold: Some(20.0), ..Expected::default() };
+            check(&expected, less_better, None, &scores, &[]).get("out") != &J::from(Vec::<i64>::new())
+        };
+        for (n, at, problem) in [
+            (10, &[(3, 78.0)][..], false), // just out, although it is 10% of the results
+            (10, &[(3, 77.0)], true),
+            (10, &[(3, 78.0), (6, 78.5), (8, 79.0)], false),
+            (10, &[(3, 79.0), (4, 79.0), (5, 79.0)], true), // but it stays there
+            (10, &[(3, 79.0), (4, 60.0), (5, 79.0)], true),
+            (10, &[(8, 79.0), (9, 79.0)], false),
+            (10, &[(7, 79.0), (8, 79.0), (9, 79.0)], true),
+            (100, &[(50, 34.0)], false), // 1% of the results
+            (100, &[(50, 33.0)], true),  // 3 times worse
+            (100, &[(99, 34.0)], false),
+            (100, &[(99, 0.0)], true), // also the last one
+        ] {
+            assert_eq!(found("flat", false, n, at), problem, "{n}: {at:?}");
+        }
+        assert!(!found("flat", true, 100, &[(50, 299.0)]) && found("flat", true, 100, &[(50, 300.0)]));
+        // A result with errors is a problem of another kind
+        let mut scores = vec![Some(100.0); 100];
+        scores[99] = Some(0.0);
+        let expected = expect("flat", None, false);
+        let expected = Expected { tolerance: None, ..expected };
+        let mut errors = vec![false; 100];
+        let out = |errors: &[bool]| check(&expected, false, None, &scores, errors).get("out").clone();
+        assert_eq!(out(&errors), J::from(vec![99i64]));
+        errors[99] = true;
+        assert_eq!(out(&errors), J::from(Vec::<i64>::new()));
+        // The middle of a limit is the limit: the zone is up to 120 again
+        assert!(!found("below-100", true, 10, &[(3, 122.0)]) && found("below-100", true, 10, &[(3, 123.0)]));
+        assert!(!found("below-100", true, 100, &[(3, 299.0)]) && found("below-100", true, 100, &[(3, 300.0)]));
+        // Nothing is just out of zero or far from it, only the number of the points matters
+        let zero = |n: usize| {
+            let scores: Vec<_> = (0..n).map(|n| Some(if n == 3 { 500.0 } else { 0.0 })).collect();
+            check(&Expected { growth: "zero".to_owned(), ..Expected::default() }, true, None, &scores, &[]).get("tolerated").clone()
+        };
+        assert_eq!([zero(100), zero(10)], [J::from(vec![3i64]), J::from(Vec::<i64>::new())]);
+    }
+
+    #[test]
     fn threshold() {
-        assert_eq!(check(&Expected::default(), false, None, &[Some(1.0)]), J::Null);
-        let of = |name, threshold| check(&expect(name, threshold, false), false, None, &[Some(1.0)]).get("threshold").clone();
+        assert_eq!(check(&Expected::default(), false, None, &[Some(1.0)], &[]), J::Null);
+        let of = |name, threshold| check(&expect(name, threshold, false), false, None, &[Some(1.0)], &[]).get("threshold").clone();
         assert_eq!([of("flat", None), of("flat", Some(5.0)), of("below-5", None)], [J::Float(20.0), J::Float(5.0), J::Float(0.0)]);
         assert_eq!(of("zero", Some(50.0)), J::Float(0.0)); // it is always exact
     }

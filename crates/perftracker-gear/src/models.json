@@ -2289,6 +2289,15 @@
     "default": false
    },
    {
+    "name": "tolerance",
+    "column": "tolerance",
+    "type": "FloatField",
+    "verbose": "tolerance",
+    "help": "Fewer points than this part of the chart, in %, can be out of the zone if the chart comes back to it. 5 if it is empty, 0 allows none",
+    "null": true,
+    "blank": true
+   },
+   {
     "name": "style",
     "column": "style",
     "type": "JSONField",

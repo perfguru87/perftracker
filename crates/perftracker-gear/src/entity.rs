@@ -874,6 +874,7 @@ pub mod test {
         pub expected: String,
         pub threshold: Option<f64>,
         pub strict: bool,
+        pub tolerance: Option<f64>,
         pub style: Option<Json>,
         pub speedup: Option<Json>,
         pub errors: i32,

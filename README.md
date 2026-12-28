@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.15 (current):
+Version 1.0.0-alpha.16 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -43,7 +43,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.15 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.16 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -303,11 +303,34 @@ threshold is how far from the expected value a point can be, in percents of this
 A point that is better than its zone is fine: above it if higher is better, below it if lower is better (`less_better` of the
 test). `"strict": true` in `expected` marks the points on both sides. `zero`, `below-X` and `above-X` are always checked as they are.
 
-The page of the job shows the allowed zone on the chart and marks the points out of it, if `Show expected range` is on in
-the settings of the charts. The filter `To check` has the charts with such points, and always shows the zone. It does not
-change the errors and the status of the tests. perftrackerlib sends it since 0.18.0, and `strict` since 0.19.0, see `expected` of
-`ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has the zone and the numbers of the points out of it in
-`expected` of each line.
+Not every point out of the zone is a problem: one slow moment of a long run is noise if the line comes back to the zone. PerfTracker
+decides it for each line of a chart. The points out of its zone are a problem if at least one of these is true:
+
+| Problem | Why |
+|---------|-----|
+| They are 5% of the results of the line or more | Too many to be an accident. `"tolerance": 10` in `expected` changes this part, in percents |
+| The 3 last results are out | The line does not come back |
+| One of them is 3 times worse than expected, or more | Too bad to be noise. A result with errors does not count here, it is in the filter `Test errors` already |
+
+Two kinds of points are not counted for the 5%:
+
+- The last result alone. The next one can be in the zone again.
+- A point that is just out of the zone, by a tenth of the threshold or less: up to 22% with a threshold of 20%. But 3 or more points
+  out in a row always count, because a small change that stays is real.
+
+With 20 results or fewer one other point is already 5%, so only long lines tolerate it. `"tolerance": 0` makes each point out of the
+zone a problem, for example for a chart of lost data. `zero`, `below-X` and `above-X` are tolerant too. `speedup`, see below, is not.
+
+The filter `To check` of the page of a job has the charts with such problems. A chart with a problem has its points out of the zone
+marked, and a dashed line shows the border that they crossed, only this side of the zone and only near these points: a tenth of the
+width of the chart to the left and to the right. The badge says how many points are out and how far, for example `2 points up to 48%
+above the zone`. Its tooltip, and the enlarged chart, also tell if many other charts are out of their zones at the same place of the X axis:
+then the reason can be the environment and not this operation. The tolerated points are not marked, the tooltip of the badge
+`As expected` lists them. `Show expected range` in the settings of the charts shows the whole zones.
+
+All this does not change the errors and the status of the tests. perftrackerlib sends `expected` since 0.18.0, `strict` since 0.19.0
+and `tolerance` since 0.22.0, see `ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has them in `expected`
+of each line: the zone, the numbers of the points that are a problem in `out`, and the ones of the tolerated points in `tolerated`.
 
 A test can also say how much better it must be with more workers than with one: `"speedup": {"8": 4, "64": 12}` is at least 4 times
 better with 8 workers, and 12 times with 64. The tests of a chart differ only by this number: `Read, 1 worker` and `Read, 8 workers`.
@@ -330,8 +353,9 @@ A color or a transparency of the shading turns the shading on. perftrackerlib se
 `ptStyle`, `ptTest`, `ptStep` and `ptResult`.
 
 The gear to the right of the filter has the settings of the charts: the shading, the line and the transparency of the background,
-separately for the charts where higher and lower is better, `Group by workers`, `Show expected range`, and the number of charts in a
-row. The page shows a change at once, and then asks where to keep it: for the user, for this job, or for everyone. The first of these
+separately for the charts where higher and lower is better, `Group by workers`, `Show expected range`, the number of charts in a
+row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Bug`, `Expected` and `Rerun`, and the height of its
+chart in pixels, from 40 to 600. A chart of 120 pixels or higher has the numbers on its axes. The page shows a change at once, and then asks where to keep it: for the user, for this job, or for everyone. The first of these
 that has a setting decides, then the style of the test, and then the default. `Auto` is the style of the test or the default. Any
 user who is signed in can change the settings of a job and of everyone. Without a login, the own settings stay in the browser.
 The API is `GET` and `PATCH /api/v1.0/<project id>/chart_settings/`:
@@ -343,9 +367,9 @@ The API is `GET` and `PATCH /api/v1.0/<project id>/chart_settings/`:
 The scope is `user`, `job` or `all`, and `null` removes a setting.
 
 The tab `Results preview` of the page of a job has a small card for each chart, five in a row, and fewer on a narrow screen: the last
-result, the chart, how it changed, and its problems. A family of charts, for example of 1, 8 and 64 workers, has a card of its own
-before them, and `Group by workers` leaves only the cards of the families. The badge of the points out of the expected zone is always
-there. The tab `Large charts` has the same charts in the full size.
+result, the chart, how it changed, and its problems. `Group by workers` makes one card of a family of charts, for example of 1, 8 and
+64 workers. A click on the icon next to `Grafana` enlarges a chart: there is a table of what is expected from each line, with its zone and
+its result, a switch that shows the zone of one line or of all, and the buttons `Bug`, `Expected` and `Rerun`.
 
 The arrow of a chart tells which results are better: up is higher, down is lower. It explains itself under the mouse.
 
@@ -708,8 +732,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.15
-git push origin v1.0.0-alpha.15
+git tag v1.0.0-alpha.16
+git push origin v1.0.0-alpha.16
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -720,4 +744,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.15` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.16` and see `dist`.

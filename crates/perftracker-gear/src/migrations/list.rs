@@ -101,4 +101,5 @@
     migration!("perftracker_rust/0008_test_strict"),
     migration!("perftracker_rust/0009_test_style_speedup"),
     migration!("perftracker_rust/0010_chart_settings"),
+    migration!("perftracker_rust/0011_test_tolerance"),
 ]
