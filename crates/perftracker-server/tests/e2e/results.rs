@@ -78,6 +78,9 @@ fn expected_growth() {
         let found = expected(job(&long, json!({"expected": {"growth": "flat", "tolerance": tolerance}})))[0].clone();
         eq!(pick(&found, "out tolerated"), [out, tolerated]);
     }
+    // The shape is fine, but the suite says that it is too slow
+    let slow = job(&[100.0, 100.0], json!({"less_better": true, "expected": {"growth": "flat", "limit": 50}}));
+    eq!(pick(&expected(slow)[0], "out high limit limit_side"), [[0, 1], [50, 50], 50, "at most"]);
     let none = job(&[1.0, 5.0], json!({"less_better": true}));
     eq!(expected(none), [null]);
     // Each job of a comparison has its own expectation
@@ -90,7 +93,7 @@ fn expected_growth() {
     let id = job(&[7.0], json!({"expected": {"growth": "linear-stick", "threshold": 0}}));
     let sent = json!({"growth": "linear-stick", "threshold": 0});
     eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["expected"], sent);
-    let strict = json!({"growth": "flat", "threshold": null, "strict": true, "tolerance": 7.5});
+    let strict = json!({"growth": "flat", "threshold": null, "strict": true, "tolerance": 7.5, "limit": 5.5});
     let id = job(&[7.0], json!({"expected": strict}));
     eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["expected"], strict);
     for wrong in [
@@ -101,6 +104,7 @@ fn expected_growth() {
         json!({"growth": "flat", "strict": "yes"}),
         json!({"growth": "flat", "tolerance": 101}),
         json!({"growth": "flat", "tolerance": "5"}),
+        json!({"growth": "flat", "limit": "5"}),
     ] {
         t.upload(json!({"tests": [{"tag": "read", "scores": [1], "expected": wrong}]})).is(400);
     }

@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.18 (current):
+Version 1.0.0-alpha.19 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -44,7 +44,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.18 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.19 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -250,12 +250,21 @@ the problem is smaller than the noise of the chart. A group of tests has the wor
 of its groups. A problem waits for a decision until somebody marks the test as a bug, as expected or for a rerun. An open problem
 covers the next runs of the same test too.
 
-**The noise** belongs to a job. It is how much its charts differ from other full runs of the same suite, profile, host, product and
-version. A full run is a completed one with at least a half of the tests of the biggest of the last runs. If the version ends with `+changes`,
+**A run that broke** is one problem. If the server dies, all tests after that have errors. When a run ends with errors in at least 10
+charts, and at least 80% of the results from the first of them are bad, the page of the job tells where it began. These results are not
+compared with the expected zones, and the number on a card is the last result without errors.
+
+**Where more workers stop to help** is told next to the verdicts, also if the suite expects nothing: the smallest number of workers
+such that no bigger one gives 25% more throughput, if the tests have at least twice as many. The latency next to it is from the test
+with the same name: `Create a task, rate` and `Create a task, latency`. This is not a problem by itself, so nobody has to decide about it.
+
+**The noise** belongs to a job. It is how much its charts differ from other main runs of the same suite, profile, host, product and
+version. A main run has at least a third of the tests of the biggest one of the last 10 runs. It can have ended early: a long run that
+broke says more than a short one that did not. If the version ends with `+changes`,
 the code was not committed and can differ between the runs, so the noise is only shown and does not make a problem unsure.
 
-The page 'Suites' has a row for each suite with one profile on one host, with the verdicts of its latest full run. The page of a suite
-says if a problem is new, typical (in at least a half of the last 8 full runs), a noise that comes and goes, or fixed. It also shows
+The page 'Suites' has a row for each suite with one profile on one host, with the verdicts of its latest main run. The page of a suite
+says if a problem is new, typical (in at least a half of the last 8 main runs), a noise that comes and goes, or fixed. It also shows
 what each chart expects, and which checks the suite does not have.
 
 The column 'Status' of the page 'Jobs' shows which jobs are running, their progress and the remaining time. The client sends
@@ -330,6 +339,11 @@ threshold is how far from the expected value a point can be, in percents of this
 
 A point that is better than its zone is fine: above it if higher is better, below it if lower is better (`less_better` of the
 test). `"strict": true` in `expected` marks the points on both sides. `zero`, `below-X` and `above-X` are always checked as they are.
+
+The zone of a shape is made of the points of the chart itself, so a chart can have the right shape and be very slow. The page says
+`Shape as expected` then, and `As expected` is only for charts with a number that the suite has set. `"limit": 50` in `expected` is the
+worst result that is still fine, in the units of the test: the highest one if lower is better, else the lowest one. It is exact, and one
+result over it is a problem. The verdicts of a job tell how many charts have no limit.
 
 Not every point out of the zone is a problem: one slow moment of a long run is noise if the line comes back to the zone. PerfTracker
 decides it for each line of a chart. The points out of its zone are a problem if at least one of these is true:
@@ -791,8 +805,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.18
-git push origin v1.0.0-alpha.18
+git tag v1.0.0-alpha.19
+git push origin v1.0.0-alpha.19
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -803,4 +817,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.18` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.19` and see `dist`.

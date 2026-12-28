@@ -69,9 +69,19 @@ pub struct Expected {
     pub strict: bool,
     /// See `is_problem`. 0 is to report every point out of the zone
     pub tolerance: Option<f64>,
+    /// The worst result that is still fine, in the units of the chart. The zone is made of the points of the chart itself, so
+    /// without a limit a result can be as expected and very slow
+    pub limit: Option<f64>,
 }
 
-/// `{"growth": "flat", "threshold": 10, "strict": true, "tolerance": 5}`. Only the growth is required
+impl Expected {
+    /// Is there a number that the points of the chart can't move? A shape alone has none
+    pub fn has_limit(&self) -> bool {
+        self.limit.is_some() || matches!(Growth::parse(&self.growth), Some(Growth::Zero | Growth::Below(_) | Growth::Above(_)))
+    }
+}
+
+/// `{"growth": "flat", "threshold": 10, "strict": true, "tolerance": 5, "limit": 50}`. Only the growth is required
 pub fn parse(tag: &str, expected: Option<&J>) -> Res<Expected> {
     let Some(expected) = expected.filter(|e| e.is_true()) else { return Ok(Expected::default()) };
     let Some(name) = expected.get("growth").as_str().filter(|n| n.len() <= 64 && Growth::parse(n).is_some()) else {
@@ -95,11 +105,16 @@ pub fn parse(tag: &str, expected: Option<&J>) -> Res<Expected> {
         value @ (J::Int(_) | J::Float(_)) if (0.0..=100.0).contains(&py::number(value)) => Some(py::number(value)),
         _ => return suspicious(format!("{tag}: 'tolerance' must be a number of percents from 0 to 100")),
     };
-    Ok(Expected { growth: name.to_owned(), threshold, strict, tolerance })
+    let limit = match expected.get("limit") {
+        J::Null => None,
+        value @ (J::Int(_) | J::Float(_)) if py::number(value).is_finite() => Some(py::number(value)),
+        _ => return suspicious(format!("{tag}: 'limit' must be a number in the units of the test")),
+    };
+    Ok(Expected { growth: name.to_owned(), threshold, strict, tolerance, limit })
 }
 
 /// The same object as `parse()` takes
-pub fn json(name: &str, threshold: Option<f64>, strict: bool, tolerance: Option<f64>) -> J {
+pub fn json(name: &str, threshold: Option<f64>, strict: bool, tolerance: Option<f64>, limit: Option<f64>) -> J {
     if name.is_empty() {
         return J::Null;
     }
@@ -111,6 +126,9 @@ pub fn json(name: &str, threshold: Option<f64>, strict: bool, tolerance: Option<
     }
     if tolerance.is_some() {
         ret.set("tolerance", tolerance);
+    }
+    if limit.is_some() {
+        ret.set("limit", limit);
     }
     J::Dict(ret)
 }
@@ -281,12 +299,29 @@ pub fn check(expected: &Expected, less_better: bool, numbers: Option<&[f64]>, sc
     let mut zone = zone(growth, threshold, Bad::of(growth, less_better, expected.strict), numbers, scores);
     zone.far.retain(|n| !errors.get(*n).is_some_and(|e| *e));
     let known: Vec<usize> = (0..scores.len()).filter(|n| scores[*n].is_some()).collect();
+    // A limit is exact: one result over it is a problem, whatever the shape of the chart is
+    let worse = |a: f64, b: f64| if less_better { a > b } else { a < b };
+    let over: Vec<usize> =
+        known.iter().copied().filter(|n| expected.limit.is_some_and(|l| scores[*n].is_some_and(|s| worse(s, l)))).collect();
+    if let Some(limit) = expected.limit.filter(|_| !known.is_empty()) {
+        let side = if less_better { &mut zone.high } else { &mut zone.low };
+        side.iter_mut().for_each(|s| *s = Some(s.filter(|s| worse(limit, *s)).unwrap_or(limit)));
+    }
     let is_problem = is_problem(tolerance, &known, &zone);
+    if !is_problem && !over.is_empty() {
+        // The shape is fine, so only the limit is told about
+        zone.out.clone_from(&over);
+    } else {
+        zone.out.extend(over.iter().filter(|n| !zone.out.contains(n)).copied().collect::<Vec<_>>());
+        zone.out.sort_unstable();
+    }
+    let is_problem = is_problem || !over.is_empty();
     let points: Vec<i64> = zone.out.into_iter().map(|n| n as i64).collect();
     let (out, tolerated) = if is_problem { (points, vec![]) } else { (vec![], points) };
     obj! {
         "growth" => &expected.growth, "threshold" => threshold, "strict" => expected.strict, "low" => zone.low, "high" => zone.high,
-        "out" => out, "tolerance" => tolerance, "tolerated" => tolerated,
+        "out" => out, "tolerance" => tolerance, "tolerated" => tolerated, "limit" => expected.limit,
+        "limit_side" => if less_better { "at most" } else { "at least" },
     }
 }
 
@@ -344,7 +379,7 @@ mod tests {
         zone(Growth::parse(name).unwrap(), threshold, Bad::Both, Some(x), &scores).out
     }
     fn expect(growth: &str, threshold: Option<f64>, strict: bool) -> Expected {
-        Expected { growth: growth.to_owned(), threshold, strict, tolerance: Some(0.0) }
+        Expected { growth: growth.to_owned(), threshold, strict, tolerance: Some(0.0), limit: None }
     }
     fn x(n: usize) -> Vec<f64> {
         (0..n).map(|n| n as f64 * 1000.0).collect()
@@ -465,6 +500,26 @@ mod tests {
             assert_eq!(bad("below-5", &[4.0, 6.0], less_better, false), list(&[1]));
             assert_eq!(bad("above-5", &[4.0, 6.0], less_better, false), list(&[0]));
         }
+    }
+
+    #[test]
+    fn a_limit_does_not_move_with_the_points() {
+        let of = |limit: Option<f64>, less_better, y: &[f64]| {
+            let scores: Vec<_> = y.iter().map(|y| Some(*y)).collect();
+            let found = check(&Expected { limit, tolerance: None, ..expect("flat", None, false) }, less_better, None, &scores, &[]);
+            ["out", "tolerated", "low", "high"].map(|k| found.get(k).clone())
+        };
+        let list = |a: &[i64]| J::from(a.to_vec());
+        let same = |v: f64| J::from(vec![Some(v); 4]);
+        let slow = [100.0, 100.0, 110.0, 100.0];
+        // The shape is fine, and the results are too slow
+        assert_eq!(of(None, true, &slow), [list(&[]), list(&[]), same(80.0), same(120.0)]);
+        assert_eq!(of(Some(50.0), true, &slow), [list(&[0, 1, 2, 3]), list(&[]), same(80.0), same(50.0)]);
+        assert_eq!(of(Some(105.0), true, &slow), [list(&[2]), list(&[]), same(80.0), same(105.0)]);
+        assert_eq!(of(Some(500.0), true, &slow), [list(&[]), list(&[]), same(80.0), same(120.0)]);
+        // The higher the better: the limit is the lowest result
+        assert_eq!(of(Some(105.0), false, &slow), [list(&[0, 1, 3]), list(&[]), same(105.0), same(120.0)]);
+        assert!(!expect("flat", None, false).has_limit() && expect("below-5", None, false).has_limit());
     }
 
     #[test]

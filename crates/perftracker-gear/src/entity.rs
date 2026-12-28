@@ -875,6 +875,7 @@ pub mod test {
         pub threshold: Option<f64>,
         pub strict: bool,
         pub tolerance: Option<f64>,
+        pub score_limit: Option<f64>,
         pub style: Option<Json>,
         pub speedup: Option<Json>,
         pub expectations: Option<Json>,

@@ -758,6 +758,7 @@ details > summary {cursor: pointer}
 .vcard {margin-bottom: 12px}
 .vsay {border-left: 3px solid var(--wo); padding: 1px 0 1px 11px; margin: 10px 0; overflow-wrap: anywhere}
 .vsay.q {border-color: #d9a520} .vsay.g {border-color: var(--be)}
+.vscale details {margin-top: 4px} .vscale summary {cursor: pointer; color: var(--ac)}
 .vmx th:not(:first-child), .vmx td:not(:first-child) {text-align: center; white-space: nowrap}
 .vmx button[aria-pressed=true] {outline: 2px solid var(--ink); border-radius: 10px}
 .cver {margin-top: 10px; display: grid; gap: 5px}

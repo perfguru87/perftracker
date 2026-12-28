@@ -5,8 +5,12 @@
 //! - A suite is a name with a profile and a host: the results of another profile or of another computer can't be compared. The
 //!   title of a job is not a part of it, people write there what is special in this run.
 //!
-//! Only full runs are compared: a run that has ended early, or a short check with less than a half of the tests, says little.
-use std::collections::{HashMap, HashSet};
+//! Only main runs are compared, see `Suite::main`: a short check with few of the tests says little. A run that has ended early
+//! can be a main one: a long run that broke knows more than a short one that did not.
+//!
+//! - Where more workers give nothing more is not a problem by itself, each product has such a place. It is told next to the
+//!   verdicts, see `scaling`, also if the suite expects nothing.
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::Duration;
 use sea_orm::{ColumnTrait, FromQueryResult, JsonValue, QuerySelect};
@@ -17,7 +21,7 @@ use crate::db::{Q, all_of, int4};
 use crate::entity::{env_node, job};
 use crate::error::{Error, Res};
 use crate::growth;
-use crate::job::{self as jobs, COMPLETED};
+use crate::job as jobs;
 use crate::limits::heavy;
 use crate::py::{self, J, Time, time_drf};
 use crate::results::{self, Family};
@@ -48,13 +52,19 @@ const ORDER: [u8; 6] = [DISPROVED, NOT_VALID, UNSURE, PROVED, NOT_MEASURED, NONE
 
 /// So many first points of a line are its start, the other ones say how it scales
 const FEW: usize = 3;
-/// The full runs that are compared, and all runs in the table of a suite
+/// The main runs that are compared, and all runs in the table of a suite
 const HISTORY: usize = 8;
 /// So many runs after a job are looked at to know its noise
 const LATER: usize = 4;
 const RUNS: usize = 30;
-/// The full run is looked for in the latest ones, so that a suite can become smaller
+/// The biggest run is looked for in the latest ones, so that a suite can become smaller
 const LATEST: usize = 10;
+/// A main run has at least such a part of the tests of the biggest one: 1/3
+const MAIN_PART: i64 = 3;
+/// More workers must give at least such a gain, or the product has stopped to scale
+const GAIN: f64 = 1.25;
+/// And there must be so many times more of them: nobody expects much from 9 workers instead of 8
+const MORE: i64 = 2;
 /// A problem that comes and goes so many times is a noise
 const FLIPS: usize = 3;
 /// With less runs nothing is typical
@@ -68,6 +78,10 @@ type Answers = [u8; CHECKS];
 /// A test with all its points in one job
 pub struct Line {
     group: String,
+    /// The name of the test without the number of workers, and this number with its unit. 0: there is no number
+    title: String,
+    number: i64,
+    clients: String,
     tag: String,
     metrics: String,
     less_better: bool,
@@ -77,13 +91,27 @@ pub struct Line {
     answers: Answers,
     /// The suite expects something from the product here. The guards are about the test itself
     expects: bool,
+    /// Its results are compared with a number, and not only with the shape of the chart. A bound on the load of the CPU or the
+    /// disk is not such a number
+    has_limit: bool,
     expected: String,
     points: Vec<(String, f64)>,
+    /// The same points by the numbers of the X axis
+    numbers: Vec<(f64, f64)>,
+    broken: Option<Broken>,
     /// What is wrong in words, by the check
     texts: [String; CHECKS],
     /// How far the worst point is out of what is expected, as a part of the expected value
     excess: [f64; CHECKS],
     load: Vec<J>,
+}
+
+/// The results of a line after the run broke, see `results::mark_broken`
+struct Broken {
+    /// The id of the first one, and its place on the X axis
+    first: i32,
+    at: String,
+    count: usize,
 }
 
 /// By the id of a job: when its results have arrived, and its lines
@@ -166,8 +194,14 @@ fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
                 _ => load.counts.2 += 1,
             }
             if let Some(value) = e["value"].as_f64() {
-                let up = e["op"].as_str().is_some_and(|op| op.starts_with('<'));
-                if load.worst.as_ref().is_none_or(|w| if up { value > w.0 } else { value < w.0 }) {
+                let bound = e["bound"].as_f64().unwrap_or_default();
+                // How bad it is: far on the wrong side of the bound, and on any side of it for '='
+                let bad = |value: f64| match e["op"].as_str() {
+                    Some(op) if op.starts_with('<') => value,
+                    Some(op) if op.starts_with('>') => -value,
+                    _ => (value - bound).abs(),
+                };
+                if load.worst.as_ref().is_none_or(|w| bad(value) > bad(w.0)) {
                     load.worst = Some((value, x.clone()));
                 }
             }
@@ -193,7 +227,7 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     }
     let scores = results::scores(cells);
     let not_valid: Vec<bool> = cells.iter().map(|c| c.as_ref().is_some_and(|c| !c.not_valid.is_empty())).collect();
-    let bad_cells: Vec<bool> = cells.iter().map(|c| c.as_ref().is_some_and(|c| c.failed || c.errors > 0)).collect();
+    let bad_cells: Vec<bool> = cells.iter().map(|c| c.as_ref().is_some_and(|c| c.is_bad() && !c.broken)).collect();
     let numbers = |j: &J| -> Vec<usize> { j.as_list().into_iter().flatten().filter_map(|n| usize::try_from(n.as_int()?).ok()).collect() };
     let at = |n: usize| if family.x[n].is_empty() { String::new() } else { format!(" at {}", family.x[n]) };
     let unit = if family.metrics.is_empty() { String::new() } else { format!(" {}", family.metrics) };
@@ -216,8 +250,15 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     if not_valid.contains(&true) {
         answers[CLIENT] = NOT_VALID;
     }
-    let errors: i64 = cells.iter().flatten().map(|c| i64::from(c.errors.max(i32::from(c.failed)))).sum();
-    answers[ERRORS] = if errors > 0 { DISPROVED } else { PROVED };
+    let errors: i64 = cells.iter().flatten().filter(|c| !c.broken).map(|c| i64::from(c.errors.max(i32::from(c.failed)))).sum();
+    let broken: Vec<(i32, usize)> = known.iter().filter_map(|n| cells[*n].as_ref().filter(|c| c.broken).map(|c| (c.id, *n))).collect();
+    answers[ERRORS] = if errors > 0 {
+        DISPROVED
+    } else if broken.len() == known.len() {
+        NOT_MEASURED
+    } else {
+        PROVED
+    };
     if errors > 0 {
         let points = bad_cells.iter().filter(|b| **b).count();
         texts[ERRORS] = format!("{errors} error{} in {points} of {} results", if errors == 1 { "" } else { "s" }, known.len());
@@ -282,12 +323,18 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     let mut text = vec![];
     if !zone.is_null() {
         text.push(format!("{}, within {}%", expected.growth, short(py::number(zone.get("threshold")))));
+        if let Some(limit) = expected.limit {
+            text.push(format!("at {} {}{unit}", if family.less_better { "most" } else { "least" }, short(limit)));
+        }
     }
     if let Some(gain) = gain {
         text.push(format!("{} times better than with one", short(py::number(gain.get("times")))));
     }
     Some(Line {
         group: family.group.clone(),
+        title: family.title.clone(),
+        number: flavour.number,
+        clients: family.unit.clone(),
         tag: flavour.tag.clone(),
         metrics: family.metrics.clone(),
         less_better: family.less_better,
@@ -295,8 +342,11 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
         unit: family.x_unit.clone(),
         answers,
         expects: !zone.is_null() || gain.is_some() || load.iter().any(|l| !l.get("guard").is_true()),
+        has_limit: expected.has_limit() || gain.is_some(),
         expected: text.join("; "),
         points: known.iter().filter_map(|n| Some((family.x[*n].clone(), scores[*n]?))).collect(),
+        numbers: known.iter().filter_map(|n| Some((family.numbers.as_ref()?[*n], scores[*n]?))).collect(),
+        broken: broken.iter().min().map(|(first, n)| Broken { first: *first, at: family.x[*n].clone(), count: broken.len() }),
         texts,
         excess,
         load,
@@ -362,6 +412,112 @@ fn ratio(new: &Line, old: &Line) -> Option<f64> {
     }
 }
 
+fn median(mut all: Vec<f64>) -> Option<f64> {
+    all.sort_by(f64::total_cmp);
+    all.get(all.len() / 2).copied()
+}
+
+/// Is it an amount of work per second: 'tasks/sec', 'MB/s', 'rps'
+fn is_rate(metrics: &str) -> bool {
+    let metrics = metrics.to_lowercase();
+    ["/s", "per s"].iter().any(|w| metrics.contains(w))
+        || metrics.split(|c: char| !c.is_alphanumeric()).any(|w| ["rps", "qps", "tps", "iops", "ops"].contains(&w))
+}
+
+/// 'Create a task, rate' and 'Create a task, latency' are the same operation
+fn operation(name: &str) -> &str {
+    match name.rsplit_once(", ") {
+        Some((head, "rate" | "throughput" | "latency" | "time" | "duration")) => head,
+        _ => name,
+    }
+}
+
+/// The results of one test by the number of its workers. They are in the names of the tests, or on the X axis. At other places
+/// of the X axis the results can be other ones, so only the places that all lines have are used
+fn by_clients(lines: &[&Line]) -> Vec<(i64, f64)> {
+    if let [line] = lines
+        && matches!(line.axis, Some(WORKERS | CONNECTIONS))
+    {
+        return line.numbers.iter().map(|(x, y)| (*x as i64, *y)).collect();
+    }
+    let lines: Vec<&&Line> = lines.iter().filter(|l| l.number > 0 && clients(&l.clients.to_lowercase()).is_some()).collect();
+    let points: Vec<HashMap<&str, f64>> = lines.iter().map(|l| l.points.iter().map(|p| (p.0.as_str(), p.1)).collect()).collect();
+    let is_common = |x: &str| points.iter().all(|p| p.contains_key(x));
+    let value = |l: &Line| median(l.points.iter().filter(|p| is_common(&p.0)).map(|p| p.1).collect());
+    lines.iter().filter_map(|l| Some((l.number, value(l)?))).collect()
+}
+
+/// The number of workers after which more of them give almost nothing: (its place, the gain of the most workers against it)
+fn stops_at(rates: &[(i64, f64)]) -> Option<(usize, f64)> {
+    let (most, last) = *rates.last()?;
+    let is_end = |n: usize| {
+        let (workers, rate) = rates[n];
+        workers > 0 && rate > 0.0 && workers.saturating_mul(MORE) <= most && rates[n + 1..].iter().all(|r| r.1 < rate * GAIN)
+    };
+    (0..rates.len()).find(|n| is_end(*n)).map(|n| (n, last / rates[n].1))
+}
+
+/// Where the tests stop to scale. Null if no test has different numbers of workers
+fn scaling(lines: &[Line]) -> J {
+    struct Stop<'a> {
+        line: &'a Line,
+        from: i64,
+        to: i64,
+        gain: f64,
+        latency: Option<f64>,
+    }
+    let mut tests: BTreeMap<(&str, &str, &str, bool), Vec<&Line>> = BTreeMap::new();
+    for line in lines {
+        tests.entry((&line.group, &line.title, &line.metrics, line.less_better)).or_default().push(line);
+    }
+    let mut count = 0;
+    let mut stops: Vec<Stop> = vec![];
+    for ((group, title, metrics, less_better), own) in &tests {
+        let rates = by_clients(own);
+        if *less_better || !is_rate(metrics) || rates.len() < 2 {
+            continue;
+        }
+        count += 1;
+        let Some((n, gain)) = stops_at(&rates) else { continue };
+        let (from, to) = (rates[n].0, rates[rates.len() - 1].0);
+        let is_pair = |k: &(&str, &str, &str, bool)| k.3 && operation(k.0) == operation(group) && operation(k.1) == operation(title);
+        let latency = tests.iter().find(|(k, _)| is_pair(k)).and_then(|(_, pair)| {
+            let times = by_clients(pair);
+            let of = |workers: i64| times.iter().find(|t| t.0 == workers).map(|t| t.1).filter(|t| *t > 0.0);
+            Some(of(to)? / of(from)?)
+        });
+        let line = own.iter().rev().find(|l| l.number == to).unwrap_or(&own[0]);
+        stops.push(Stop { line, from, to, gain, latency });
+    }
+    if count == 0 {
+        return J::Null;
+    }
+    stops.sort_by(|a, b| a.gain.total_cmp(&b.gain));
+    // The most usual place, for one sentence about the whole job
+    let mut places: HashMap<(i64, i64, &str), usize> = HashMap::new();
+    stops.iter().for_each(|s| *places.entry((s.from, s.to, word(s.line))).or_default() += 1);
+    let usual = places.into_iter().max_by_key(|((from, to, _), n)| (*n, std::cmp::Reverse((*from, *to)))).map(|((from, to, unit), n)| {
+        let own = || stops.iter().filter(|s| (s.from, s.to, word(s.line)) == (from, to, unit));
+        obj! {
+            "from" => from, "to" => to, "unit" => unit, "tests" => n as i64, "gain" => median(own().map(|s| s.gain).collect()),
+            "latency" => median(own().filter_map(|s| s.latency).collect()),
+        }
+    });
+    let list = stops.iter().map(|s| {
+        obj! {
+            "group" => &s.line.group, "title" => &s.line.title, "tag" => &s.line.tag, "from" => s.from, "to" => s.to, "gain" => s.gain,
+            "latency" => s.latency, "unit" => word(s.line),
+        }
+    });
+    obj! {"tests" => i64::from(count), "usual" => usual, "stops" => J::List(list.collect())}
+}
+
+/// 'worker' or 'connection'
+fn word(line: &Line) -> &str {
+    let unit = if line.number > 0 { &line.clients } else { &line.unit };
+    unit.trim_end_matches('s')
+}
+
 #[derive(FromQueryResult)]
 struct Run {
     id: i32,
@@ -391,18 +547,20 @@ impl Suite {
     fn id(&self) -> i32 {
         self.runs.iter().map(|r| r.id).min().unwrap_or_default()
     }
-    /// The runs to take the verdicts from, the newest first
-    fn full(&self) -> Vec<i32> {
-        let is_done = |r: &&Run| r.tests_total > 0 && (r.status.is_empty() || r.status == COMPLETED);
-        let most = self.runs.iter().filter(is_done).take(LATEST).map(|r| r.tests_total).max().unwrap_or(0);
-        self.runs.iter().filter(is_done).filter(|r| i64::from(r.tests_total) * 2 >= i64::from(most)).map(|r| r.id).collect()
+    /// The runs to take the verdicts from, the newest first. They have enough tests to say how the product behaves with much data. A run
+    /// that ended early counts too: its tests are real, and the results after a break are not used
+    fn main(&self) -> Vec<i32> {
+        let has_tests = |r: &&Run| r.tests_total > 0;
+        let most = self.runs.iter().filter(has_tests).take(LATEST).map(|r| r.tests_total).max().unwrap_or(0);
+        let is_big = |r: &&Run| i64::from(r.tests_total) * MAIN_PART >= i64::from(most);
+        self.runs.iter().filter(has_tests).filter(is_big).map(|r| r.id).collect()
     }
     fn json(&self, projects: &HashMap<i32, J>) -> J {
         let last = self.runs.first();
         obj! {
             "id" => self.id(), "project" => projects.get(&self.project).cloned().unwrap_or_default(), "name" => &self.name,
             "title" => last.map(|r| r.title.clone()), "profile" => self.profile.clone(), "host" => &self.host, "host_id" => self.host_id,
-            "about" => &self.about, "runs" => self.runs.len() as i64, "full" => self.full().len() as i64,
+            "about" => &self.about, "runs" => self.runs.len() as i64, "main" => self.main().len() as i64,
             "last" => last.and_then(|r| r.end.as_ref()).map(time_drf), "last_job" => last.map(|r| r.id),
             "status" => last.map(|r| obj! {"name" => if jobs::ALIVE.contains(&r.status.as_str()) { jobs::STALE } else { &r.status }}),
         }
@@ -470,8 +628,8 @@ async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64) -> Res<Vec<Suite
         });
         ret[n].runs.push(run);
     }
-    // They make a row only if the suite has no other one, or if they have full results
-    without.retain(|w| !w.full().is_empty() || !ret.iter().any(|s| s.project == w.project && s.name == w.name));
+    // They make a row only if the suite has no other one, or if they have results
+    without.retain(|w| !w.main().is_empty() || !ret.iter().any(|s| s.project == w.project && s.name == w.name));
     ret.extend(without);
     ret.sort_by_key(|s| std::cmp::Reverse(s.runs.first().map(|r| (r.end, r.id))));
     Ok(ret)
@@ -489,7 +647,7 @@ struct Runs {
     later: Vec<Run1>,
 }
 
-/// The noise of one job: how much its lines differ from other full runs of the same suite, environment and version of the
+/// The noise of one job: how much its lines differ from other main runs of the same suite, environment and version of the
 /// product. Nothing has changed between them, so a problem that is smaller than that can be a chance
 struct Noise<'a> {
     lines: HashMap<Key<'a>, f64>,
@@ -599,10 +757,11 @@ impl<'a> Report<'a> {
         let runs = runs.list.as_slice();
         let noise: Vec<Noise> = runs.iter().map(|r| Noise::of(&r.0, &r.1, &everything)).collect();
         let answers: Vec<Answers> = runs.first().map(|r| r.1.iter().map(|l| noise[0].judge(l)).collect()).unwrap_or_default();
-        let decided = match runs.first().filter(|_| answers.iter().any(|a| a.contains(&DISPROVED))) {
-            Some((job, _)) => problems::decisions(q, job.id, job.project_id).await?,
-            None => HashMap::new(),
-        };
+        let decided =
+            match runs.first().filter(|r| answers.iter().any(|a| a.contains(&DISPROVED)) || r.1.iter().any(|l| l.broken.is_some())) {
+                Some((job, _)) => problems::decisions(q, job.id, job.project_id).await?,
+                None => HashMap::new(),
+            };
         Ok(Report { runs, noise, answers, decided })
     }
     fn lines(&self) -> &'a [Line] {
@@ -611,12 +770,42 @@ impl<'a> Report<'a> {
     fn decision(&self, line: &Line) -> Option<&problems::Decision> {
         self.decided.get(&(line.group.clone(), line.tag.clone()))
     }
-    /// The lines with a problem that nobody has decided about
+    /// The lines with a problem that nobody has decided about. All lines of a run that broke are one problem
     fn open(&self) -> usize {
-        self.lines().iter().zip(&self.answers).filter(|(l, a)| a.contains(&DISPROVED) && self.decision(l).is_none()).count()
+        let first = self.broken().map(|b| key(b.0));
+        let is_bad = |l: &Line, a: &Answers| a.contains(&DISPROVED) || first == Some(key(l));
+        self.lines().iter().zip(&self.answers).filter(|(l, a)| is_bad(l, a) && self.decision(l).is_none()).count()
     }
     fn strip(answers: &[Answers]) -> String {
         (0..CHECKS).map(|c| worst(answers.iter().map(|a| a[c])) as char).collect()
+    }
+    /// Of a whole job
+    fn job_strip(lines: &[Line], answers: &[Answers]) -> String {
+        let mut ret = Self::strip(answers);
+        if lines.iter().any(|l| l.broken.is_some()) {
+            ret.replace_range(ERRORS..=ERRORS, "d");
+        }
+        ret
+    }
+    /// The line with the first result after the run broke
+    fn broken(&self) -> Option<(&'a Line, &'a Broken)> {
+        self.lines().iter().filter_map(|l| Some((l, l.broken.as_ref()?))).min_by_key(|(_, b)| b.first)
+    }
+    /// One problem for all lines, and the test where it began has the decision about it
+    fn broken_json(&self) -> Option<J> {
+        let (line, first) = self.broken()?;
+        let all = || self.lines().iter().filter_map(|l| l.broken.as_ref());
+        let place = if first.at.is_empty() { String::new() } else { format!(", at {}", first.at) };
+        let count = all().map(|b| b.count).sum::<usize>();
+        let text = format!("from this test{place}, {count} results have errors, in {} charts", all().count());
+        let decision = self.decision(line);
+        let history = self.runs.iter().map(|r| if r.1.iter().any(|l| l.broken.is_some()) { 'd' } else { 'p' });
+        Some(obj! {
+            "group" => &line.group, "check" => ERRORS as i64, "answer" => "d", "kind" => "broken", "tag" => &line.tag, "text" => text,
+            "tags" => vec![line.tag.clone()], "noise" => J::Null, "history" => history.collect::<String>(),
+            "since" => self.runs.first().map(|r| obj! {"job" => r.0.id, "ver" => r.0.product_ver.clone()}),
+            "open" => decision.is_none(), "problem" => decision.map(problems::Decision::json),
+        })
     }
     /// The groups in the order of the job, with the numbers of their lines
     fn groups(&self) -> Vec<(&'a str, Vec<usize>)> {
@@ -631,7 +820,7 @@ impl<'a> Report<'a> {
     }
     fn json(&self) -> J {
         let groups = self.groups();
-        let mut problems = vec![];
+        let mut problems: Vec<J> = self.broken_json().into_iter().collect();
         // By the run and the group
         let old: Vec<HashMap<&str, Answers>> = self
             .runs
@@ -680,7 +869,8 @@ impl<'a> Report<'a> {
         }
         // The new ones first, and the ones that nobody has decided about before the other ones
         let rank = |p: &J| {
-            let place = ["new", "first", "typical", "not_valid", "noise", "fixed"].iter().position(|k| p.get("kind").as_str() == Some(k));
+            let place =
+                ["broken", "new", "first", "typical", "not_valid", "noise", "fixed"].iter().position(|k| p.get("kind").as_str() == Some(k));
             (!p.get("open").is_true(), place)
         };
         problems.sort_by_key(rank);
@@ -689,32 +879,33 @@ impl<'a> Report<'a> {
             obj! {"group" => *group, "strip" => Self::strip(&own), "lines" => lines.len() as i64}
         });
         obj! {
-            "strip" => Self::strip(&self.answers), "groups" => J::List(groups.collect()), "problems" => J::List(problems),
+            "strip" => Self::job_strip(self.lines(), &self.answers), "groups" => J::List(groups.collect()), "problems" => J::List(problems),
             "to_decide" => self.open() as i64, "lines" => self.lines().len() as i64,
-            "expects" => self.lines().iter().filter(|l| l.expects).count() as i64, "noise" => self.noise.first().map(Noise::json),
+            "expects" => self.lines().iter().filter(|l| l.expects).count() as i64,
+            "limits" => self.lines().iter().filter(|l| l.has_limit).count() as i64, "scaling" => scaling(self.lines()), "noise" => self.noise.first().map(Noise::json),
             "runs" => self.runs.iter().map(|r| r.0.id).collect::<Vec<_>>(),
         }
     }
 }
 
-/// A job with the full runs of its suite before it, the newest first. The older runs say if a problem is new, so without a
+/// A job with the main runs of its suite before it, the newest first. The older runs say if a problem is new, so without a
 /// problem they are read only if `always`
 async fn runs_of<R: DBRunner>(app: &App, q: Q<'_, R>, suite: Option<&Suite>, job: job::Model, always: bool) -> Res<Runs> {
     let own = lines(app, q, &job).await?;
-    let is_bad = own.iter().any(|l| l.answers.iter().any(|a| [DISPROVED, NOT_VALID].contains(a)));
+    let is_bad = own.iter().any(|l| l.broken.is_some() || l.answers.iter().any(|a| [DISPROVED, NOT_VALID].contains(a)));
     let id = job.id;
     let same: Vec<i32> = suite.map(|s| s.runs.iter().take_while(|r| r.id != id).map(|r| r.id).collect()).unwrap_or_default();
     let mut ret = Runs { list: vec![(job, own)], later: vec![] };
     if let Some(suite) = suite.filter(|_| is_bad || always) {
         let place = suite.runs.iter().position(|r| r.id == id).unwrap_or(0);
         let older: HashSet<i32> = suite.runs[place..].iter().map(|r| r.id).filter(|r| *r != id).collect();
-        for id in suite.full().into_iter().filter(|id| older.contains(id)).take(HISTORY - 1) {
+        for id in suite.main().into_iter().filter(|id| older.contains(id)).take(HISTORY - 1) {
             let job = load(q, id).await?;
             let own = lines(app, q, &job).await?;
             ret.list.push((job, own));
         }
         // A new run of the same version tells how big the noise was
-        for id in suite.full().into_iter().filter(|id| same.contains(id)).rev().take(LATER) {
+        for id in suite.main().into_iter().filter(|id| same.contains(id)).rev().take(LATER) {
             let job = load(q, id).await?;
             if is_same_product(&job, &ret.list[0].0) {
                 let own = lines(app, q, &job).await?;
@@ -777,7 +968,7 @@ pub async fn list_json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, page: 
     let mut ret = vec![];
     for suite in found.iter().skip(page.saturating_sub(1).saturating_mul(PER_PAGE)).take(PER_PAGE) {
         let mut row = suite.json(&projects);
-        if let (J::Dict(row), Some(id)) = (&mut row, suite.full().first()) {
+        if let (J::Dict(row), Some(id)) = (&mut row, suite.main().first()) {
             let runs = runs_of(app, q, Some(suite), load(q, *id).await?, true).await?;
             row.set("report", Report::new(q, &runs).await?.json());
             row.set("job", job_json(&runs.list[0].0));
@@ -808,18 +999,18 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
     let other = |s: &Suite| {
         obj! {
             "id" => s.id(), "profile" => s.profile.clone(), "host" => &s.host, "about" => &s.about, "runs" => s.runs.len() as i64,
-            "job" => s.full().first().copied(),
+            "job" => s.main().first().copied(),
         }
     };
     ret.set("others", J::List(others.iter().map(other).collect()));
-    let full = suite.full();
+    let main = suite.main();
     let mut list = vec![];
     for run in suite.runs.iter().take(RUNS) {
         let J::Dict(mut row) = job_json(&load(q, run.id).await?) else { continue };
-        row.set("full", full.contains(&run.id));
+        row.set("main", main.contains(&run.id));
         list.push(J::Dict(row));
     }
-    let Some(id) = full.first() else {
+    let Some(id) = main.first() else {
         ret.set("history", J::List(list));
         return Ok(J::Dict(ret));
     };
@@ -828,7 +1019,7 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
     for ((job, own), noise) in runs.list.iter().zip(&report.noise) {
         let answers: Vec<Answers> = own.iter().map(|l| noise.judge(l)).collect();
         if let Some(J::Dict(row)) = list.iter_mut().find(|r| r.get("id").as_int() == Some(job.id.into())) {
-            row.set("strip", Report::strip(&answers));
+            row.set("strip", Report::job_strip(own, &answers));
             row.set("noise", noise.json());
         }
     }
@@ -893,6 +1084,30 @@ mod tests {
         assert_eq!(worst(b"peum".iter().copied()), UNSURE);
         assert_eq!(worst(b"epm".iter().copied()), PROVED);
         assert_eq!(worst([].into_iter()), NONE);
+    }
+
+    #[test]
+    fn where_it_stops_to_scale() {
+        let at = |rates: &[(i64, f64)]| stops_at(rates).map(|(n, gain)| (rates[n].0, (gain * 100.0).round() / 100.0));
+        assert_eq!(at(&[(1, 180.0), (8, 869.0), (64, 988.0)]), Some((8, 1.14)));
+        assert_eq!(at(&[(1, 7833.0), (8, 31403.0), (64, 61605.0)]), None);
+        // It falls after its best, and it has never scaled
+        assert_eq!(at(&[(1, 100.0), (8, 500.0), (16, 510.0), (64, 300.0)]), Some((8, 0.6)));
+        assert_eq!(at(&[(1, 100.0), (8, 90.0)]), Some((1, 0.9)));
+        // One more worker says nothing, and neither does a result of zero
+        assert_eq!(at(&[(1, 100.0), (8, 800.0), (9, 810.0)]), None);
+        assert_eq!(at(&[(1, 0.0), (8, 0.0)]), None);
+        assert_eq!(at(&[]), None);
+    }
+
+    #[test]
+    fn names_of_tests() {
+        assert_eq!(
+            ["Create a task, rate", "Create a task, latency", "Create, fast"].map(operation),
+            ["Create a task", "Create a task", "Create, fast"]
+        );
+        assert!(["tasks/sec", "MB/s", "requests per second", "RPS"].iter().all(|m| is_rate(m)));
+        assert!(["ms, p95", "connections", "%", ""].iter().all(|m| !is_rate(m)));
     }
 
     #[test]
