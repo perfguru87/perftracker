@@ -10,3 +10,5 @@
 
 - Read [design/ui-styles.md](design/ui-styles.md) before you add or change anything in `static/js/pt_new.js` or `static/css/pt_new.css`:
   the colors, the ready classes, the badges, and how popups (tooltips) are made
+- The guide for newcomers is `crates/perftracker-gear/templates/guide.html`. When you change what it explains (checks, expectations, profiles,
+  the page of a job, the tools of MCP), change it too, in very simple English

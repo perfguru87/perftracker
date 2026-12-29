@@ -29,6 +29,8 @@ Version 1.0.0-alpha.21 (current):
 - export of a job as one file with its results, logs, output, metrics and Grafana dashboards, and import of it on another PerfTracker
 - download of jobs, comparisons and regressions as Excel files
 - REST API to read the results and to edit, delete and restore jobs and comparisons
+- MCP server for AI assistants, with all of the REST API
+- a guide for newcomers, with examples of code and charts: the button `?` in the right top corner of each page
 - admin panel, login via Active Directory
 - links to Grafana, with the dashboards that the test suites upload
 - ...
@@ -577,14 +579,26 @@ a deleted job or comparison.
 ### MCP, for AI assistants
 
 The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp` (Streamable HTTP), so an assistant can
-find jobs, compare results, read the output of a job, and pause, resume or stop it. For example, in Claude Code:
+find jobs, compare results, read the verdicts and the output of a job, and pause, resume or stop it. For example, in Claude Code:
 
 ```
-claude mcp add --transport http perftracker http://localhost:8080/mcp
+claude mcp add --transport http perftracker http://localhost:8033/mcp
 ```
+
+The guide of the site (the button `?`) has the settings for other assistants, and the list of the tools. This repository has
+`.mcp.json`, `.cursor/mcp.json` and `.codex/config.toml` for the server on `localhost:8033`: an assistant that starts here finds
+it, and asks you before the first use.
+
+The usual questions have their own tools: `list_jobs`, `get_job_summary`, `get_verdicts`, `get_results`, `list_suites`,
+`get_job_load` and others. Everything else in the REST API is available with three more: `list_api` finds an address, `read_api`
+reads it, and `change_api` changes something. Only the login, and files with raw bytes, are not available.
+
+A program can also find the server without settings: `/.well-known/ai-catalog.json` has the address of its card,
+`/mcp/server-card`. Both are public, even when `allow_anonymous` is off, and have no data. The server supports the versions of
+the protocol from `2024-11-05` to `2026-07-28`.
 
 Reading works as in the REST API: without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`,
-`pause_job`, `resume_job`, `stop_job`) need a token. Add it to `static-authn-plugin` in `config/perftracker.yaml`:
+`pause_job`, `resume_job`, `stop_job`, `change_api`) need a token. Add it to `static-authn-plugin` in `config/perftracker.yaml`:
 
 ```yaml
 tokens:

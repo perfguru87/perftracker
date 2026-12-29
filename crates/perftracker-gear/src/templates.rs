@@ -54,6 +54,7 @@ impl Templates {
         env.add_template("admin/message.html", include_str!("../templates/admin/message.html"))?;
         env.add_template("_nav.html", include_str!("../templates/_nav.html"))?;
         env.add_template("404.html", include_str!("../templates/404.html"))?;
+        env.add_template("guide.html", include_str!("../templates/guide.html"))?;
         env.add_template("page.html", include_str!("../templates/page.html"))?;
         env.add_template("regression_all.html", include_str!("../templates/regression_all.html"))?;
         env.add_template("regression_id.html", include_str!("../templates/regression_id.html"))?;

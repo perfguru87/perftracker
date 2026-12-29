@@ -32,6 +32,7 @@
       </div>
     </details>
     {% endif %}
+    <a class="ptn-help" href="/{{ project.id|default(0) }}/guide/" title="Guide: how PerfTracker works" aria-label="Guide: how PerfTracker works" {% if page_name == 'Guide' %}aria-current="page"{% endif %}>?</a>
   </div>
 </header>
 <script>
