@@ -279,11 +279,11 @@ pub struct Flavour {
     grafana: Vec<String>,
     /// What the latest test of each job expects
     pub expected: Vec<Expected>,
-    /// How to draw the chart, see `charts::style`: of the latest test that says it
+    /// How to draw the chart, see `contract::Style`: of the latest test that says it
     style: Option<sea_orm::JsonValue>,
     /// The number of workers, threads, etc. of this line
     pub number: i64,
-    /// What the latest test of each job expects from the lines with more workers, see `growth::parse_speedup`
+    /// What the latest test of each job expects from the lines with more workers, see `contract::Speedup`
     speedup: Vec<Option<sea_orm::JsonValue>>,
     /// The numbers that the suite expects from this line in each job
     pub rules: Vec<Rules>,

@@ -1,7 +1,6 @@
 //! The types of the Global Type System: what a suite uploads, and the words of the domain: verdicts, checks, measures, decisions.
 //!
-//! The schemas are made from the types of Rust in `contract.rs`. Only `HAND_WRITTEN` are files: the outer objects of an upload,
-//! which have no type of Rust yet. `schemas` has a copy of all types, and `instances.json` with all values of the fixed lists, for
+//! The schemas are made from the types of Rust in `contract.rs` and `job_upload.rs`. `schemas` has a copy of all types, and `instances.json` with all values of the fixed lists, for
 //! the other languages. They go to the registry of the types, and `/api/v1.0/schema/` gives them to the suites.
 //!
 //! - Our own types have the vendor `pt`. `cf` belongs to Constructor Fabric. `registration_policy` in the config allows ours.
@@ -9,47 +8,55 @@
 //!   must accept all that the old one did, or the server does not start: then make `v2~`.
 //! - An instance can't belong to a type with the version 0, so the fixed lists have the version 1.
 //! - The registry refuses `if` in a type with a parent, because it can't compare the two. `anyOf` says the same.
-//! - The parsers of the outer objects also take what the old suites send, for example a number in a text. Their schemas do not
-//!   describe that, the tests compare both.
+//! - The server also takes what the old suites send, for example a number in a text, see `job_upload.rs`. The schemas do not
+//!   describe that.
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 use toolkit::gts_publication::GtsPublicationInputs;
 use types_registry_sdk::GtsId;
 
 use crate::contract::{
-    self, CheckType, Contract, DecisionType, Expected, LoadExpectation, Manifest, MeasureType, Profile, TestRules, VerdictType,
+    self, CheckType, Contract, DecisionType, Expectation, Expected, LoadExpectation, Manifest, MeasureType, Profile, TestRules, VerdictType,
 };
+use crate::job_upload::{JobUpload, TestUpload};
 use crate::obj;
 use crate::py::J;
 
-const URI: &str = "gts://";
-
-const HAND_WRITTEN: [&str; 3] =
-    [include_str!("../schemas/expectation.json"), include_str!("../schemas/job.json"), include_str!("../schemas/test.json")];
+pub const URI: &str = "gts://";
 
 /// The names of the files and the schemas that are made from the types of Rust
 fn generated() -> Vec<(&'static str, Value)> {
     vec![
         ("check", schema_of::<CheckType>()),
         ("decision", schema_of::<DecisionType>()),
+        ("expectation", schema_of::<Expectation>()),
         ("expectation_growth", schema_of::<Expected>()),
         ("expectation_load", schema_of::<LoadExpectation>()),
         ("expectation_rules", schema_of::<TestRules>()),
+        ("job", schema_of::<JobUpload>()),
         ("job_export", schema_of::<Manifest>()),
         ("measure", schema_of::<MeasureType>()),
         ("profile", schema_of::<Profile>()),
+        ("test", schema_of::<TestUpload>()),
         ("verdict", schema_of::<VerdictType>()),
     ]
 }
 
-/// `double` and `int64` are names of Rust, not formats of JSON Schema
+/// `double`, `int64` and others are names of Rust, not formats of JSON Schema
 fn without_formats(value: &mut Value) {
     if let Value::Object(fields) = value {
-        if fields.contains_key("type") && fields.get("format").is_some_and(|f| ["double", "int64", "uint"].iter().any(|name| f == name)) {
-            fields.shift_remove("format");
+        if fields.contains_key("type")
+            && fields.get("format").is_some_and(|f| ["double", "int32", "int64", "uint", "uint8"].iter().any(|name| f == name))
+        {
+            // The type of the code has these limits
+            if fields.shift_remove("format").is_some_and(|f| f == "int32") {
+                fields.entry("minimum").or_insert(i32::MIN.into());
+                fields.entry("maximum").or_insert(i32::MAX.into());
+            }
         }
         fields.values_mut().for_each(without_formats);
     } else if let Value::Array(items) = value {
@@ -57,10 +64,20 @@ fn without_formats(value: &mut Value) {
     }
 }
 
-fn schema_of<T: Contract>() -> Value {
+fn body_of<T: JsonSchema>() -> Value {
     let settings = SchemaSettings::draft07().with(|s| s.inline_subschemas = true);
     let mut body = settings.into_generator().into_root_schema_for::<T>().to_value();
     without_formats(&mut body);
+    body
+}
+
+/// Checks what the server reads. It takes more forms of a time than the schema promises, so its own code reads the times
+pub fn reader<T: JsonSchema>() -> jsonschema::Validator {
+    jsonschema::options().should_validate_formats(false).build(&body_of::<T>()).expect("the schema of a type")
+}
+
+fn schema_of<T: Contract>() -> Value {
+    let mut body = body_of::<T>();
     let fields = body.as_object_mut().expect("the schema of a type");
     let mut ret = Map::new();
     ret.insert("$id".into(), format!("{URI}{}", T::ID).into());
@@ -79,8 +96,7 @@ fn schema_of<T: Contract>() -> Value {
 
 /// By the identifier
 static DOCUMENTS: LazyLock<BTreeMap<String, Value>> = LazyLock::new(|| {
-    let types = HAND_WRITTEN.iter().map(|text| serde_json::from_str::<Value>(text).expect("a schema"));
-    let types = types.chain(generated().into_iter().map(|(_, schema)| schema));
+    let types = generated().into_iter().map(|(_, schema)| schema);
     types.chain(contract::instances()).map(|d| (id_of(&d).to_owned(), d)).collect()
 });
 
@@ -165,7 +181,8 @@ pub fn bundle(id: &str) -> Option<Value> {
     Some(ret)
 }
 
-/// Checks the values of a type
+/// Checks the values of a type as another program does it
+#[cfg(test)]
 pub fn validator(id: &str) -> Option<jsonschema::Validator> {
     jsonschema::options().should_validate_formats(true).build(&bundle(id)?).ok()
 }
@@ -189,7 +206,7 @@ mod tests {
     #[test]
     fn files() {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas");
-        let mut names: BTreeSet<String> = ["expectation", "job", "test"].map(|n| format!("{n}.json")).into();
+        let mut names = BTreeSet::new();
         for (name, value) in generated().into_iter().chain([("instances", contract::instances().into())]) {
             let (name, text) = (format!("{name}.json"), serde_json::to_string_pretty(&value).unwrap() + "\n");
             if std::env::var_os("UPDATE_SCHEMAS").is_some() {

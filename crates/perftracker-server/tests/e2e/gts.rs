@@ -161,6 +161,36 @@ fn responses() {
     }
 }
 
+/// The parts of a job and of a test that have no own type: a downloaded job has them as they were uploaded, with all fields
+#[test]
+fn parts() {
+    let t = T::new();
+    let noise = json!({"quiet": true, "wait": 5.0, "after": "write", "limit": {"cpu": 0.5, "disk": 1.0}, "samples": [[0, 1, 2.5]]});
+    let test = json!({"noise": noise, "style": {"line": "dotted", "shading_transparency": 50}, "speedup": {"8": 4, "64": 12.5}});
+    let volume = json!({"at": "2024-04-30T10:00:00+00:00", "values": [{"name": "Tasks", "value": 5, "unit": ""}, {"name": "Size", "value": "1.5", "unit": "GB"}]});
+    let planned = json!([{"tag": "read", "group": "", "categories": ["1"]}]);
+    let node = json!({"uuid": uuid(), "name": "host", "version": "1", "ip": "::1", "hostname": "h", "params": "p", "cpus": 8, "cpus_topology": "t",
+                      "ram_mb": 5, "disk_gb": 6, "disk_iops": 7, "disk_mbps": 8, "links": "l", "software": {"PostgreSQL": "18"}});
+    let child = json!({"uuid": uuid(), "name": "vm", "children": [{"uuid": uuid(), "name": "container"}]});
+    let job = json!({"volume": volume, "planned_tests": planned, "env_charts": ["api", "cpu"], "dashboards": ["b", "a"],
+                     "env_nodes": [merge(node.clone(), json!({"node_type": "Host", "children": [child]}))],
+                     "tests": [merge(json!({"tag": "read", "scores": [1]}), test.clone())]});
+    t.upload(job.clone()).ok();
+    let saved = t.json(&format!("~/job/{}?as_json=1", t.one("SELECT id FROM perftracker_jobmodel")));
+    for name in ["volume", "planned_tests", "env_charts", "dashboards"] {
+        assert_eq!(saved[name], job[name], "{name}");
+    }
+    for (name, value) in test.as_object().unwrap() {
+        assert_eq!(saved["tests"][0][name], *value, "{name}");
+    }
+    let nodes = saved["env_nodes"].as_array().unwrap();
+    for (name, value) in node.as_object().unwrap() {
+        assert_eq!(nodes[0][name], *value, "{name}");
+    }
+    let tree: Vec<_> = nodes.iter().map(|n| (&n["name"], nodes.iter().find(|p| p["id"] == n["parent"]).map(|p| &p["name"]))).collect();
+    assert_eq!(tree, [(&json!("host"), None), (&json!("vm"), Some(&json!("host"))), (&json!("container"), Some(&json!("vm")))]);
+}
+
 /// A wrong upload says which test and which field is wrong, and how to write it. Nothing is saved
 #[test]
 fn errors() {

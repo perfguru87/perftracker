@@ -7,133 +7,72 @@ use toolkit_db::secure::DBRunner;
 use crate::app::App;
 use crate::db::{Q, Set, all_of};
 use crate::dbtypes::Uuid;
-use crate::drf::Validator;
 use crate::entity::env_node::{ActiveModel, Column, Entity, Model};
 use crate::entity::{env_node_type, host, hw_chassis};
-use crate::error::{Error, Res, suspicious};
-use crate::py::{self, Dict, J};
+use crate::error::Res;
+use crate::job_upload::NodeUpload;
+use crate::py::J;
 use crate::{artifact, hosts, obj};
 
-/// The names of the installed software of one node
-const MAX_SOFTWARE: usize = 32;
-const MAX_DEPTH: usize = 100;
-
-/// Makes a list of the tree, the parents go first. It takes the nodes apart: a copy of every level would need a lot of memory
-fn scan(mut own: Dict, parent: Option<Uuid>, depth: usize, out: &mut Vec<(Dict, Option<Uuid>)>) -> Res<()> {
-    let children = own.remove("children");
-    if !own.has("uuid") {
-        return suspicious(format!("'uuid' is not set in: {}", J::Dict(own).repr()));
-    }
-    let uuid = own.get("uuid").and_then(J::as_str).and_then(Uuid::try_parse);
-    out.push((own, parent));
-    let children = match children {
-        None => return Ok(()),
-        Some(J::List(l)) if depth < MAX_DEPTH => l,
-        Some(_) => return Err(Error::Value("'children' of a node must be a list".into())),
-    };
-    for child in children {
-        let J::Dict(child) = child else { return Err(Error::Value("a child of a node must be an object".into())) };
-        scan(child, uuid, depth + 1, out)?;
-    }
-    Ok(())
-}
-
-async fn node_type<R: DBRunner>(q: Q<'_, R>, name: &J) -> Res<Option<i32>> {
+async fn node_type<R: DBRunner>(q: Q<'_, R>, name: &str) -> Res<i32> {
     use env_node_type::{Column, Entity};
-    if name.is_null() {
-        return Ok(None);
+    if let Some(t) = q.first::<Entity>(all_of().add(Column::Name.eq(name)), Column::Id, Order::Asc).await? {
+        return Ok(t.id);
     }
-    let name = name.to_text();
-    if let Some(t) = q.first::<Entity>(all_of().add(Column::Name.eq(&name)), Column::Id, Order::Asc).await? {
-        return Ok(Some(t.id));
-    }
-    let am = env_node_type::ActiveModel { name: Set(name), css: Set(None), ..Default::default() };
-    Ok(Some(q.insert::<Entity>(am).await?.id))
+    let am = env_node_type::ActiveModel { name: Set(name.into()), css: Set(None), ..Default::default() };
+    Ok(q.insert::<Entity>(am).await?.id)
 }
 
-fn software(v: &mut Validator, data: &Dict) -> J {
-    let given = match data.get("software") {
-        None => return J::Dict(Dict::default()),
-        Some(J::Dict(d)) => d,
-        Some(J::Null) => {
-            v.error("software", "This field may not be null.", "null");
-            return J::Null;
-        }
-        Some(_) => {
-            v.error("software", "Expected a dictionary of items.", "not_a_dict");
-            return J::Null;
-        }
-    };
-    let mut ret = Dict::default();
-    for (name, value) in &given.0 {
-        match value {
-            J::Str(_) | J::Int(_) | J::Float(_)
-                if py::len(&value.to_text()) <= 128 && py::is_storable(&value.to_text()) && py::is_storable(name) =>
-            {
-                ret.set(name, value.to_text().trim());
-            }
-            _ => {
-                v.error("software", "a version must be a string of at most 128 characters", "invalid");
-                return J::Null;
-            }
-        }
+/// Makes a list of the tree, the parents go first
+fn flat(nodes: Vec<NodeUpload>, parent: Option<Uuid>, out: &mut Vec<(NodeUpload, Option<Uuid>)>) {
+    for mut node in nodes {
+        let (uuid, children) = (node.uuid, std::mem::take(&mut node.children));
+        out.push((node, parent));
+        flat(children, Some(uuid), out);
     }
-    if ret.0.len() > MAX_SOFTWARE || ret.0.iter().any(|(name, _)| py::len(name) > 128) {
-        v.error("software", &format!("at most {MAX_SOFTWARE} names of at most 128 characters"), "invalid");
-    }
-    J::Dict(ret)
 }
 
 /// Replaces the nodes of the job. An upload without nodes keeps the old ones
-pub async fn replace<R: DBRunner>(q: Q<'_, R>, job: i32, tree: Vec<Dict>) -> Res<()> {
+pub async fn replace<R: DBRunner>(q: Q<'_, R>, job: i32, tree: Vec<NodeUpload>) -> Res<()> {
     let mut nodes = vec![];
-    for node in tree {
-        scan(node, None, 0, &mut nodes)?;
-    }
+    flat(tree, None, &mut nodes);
     if nodes.is_empty() {
         return Ok(());
     }
     q.delete::<Entity>(all_of().add(Column::JobId.eq(job))).await?;
     let mut ids: HashMap<Uuid, i32> = HashMap::new();
-    for (data, parent) in nodes {
-        let type_id = match data.get("node_type") {
-            Some(name) => node_type(q, name).await?,
+    for (node, parent) in nodes {
+        let type_id = match &node.node_type {
+            Some(name) => Some(node_type(q, name).await?),
             None => None,
         };
-        let hw_node = match data.get("hw_uuid").and_then(J::as_str).and_then(Uuid::try_parse) {
+        let hw_node = match node.hw_uuid {
             Some(uuid) => hosts::by_hw_uuid(q, uuid).await?.map(|h| h.id),
             None => None,
         };
-        let mut v = Validator::new(&data);
-        let software = software(&mut v, &data);
-        let name = v.required("name", 128);
-        let uuid = v.uuid("uuid").unwrap_or_default();
         let am = ActiveModel {
-            name: Set(name),
-            uuid: Set(uuid),
-            version: Set(v.optional("version", 128).unwrap_or_default()),
+            name: Set(node.name),
+            uuid: Set(node.uuid),
+            version: Set(node.version),
             node_type_id: Set(type_id),
-            ip: Set(v.optional("ip", 32).unwrap_or_default()),
-            hostname: Set(v.optional("hostname", 256).unwrap_or_default()),
-            params: Set(v.nullable("params", 512)),
-            cpus: Set(v.int("cpus")),
-            cpus_topology: Set(v.nullable("cpus_topology", 128)),
-            ram_mb: Set(v.int("ram_mb")),
-            disk_gb: Set(v.int("disk_gb")),
-            disk_iops: Set(v.int("disk_iops")),
-            disk_mbps: Set(v.int("disk_mbps")),
-            links: Set(v.optional("links", 512).unwrap_or_default()),
-            software: Set((&software).into()),
+            ip: Set(node.ip),
+            hostname: Set(node.hostname),
+            params: Set(node.params),
+            cpus: Set(node.cpus),
+            cpus_topology: Set(node.cpus_topology),
+            ram_mb: Set(node.ram_mb),
+            disk_gb: Set(node.disk_gb),
+            disk_iops: Set(node.disk_iops),
+            disk_mbps: Set(node.disk_mbps),
+            links: Set(node.links),
+            software: Set((&node.software).into()),
             parent_id: Set(parent.and_then(|p| ids.get(&p)).copied()),
             hw_chassis_id: Set(None),
             hw_node_id: Set(hw_node),
             job_id: Set(job),
             ..Default::default()
         };
-        if let Err(e) = v.finish() {
-            return suspicious(format!("{e}, original json: {}", J::Dict(data).repr()));
-        }
-        ids.insert(uuid, q.insert::<Entity>(am).await?.id);
+        ids.insert(node.uuid, q.insert::<Entity>(am).await?.id);
     }
     Ok(())
 }

@@ -10,14 +10,10 @@
 //! CPU cores and the bytes per second of the disk. `quiet` is null if it was not measured.
 use serde_json::Value;
 
-use crate::contract::{self, Dimension, Reasons, TestRules, Upload};
-use crate::error::{Res, suspicious};
-use crate::obj;
-use crate::py::{self, Dict, J};
+use crate::contract::{self, Dimension, Noise, Reasons, TestRules};
+use crate::error::Res;
+use crate::py::J;
 
-const MAX_NUMBER: f64 = 1e12;
-const MAX_SAMPLES: usize = 200;
-const MAX_TAG: usize = 512;
 /// In % of the requests, if the suite does not say it
 pub const ERRORS_ALLOWED: f64 = 0.01;
 /// The rules of one test, from the database
@@ -66,85 +62,24 @@ impl Rules {
     }
 }
 
-fn number(value: &J, least: f64, most: f64) -> Option<f64> {
-    if !matches!(value, J::Int(_) | J::Float(_)) {
-        return None;
-    }
-    Some(py::number(value)).filter(|n| (least..=most).contains(n))
-}
-
-fn only(tag: &str, name: &str, data: &Dict, known: &[&str]) -> Res<()> {
-    match data.0.iter().find(|(k, _)| !known.contains(&k.as_str())) {
-        Some((key, _)) => suspicious(format!("{tag}: '{name}' can't have '{key}', it can have: {}", known.join(", "))),
-        None => Ok(()),
-    }
-}
-
-fn dict<'a>(tag: &str, name: &str, value: &'a J) -> Res<&'a Dict> {
-    match value {
-        J::Dict(d) => Ok(d),
-        _ => suspicious(format!("{tag}: '{name}' must be an object")),
-    }
-}
-
 /// The checked `rules` of a test. None if there are no rules
-pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<J>> {
+pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<TestRules>> {
     let rules: TestRules = match value {
         None | Some(J::Null) => return Ok(None),
         Some(value) => contract::read(&format!("{tag}: 'rules'"), value)?,
     };
-    Ok((rules != TestRules::default()).then(|| rules.json()))
+    Ok((rules != TestRules::default()).then_some(rules))
 }
 
 /// The checked `noise` of a test
-pub fn parse_noise(tag: &str, value: Option<&J>) -> Res<Option<J>> {
-    let value = match value {
-        None | Some(J::Null) => return Ok(None),
-        Some(value) => value,
-    };
-    let data = dict(tag, "noise", value)?;
-    only(tag, "noise", data, &["quiet", "wait", "after", "limit", "samples"])?;
-    let quiet = match value.get("quiet") {
-        J::Null => None,
-        J::Bool(quiet) => Some(*quiet),
-        _ => return suspicious(format!("{tag}: 'quiet' of the noise must be true, false or null")),
-    };
-    let wait = match value.get("wait") {
-        J::Null => None,
-        wait => match number(wait, 0.0, MAX_NUMBER) {
-            Some(wait) => Some(wait),
-            None => return suspicious(format!("{tag}: 'wait' of the noise must be a number of seconds")),
-        },
-    };
-    let after = match value.get("after") {
-        J::Null => "",
-        J::Str(after) if after.chars().count() <= MAX_TAG => after,
-        _ => return suspicious(format!("{tag}: 'after' of the noise must be the name of the test before")),
-    };
-    let limit = value.get("limit");
-    let of_limit = |name: &str| number(limit.get(name), 0.0, f64::MAX);
-    let limit = match limit {
-        J::Null => J::Null,
-        J::Dict(_) if of_limit("cpu").is_some() && of_limit("disk").is_some() => {
-            obj! {"cpu" => of_limit("cpu"), "disk" => of_limit("disk")}
-        }
-        _ => return suspicious(format!("{tag}: 'limit' of the noise must be like {{'cpu': 0.3, 'disk': 5000000}}")),
-    };
-    let samples = match value.get("samples") {
-        J::Null => vec![],
-        J::List(l) if l.len() <= MAX_SAMPLES => l.clone(),
-        _ => return suspicious(format!("{tag}: 'samples' of the noise must be a list of {MAX_SAMPLES} items or less")),
-    };
-    let is_sample = |s: &J| s.as_list().is_some_and(|l| l.len() == 3 && l.iter().all(|n| number(n, 0.0, f64::MAX).is_some()));
-    if !samples.iter().all(is_sample) {
-        return suspicious(format!("{tag}: a sample of the noise must be [seconds, CPU cores, bytes per second of the disk]"));
-    }
-    Ok(Some(obj! {"quiet" => quiet, "wait" => wait, "after" => after, "limit" => limit, "samples" => samples}))
+pub fn parse_noise(tag: &str, value: Option<&J>) -> Res<Option<Noise>> {
+    value.filter(|v| !v.is_null()).map(|v| contract::read(&format!("{tag}: 'noise'"), v)).transpose()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contract::Upload;
 
     fn j(text: &str) -> J {
         J::from(&serde_json::from_str::<Value>(text).unwrap())
@@ -191,7 +126,7 @@ mod tests {
     fn noise() {
         assert_eq!(parse_noise("t", None).unwrap(), None);
         let all = r#"{"quiet": false, "wait": 30, "after": "Create", "limit": {"cpu": 0.3, "disk": 6000000}, "samples": [[0, 1.5, 4e7]]}"#;
-        let short = parse_noise("t", Some(&j(r#"{"quiet": null}"#))).unwrap().unwrap();
+        let short = parse_noise("t", Some(&j(r#"{"quiet": null}"#))).unwrap().unwrap().json();
         assert_eq!(short, j(r#"{"quiet": null, "wait": null, "after": "", "limit": null, "samples": []}"#));
         assert!(parse_noise("t", Some(&j(all))).unwrap().is_some());
         for text in [
@@ -206,7 +141,7 @@ mod tests {
         ] {
             assert!(parse_noise("t", Some(&j(text))).is_err(), "{text}");
         }
-        let many = format!(r#"{{"samples": [{}]}}"#, vec!["[0, 0, 0]"; MAX_SAMPLES + 1].join(","));
+        let many = format!(r#"{{"samples": [{}]}}"#, vec!["[0, 0, 0]"; 201].join(","));
         assert!(parse_noise("t", Some(&j(&many))).is_err());
     }
 }

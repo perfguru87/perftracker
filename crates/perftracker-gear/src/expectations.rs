@@ -6,15 +6,15 @@
 //!
 //! A guard is about the test itself: the client, the environment. A test with a disproved guard is not valid: its result says
 //! nothing about the product.
-use crate::contract::{self, LoadExpectation, Upload, Verdict};
+use crate::contract::{self, LoadExpectation, Verdict};
 use crate::error::{Res, suspicious};
 use crate::obj;
 use crate::py::J;
 
-const MAX: usize = 50;
+pub const MAX: usize = 50;
 
 /// The checked `expectations` of a test, with all fields. None if the suite expects nothing
-pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<J>> {
+pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<Vec<LoadExpectation>>> {
     let list = match value {
         None | Some(J::Null) => return Ok(None),
         Some(J::List(list)) => list,
@@ -24,8 +24,8 @@ pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<J>> {
         return suspicious(format!("{tag}: 'expectations' can have {MAX} items or less"));
     }
     let name = format!("{tag}: 'expectations'");
-    let checked = list.iter().map(|item| Ok(contract::read::<LoadExpectation>(&name, item)?.json())).collect::<Res<Vec<_>>>()?;
-    Ok((!checked.is_empty()).then_some(J::List(checked)))
+    let checked = list.iter().map(|item| contract::read(&name, item)).collect::<Res<Vec<_>>>()?;
+    Ok((!checked.is_empty()).then_some(checked))
 }
 
 /// What the expectations of some tests say together
@@ -93,6 +93,10 @@ pub fn failed_guards(expectations: Option<&serde_json::Value>) -> Vec<String> {
 mod tests {
     use super::*;
 
+    fn json(list: &[LoadExpectation]) -> J {
+        J::from(&serde_json::to_value(list).unwrap())
+    }
+
     const PROVED: &str = Verdict::Proved.word().code;
     const DISPROVED: &str = Verdict::Disproved.word().code;
     const NOT_MEASURED: &str = Verdict::NotMeasured.word().code;
@@ -109,9 +113,9 @@ mod tests {
         // The fields that are not given get their defaults
         let short = parse("t", Some(&j(r#"[{"what": " CPU: client ", "op": "<", "bound": 70}]"#))).unwrap().unwrap();
         let all = r#"[{"what": "CPU: client", "op": "<", "bound": 70, "unit": "", "because": "", "guard": false, "value": null, "verdict": "not_measured"}]"#;
-        assert_eq!(short, j(all));
+        assert_eq!(json(&short), j(all));
         let full = r#"[{"what": "Cache: cache hits", "op": ">=", "bound": 99.5, "unit": "%", "because": "it fits the memory", "guard": true, "value": 99, "verdict": "disproved"}]"#;
-        assert_eq!(parse("t", Some(&j(full))).unwrap().unwrap(), j(full));
+        assert_eq!(json(&parse("t", Some(&j(full))).unwrap().unwrap()), j(full));
     }
 
     #[test]

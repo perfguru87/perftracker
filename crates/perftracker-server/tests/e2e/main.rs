@@ -25,4 +25,5 @@ mod runner;
 mod status;
 mod suites;
 mod tenants;
+mod uploads;
 mod usage;

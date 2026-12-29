@@ -565,6 +565,9 @@ fn a_file_of_an_older_version() {
     eq!(t.count("artifactmetamodel"), 1);
     let job = done["job"].as_i64().unwrap();
     let sent: Value = serde_json::from_str(&entry(file, "job.json")).unwrap();
+    let schema = crate::gts::validator(&t, "job.v0~");
+    let exported = export(&t, job, json!({}));
+    crate::gts::check(&schema, &serde_json::from_str(&entry(&exported, "job.json")).unwrap());
     let now = t.json(&format!("~/job/{job}?as_json=1"));
     eq!(now["env_profile"], sent["env_profile"]);
     for (now, sent) in now["tests"].as_array().unwrap().iter().zip(sent["tests"].as_array().unwrap()) {

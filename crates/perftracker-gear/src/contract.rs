@@ -27,8 +27,8 @@ pub trait Contract: JsonSchema {
     const PARENT: Option<&'static str> = None;
 }
 
-/// A type that a suite uploads
-pub trait Upload: Contract + Serialize + DeserializeOwned {
+/// A type that a suite uploads, or a part of one
+pub trait Upload: JsonSchema + Serialize + DeserializeOwned {
     /// For the text of an error
     const EXAMPLE: &'static str;
     fn validator() -> &'static Validator;
@@ -39,19 +39,35 @@ pub trait Upload: Contract + Serialize + DeserializeOwned {
 }
 
 macro_rules! upload {
+    // It has no own type in the registry: the type around it describes it
+    ($name:ident, $example:expr) => {
+        impl Upload for $name {
+            const EXAMPLE: &'static str = $example;
+            fn validator() -> &'static Validator {
+                static VALIDATOR: std::sync::LazyLock<Validator> = std::sync::LazyLock::new(gts::reader::<$name>);
+                &VALIDATOR
+            }
+        }
+    };
     ($name:ident, $id:expr, $parent:expr, $example:expr) => {
         impl Contract for $name {
             const ID: &'static str = $id;
             const PARENT: Option<&'static str> = $parent;
         }
-        impl Upload for $name {
-            const EXAMPLE: &'static str = $example;
-            fn validator() -> &'static Validator {
-                static VALIDATOR: std::sync::LazyLock<Validator> = std::sync::LazyLock::new(|| gts::validator($id).expect($id));
-                &VALIDATOR
-            }
-        }
+        upload!($name, $example);
     };
+}
+
+/// A type that another one refers to
+pub struct Link<T>(std::marker::PhantomData<T>);
+
+impl<T: Contract> JsonSchema for Link<T> {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        T::ID.into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({"$ref": format!("{}{}", gts::URI, T::ID)})
+    }
 }
 
 /// A JSON has no such numbers, but the parser of the uploads takes them as Python does. They would become null
@@ -64,12 +80,25 @@ fn is_finite(value: &J) -> bool {
     }
 }
 
+/// Not every text can be in the database
+fn is_storable(value: &J) -> bool {
+    match value {
+        J::Str(s) => py::is_storable(s),
+        J::List(l) => l.iter().all(is_storable),
+        J::Dict(d) => d.0.iter().all(|(k, v)| py::is_storable(k) && is_storable(v)),
+        _ => true,
+    }
+}
+
 /// Checks the value with the schema of the type. `name` is what the upload calls it: "MyTest: 'rules'"
 pub fn read<T: Upload>(name: &str, value: &J) -> Res<T> {
     const MAX_ERROR: usize = 300;
     let wrong = |what: &str| suspicious(format!("{name}: {}. It must be like {}", py::cut(what, MAX_ERROR), T::EXAMPLE));
     if !is_finite(value) {
         return wrong("infinity and NaN are not allowed");
+    }
+    if !is_storable(value) {
+        return wrong("it has characters that can't be stored");
     }
     let value = Value::from(value);
     if let Err(e) = T::validator().validate(&value) {
@@ -78,6 +107,11 @@ pub fn read<T: Upload>(name: &str, value: &J) -> Res<T> {
         return wrong(&if at.is_empty() { e.to_string() } else { format!("'{at}': {e}") });
     }
     T::deserialize(&value).or_else(|e| wrong(&e.to_string()))
+}
+
+/// For a column of the database
+pub fn column<T: Serialize>(value: &Option<T>) -> Res<Option<Value>> {
+    value.as_ref().map(serde_json::to_value).transpose().map_err(|e| crate::error::Error::Value(e.to_string()))
 }
 
 /// What `read()` has checked before, from the database. Nothing if somebody has changed it by hand to something else
@@ -93,6 +127,11 @@ pub fn stored_list<T: Upload>(value: Option<&Value>) -> impl Iterator<Item = T> 
 /// null is the same as no field
 fn or_default<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Result<T, D::Error> {
     Ok(Option::deserialize(d)?.unwrap_or_default())
+}
+
+/// 50.0 is an integer in JSON Schema. The schema has checked the limits
+fn whole<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?.map(|n| n as u8))
 }
 
 /// A text without the spaces around it
@@ -291,7 +330,16 @@ pub struct Profile {
 }
 upload!(Profile, "gts.pt.perftracker.core.profile.v0~", None, "{'name': 'small', 'about': '2 vCPU and 8 GB'}");
 
-const EXPECTATION: Option<&str> = Some("gts.pt.perftracker.core.expectation.v0~");
+/// What a suite expects from a test. The derived types say how it is written
+#[derive(JsonSchema)]
+#[schemars(title = "Expectation")]
+pub struct Expectation {}
+
+impl Contract for Expectation {
+    const ID: &'static str = "gts.pt.perftracker.core.expectation.v0~";
+}
+
+const EXPECTATION: Option<&str> = Some(Expectation::ID);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum Op {
@@ -491,6 +539,148 @@ upload!(
      'errors_allowed': 0.01, 'dimension': 'workers', 'because': {'slower': 'the index gets deeper'}}, all of them are optional"
 );
 
+/// How many times better than one worker so many of them must be: {"8": 4}
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "maxProperties" = 100,
+    "propertyNames" = json!({"pattern": "^([2-9]|[1-9][0-9]{1,8})$"}),
+    "additionalProperties" = json!({"type": "number", "exclusiveMinimum": 0, "maximum": 1_000_000})
+))]
+pub struct Speedup(pub BTreeMap<String, Number>);
+upload!(Speedup, "{'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker");
+
+/// The load that is still quiet
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct QuietLimit {
+    /// In cores
+    #[schemars(range(min = 0))]
+    pub cpu: f64,
+    /// In bytes per second
+    #[schemars(range(min = 0))]
+    pub disk: f64,
+}
+
+/// What the environment did before the test
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Noise {
+    /// Null if it was not measured
+    #[serde(default)]
+    pub quiet: Option<bool>,
+    /// How long the suite has waited, in seconds
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 1e12))]
+    pub wait: Option<f64>,
+    /// The test before
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<String>", length(max = 512))]
+    pub after: String,
+    #[serde(default)]
+    pub limit: Option<QuietLimit>,
+    /// [seconds since the test before, CPU cores, bytes per second of the disk]
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Vec<[f64; 3]>>", length(max = 200), extend(
+        "items" = json!({"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 3, "maxItems": 3})
+    ))]
+    pub samples: Vec<[Number; 3]>,
+}
+upload!(
+    Noise,
+    "{'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, \
+     where a sample is [seconds, CPU cores, bytes per second of the disk]"
+);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Line {
+    Solid,
+    Dashed,
+    Dotted,
+}
+
+/// How the page draws the line. A newer client can send more fields, they are ignored
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Style {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<Line>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shading: Option<bool>,
+    // The page puts a color into a style, so nothing else is allowed
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = "^#[0-9a-fA-F]{6}$"))]
+    pub shading_color: Option<String>,
+    /// In %
+    #[serde(default, deserialize_with = "whole", skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0, max = 100))]
+    pub shading_transparency: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = "^#[0-9a-fA-F]{6}$"))]
+    pub background: Option<String>,
+    /// In %
+    #[serde(default, deserialize_with = "whole", skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0, max = 100))]
+    pub background_transparency: Option<u8>,
+}
+upload!(
+    Style,
+    "{'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Size {
+    Number(Number),
+    Text(
+        #[serde(deserialize_with = "text")]
+        #[schemars(length(max = 64), regex(pattern = r"\S"))]
+        String,
+    ),
+}
+
+/// A size
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct VolumeValue {
+    /// Of what
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 64), regex(pattern = r"\S"))]
+    pub name: String,
+    pub value: Size,
+    /// The unit
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 64))]
+    pub unit: String,
+}
+
+/// The size of the data in the product, as the suite has measured it
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Volume {
+    /// With a time zone, by default now
+    #[serde(default)]
+    #[schemars(extend("format" = "date-time"))]
+    pub at: Option<String>,
+    #[schemars(length(min = 1, max = 32))]
+    pub values: Vec<VolumeValue>,
+}
+upload!(
+    Volume,
+    "{'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+);
+
+/// The lines of a chart
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlannedTest {
+    /// The tag of the tests
+    #[schemars(length(min = 1))]
+    pub tag: String,
+    /// Their group
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<String>")]
+    pub group: String,
+    /// Their categories
+    pub categories: Vec<String>,
+}
+upload!(PlannedTest, "{'tag': 'Create an order, latency', 'group': 'orders', 'categories': ['1', '8']}");
+
 // Export ###
 
 /// metrics.native
@@ -612,6 +802,31 @@ mod tests {
         let rules: TestRules = same(json!({"slower": {"1000000": 130, "500000": 60.5}, "scaling": {"until": 8.0, "efficiency": 0.5},
             "connections": {"hold": 50000.0}, "errors_allowed": 0.0, "dimension": "workers", "because": {"slower": "the index gets deeper"}}));
         assert_eq!((rules.dimension, rules.slower.map(|s| s.len())), (Some(Dimension::Workers), Some(2)));
+    }
+
+    /// The same for the parts of a test and of a job
+    #[test]
+    fn stored_parts_before() {
+        same::<Speedup>(json!({"2": 1.5, "8": 4}));
+        same::<Noise>(json!({"quiet": null, "wait": null, "after": "", "limit": null, "samples": []}));
+        let noise: Noise =
+            same(json!({"quiet": true, "wait": 5.0, "after": " a ", "limit": {"cpu": 1.0, "disk": 2.5}, "samples": [[0, 1, 2.5]]}));
+        assert_eq!(noise.samples[0].each_ref().map(ToString::to_string), ["0", "1", "2.5"]);
+        same::<Style>(json!({"line": "dashed", "shading": false, "shading_color": "#1767AB", "shading_transparency": 0,
+            "background": "#000000", "background_transparency": 100}));
+        same::<Volume>(json!({"at": "2024-04-30T08:00:00+00:00", "values": [{"name": "Tasks", "value": 5, "unit": ""},
+            {"name": "Size", "value": 5.0, "unit": "GB"}, {"name": "Version", "value": "18", "unit": ""}]}));
+        same::<PlannedTest>(json!({"tag": " a ", "group": "", "categories": ["", " 1 "]}));
+    }
+
+    #[test]
+    fn whole_numbers() {
+        let style = |v: Value| read::<Style>("t", &j(json!({"shading_transparency": v}))).ok().map(|s| s.shading_transparency);
+        assert_eq!(
+            [json!(50.0), json!(0), json!(100), json!(null)].map(style),
+            [Some(Some(50)), Some(Some(0)), Some(Some(100)), Some(None)]
+        );
+        assert_eq!([json!(50.5), json!(-1), json!(101), json!(256), json!("5")].map(style), [None; 5]);
     }
 
     /// Somebody can change a row in the admin site. One wrong item does not hide the other ones

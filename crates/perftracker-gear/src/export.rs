@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! manifest.json          what is inside, and the descriptions of the files
-//! job.json               the results, the same as ?as_json=1 of the page of a job
+//! job.json               the results as a suite uploads them, see `job_upload.rs`, and some facts about the job
 //! logs/client/*          the logs of the load tool
 //! logs/server/*          the logs of the tested server
 //! output.jsonl           what the suite has printed: [number, stream, time, text] in each line
@@ -30,7 +30,7 @@ use crate::entity::artifact::{Column, Model as Artifact};
 use crate::entity::job::{Entity, Model};
 use crate::error::{Error, Res};
 use crate::limits::heavy;
-use crate::py::{self, J};
+use crate::py::{self, Dict, J};
 use crate::transfers::{Phase, Transfer};
 use crate::{artifact, dashboards, env_node, job, obj, output, test, usage, vm};
 
@@ -97,14 +97,28 @@ pub fn run_of(job: &Model) -> Option<vm::Run> {
     Some(vm::Run { name: usage::run_of(job)?, begin, end: end.max(begin + 1) })
 }
 
+/// The database has a list and an object as a text
+fn untext(from: &mut Dict, keys: &[&str]) {
+    for key in keys {
+        if let Some(value) = from.get(key).and_then(J::as_str).and_then(|text| py::loads(text.as_bytes()).ok()) {
+            from.set(key, value);
+        }
+    }
+}
+
 /// The results as any `PerfTracker` can import them
 async fn json_text<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<String> {
     let mut json = job::detailed_json(q, job).await?;
     if let Some(json) = json.as_dict_mut() {
         let nodes = env_node::of_jobs(q, &[job.id], false).await?.remove(&job.id).unwrap_or_default();
         json.set("env_nodes", env_node::upload_json(q, &nodes).await?);
+        untext(json, &["links"]);
+        if let Some(name) = json.get("project").map(|p| p.get("name").clone()) {
+            json.set("project_name", name);
+        }
         if let Some(J::List(mut tests)) = json.remove("tests") {
             for test in tests.iter_mut().filter_map(J::as_dict_mut) {
+                untext(test, &["scores", "deviations", "links", "attribs"]);
                 // A suite can send its own duration, in whole seconds. Any other one is the time between the begin and the end
                 let duration = test.get("duration").and_then(J::as_str).map(|d| py::seconds(&py::parse_interval(d)));
                 if let Some(seconds) = duration.filter(|d| *d > 0.0 && d.fract() == 0.0) {

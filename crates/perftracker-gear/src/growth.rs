@@ -6,13 +6,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::contract::{self, Expected};
-use crate::error::{Res, suspicious};
+use crate::error::Res;
 use crate::obj;
 use crate::py::{self, Dict, J};
 
-const MAX_SPEEDUP: f64 = 1_000_000.0;
-/// In `speedup` of a test
-const MAX_LINES: usize = 100;
 /// In %, for the shapes. A limit is exact by default
 const THRESHOLD: f64 = 20.0;
 /// In % of the results of a line. Fewer points than that can be out of the zone if the line comes back to it
@@ -433,28 +430,6 @@ pub fn stairs(zone: J, slower: &[(f64, f64)], less_better: bool, numbers: &[f64]
     ret.set("tolerated", tolerated);
     ret.set("slower", J::List(slower.iter().map(|(at, percent)| J::List(vec![(*at).into(), (*percent).into()])).collect()));
     J::Dict(ret)
-}
-
-/// `{"8": 4, "64": 12}`: the result with 8 workers must be at least 4 times better than with one, and with 64 workers 12 times
-pub fn parse_speedup(tag: &str, value: Option<&J>) -> Res<Option<J>> {
-    let data = match value {
-        None | Some(J::Null) => return Ok(None),
-        Some(J::Dict(data)) => data,
-        Some(_) => return suspicious(format!("{tag}: 'speedup' must be an object like {{'8': 4, '64': 12}}")),
-    };
-    let is_right = |(workers, times): &(String, J)| {
-        let digits = workers.len() < 10 && workers.bytes().all(|b| b.is_ascii_digit()) && !workers.starts_with('0');
-        digits && workers.parse::<u32>().is_ok_and(|n| n > 1) && matches!(times, J::Int(_) | J::Float(_)) && {
-            let times = py::number(times);
-            times > 0.0 && times <= MAX_SPEEDUP
-        }
-    };
-    if data.0.len() > MAX_LINES || !data.0.iter().all(is_right) {
-        return suspicious(format!(
-            "{tag}: 'speedup' must be like {{'8': 4, '64': 12}}: numbers of workers from 2, and how many times better than one worker"
-        ));
-    }
-    Ok((!data.0.is_empty()).then(|| J::Dict(data.clone())))
 }
 
 /// The points where a line is not `times` better than the line of one worker. A point without both results is fine

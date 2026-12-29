@@ -29,6 +29,7 @@ mod hosts;
 mod identity;
 mod import;
 mod job;
+mod job_upload;
 mod ldap;
 mod limits;
 mod locks;

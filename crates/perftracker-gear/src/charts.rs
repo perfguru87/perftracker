@@ -1,8 +1,6 @@
 //! How the pages draw the charts. A test suite gives a style to its tests. The settings of the pages are stronger than it: those
 //! of the user, then of the job, then of everybody. Without all of them, the page has its own defaults
-use std::sync::LazyLock;
 
-use regex::Regex;
 use sea_orm::{ColumnTrait, Condition, Order};
 use toolkit_db::secure::DBRunner;
 
@@ -12,10 +10,6 @@ use crate::error::{Res, suspicious};
 use crate::obj;
 use crate::py::{self, Dict, J};
 use crate::web::User;
-
-const LINES: [&str; 3] = ["solid", "dashed", "dotted"];
-/// The page puts it into a style, so nothing else is allowed
-static COLOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^#[0-9a-fA-F]{6}\z").expect("regex"));
 
 fn percent(v: &J) -> bool {
     matches!(v, J::Int(0..=100))
@@ -27,37 +21,6 @@ fn one_of(v: &J, words: &[&str]) -> bool {
 
 /// A field, its check, and what it must be
 type Field = (&'static str, fn(&J) -> bool, &'static str);
-
-const LINE: &str = "'solid', 'dashed' or 'dotted'";
-const COLOR_IS: &str = "a color like '#1767ab'";
-const PERCENT: &str = "a whole number from 0 to 100";
-const STYLE: [Field; 6] = [
-    ("line", |v| one_of(v, &LINES), LINE),
-    ("shading", |v| matches!(v, J::Bool(_)), "true or false"),
-    ("shading_color", |v| v.as_str().is_some_and(|v| COLOR.is_match(v)), COLOR_IS),
-    ("shading_transparency", percent, PERCENT),
-    ("background", |v| v.as_str().is_some_and(|v| COLOR.is_match(v)), COLOR_IS),
-    ("background_transparency", percent, PERCENT),
-];
-
-/// `style` of a test. None if the page decides everything. An unknown field is not an error: a newer client can have it, and
-/// its results are more important
-pub fn style(tag: &str, value: Option<&J>) -> Res<Option<J>> {
-    let data = match value {
-        None | Some(J::Null) => return Ok(None),
-        Some(J::Dict(data)) => data,
-        Some(_) => return suspicious(format!("{tag}: 'style' must be an object like {{'line': 'dashed', 'shading': false}}")),
-    };
-    let mut ret = Dict::default();
-    for (name, is_right, what) in STYLE {
-        match data.get(name) {
-            None | Some(J::Null) => {}
-            Some(v) if is_right(v) => ret.set(name, v.clone()),
-            Some(_) => return suspicious(format!("{tag}: '{name}' of 'style' must be {what}")),
-        }
-    }
-    Ok((!ret.0.is_empty()).then_some(J::Dict(ret)))
-}
 
 const IS_LINE: fn(&J) -> bool = |v| one_of(v, &["auto", "solid", "dashed", "dotted"]);
 const IS_SHADING: fn(&J) -> bool = |v| one_of(v, &["auto", "show", "hide"]);

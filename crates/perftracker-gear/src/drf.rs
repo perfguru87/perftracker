@@ -7,7 +7,7 @@ use crate::dbtypes::Uuid;
 use crate::py::{self, Dict, J};
 
 pub struct Validator<'a> {
-    data: &'a Dict,
+    pub data: &'a Dict,
     errors: Vec<String>,
 }
 

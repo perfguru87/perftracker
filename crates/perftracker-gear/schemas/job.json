@@ -6,109 +6,115 @@
   "type": "object",
   "properties": {
     "uuid": {
-      "description": "An upload with a known uuid replaces the job, or adds to it, see `append`",
       "type": "string",
-      "pattern": "^[0-9a-fA-F-]{32,36}$"
+      "description": "An upload with a known uuid replaces the job, or adds to it, see `append`",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
     },
     "project_name": {
-      "description": "The project must exist",
       "type": "string",
-      "minLength": 1
+      "description": "The project must exist",
+      "minLength": 1,
+      "not": {
+        "enum": [
+          "None",
+          "null"
+        ]
+      }
     },
     "job_title": {
-      "description": "The title",
       "type": [
         "string",
         "null"
       ],
+      "description": "The title",
       "maxLength": 512
     },
     "title": {
-      "description": "The title, if there is no `job_title`",
       "type": [
         "string",
         "null"
       ],
+      "description": "The title, if there is no `job_title`",
       "maxLength": 512
     },
     "cmdline": {
-      "description": "The command that repeats the run",
       "type": [
         "string",
         "null"
       ],
+      "description": "The command that repeats the run",
       "maxLength": 1024
     },
     "suite_name": {
-      "description": "The name of the suite",
       "type": [
         "string",
         "null"
       ],
+      "description": "The name of the suite",
       "maxLength": 128
     },
     "suite_ver": {
-      "description": "The version of the suite",
       "type": [
         "string",
         "null"
       ],
+      "description": "The version of the suite",
       "maxLength": 128
     },
     "author": {
-      "description": "Who has started it",
       "type": [
         "string",
         "null"
       ],
+      "description": "Who has started it",
       "maxLength": 128
     },
     "product_name": {
-      "description": "The tested product",
       "type": [
         "string",
         "null"
       ],
+      "description": "The tested product",
       "maxLength": 128
     },
     "product_ver": {
-      "description": "Its version",
       "type": [
         "string",
         "null"
       ],
+      "description": "Its version",
       "maxLength": 128
     },
     "begin": {
-      "description": "With a time zone",
       "type": "string",
+      "description": "With a time zone",
       "format": "date-time"
     },
     "end": {
-      "description": "With a time zone",
       "type": "string",
+      "description": "With a time zone",
       "format": "date-time"
     },
     "append": {
-      "description": "Add these tests to the ones that the job has",
       "type": [
         "boolean",
         "null"
-      ]
+      ],
+      "description": "Add these tests to the ones that the job has"
     },
     "is_edited": {
-      "description": "Only a person has changed the job, it was not run again",
       "type": [
         "boolean",
         "null"
-      ]
+      ],
+      "description": "Only a person has changed the job, it was not run again"
     },
     "regression_tag": {
-      "description": "The jobs with one tag make a regression",
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "description": "The jobs with one tag make a regression"
     },
     "links": {
       "description": "{\"name\": \"address\"}, or one address",
@@ -129,12 +135,12 @@
       ]
     },
     "env_charts": {
-      "description": "The charts of the environment on the page of the job",
       "type": [
         "array",
         "null"
       ],
       "items": {
+        "type": "string",
         "enum": [
           "cpu",
           "ram",
@@ -142,20 +148,266 @@
           "net",
           "api"
         ]
-      }
+      },
+      "description": "The charts of the environment on the page of the job"
     },
     "env_nodes": {
-      "description": "The computers, the virtual machines and the containers",
       "type": [
         "array",
         "null"
       ],
       "items": {
-        "$ref": "#/definitions/node"
-      }
+        "description": "A part of the environment",
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "node_type": {
+            "description": "'Host', 'KVM VM' and so on",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "ip": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "hostname": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "hw_uuid": {
+            "description": "The uuid of the host in the Test Infrastructure",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cpus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "cpus_topology": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "ram_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "disk_gb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "disk_iops": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "disk_mbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "links": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "software": {
+            "description": "{\"name\": \"version\"}",
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {
+              "maxLength": 128
+            },
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "maxLength": 128
+            }
+          },
+          "children": {
+            "description": "The nodes inside of it",
+            "type": "array",
+            "items": {
+              "description": "A node inside of another one. The deeper levels are the same, they are not described",
+              "type": "object",
+              "properties": {
+                "uuid": {
+                  "type": "string",
+                  "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "node_type": {
+                  "description": "'Host', 'KVM VM' and so on",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 64
+                },
+                "version": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "ip": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "hostname": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "params": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 512
+                },
+                "hw_uuid": {
+                  "description": "The uuid of the host in the Test Infrastructure",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "cpus": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "cpus_topology": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128
+                },
+                "ram_mb": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "disk_gb": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "disk_iops": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "disk_mbps": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "links": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "software": {
+                  "description": "{\"name\": \"version\"}",
+                  "type": "object",
+                  "maxProperties": 32,
+                  "propertyNames": {
+                    "maxLength": 128
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "maxLength": 128
+                  }
+                },
+                "children": {
+                  "description": "The nodes inside of it",
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              },
+              "required": [
+                "uuid",
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "uuid",
+          "name"
+        ]
+      },
+      "description": "The computers, the virtual machines and the containers"
     },
     "dashboards": {
-      "description": "The uids of its dashboards in Grafana",
       "type": [
         "array",
         "null"
@@ -164,105 +416,22 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]{1,40}$"
       },
+      "description": "The uids of its dashboards in Grafana",
       "maxItems": 20
     },
     "volume": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/volume"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "planned_tests": {
-      "description": "What the run is going to do, for its progress",
       "type": [
-        "array",
+        "object",
         "null"
       ],
-      "items": {
-        "description": "The lines of a chart",
-        "type": "object",
-        "properties": {
-          "tag": {
-            "description": "The tag of the tests",
-            "type": "string",
-            "minLength": 1
-          },
-          "group": {
-            "description": "Their group",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "categories": {
-            "description": "Their categories",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "tag",
-          "categories"
-        ]
-      }
-    },
-    "tests": {
-      "description": "The results",
-      "type": [
-        "array",
-        "null"
-      ],
-      "items": {
-        "$ref": "gts://gts.pt.perftracker.core.test.v0~"
-      }
-    }
-  },
-  "required": [
-    "project_name",
-    "begin",
-    "end"
-  ],
-  "anyOf": [
-    {
-      "required": [
-        "job_title"
-      ],
-      "properties": {
-        "job_title": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
-    {
-      "required": [
-        "title"
-      ],
-      "properties": {
-        "title": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    }
-  ],
-  "definitions": {
-    "volume": {
-      "description": "The size of the data in the product, as the suite has measured it",
-      "type": "object",
       "properties": {
         "at": {
-          "description": "With a time zone, by default now",
           "type": [
             "string",
             "null"
           ],
+          "description": "With a time zone, by default now",
+          "default": null,
           "format": "date-time"
         },
         "values": {
@@ -295,7 +464,8 @@
                   "string",
                   "null"
                 ],
-                "maxLength": 64
+                "maxLength": 64,
+                "default": ""
               }
             },
             "required": [
@@ -309,261 +479,96 @@
       },
       "required": [
         "values"
-      ]
+      ],
+      "description": "The size of the data in the product, as the suite has measured it"
     },
-    "node": {
-      "description": "A part of the environment",
-      "type": "object",
-      "properties": {
-        "uuid": {
-          "type": "string",
-          "pattern": "^[0-9a-fA-F-]{32,36}$"
-        },
-        "name": {
-          "type": "string",
-          "maxLength": 128,
-          "minLength": 1
-        },
-        "node_type": {
-          "description": "'Host', 'KVM VM' and so on",
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 64
-        },
-        "version": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 128
-        },
-        "ip": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 32
-        },
-        "hostname": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 256
-        },
-        "params": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 512
-        },
-        "hw_uuid": {
-          "description": "The uuid of the host in the Test Infrastructure",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "cpus": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "cpus_topology": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 128
-        },
-        "ram_mb": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "disk_gb": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "disk_iops": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "disk_mbps": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "links": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 512
-        },
-        "software": {
-          "description": "{\"name\": \"version\"}",
-          "type": "object",
-          "maxProperties": 32,
-          "propertyNames": {
-            "maxLength": 128
+    "planned_tests": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "description": "The lines of a chart",
+        "type": "object",
+        "properties": {
+          "tag": {
+            "description": "The tag of the tests",
+            "type": "string",
+            "minLength": 1
           },
-          "additionalProperties": {
+          "group": {
+            "description": "Their group",
             "type": [
               "string",
-              "number"
-            ]
-          }
-        },
-        "children": {
-          "description": "The nodes inside of it",
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/inner_node"
-          }
-        }
-      },
-      "required": [
-        "uuid",
-        "name"
-      ]
-    },
-    "inner_node": {
-      "description": "A node inside of another one. The registry of the types has no recursive schemas, so the deeper levels are not described: they are the same",
-      "type": "object",
-      "properties": {
-        "uuid": {
-          "type": "string",
-          "pattern": "^[0-9a-fA-F-]{32,36}$"
-        },
-        "name": {
-          "type": "string",
-          "maxLength": 128,
-          "minLength": 1
-        },
-        "node_type": {
-          "description": "'Host', 'KVM VM' and so on",
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 64
-        },
-        "version": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 128
-        },
-        "ip": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 32
-        },
-        "hostname": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 256
-        },
-        "params": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 512
-        },
-        "hw_uuid": {
-          "description": "The uuid of the host in the Test Infrastructure",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "cpus": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "cpus_topology": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 128
-        },
-        "ram_mb": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "disk_gb": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "disk_iops": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "disk_mbps": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "links": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "maxLength": 512
-        },
-        "software": {
-          "description": "{\"name\": \"version\"}",
-          "type": "object",
-          "maxProperties": 32,
-          "propertyNames": {
-            "maxLength": 128
+              "null"
+            ],
+            "default": ""
           },
-          "additionalProperties": {
-            "type": [
-              "string",
-              "number"
-            ]
+          "categories": {
+            "description": "Their categories",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
-        "children": {
-          "description": "The nodes inside of it",
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        }
+        "required": [
+          "tag",
+          "categories"
+        ]
       },
-      "required": [
-        "uuid",
-        "name"
-      ]
+      "description": "What the run is going to do, for its progress"
+    },
+    "tests": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "gts://gts.pt.perftracker.core.test.v0~"
+      },
+      "description": "The results"
     }
-  }
+  },
+  "required": [
+    "project_name",
+    "begin",
+    "end"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "job_title"
+      ],
+      "properties": {
+        "job_title": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "enum": [
+              "None",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "enum": [
+              "None",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

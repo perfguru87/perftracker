@@ -590,12 +590,14 @@ The formats of the uploads and the words of PerfTracker are types of the [Global
   level of a chart, the load, and the rules in numbers. `job_export.v0~` is `manifest.json` of an exported job.
 - `verdict.v1~`, `check.v1~`, `measure.v1~` and `decision.v1~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
 
-The version 0 means that a format can still change. Most of the types are types of Rust in `crates/perftracker-gear/src/contract.rs`: the server
-checks an upload with the schema of the type, reads it into the type, and writes the response from it. An import checks `manifest.json` in the same
-way. After a change there, `UPDATE_SCHEMAS=1 cargo test -p perftracker-gear --lib gts` writes the files in `crates/perftracker-gear/schemas`.
+The version 0 means that a format can still change. The types are types of Rust, a field is written only there: a job, its nodes and its tests in
+`crates/perftracker-gear/src/job_upload.rs`, the others in `contract.rs` next to it. The server reads an upload into the type, stores it and
+returns it. An import checks `manifest.json` in the same way. After a change there, `UPDATE_SCHEMAS=1 cargo test -p perftracker-gear --lib gts`
+writes the files in `crates/perftracker-gear/schemas` for other languages.
 
-Only `job.v0~`, `test.v0~` and `expectation.v0~` are still written by hand, in the same folder. The parser of a job and a test also takes what the old
-suites send, for example a number in a text, so change it together with the schema.
+The outer fields of a job, a node and a test can also be as the old suites send them, for example a number in a text. The schemas do not describe
+that. `crates/perftracker-server/tests/e2e/uploads.json` has all such forms and what the server does with them. After a change that is meant to
+change it, `UPDATE_UPLOADS=1 cargo test -p perftracker-server uploads` writes the file.
 
 The vendor of these types is `pt`. `registration_policy` in `config/perftracker.yaml` allows it: a server with an own copy of this file needs it too.
 A `v1~` type can only accept more than before: the server does not start with a stricter one, so then make `v2~`.
