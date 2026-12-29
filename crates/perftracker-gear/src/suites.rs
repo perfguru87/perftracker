@@ -46,7 +46,7 @@ const DISPROVED: Verdict = Verdict::Disproved;
 const NOT_VALID: Verdict = Verdict::NotValid;
 const UNSURE: Verdict = Verdict::Unsure;
 const NOT_MEASURED: Verdict = Verdict::NotMeasured;
-const NONE: Verdict = Verdict::NoExpectation;
+const NONE: Verdict = Verdict::NoAnswer;
 
 /// So many last results tell how a line ends, and so many places are told
 const FEW: usize = 3;

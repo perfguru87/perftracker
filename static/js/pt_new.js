@@ -102,7 +102,7 @@ async function saveCfg(scope, settings, done) {
 const unpin = o => { if (has(o, 'workers')) S.wk = null; if (has(o, 'expected')) S.ex = null; };
 const GEAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.1a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 // What a card of the results preview can have, and the limits of the height of its chart, in pixels
-const CARD = [['show_change', 'First to last'], ['show_range', 'Range'], ['show_expected', 'Expected'], ['show_buttons', 'Buttons Bug, Expected, Rerun']], HEIGHT = [40, 600];
+const CARD = [['show_change', 'First to last'], ['show_range', 'Range'], ['show_expected', 'Expected'], ['show_buttons', 'Buttons Bug, Accept, Rerun']], HEIGHT = [40, 600];
 const LINE_OF = [['auto', 'Auto'], ['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']], SHADE_OF = [['auto', 'Auto'], ['show', 'Show'], ['hide', 'Hide']];
 const countOf = o => plural(Object.keys(o).length, 'setting');
 // The button to the right of the filter, and its panel. It stays open while the user tries the settings on the charts, and asks where to keep them
@@ -301,7 +301,7 @@ function cardBg(g, k) {
 }
 
 /* ================= Problems of the results ================= */
-const KIND = {bug: 'Bug', expected: 'Expected', rerun: 'Rerun'};
+const KIND = {bug: 'Bug', expected: 'Accept', rerun: 'Rerun'};
 const probsOf = (g, k) => P.filter(p => p.tests.some(t => t.group === g.grp && D.jobs.some(j => j.id === t.job) && (k === undefined ? g.fl.some(f => f.tag === t.tag) : g.fl[k].tag === t.tag)));
 const probChip = (p, full) => `<button class="prb" data-a="prob" data-x="${p.id}" title="${esc(p.title)}"><b class="k-${esc(p.kind)}">${KIND[p.kind]}</b><span>${full ? esc(p.title) : '#' + p.id}</span></button>`;
 const decide = (g, k) => { const p = probsOf(g, k); return Object.keys(KIND).map(x => `<button class="pill" data-a="mark" data-x="${x}.${g.id}.${k === undefined ? 'all' : k}" aria-pressed="${p.some(q => q.kind === x)}">${KIND[x]}</button>`).join(''); };
@@ -1520,7 +1520,7 @@ const sumActs = {
   scell: x => { const n = x.indexOf('.'), id = x.slice(n + 1), f = worstFact(SUM.job.rows.find(r => rowId(r) === id), +x.slice(0, n)); if (S.row === id && S.fact === f) showRow('', null); else showRow(id, f < 0 ? null : f); render(); },
   fact: x => { const r = SUM.job.rows.find(q => rowId(q) === S.row); S.fact = r.facts.indexOf(factOf(r)) === +x ? -1 : +x; S.mc = null; S.sat = null; render(); }, mc: x => { S.mc = +x; render(); }, split: x => { S.split = !!x; render(); },
   sdec: x => { const [kind, check] = x.split('.'), r = SUM.job.rows.find(q => rowId(q) === S.row), p = r.problems.find(q => q.check === +check), name = after(r.title, headsOf(r.title).pop());
-    S.dlg = {type: 'problem', back: null, kind, g: 0, ks: [], lines: p.tests, reason: p.reason, about: `the check ${CHECKS[p.check][0]}`, mode: 'new', title: {bug: `${name}: ${CHECKS[p.check][0].toLowerCase()}`, expected: `${name}: expected change`, rerun: `Rerun ${name}`}[kind], description: `${p.tag}: ${vnum(p.text || '')}`, links: '', q: '', pick: 0, prev: false}; render(); },
+    S.dlg = {type: 'problem', back: null, kind, g: 0, ks: [], lines: p.tests, reason: p.reason, about: `the check ${CHECKS[p.check][0]}`, mode: 'new', title: {bug: `${name}: ${CHECKS[p.check][0].toLowerCase()}`, expected: `${name}: accepted change`, rerun: `Rerun ${name}`}[kind], description: `${p.tag}: ${vnum(p.text || '')}`, links: '', q: '', pick: 0, prev: false}; render(); },
   // From a card of the charts to the row with its expectations
   vce: x => { const [gi, check] = x.split('.'), g = D.G[+gi], go = () => { S.tab = 'sum'; S.vc = `${check}.${g.grp}`; S.cols = ''; S.show = 'all'; S.jq = ''; render(); const e = app.querySelector('.srr.on'); if (e) e.scrollIntoView({block: 'start'}); }; go(); },
 };
@@ -1961,7 +1961,7 @@ const DLG = {
    <div class="two2"><label class="opt"><input type="radio" name="mode" data-set="cmode" value="side" data-k="cm1" ${d.base ? '' : 'checked'}><span><b>Side by side</b><br><span class="mu">Which job is the best, and where</span></span></label><label class="opt"><input type="radio" name="mode" data-set="cmode" value="base" data-k="cm2" ${d.base ? 'checked' : ''} ${d.jobs.length ? '' : 'disabled'}><span><b>Against a baseline</b><br><span class="mu">What is better or worse than one job</span></span></label></div>
    ${d.base ? `<label class="fld"><span>Baseline</span><select data-set="cb" data-k="cb">${options(d.jobs.map((i, q) => [i, `${letter(q)} #${i}`]), d.base)}</select></label>` : ''}<label class="fld"><span>Title</span><input type="text" data-k="dt" data-f="dlg.title" value="${esc(d.title)}" maxlength="512"></label>
    <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px"><button class="b pri" data-a="csend" data-x="" ${d.jobs.length > 1 ? '' : 'disabled'}>Create</button>${btn('cancel', '', 'Cancel')}${d.jobs.length > 1 ? '' : '<span class="mu">Add at least two jobs</span>'}</div>`,
-  problem: d => { const g = D.G[d.g]; return `<div class="ph"><h1>${{bug: 'Report a bug', expected: 'Mark as expected', rerun: 'Ask for a rerun'}[d.kind]}</h1><span class="sp">${xBtn('cancel')}</span></div>${d.kind === 'rerun' ? '<p class="mu" style="margin:0">PerfTracker does not start tests. This puts a request on the list of problems</p>' : ''}
+  problem: d => { const g = D.G[d.g]; return `<div class="ph"><h1>${{bug: 'Report a bug', expected: 'Accept the result', rerun: 'Ask for a rerun'}[d.kind]}</h1><span class="sp">${xBtn('cancel')}</span></div>${d.kind === 'rerun' ? '<p class="mu" style="margin:0">PerfTracker does not start tests. This puts a request on the list of problems</p>' : ''}
    <div style="margin-top:12px">${seg('dmode', [['new', 'New problem'], ['old', 'Attach to an existing one']], d.mode)}</div>
    ${d.mode === 'old' ? `<label class="fld"><span>Find an open problem</span>${search('dlg.q', 'Title, test, link or #', d.q)}</label><div class="pick">${d.found ? d.found.map(p => btn('dpick', p.id, `<b class="k-${esc(p.kind)}">${KIND[p.kind]}</b> #${p.id} ${esc(p.title)}`, '', d.pick === p.id)).join('') || '<div class="pd mu">Nothing found</div>' : '<div class="pd mu">Loading…</div>'}</div>` : fields('dlg', d)}
    ${d.lines ? `<p class="mu">Applies to ${plural(d.lines.length, 'chart')} </p>` : g.fl.length > 1 ? `<div class="fld"><span>Applies to ${esc(g.title)}</span>${g.fl.map((_, k) => `<label class="chk"><input type="checkbox" data-set="dk" data-k="dk${k}" value="${k}" ${d.ks.includes(k) ? 'checked' : ''}>${esc(fname(g, k))}</label>`).join('')}</div>` : ''}<p class="mu">${d.about ? `Covers only ${esc(d.about)}. Other problems of the same ${d.lines ? 'charts' : 'chart'} still wait for a decision` : 'Covers all problems of the chart, also the ones of the next runs while it is open'}</p><div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px">${btn('dsave', '', d.mode === 'old' ? 'Attach' : 'Save', 'b pri')}${btn('cancel', '', 'Cancel')}</div>`; },
@@ -2207,7 +2207,7 @@ const ACT = {
   mark: x => {
     const [kind, gi, ki] = x.split('.'), g = D.G[+gi], k = ki === 'all' ? undefined : +ki, was = probsOf(g, k).find(p => p.kind === kind); if (was) return ACT.prob(was.id);
     const ks = k === undefined ? g.fl.map((_, n) => n) : [k], name = k === undefined ? g.title : tname(g, k), desc = D.base >= 0 ? ks.flatMap(n => others().map(q => `- ${[g.fl[n].name, D.jobs.length > 2 ? label(q) : ''].filter(Boolean).map(s => `**${s}**: `).join('')}${phrase(g, n, q)}`)).join('\n') : '';
-    S.dlg = {type: 'problem', back: S.dlg && S.dlg.type === 'chart' ? S.dlg : null, kind, g: +gi, ks, mode: 'new', title: {bug: name, expected: `${name}: expected change`, rerun: `Rerun ${name}`}[kind], description: desc, links: '', q: '', pick: 0, prev: false}; render();
+    S.dlg = {type: 'problem', back: S.dlg && S.dlg.type === 'chart' ? S.dlg : null, kind, g: +gi, ks, mode: 'new', title: {bug: name, expected: `${name}: accepted change`, rerun: `Rerun ${name}`}[kind], description: desc, links: '', q: '', pick: 0, prev: false}; render();
   },
   dmode: x => { const d = S.dlg; d.mode = x; d.err = ''; render(); if (x === 'old' && !d.found) findProblems(); }, dpick: x => { S.dlg.pick = +x; render(); }, dlgprev: x => { S.dlg.prev = !!x; render(); }, formprev: x => { S.form.prev = !!x; render(); },
   dsave: () => { const d = S.dlg; busy(d, async () => {

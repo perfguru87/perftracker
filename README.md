@@ -254,12 +254,13 @@ warning is only for the load client, the test env and the noise: the result can 
 Without a rule of the suite the answer is unsure if a request is more than 20% slower than at the start, or if 8 workers give less than 2 times
 the rate of one. It is unsure too if a result is close to its bound, or if the suite expects something that the run has not measured. A
 group of tests has the worst verdict of its charts, and a job has the worst one of its groups. A problem waits for a decision until
-somebody marks the test as a bug, as expected or for a rerun. An open problem covers the next runs of the same test too.
+somebody marks the test as a bug, accepts the result, or asks for a rerun. The API names an accepted one `expected`. An open problem
+covers the next runs of the same test too.
 
 **The page of a job** opens with the tab `Summary`: a table with a row for each test, all its charts and numbers of workers together, and a
 column for each check. Each column has a filter at its top, for example all tests with a fail in `Volume scale`. A row opens under itself:
 
-- at its top the name of the test, the buttons `Bug`, `Expected` and `Rerun` if it has a problem, the rate or the latency, and one chart or
+- at its top the name of the test, the buttons `Bug`, `Accept` and `Rerun` if it has a problem, the rate or the latency, and one chart or
   a chart for each number of workers;
 - on the left a table of the lines (show or hide it, the first and the last result, Grafana, its expected range, the result), the chart, and
   `Saturation`: the load of the client, the server and the database during each of these tests. It opens as the card `Environment` does;
@@ -480,7 +481,7 @@ A color or a transparency of the shading turns the shading on. perftrackerlib se
 
 The gear to the right of the filter has the settings of the charts: the shading, the line and the transparency of the background,
 separately for the charts where higher and lower is better, `Group by workers`, `Show expected range`, the number of charts in a
-row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Bug`, `Expected` and `Rerun`, and the height of its
+row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Bug`, `Accept` and `Rerun`, and the height of its
 chart in pixels, from 40 to 600. A chart of 120 pixels or higher has the numbers on its axes. The page shows a change at once, and then asks where to keep it: for the user, for this job, or for everyone. The first of these
 that has a setting decides, then the style of the test, and then the default. `Auto` is the style of the test or the default. Any
 user who is signed in can change the settings of a job and of everyone. Without a login, the own settings stay in the browser.
@@ -495,7 +496,7 @@ The scope is `user`, `job` or `all`, and `null` removes a setting.
 The tab `Charts` of the page of a job has a small card for each chart, five in a row, and fewer on a narrow screen: the last
 result, the chart, how it changed, and its problems. `Group by workers` makes one card of a family of charts, for example of 1, 8 and
 64 workers. A click on the icon next to `Grafana` enlarges a chart: there is a table of what is expected from each line, with its zone and
-its result, a switch that shows the zone of one line or of all, and the buttons `Bug`, `Expected` and `Rerun`.
+its result, a switch that shows the zone of one line or of all, and the buttons `Bug`, `Accept` and `Rerun`.
 
 The arrow of a chart tells which results are better: up is higher, down is lower. It explains itself under the mouse.
 

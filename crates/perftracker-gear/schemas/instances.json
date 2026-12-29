@@ -40,8 +40,8 @@
     "rank": 4
   },
   {
-    "id": "gts.pt.perftracker.core.verdict.v1~pt.perftracker.verdict.no_expectation.v1",
-    "code": "no_expectation",
+    "id": "gts.pt.perftracker.core.verdict.v1~pt.perftracker.verdict.no_answer.v1",
+    "code": "no_answer",
     "title": "No answer",
     "description": "The tests can't answer it",
     "letter": "e",
@@ -167,8 +167,8 @@
   {
     "id": "gts.pt.perftracker.core.decision.v1~pt.perftracker.decision.expected.v1",
     "code": "expected",
-    "title": "Expected",
-    "description": "It is an expected change, nothing has to be done"
+    "title": "Accept",
+    "description": "The result is right, nothing has to be fixed. If the suite expects something else, its expectation must change"
   },
   {
     "id": "gts.pt.perftracker.core.decision.v1~pt.perftracker.decision.rerun.v1",

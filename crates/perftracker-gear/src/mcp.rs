@@ -418,7 +418,7 @@ fn tools() -> Vec<Value> {
             &["project_id", "title"],
             json!({
                 "project_id": id("project"), "title": search("What is wrong, in one line"), "description": search("The details"),
-                "kind": {"type": "string", "enum": Decision::ALL, "description": "bug by default"},
+                "kind": {"type": "string", "enum": Decision::ALL, "description": "bug by default. expected: the result is accepted, nothing has to be fixed"},
                 "links": {"type": "array", "items": {"type": "string"}, "description": "Addresses in the issue trackers"},
                 "tests": {"type": "array", "description": "The results that it is about", "items": {
                     "type": "object", "properties": {"job": {"type": "integer"}, "group": {"type": "string"}, "tag": {"type": "string"}},

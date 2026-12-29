@@ -171,7 +171,7 @@ words! {
         Unsure "unsure" "Unsure" "The suite does not say what is fine here, or the result is too close to the bound",
         Proved "proved" "OK" "The run agrees with the expectation",
         NotMeasured "not_measured" "Not measured" "The run has no data for it",
-        NoExpectation "no_expectation" "No answer" "The tests can't answer it",
+        NoAnswer "no_answer" "No answer" "The tests can't answer it",
     }
 }
 
@@ -202,7 +202,7 @@ words! {
 words! {
     Decision {
         Bug "bug" "Bug" "It must be fixed",
-        Expected "expected" "Expected" "It is an expected change, nothing has to be done",
+        Expected "expected" "Accept" "The result is right, nothing has to be fixed. If the suite expects something else, its expectation must change",
         Rerun "rerun" "Rerun" "The result is not reliable, the tests must run again",
     }
 }
@@ -216,7 +216,7 @@ impl Verdict {
             Verdict::Unsure => 'u',
             Verdict::Proved => 'p',
             Verdict::NotMeasured => 'm',
-            Verdict::NoExpectation => 'e',
+            Verdict::NoAnswer => 'e',
         }
     }
     pub fn of(letter: char) -> Option<Self> {
@@ -867,7 +867,7 @@ mod tests {
     #[test]
     fn published_words() {
         let codes = |list: &[Word]| list.iter().map(|w| w.code).collect::<Vec<_>>().join(" ");
-        assert_eq!(codes(&Verdict::ALL.map(Verdict::word)), "disproved not_valid unsure proved not_measured no_expectation");
+        assert_eq!(codes(&Verdict::ALL.map(Verdict::word)), "disproved not_valid unsure proved not_measured no_answer");
         assert_eq!(codes(&Check::ALL.map(Check::word)), "client environment errors volume workers connections noise own");
         assert_eq!(codes(&Measure::ALL.map(Measure::word)), "rate latency errors open_connections failed_connections");
         assert_eq!(codes(&Decision::ALL.map(Decision::word)), "bug expected rerun");

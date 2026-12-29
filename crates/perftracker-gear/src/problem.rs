@@ -13,7 +13,7 @@ use crate::obj;
 use crate::py::{self, Dict, J, time_drf};
 use crate::web::Req;
 
-/// A bug must be fixed, an expected change needs no action, a rerun is for a result that is not reliable
+/// A bug must be fixed, an accepted result needs no fix (its code is `expected`), a rerun is for a result that is not reliable
 pub const KINDS: [(&str, &str); 3] = {
     let [a, b, c] = crate::contract::Decision::ALL;
     [(a.word().code, a.word().title), (b.word().code, b.word().title), (c.word().code, c.word().title)]
