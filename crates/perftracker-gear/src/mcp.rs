@@ -467,6 +467,8 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
                     "less_better",
                     "expected",
                     "expectations",
+                    "rules",
+                    "noise",
                     "status",
                     "errors",
                     "warnings",

@@ -23,6 +23,13 @@ use crate::py::{self, Dict, J, PtJson, time_drf};
 use crate::web::{Cx, Resp};
 
 pub const LOG_KINDS: [&str; 2] = ["server_log", "client_log"];
+/// The source code of the suite of a job in one JSON file, see `perftrackerlib.code`
+pub const SOURCE: &str = "source";
+
+pub fn is_kind(kind: &str) -> bool {
+    kind.is_empty() || kind == SOURCE || LOG_KINDS.contains(&kind)
+}
+
 const GC_PERIOD: Duration = Duration::from_secs(3600);
 /// In one pass, an upload must not wait for more
 const GC_MAX_FILES: u64 = 1000;
@@ -107,8 +114,8 @@ pub async fn update(cx: &Cx, mut a: Model, data: &Dict, file: Option<Bytes>, is_
     if a.mime.is_empty() {
         a.mime = mime_guess::from_path(&a.filename).first_raw().unwrap_or("application/octet-stream").into();
     }
-    if !a.kind.is_empty() && !LOG_KINDS.contains(&a.kind.as_str()) {
-        return bad(format!("'kind' must be empty or one of: {}", LOG_KINDS.join(", ")));
+    if !is_kind(&a.kind) {
+        return bad(format!("'kind' must be empty or one of: {}, {SOURCE}", LOG_KINDS.join(", ")));
     }
     for (name, value, max) in [("filename", &a.filename, 128), ("description", &a.description, 256), ("mime", &a.mime, 255)] {
         if py::len(value) > max {

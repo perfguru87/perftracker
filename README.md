@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.19 (current):
+Version 1.0.0-alpha.21 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - job details view
@@ -24,6 +24,7 @@ Version 1.0.0-alpha.19 (current):
 - hardware locking
 - home page with what needs attention, and the jobs of the last days on each host
 - verdicts of jobs, comparisons and suites: what is a problem, is it new or typical, and is it more than the noise
+- a summary of a job: a row for each test, with its answers about the load client, errors, more data, more workers, connections and noise, and all its expectations next to the real data
 - problems: what people decided about the results of tests
 - export of a job as one file with its results, logs, output, metrics and Grafana dashboards, and import of it on another PerfTracker
 - download of jobs, comparisons and regressions as Excel files
@@ -44,7 +45,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.19 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.21 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -232,31 +233,49 @@ overdue locks of hosts. It also has the jobs of the last 7 days on each host, th
 and the latest comparisons and jobs. If a job was run several times (the same suite, title and profile), only its latest run of the last 7 days counts,
 so a successful run removes it from the list.
 
-**The verdicts** say in short what a job tells about the product. The lists of jobs and of suites show them as letters, the pages of a
-job and of a comparison also tell them in words. There are seven checks:
+**The verdicts** say in short what a job tells about the product. The lists of jobs and of suites show them as letters, and the page of a
+job has them for each test. There are eight checks:
 
 | Letter | Check | What it is about |
 |--------|-------|------------------|
-| C | Client | The load client had room: the `guard` items of `expectations` |
-| E | Errors | The tests have no errors |
-| S | Start | The first three points of a chart are in the zone of `expected` |
-| D | Data | The next points are in the zone while the data or the time grows |
-| W | Concurrency | The same for workers, and the gain of `speedup` |
-| N | Connections | The same for connections, sessions and streams |
-| L | Limits | The other items of `expectations`: CPU, disk, rows that are read |
+| C | Load client | The load client had room: the `guard` items of `expectations` about it |
+| T | Test env | The computer had room: the other `guard` items |
+| E | Errors | At most 0.01% of the requests fail, or `errors_allowed` |
+| V | Volume scale | With more data a request is not slower than `slower` says, and the results are in the zone of `expected` |
+| W | Concurrency scale | More workers give the gain of `scaling` or `speedup`, and never lower the rate by more than 10% |
+| N | Connections | The connections of `connections` are open, and none has failed |
+| Q | Noise | The system was quiet before each test, see `noise` |
+| O | Own checks | The other items of `expectations`: CPU, disk, rows that are read, temporary files |
 
-A check is OK, a problem, unsure, or not checked if the suite does not say what it expects. It is unsure if too many guards have failed, or if
-the problem is smaller than the noise of the chart. A group of tests has the worst verdict of its charts, and a job has the worst one
-of its groups. A problem waits for a decision until somebody marks the test as a bug, as expected or for a rerun. An open problem
-covers the next runs of the same test too.
+**The answers** are OK, unsure, warning, fail, and "–": the test can't answer this question, for example it runs with one number of workers. A
+warning is only for the load client, the test env and the noise: the result can be about the computer and not about the product.
+Without a rule of the suite the answer is unsure if a request is more than 20% slower than at the start, or if 8 workers give less than 2 times
+the rate of one. It is unsure too if a result is close to its bound, or if the suite expects something that the run has not measured. A
+group of tests has the worst verdict of its charts, and a job has the worst one of its groups. A problem waits for a decision until
+somebody marks the test as a bug, as expected or for a rerun. An open problem covers the next runs of the same test too.
 
-**The evidence.** Each check and each cell of the page of a job opens what is behind its answer: what was measured, what it must be, at
-which place, how many results have failed, the charts, and a link to the exact result. If the load of many charts is out of the same bound,
-it is one problem with all these charts, and one decision covers them. A decision that is made there covers only its reason: a bug about
-temporary files does not hide that the same chart has become slow. A decision from a chart covers the whole chart. Such a check has glitches as a chart does, but a bound with `=`,
-for example no deadlocks, has none. The results with a failed guard are left out of the other checks, and a chart is unsure only if they are
-a third of its results or more. If many charts have a glitch at the same place of the X axis, the page tells it once: the reason is rather
-the computer.
+**The page of a job** opens with the tab `Summary`: a table with a row for each test, all its charts and numbers of workers together, and a
+column for each check. Each column has a filter at its top, for example all tests with a fail in `Volume scale`. A row opens under itself:
+
+- at its top the name of the test, the buttons `Bug`, `Expected` and `Rerun` if it has a problem, the rate or the latency, and one chart or
+  a chart for each number of workers;
+- on the left a table of the lines (show or hide it, the first and the last result, Grafana, its expected range, the result), the chart, and
+  `Saturation`: the load of the client, the server and the database during each of these tests. It opens as the card `Environment` does;
+- on the right all expectations of the test: what was expected, what was measured, and the answer. A click on one of them opens or closes
+  its details: where it is from, what to do, and a chart of the measured load with its bound. The place of the result is marked on the left.
+  `View code` there shows where the suite configures it.
+
+The expected range and the result of a line are only about its results. The load client and the environment have their own columns and expectations.
+
+`GET job/<id>/usage/?tests=1,2,3` returns the load during these tests, with one value for each of them, at most 60 tests.
+
+The filters and the opened row are in the address of the page, so a link leads to the same place. The tab `Charts` has all charts.
+
+If the load of many charts is out of the same bound, it is one problem with all these charts, and one decision covers them. A decision
+that is made in the summary covers only its reason: a bug about temporary files does not hide that the same chart has become slow. A
+decision from a chart covers the whole chart. Such a check has glitches as a chart does, but a bound with `=`, for example no deadlocks,
+has none. The results with a failed guard are left out of the other checks, and a chart is unsure only if they are a third of its
+results or more. If many charts have a glitch at the same place of the X axis, the page tells it once: the reason is rather the computer.
 
 The page can hide lines: `Lines` above the charts hides a number of workers in all of them, and the enlarged chart has a checkbox for each
 line. The Y axis is then only for the lines that are left.
@@ -374,7 +393,7 @@ more points out in a row always count, because a small change that stays is real
 `above-X`, `limit` and `speedup` have glitches too.
 
 **A chart that the suite expects nothing from** is not forgotten: if it has at least 6 results, and the last one is 2 times worse than the
-line before it and worse than each result before it, this jump is a problem of the check Data.
+line before it and worse than each result before it, this jump is a problem of the check `Volume scale`.
 
 The filter `To check` of the page of a job has the charts with such problems. A chart with a problem has its points out of the zone
 marked, and a dashed line shows the border that they crossed, only this side of the zone and only near these points: a tenth of the
@@ -411,9 +430,8 @@ items. The suite measures and decides, the server stores, counts and shows:
 Only `what`, `op` and `bound` are required. A suite can send a test again when it knows the load: the later upload wins.
 
 **A result with a disproved guard is not valid.** It says nothing about the product, for example because the client was at its
-CPU limit. Its point is gray on the charts, it is not compared with the expected zone and with the speedup, and its other
-expectations are not counted. The page of a job without verdicts, for example while it runs, has the line `Expectations: 12 proved, 1 disproved, 2 not valid, 0 not measured,
-3 lines with no expectation`, the filter `Load out of bounds` with the charts that have a disproved expectation, or where a third of the
+CPU limit. Its point is gray on the charts, and its other expectations are not counted. The expected range does not depend on the guards: it is
+made from all results that have not failed. If the only results out of the range are not valid ones, the answer is `unsure` and not a fail. The tab `Charts` of a job has the filter `Load out of bounds` with the charts that have a disproved expectation, or where a third of the
 results is not valid, and the list of the expectations in the details of a test. A line has no expectation if its tests have no `expected`,
 no `speedup` and no `expectations`.
 
@@ -421,6 +439,28 @@ In `/results/`, a cell has two more items: the counts of its test `{"proved", "d
 and the list of its failed guards as texts. Each line has the same counts in `expectations`, one for each job. Each job has them
 in `expectations` too, with `no_expectation`, the number of its lines that expect nothing. A proved guard is not counted. The test
 itself, `/job/<id>/group/0/test/<id>`, has the whole list.
+
+A test can also say in numbers what its results must be. This is `"rules"`, each field is optional:
+
+    "rules": {"slower": {"500000": 60, "1000000": 130}, "scaling": {"until": 8, "efficiency": 0.5}, "connections": {"hold": 50000},
+              "errors_allowed": 0, "dimension": "data", "because": {"slower": "the index gets deeper"}}
+
+| Field | Meaning |
+|-------|---------|
+| `slower` | At these places of the X axis a request may be so many percents slower than at the start. The start is the median of the first 3 results, and the result at a place is the median of the 3 nearest ones. A rate that falls to a half is 100% slower, as a latency that doubles. Up to 10 points over the bound are unsure |
+| `scaling` | The rate with N workers is at least the rate of one, `min(N, until)` times, multiplied by `efficiency` |
+| `connections` | `hold`: so many connections must be open without a failed one |
+| `errors_allowed` | Percents of the requests that may fail, 0.01 without it |
+| `dimension` | What grows along the X axis if its unit does not tell it: `data`, `workers` or `connections` |
+| `because` | The reasons of `slower`, `scaling`, `connections` and `errors_allowed`, up to 500 characters each |
+
+And `"noise"` tells if the tested system was quiet when the test started:
+
+    "noise": {"quiet": false, "wait": 30, "after": "Write, 64 workers", "limit": {"cpu": 0.3, "disk": 5000000}, "samples": [[0.25, 1.8, 90000000]]}
+
+`wait` is the time in seconds from the end of the test before it, which is `after`. `limit` is the CPU cores and the bytes per second of
+the disk that are still quiet, and a sample has the seconds, the cores and the bytes per second. perftrackerlib sends both since 0.24.0, see
+`ptStep(slower=, scaling=, connections=)` and `ptGrowthSuite.run(quiet=)`.
 
 `"style"` of a test is how to draw its chart. Each field is optional, and without it the page decides:
 
@@ -450,7 +490,7 @@ The API is `GET` and `PATCH /api/v1.0/<project id>/chart_settings/`:
 
 The scope is `user`, `job` or `all`, and `null` removes a setting.
 
-The tab `Results preview` of the page of a job has a small card for each chart, five in a row, and fewer on a narrow screen: the last
+The tab `Charts` of the page of a job has a small card for each chart, five in a row, and fewer on a narrow screen: the last
 result, the chart, how it changed, and its problems. `Group by workers` makes one card of a family of charts, for example of 1, 8 and
 64 workers. A click on the icon next to `Grafana` enlarges a chart: there is a table of what is expected from each line, with its zone and
 its result, a switch that shows the zone of one line or of all, and the buttons `Bug`, `Expected` and `Rerun`.
@@ -464,6 +504,22 @@ of the page while you scroll, so the names of the charts do not repeat them.
 
 To collect metrics from your own hosts, add them (e.g. their node_exporter) to `compose/victoriametrics/scrape.yml`
 and run `docker compose restart victoriametrics`.
+
+#### Source code of a suite
+
+A suite can send its own code, then people see how each expectation is configured (`View code` in the details of an expectation) and what a
+command runs (`View test code` below the command line of a test). perftrackerlib does it since 0.24, if the suite does not run with
+`--pt-no-code`. It is an artifact of the job with the `kind` `source`, one JSON file:
+
+    {"version": 1,
+     "files": [{"path": "tests/perf/suite.py", "language": "python", "text": "..."}, {"path": "tests/perf/k6/get.js", "language": "javascript", "text": "..."}],
+     "charts": [{"group": "Orders", "tag": "Read, 8 workers", "rules": {"scaling": [[0, 12, 14, "SCALING"]], "test": [[0, 40, 44, ""]]}}],
+     "scripts": [{"container": "perf_client", "seen": "/scripts/get.js", "file": 1}]}
+
+- `rules`: the places in the files, each one is `[number of the file, first line, last line, name]`. The names of the rules are `expected`, `limit`,
+  `speedup`, the fields of `"rules"`, and `expect: ` with the `what` of an item of `"expectations"`. `test` is the test itself.
+- `scripts`: `seen` is the path in the command line of a test.
+- Everybody who can open the job can read the code. perftrackerlib hides the full paths, and the texts that are assigned to names like `password`.
 
 ### Moving a job to another PerfTracker
 
@@ -504,16 +560,16 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 | `GET results/?jobs=1,2,3` | All results of the jobs side by side |
 | `GET job/<job id>/log/` | The executed tests of a job, the newest first |
 | `GET history/?tests=1,2&jobs=3` | Scores of the same tests in the latest jobs of the suite, and in the given jobs |
-| `GET job/?q=words` | Jobs that have all the words, also `ids=`, `suite=`, `host=`, `with_logs=1` |
+| `GET job/?q=words` | Jobs that have all the words, also `ids=`, `suite=`, `env=` (the name of the first node of the environment), `host=`, `with_logs=1`. `with_filters=1` adds the suites and the environments of all jobs |
 | `PATCH job/<job id>` | Change `title`, `product_name`, `product_ver`, `suite_ver`, `links` or `deleted`, the results are not touched |
 | `GET comparison/?job=<job id>` | Comparisons that have the job |
 | `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
 | `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page` |
-| `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests`. A test can have a `reason`, which the decision covers: a check, `3`, or one measured thing of it, `6:CPU`. Without it the decision covers the whole chart |
+| `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests`. A test can have a `reason`, which the decision covers: a check, `3`, or one measured thing of it, `7:CPU`. Without it the decision covers the whole chart |
 | `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `noise=1` adds the noise of each line. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
-| `GET verdicts/<job id>/check/<0-6>?group=name` | Why a group of tests has its answer to a check: each line with what was measured |
+| `GET verdicts/<job id>/summary/` | The table of the page of a job: each test with its answers, its problems, and all its expectations with what was measured. It works for a running job too |
 | `GET suite/?search=words&page=1`, `GET suite/<id>` | The suites with the verdicts of their latest full runs, and one suite with its lines and runs |
-| `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones |
+| `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones, unless `HOST_BOOKING` is `false` |
 
 `PATCH` and `POST` of this table take a JSON object with the `Content-Type: application/json`, and `deleted: false` restores
 a deleted job or comparison.
@@ -661,6 +717,7 @@ The settings are environment variables. In the Docker installation they are in `
 | `ALLOWED_HOSTS` | The names of the site, with commas between them: `perf.example.com,.example.org`. Other names get the status 400. `*` by default |
 | `CSRF_TRUSTED_ORIGINS` | When TLS ends in a proxy: `https://perftracker.example.com` |
 | `TIME_ZONE` | `Europe/London`, UTC by default |
+| `HOST_BOOKING` | `false` turns off the bookings of the hosts: the pages do not show them, and `hw_lock/` answers with 404. The saved ones stay in the database. `true` by default. The locks of the runs do not depend on it |
 | `METRICS_URL` | VictoriaMetrics with the metrics of the test suites: the page of a job shows the load of its environment from there. Docker Compose sets it to the one of the stack. Empty: the page shows only the limits |
 | `GRAFANA_URL`, `GRAFANA_USER`, `GRAFANA_PASSWORD` | Grafana that gets the [dashboards of the test suites](#dashboards-of-the-test-suites). Docker Compose sets them to the one of the stack. An empty `GRAFANA_URL`: the pages have no links to these dashboards |
 | `GRAFANA_PUBLIC_URL` | The address of Grafana for the browsers. `/grafana` by default, on the site of PerfTracker |
@@ -819,8 +876,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.19
-git push origin v1.0.0-alpha.19
+git tag v1.0.0-alpha.21
+git push origin v1.0.0-alpha.21
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -831,4 +888,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.19` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.21` and see `dist`.

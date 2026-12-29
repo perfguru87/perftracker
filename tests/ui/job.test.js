@@ -8,7 +8,7 @@ const CSS = readFileSync(new URL('../../static/css/pt_new.css', import.meta.url)
 // Test 3 has errors, test 5 is failed, there are server errors during the tests 5 and 7
 const BROKEN = {3: {errors: 2}, 5: {status: 'FAILED', score: null, log_errors: 4}, 7: {log_errors: 1}};
 const CURRENT = {tag: 'Delete', group: 'Delete group', category: '1000 events', begin: new Date().toISOString(), cmdline: '', description: ''};
-const VIEWS = ['sum', 'data', 'log'];
+const VIEWS = ['charts', 'data', 'log'];
 const W = ['Write', 'Write', 'Write', 'Read'];          // the cards of the job without a filter
 // jsdom has no layout, so it draws the charts only with this
 const layout = p => p.d.defaultView.Object.defineProperties(p.d.defaultView.HTMLElement.prototype, {clientWidth: {get: () => 400, configurable: true}, clientHeight: {get: () => 150, configurable: true}});
@@ -20,10 +20,10 @@ const check = (name, f) => test(name, async t => {
   assert.deepEqual(pages.flatMap(p => p.errors), []);
 });
 
-check('the job has four views, and none has a selector of the order', async open => {
+check('the job has five views, and none has a selector of the order', async open => {
   const p = await open(makeJob({change: BROKEN}));
-  assert.deepEqual(p.texts('[data-a=tab]'), ['Results preview', 'Data view', 'Test log', 'Test output']);
-  for (const hash of ['', '#tab=prev']) { const q = await open(makeJob(), {hash}); assert.deepEqual(q.texts('[data-a=tab][aria-pressed=true]'), ['Results preview']); assert.equal(q.hash(), ''); }   // an old link to Large charts too
+  assert.deepEqual(p.texts('[data-a=tab]'), ['Summary', 'Charts', 'Data view', 'Test log', 'Test output']);
+  for (const hash of ['#tab=charts', '#tab=prev']) { const q = await open(makeJob(), {hash}); assert.deepEqual(q.texts('[data-a=tab][aria-pressed=true]'), ['Charts']); assert.equal(q.hash(), '#tab=charts'); }   // an old link to Large charts too
   for (const v of VIEWS) {
     await p.view(v);
     assert.doesNotMatch(p.text(p.d.body), /Errors first|Worst first|By group|Tests log/);
@@ -51,9 +51,9 @@ check('"Group by workers" is in the settings of the charts, only in the preview'
 
 check('the filters select the tests with errors in every view', async open => {
   const p = await open(makeJob({change: BROKEN}));
-  const shown = {sum: p.lines, data: p.names, log: p.names};
+  const shown = {charts: p.lines, data: p.names, log: p.names};
   const expected = {
-    sum: [['All 4', 'To check 0', 'Test errors 2', 'Server errors 2'], ['8 workers', '64 workers'], ['64 workers', '']],
+    charts: [['All 4', 'To check 0', 'Test errors 2', 'Server errors 2'], ['8 workers', '64 workers'], ['64 workers', '']],
     data: [['All 4', 'To check 0', 'Test errors 2', 'Server errors 2'], ['8 workers', '64 workers'], ['64 workers', 'Result']],
     log: [['All 8', 'To check 0', 'Test errors 2', 'Server errors 2'], ['Write, 64 workers', 'Write, 8 workers'], ['Read', 'Write, 64 workers']],
   };
@@ -66,7 +66,7 @@ check('the filters select the tests with errors in every view', async open => {
 
 check('a job without errors has no filters of errors', async open => {
   const p = await open(makeJob());
-  for (const [v, all] of [['sum', 4], ['data', 4], ['log', 8]]) { await p.view(v); assert.deepEqual(p.filters(), [`All ${all}`, 'To check 0']); }
+  for (const [v, all] of [['charts', 4], ['data', 4], ['log', 8]]) { await p.view(v); assert.deepEqual(p.filters(), [`All ${all}`, 'To check 0']); }
 });
 
 check('the page tells if the server errors are not during the tests', async open => {
@@ -233,7 +233,7 @@ check('the profile is next to the suite, and at the node that has the containers
   const vm = node('colima', 'Docker VM', {cpus: 16, ram_mb: 40027, version: 'Ubuntu 24.04.4 LTS', software: {Colima: '0.10.3'}, params: 'driver=QEMU', children: kids}), mac = {cpus: 18, cpus_topology: 'Apple M5 Pro', ram_mb: 65536};
   job.meta.env_profile = {name: 'small', about: '2 vCPU and 8 GiB'}; job.meta.env_node = [node('mac', 'Host', {...mac, children: [vm]})];
   let p = await open(job);
-  assert.deepEqual(facts(p), ['Suite suite, version 1', 'Profile small']);
+  assert.deepEqual(facts(p), ['Suite suite, version 1', 'Profile: small']);
   assert.equal(p.d.querySelector('.jf > :last-child').title, 'The profile of the environment: the limits of the containers.\n2 vCPU and 8 GiB\nServer: 2 CPU, 8 GB RAM\nDatabase: 2 CPU, 8 GB RAM, IO 3600 iops, 80 MB/sec\nClient: no limits');
   assert.deepEqual(environment(p).slice(0, 2), ['HostApple M5 Pro1864', 'VMColima 0.10.3, Ubuntu 24.04.4 LTS, small profile1639.1']);
   assert.equal(p.d.querySelectorAll('.envc tbody tr')[1].title, 'VM: colima\ndriver=QEMU');
@@ -245,7 +245,7 @@ check('the profile is next to the suite, and at the node that has the containers
   }
   // It is a text, and a job without a profile has no such fact
   job.meta.env_profile = {name: '<b>x</b>', about: ''}; p = await open(job);
-  assert.equal(facts(p)[1], 'Profile <b>x</b>'); assert.equal(p.d.querySelector('.jf b, .envc .sub b'), null);
+  assert.equal(facts(p)[1], 'Profile: <b>x</b>'); assert.equal(p.d.querySelector('.jf b, .envc .sub b'), null);
   job.meta.env_profile = null; p = await open(job);
   assert.equal(facts(p)[1], 'Suite suite, version 1'); assert.equal(environment(p)[0], 'VMUbuntu 24.04.4 LTS1639.1');
 });
@@ -464,7 +464,7 @@ check('a test that is opened in the log shows its chart in the sidebar, with the
   assert.ok(chart());
   assert.deepEqual(p.texts('tr.rw.on .nm'), ['Write, 8 workers']);
   // The results of a chart have this chart beside them already
-  await p.view('sum'); await p.click('.pc .nm');
+  await p.view('charts'); await p.click('.pc .nm');
   assert.equal(chart(), null);
 });
 
@@ -645,7 +645,7 @@ check('the filter "To check" is next to "All", and has the charts with points ou
   const p = await open(expecting());
   assert.deepEqual(p.filters(), ['All 4', 'To check 1']);
   assert.deepEqual(p.texts('.pc .v.w'), ['1 point 11% above the zone']);
-  assert.match(p.d.querySelector('.pc .v.w').title, /Expected: flat, within 20%\.\nOut of this zone: 400 at 2,000 events/);
+  assert.match(p.hint('.pc .v.w'), /Expected: flat, within 20%\.\nOut of this zone: 400 at 2,000 events/);
   await p.filter('p'); assert.deepEqual(p.lines(), ['8 workers']); assert.match(p.hash(), /f=p/);
   await p.view('data'); assert.deepEqual(p.names(), ['8 workers']); assert.match(p.rows()[0].join(), /1 point 11% above the zone/);
   await p.view('log'); assert.deepEqual(p.filters(), ['All 8', 'To check 1']); assert.equal(p.rows().length, 1); assert.match(p.rows()[0][0], /Write, 8 workers.*2000 events/);
@@ -653,7 +653,7 @@ check('the filter "To check" is next to "All", and has the charts with points ou
 
 check('the expected range is optional, and a shared link has it', async open => {
   const EX = '[data-set=ex]', gear = '[data-a=cm]', on = p => [p.d.querySelector(EX).checked, p.d.querySelectorAll('.pc .ezf').length];
-  const p = await open(expecting()); layout(p); await p.view('data'); await p.view('sum'); await p.click(gear);
+  const p = await open(expecting()); layout(p); await p.view('data'); await p.view('charts'); await p.click(gear);
   assert.deepEqual(on(p), [false, 0]); assert.doesNotMatch(p.hash(), /expected/);
   assert.deepEqual(p.texts('.chkl').slice(0, 2), ['Group by workers', 'Show expected range']);
   // The filter does not change the choice: the crossed border is on the chart anyway
@@ -761,7 +761,7 @@ check('the results preview shows the problems, also without the expected range',
 
 check('a chart with points out of the zone has only the border that they crossed, dashed', async open => {
   const one = (out, less, growth) => makeJob({titles: [['Load', [''], less ? 'ms' : 'tasks/sec', less]], expected: {Load: {...zoneOfTest(...growth, out), tolerated: []}}});
-  const draw = async (job, hash = '') => { const p = await open(job, {hash}); layout(p); await p.view('data'); await p.view('sum'); return p; };
+  const draw = async (job, hash = '') => { const p = await open(job, {hash}); layout(p); await p.view('data'); await p.view('charts'); return p; };
   const seen = p => ['.ezf', '.ezl', '.ezl.over', '.oz'].map(q => p.d.querySelectorAll(`.sc ${q}`).length), height = p => +p.d.querySelector('.sc .ezl.over').getAttribute('d').match(/,([\d.]+)/)[1];
   const point = p => +p.d.querySelector('.sc .oz').getAttribute('cy');
   // The results are 100 and 200. Below the zone: its lower border is above the point
@@ -781,7 +781,7 @@ function longJob(n, lines, tolerated = []) {
 }
 
 check('the border is only near the points that crossed it', async open => {
-  const draw = async (at, hash) => { const p = await open(longJob(101, [at]), {hash}); layout(p); await p.view('data'); await p.view('sum'); return p; };
+  const draw = async (at, hash) => { const p = await open(longJob(101, [at]), {hash}); layout(p); await p.view('data'); await p.view('charts'); return p; };
   const parts = p => [...p.d.querySelectorAll('.sc .ezl.over')].map(e => { const a = [...e.getAttribute('d').matchAll(/([\d.]+),/g)].map(m => +m[1]); return [a[0], a[a.length - 1]]; });
   const p = await draw({50: 60}), [[from, to]] = parts(p), all1 = +p.d.querySelector('.sc clipPath rect').getAttribute('width'), x = +p.d.querySelector('.sc .oz').getAttribute('cx');
   assert.ok(Math.abs(x - from - (to - x)) < .3 && Math.abs((to - from) / all1 - .2) < .02, `${from} ${x} ${to} of ${all1}`);
@@ -798,7 +798,7 @@ check('the card tells how far the points are out of the zone', async open => {
 });
 
 check('a moment that is bad for many charts can be about the environment', async open => {
-  const p = await open(longJob(10, [{3: 60}, {3: 60}, {3: 60, 7: 60}, {3: 60}, {5: 60}, {}], [3])), title = n => p.d.querySelectorAll('.sc .v.w')[n].title;
+  const p = await open(longJob(10, [{3: 60}, {3: 60}, {3: 60, 7: 60}, {3: 60}, {5: 60}, {}], [3])), title = n => p.hint(p.d.querySelectorAll('.sc .v.w')[n]);
   assert.match(title(0), /\nOther charts are out of their zones there too: 3 at 3,000 events\. It can be the environment$/);   // the tolerated one counts
   assert.match(title(2), /: 3 at 3,000 events\./); assert.doesNotMatch(title(3), /Other charts/);
   await p.click('.sc [data-a=full]'); assert.match(p.text(p.d.querySelector('.dlg .same')), /^Other charts are out/);
@@ -807,7 +807,7 @@ check('a moment that is bad for many charts can be about the environment', async
 check('the points that are tolerated are not a problem, and the card tells about them', async open => {
   const calm = {...zoneOfTest(150, 250, []), tolerance: 5, tolerated: [0]}, p = await open(makeJob({expected: {'Write, 1 worker': calm}}));
   assert.deepEqual(p.filters(), ['All 4', 'To check 0']); assert.equal(p.d.querySelectorAll('.sc.bad').length, 0);
-  assert.equal(p.texts('.sc .chs')[0], 'Shape as expected'); assert.match(p.d.querySelector('.sc .chs .v').title, /still be slow\.\nOut of the expected zone, but not a problem: 100 at 1,000 events\./);
+  assert.equal(p.texts('.sc .chs')[0], 'Shape as expected'); assert.match(p.hint('.sc .chs .v'), /still be slow\.\nOut of the expected zone, but not a problem: 100 at 1,000 events\./);
   await p.click('.sc [data-a=full]'); assert.match(p.texts('.zrs tbody tr')[0], /1 point out, tolerated/);
 });
 
@@ -875,7 +875,7 @@ check('the background and the shading of a chart, by default, by the suite and b
   const p = await open(job), bg = s => [...p.d.querySelectorAll(s)].map(c => c.getAttribute('style'));
   const lower = mix('var(--pn)', 20);
   assert.deepEqual(bg('.pc'), [mix('#fff4d6', 100), mix('#fff4d6', 50), null, lower, lower]);   // white is the background of all cards
-  layout(p); await p.view('data'); await p.view('sum');
+  layout(p); await p.view('data'); await p.view('charts');
   const areas = [...p.d.querySelectorAll('.pc .ch')].map(c => [...c.querySelectorAll('.ar')].map(a => a.getAttribute('style')));
   assert.deepEqual(areas, [['fill:#aa0000;fill-opacity:0.4'], ['fill:var(--ac);fill-opacity:0.3'], ['fill:var(--ac)'], [], []]);
   assert.equal(p.d.querySelectorAll('.pc .dashed').length, 1);
@@ -907,7 +907,7 @@ check('the settings of the charts ask where to keep them', async open => {
   await q.click('[data-a=cfs][data-x=user]'); assert.equal(q.d.defaultView.localStorage.getItem('pt_new_charts'), '{"columns":2}'); assert.equal(row(q), '2'); assert.deepEqual(q.sent || [], []);
   // auto of the user is stronger than a choice for everybody
   const r = await open(makeJob(), {boot: {charts: {user: {higher_line: 'auto'}, job: {higher_line: 'dashed'}, all: {lower_line: 'dotted'}}}});
-  layout(r); await r.view('data'); await r.view('sum'); assert.deepEqual([r.d.querySelectorAll('.pc .dashed').length, r.d.querySelectorAll('.pc .dotted').length], [0, 1]);
+  layout(r); await r.view('data'); await r.view('charts'); assert.deepEqual([r.d.querySelectorAll('.pc .dashed').length, r.d.querySelectorAll('.pc .dotted').length], [0, 1]);
 });
 
 check('how many times more the lines with more workers give, and how much the suite expects', async open => {
@@ -916,7 +916,7 @@ check('how many times more the lines with more workers give, and how much the su
   const p = await open(job, {hash: '#workers=1'}), last = cells.map(c => c[c.length - 1][1]);
   assert.deepEqual(p.texts('.sc:first-child .xn'), ['', `×${+(last[1] / last[0]).toFixed(1)}`, `×${+(last[2] / last[0]).toFixed(1)}`]);
   assert.deepEqual([...p.d.querySelectorAll('.sc:first-child .xn')].map(e => e.matches('.c-w')), [false, false, true]);
-  assert.match(p.d.querySelector('.sc:first-child .xn.c-w').title, /^3 times the result of 1 worker at 2,000 events\. Expected: at least ×3\.5$/);
+  assert.match(p.hint('.sc:first-child .xn.c-w'), /^3 times the result of 1 worker at 2,000 events\. Expected: at least ×3\.5$/);
   assert.match(p.texts('.sc:first-child .sd')[0], /Expected speedup ?at least ×2 with 8 workers ?at least ×3\.5 with 64 workers/);
   assert.match(p.texts('.sc:first-child .chs')[0], /^Low speedup at 1 point$/); assert.deepEqual(p.filters(), ['All 2', 'To check 1']);
   const q = await open(job); assert.match(q.texts('.sc .sd')[1], /Against 1 worker ?×2/); assert.equal(q.d.querySelectorAll('.sc .low .tls [data-a=full]').length, 4);
@@ -927,12 +927,11 @@ check('the job says what the expectations of the suite about the load of the tes
   // Test 1 is as expected, test 3 is not, the client of test 5 was at its limit, nothing is measured for test 7
   const change = {1: {expectations: [e('Disk reads', 'proved', 5), e('CPU: client', 'proved', 40, true)]}, 3: {expectations: [e('Disk reads', 'disproved', 90)]},
     5: {expectations: [e('Disk reads', 'proved', 5), e('CPU: client', 'disproved', 93, true)]}, 7: {expectations: [e('Disk reads', 'not_measured', null)]}};
-  const p = await open(makeJob({change})); layout(p); await p.view('data'); await p.view('sum');
-  assert.equal(p.text(p.d.querySelector('.evs')), 'Expectations: 1 proved1 disproved1 not valid1 not measured0 lines with no expectation');
+  const p = await open(makeJob({change})); layout(p); await p.view('data'); await p.view('charts');
   assert.deepEqual(p.filters(), ['All 4', 'To check 0', 'Load out of bounds 2']);
   await p.click('[data-a=jf][data-x=ex]');
   assert.deepEqual(p.lines(), ['8 workers', '64 workers']);
-  assert.deepEqual(p.texts('.pc .chs .v'), ['Load out of bounds in 1 result', '1 result not used']);
+  assert.deepEqual(p.texts('.pc .chs .v'), ['Load out of bounds in 1 result', '1 result can\'t be trusted']);
   assert.equal(p.d.querySelectorAll('.pt.nvp').length, 1);                        // the gray point of test 5
   await p.click('[data-a=jf][data-x=all]');
   await p.click('.pc .nm'); await p.click('tr[data-r=det]');                      // test 1
@@ -941,7 +940,7 @@ check('the job says what the expectations of the suite about the load of the tes
 });
 
 check('the lines can be hidden in all charts, and in one enlarged chart', async open => {
-  const p = await open(makeJob(), {hash: '#workers=1'}); layout(p); await p.view('data'); await p.view('sum');
+  const p = await open(makeJob(), {hash: '#workers=1'}); layout(p); await p.view('data'); await p.view('charts');
   const curves = q => p.d.querySelector(q).querySelectorAll('path.sr').length, card = '.sc .ch', n = curves(card), box = q => p.d.querySelector(q), flip = async q => { await p.click(q); };
   assert.ok(n > 1); const lines = p.d.querySelectorAll('.lns input'); assert.equal(lines.length, n);
   await flip('.lns input'); assert.equal(curves(card), n - 1); assert.match(p.hash(), /off=/);

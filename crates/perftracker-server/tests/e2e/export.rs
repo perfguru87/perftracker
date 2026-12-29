@@ -182,7 +182,7 @@ struct Job {
     uuid: String,
     test: String,
     /// The uuids of: the client log, the server log, the whole log, the configuration of the database, the picture
-    files: [String; 5],
+    files: [String; 6],
 }
 
 const PICTURE: &[u8] = b"\x89PNG\x00\xff\xfe";
@@ -216,6 +216,7 @@ fn full(t: &T) -> Job {
         send(t, "whole.log", b"2024-04-30T10:00:01Z ERROR it is broken\n", &job, ""),
         send(t, "postgresql.conf", b"fsync = on", &node, ""),
         send(t, "picture.png", PICTURE, &job, ""),
+        send(t, "code.json", b"{}", &job, "source"),
     ];
     Job { id, uuid: job, test, files }
 }
@@ -263,7 +264,7 @@ fn a_job_moves_to_another_server() {
     let sizes = a.json(&format!("/job/{}/export/", job.id));
     eq!(
         sizes["parts"].as_array().unwrap().iter().map(|p| json!([p["key"], p["count"]])).collect::<Vec<_>>(),
-        [["results", 2], ["client_logs", 1], ["server_logs", 2], ["output", 1], ["files", 2]]
+        [["results", 2], ["client_logs", 1], ["server_logs", 2], ["output", 1], ["files", 3]]
     );
     eq!(pick(&sizes, "live max_size"), [false, 4_294_967_296_i64]);
     assert!(a.json(&format!("/job/{}/export/?metrics=1", job.id))["size"].as_i64().unwrap() > 0);
@@ -277,6 +278,7 @@ fn a_job_moves_to_another_server() {
             "dashboards/my-product.json",
             "files/0001-postgresql.conf",
             "files/0002-picture.png",
+            "files/0003-code.json",
             "job.json",
             "logs/client/0001-k6.log",
             "logs/server/0001-server.log",
@@ -312,7 +314,7 @@ fn a_job_moves_to_another_server() {
     eq!(here["log_errors"], 1);
     // Files
     for (file, data) in
-        job.files.iter().zip([b"client", b"server", &b"2024-04-30T10:00:01Z ERROR it is broken\n"[..], b"fsync = on", PICTURE])
+        job.files.iter().zip([b"client", b"server", &b"2024-04-30T10:00:01Z ERROR it is broken\n"[..], b"fsync = on", PICTURE, b"{}"])
     {
         assert_eq!(b.get(&format!("/artifact_content/{file}")).ok().bytes(), data);
         eq!(
@@ -375,7 +377,7 @@ fn the_same_job_again() {
     assert_eq!(vm_b.change(|s| s.data.clone()), b"samples");
     eq!(b.json(&format!("/job/{id}"))["title"], "My job");
     eq!(b.json(&format!("/job/{id}/output/"))["chunks"].as_array().unwrap().len(), 2);
-    eq!([b.count("artifactmetamodel"), b.count("jobmodel"), b.count("testmodel")], [5, 1, 2]);
+    eq!([b.count("artifactmetamodel"), b.count("jobmodel"), b.count("testmodel")], [6, 1, 2]);
     b.post(&path, json!({})).is(409);
 
     // The metrics are not sent twice

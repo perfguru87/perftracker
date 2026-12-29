@@ -74,7 +74,7 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/home/" views::home as "pt_home_json" [GET "Nothing, for the old clients"]
     "/api/v{v}/{p}/home/summary/" views::home_summary as "pt_home_summary_json" [GET "What the home page shows"]
     "/api/v{v}/{p}/verdicts/" views::verdicts as "pt_verdicts_json" [GET "What some jobs say about the product, in short"]
-    "/api/v{v}/{p}/verdicts/{n}/check/{n}" views::verdict_why as "pt_verdict_why_json" [GET "Why a group of tests of a job has its answer to a check. The numbers are of the job and of the check, from 0"]
+    "/api/v{v}/{p}/verdicts/{n}/summary/" views::job_summary as "pt_job_summary_json" [GET "The tests of a job with their answers to each check, and all expectations with what was measured. The number is of the job"]
     "/api/v{v}/{p}/suite/{n}" views::suite as "pt_suite_id_json" [GET "What the runs of a suite say. The number is of any of its jobs"]
     "/api/v{v}/{p}/suite/" views::suites as "pt_suite_all_json" [GET "The suites with the verdicts of their latest main runs"]
     "/api/v{v}/{p}/regression/{n}" views::regression as "pt_regression_id_json" [GET "A regression with its jobs"]
@@ -106,7 +106,7 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/job/{n}/resume" views::job_resume as "pt_job_resume_json" [POST "Resumes a paused job"]
     "/api/v{v}/{p}/job/{u}/output" views::job_output_append as "pt_job_output_append_json" [POST "Adds to the output of a running job"]
     "/api/v{v}/{p}/job/{n}/output/" views::job_output as "pt_job_output_json" [GET "The output of a job"]
-    "/api/v{v}/{p}/job/{n}/usage/" views::job_usage as "pt_job_usage_json" [GET "The load of the environment of a job, from the metrics"]
+    "/api/v{v}/{p}/job/{n}/usage/" views::job_usage as "pt_job_usage_json" [GET "The load of the environment of a job, from the metrics. ?tests=1,2,3: during these tests, a value for each"]
     "/api/v{v}/{p}/job/{n}/export/" views::job_export as "pt_job_export_json"
         [GET "The sizes of the parts of a job for an export", POST "Begins an export of a job with its logs and metrics"]
     "/api/v{v}/{p}/import/" views::import_job as "pt_import_json" [POST "Begins an import of a job from a file"]

@@ -343,3 +343,21 @@ fn search_and_timeline() {
         eq!(each(&t.rows(&format!("/hw_lock/?search[value]={text}")), "title"), [title]);
     }
 }
+
+#[test]
+fn no_booking() {
+    let t = T::with(&[("HOST_BOOKING", "false")]);
+    let host = t.add_host("s1", json!({}));
+    let late = t.add_lock(&[host], json!({"title": "Late", "begin": time(-24 * 3600), "planned_dur_hrs": 1}));
+    t.apply_lock(late);
+    t.login();
+    for path in ["/hw_lock/", "/hw_lock/timeline/", &format!("/hw_lock/{late}")] {
+        t.get(path).is(404).has("turned off");
+    }
+    t.post("/hw_lock/", lock(&[host], json!({}))).is(404);
+    eq!(t.json("/home/summary/")["attention"], []);
+    t.get("~/hw_farm/").ok().has(r#""booking": false"#);
+    t.get("!/admin/").ok().has("hwfarmnodemodel").hasnt("hwfarmnodelock");
+    // The hosts are still there
+    eq!(names(&t, &[]), ["s1"]);
+}
