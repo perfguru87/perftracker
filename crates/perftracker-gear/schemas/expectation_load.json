@@ -1,0 +1,103 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.load.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Expectation of a load",
+  "description": "What the suite expects from the load of the tested system during a test, and what the run has said about it",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "gts://gts.pt.perftracker.core.expectation.v0~"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "what": {
+          "description": "The panel and the series: 'Disk requests: database: reads'",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "<",
+            "<=",
+            ">",
+            ">=",
+            "="
+          ]
+        },
+        "bound": {
+          "description": "In the unit of the series",
+          "type": "number"
+        },
+        "unit": {
+          "description": "The unit of the bound and of the value",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "because": {
+          "description": "The reason. If the expectation is disproved, it says what is wrong in the model of the author",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "guard": {
+          "description": "Is it about the test itself, not about the product? A test with a disproved guard is not valid",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "What was measured, null if nothing was",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "verdict": {
+          "description": "The `code` of a verdict. By default it is not measured",
+          "enum": [
+            "proved",
+            "disproved",
+            "not_measured",
+            null
+          ]
+        }
+      },
+      "required": [
+        "what",
+        "op",
+        "bound"
+      ],
+      "anyOf": [
+        {
+          "properties": {
+            "verdict": {
+              "enum": [
+                "not_measured",
+                null
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "value"
+          ]
+        }
+      ]
+    }
+  ]
+}

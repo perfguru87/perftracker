@@ -16,6 +16,7 @@ toolkit-macros = { workspace = true }
 toolkit-security = { workspace = true }
 tenant-resolver = { workspace = true }
 tenant-resolver-sdk = { workspace = true }
+types-registry-sdk = { workspace = true, features = ["rest-client"] }
 authn-resolver = { workspace = true }
 authn-resolver-sdk = { workspace = true }
 authz-resolver = { workspace = true }
@@ -61,3 +62,6 @@ tower-http = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 zip = { workspace = true }
+
+[dev-dependencies]
+jsonschema = { workspace = true }

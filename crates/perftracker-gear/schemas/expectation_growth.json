@@ -1,0 +1,58 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.growth.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Expectation of a shape or a level",
+  "description": "How the values of a chart should change along its X axis, or the level that they must keep",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "gts://gts.pt.perftracker.core.expectation.v0~"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "growth": {
+          "description": "A shape: flat, linear-growing or linear-stick (flat, then linear). A level: zero, below-X or above-X",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^(flat|linear-growing|linear-stick|zero|(below|above)-(-?[0-9]+(\\.[0-9]+)?))$"
+        },
+        "threshold": {
+          "description": "How far from the expected value a point can be, in %",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "strict": {
+          "description": "Is a point that is better than expected a problem too?",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "tolerance": {
+          "description": "How many points of a line can be out of the zone, in %",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "limit": {
+          "description": "The worst result that is still fine, in the units of the test",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "growth"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,179 @@
+[
+  {
+    "id": "gts.pt.perftracker.core.verdict.v1~pt.perftracker.verdict.disproved.v1",
+    "code": "disproved",
+    "title": "Fail",
+    "description": "The run is valid, and it does not agree with the expectation",
+    "letter": "d",
+    "rank": 0
+  },
+  {
+    "id": "gts.pt.perftracker.core.verdict.v1~pt.perftracker.verdict.not_valid.v1",
+    "code": "not_valid",
+    "title": "Warning",
+    "description": "A check of the test itself has failed, for example the load client was at its limit. The result says nothing about the product",
+    "letter": "n",
+    "rank": 1
+  },
+  {
+    "id": "gts.pt.perftracker.core.verdict.v1~pt.perftracker.verdict.unsure.v1",
+    "code": "unsure",
+    "title": "Unsure",
+    "description": "The suite does not say what is fine here, or the result is too close to the bound",
+    "letter": "u",
+    "rank": 2
+  },
+  {
+    "id": "gts.pt.perftracker.core.verdict.v1~pt.perftracker.verdict.proved.v1",
+    "code": "proved",
+    "title": "OK",
+    "description": "The run agrees with the expectation",
+    "letter": "p",
+    "rank": 3
+  },
+  {
+    "id": "gts.pt.perftracker.core.verdict.v1~pt.perftracker.verdict.not_measured.v1",
+    "code": "not_measured",
+    "title": "Not measured",
+    "description": "The run has no data for it",
+    "letter": "m",
+    "rank": 4
+  },
+  {
+    "id": "gts.pt.perftracker.core.verdict.v1~pt.perftracker.verdict.no_expectation.v1",
+    "code": "no_expectation",
+    "title": "No answer",
+    "description": "The tests can't answer it",
+    "letter": "e",
+    "rank": 5
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.client.v1",
+    "code": "client",
+    "title": "Load client",
+    "description": "The load client had room, so the results are about the product",
+    "number": 0
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.environment.v1",
+    "code": "environment",
+    "title": "Test env",
+    "description": "The computer had room, so the results are about the product",
+    "number": 1
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.errors.v1",
+    "code": "errors",
+    "title": "Errors",
+    "description": "Almost no requests fail",
+    "number": 2
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.volume.v1",
+    "code": "volume",
+    "title": "Volume scale",
+    "description": "It is not slower than allowed with more data",
+    "number": 3
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.workers.v1",
+    "code": "workers",
+    "title": "Concurrency scale",
+    "description": "More workers give the gain that they should",
+    "number": 4
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.connections.v1",
+    "code": "connections",
+    "title": "Connections",
+    "description": "It holds the open connections without a failed one",
+    "number": 5
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.noise.v1",
+    "code": "noise",
+    "title": "Noise",
+    "description": "The system was quiet before each test",
+    "number": 6
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.own.v1",
+    "code": "own",
+    "title": "Own checks",
+    "description": "The load of the product, for example its disk, is as the suite expects",
+    "number": 7
+  },
+  {
+    "id": "gts.pt.perftracker.core.measure.v1~pt.perftracker.measure.rate.v1",
+    "code": "rate",
+    "title": "Rate",
+    "description": "How many operations are done in a second",
+    "names": [
+      "rate",
+      "throughput"
+    ],
+    "less_better": false
+  },
+  {
+    "id": "gts.pt.perftracker.core.measure.v1~pt.perftracker.measure.latency.v1",
+    "code": "latency",
+    "title": "Latency",
+    "description": "How long an operation takes",
+    "names": [
+      "latency",
+      "time",
+      "duration"
+    ],
+    "less_better": true
+  },
+  {
+    "id": "gts.pt.perftracker.core.measure.v1~pt.perftracker.measure.errors.v1",
+    "code": "errors",
+    "title": "Errors",
+    "description": "How many operations have failed",
+    "names": [
+      "errors",
+      "failures"
+    ],
+    "less_better": true
+  },
+  {
+    "id": "gts.pt.perftracker.core.measure.v1~pt.perftracker.measure.open_connections.v1",
+    "code": "open_connections",
+    "title": "Open connections",
+    "description": "How many connections are open at the same time",
+    "names": [
+      "open connections",
+      "connections"
+    ],
+    "less_better": false
+  },
+  {
+    "id": "gts.pt.perftracker.core.measure.v1~pt.perftracker.measure.failed_connections.v1",
+    "code": "failed_connections",
+    "title": "Failed connections",
+    "description": "How many connections could not be opened, or were lost",
+    "names": [
+      "failed connections"
+    ],
+    "less_better": true
+  },
+  {
+    "id": "gts.pt.perftracker.core.decision.v1~pt.perftracker.decision.bug.v1",
+    "code": "bug",
+    "title": "Bug",
+    "description": "It must be fixed"
+  },
+  {
+    "id": "gts.pt.perftracker.core.decision.v1~pt.perftracker.decision.expected.v1",
+    "code": "expected",
+    "title": "Expected",
+    "description": "It is an expected change, nothing has to be done"
+  },
+  {
+    "id": "gts.pt.perftracker.core.decision.v1~pt.perftracker.decision.rerun.v1",
+    "code": "rerun",
+    "title": "Rerun",
+    "description": "The result is not reliable, the tests must run again"
+  }
+]

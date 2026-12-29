@@ -576,6 +576,25 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 `PATCH` and `POST` of this table take a JSON object with the `Content-Type: application/json`, and `deleted: false` restores
 a deleted job or comparison.
 
+#### Types of the uploads
+
+The formats of the uploads and the words of PerfTracker are types of the [Global Type System](https://github.com/GlobalTypeSystem/gts-spec):
+
+| Address | What |
+|---|---|
+| `GET /api/v1.0/schema/` | All types, and the values of the fixed lists |
+| `GET /api/v1.0/schema/gts.pt.perftracker.core.job.v0~` | The JSON Schema of a type |
+| `GET /api/v1.0/schema/gts.pt.perftracker.core.job.v0~?bundle=1` | The same with all types that it needs, so any validator of JSON Schema can check an upload before it is sent |
+
+- `job.v0~` is the upload of a job, `test.v0~` a test in it. They have `profile.v0~` and the types of `expectation.v0~`: the expected shape or
+  level of a chart, the load, and the rules in numbers. `job_export.v0~` is `manifest.json` of an exported job.
+- `verdict.v1~`, `check.v1~`, `measure.v1~` and `decision.v1~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
+
+The version 0 means that a format can still change. The schemas describe what a new suite should send. The server also takes what the old ones do,
+for example a number in a text. To change a type, change its file in `crates/perftracker-gear/schemas` together with the parser.
+The vendor of these types is `pt`. `registration_policy` in `config/perftracker.yaml` allows it: a server with an own copy of this file needs it too.
+A `v1~` type can only accept more than before: the server does not start with a stricter one, so then make `v2~`.
+
 ### MCP, for AI assistants
 
 The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp` (Streamable HTTP), so an assistant can

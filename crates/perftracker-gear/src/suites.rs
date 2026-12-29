@@ -44,7 +44,7 @@ const CONNECTIONS: usize = 5;
 const NOISE: usize = 6;
 /// What the suite expects besides that: temporary files, deadlocks, a limit of a test without an X axis
 const OWN: usize = 7;
-const CHECKS: usize = 8;
+pub const CHECKS: usize = 8;
 
 /// The answers
 const PROVED: u8 = b'p';
@@ -57,7 +57,7 @@ const NOT_MEASURED: u8 = b'm';
 /// The suite does not say what it expects
 const NONE: u8 = b'e';
 /// From the worst one
-const ORDER: [u8; 6] = [DISPROVED, NOT_VALID, UNSURE, PROVED, NOT_MEASURED, NONE];
+pub const ORDER: [u8; 6] = [DISPROVED, NOT_VALID, UNSURE, PROVED, NOT_MEASURED, NONE];
 
 /// So many last results tell how a line ends, and so many places are told
 const FEW: usize = 3;
@@ -1114,7 +1114,7 @@ fn operation(name: &str) -> String {
     if parts.is_empty() { name.to_owned() } else { parts.join(", ") }
 }
 
-const MEASURES: [&str; 10] =
+pub const MEASURES: [&str; 10] =
     ["rate", "throughput", "latency", "time", "duration", "errors", "failures", "open connections", "failed connections", "connections"];
 
 /// The results of one test by the number of its workers. They are in the names of the tests, or on the X axis. At other places

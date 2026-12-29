@@ -12,7 +12,7 @@ use crate::app::{App, Config};
 use crate::{dbtypes, metrics, py, routes, security, templates};
 
 /// The results of performance tests: the API of the test suites, and the pages for people
-#[toolkit::gear(name = "perftracker", deps = [authn_resolver, authz_resolver, tenant_resolver], capabilities = [db, rest])]
+#[toolkit::gear(name = "perftracker", deps = [authn_resolver, authz_resolver, tenant_resolver], capabilities = [db, rest], gts_publication(entities = crate::gts::publication))]
 #[derive(Default)]
 pub struct PerfTracker {
     app: OnceLock<Arc<App>>,

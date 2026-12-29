@@ -30,6 +30,7 @@ tempfile = { workspace = true }
 base64 = { workspace = true }
 bzip2 = { workspace = true }
 chrono = { workspace = true }
+jsonschema = { workspace = true }
 ldap3 = { workspace = true, features = ["sync"] }
 regex = { workspace = true }
 reqwest = { workspace = true, features = ["blocking", "multipart"] }

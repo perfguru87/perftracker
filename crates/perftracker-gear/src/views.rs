@@ -154,6 +154,16 @@ pub async fn redirect(cx: Arc<Cx>, _: Args) -> Answer {
     Ok(Resp::text(200, ""))
 }
 
+pub async fn gts_types(_: Arc<Cx>, _: Args) -> Answer {
+    Ok(Resp::json(crate::gts::list_json()))
+}
+
+pub async fn gts_type(cx: Arc<Cx>, args: Args) -> Answer {
+    let id = args.text(0);
+    let found = if cx.req.get("bundle") == Some("1") { crate::gts::bundle(id) } else { crate::gts::get(id).cloned() };
+    Ok(Resp::json(&found.ok_or(Error::Http404)?))
+}
+
 pub async fn projects(cx: Arc<Cx>, _: Args) -> Answer {
     use crate::entity::project::{Column, Entity};
     let conn = cx.conn()?;

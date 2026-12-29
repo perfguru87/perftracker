@@ -1,0 +1,430 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.test.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Test",
+  "description": "The result of a test, as a suite uploads it. The server ignores the fields that it does not know",
+  "type": "object",
+  "properties": {
+    "uuid": {
+      "description": "A test with a known uuid replaces the old one",
+      "type": "string",
+      "pattern": "^[0-9a-fA-F-]{32,36}$"
+    },
+    "seq_num": {
+      "description": "Its place in the job",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "tag": {
+      "description": "The name. The tests with one tag and different categories are lines of one chart",
+      "type": "string",
+      "maxLength": 512,
+      "minLength": 1
+    },
+    "group": {
+      "description": "The name of the group of tests",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    },
+    "category": {
+      "description": "The name of the line in the chart, or the place on the X axis",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    },
+    "description": {
+      "description": "What the test does",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "binary": {
+      "description": "The program that was executed",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    },
+    "cmdline": {
+      "description": "The command that repeats the test",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "description": "By default SUCCESS",
+      "enum": [
+        "NOTTESTED",
+        "SKIPPED",
+        "INPROGRESS",
+        "SUCCESS",
+        "FAILED",
+        null
+      ]
+    },
+    "score": {
+      "description": "One result, instead of `scores`",
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": -1e+100,
+      "maximum": 1e+100
+    },
+    "scores": {
+      "description": "The results. A failed test can have none",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number",
+        "minimum": -1e+100,
+        "maximum": 1e+100
+      }
+    },
+    "deviations": {
+      "description": "The deviations of the results",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number",
+        "minimum": -1e+100,
+        "maximum": 1e+100
+      }
+    },
+    "samples": {
+      "description": "The number of measured samples, by default the number of the results",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "loops": {
+      "description": "The number of operations",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "metrics": {
+      "description": "The unit of the results, by default loops/sec",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64
+    },
+    "less_better": {
+      "description": "Is a lower result better?",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "begin": {
+      "description": "With a time zone",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "end": {
+      "description": "With a time zone",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "duration_sec": {
+      "description": "By default the time between the begin and the end",
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "errors": {
+      "description": "The number of errors, or their texts",
+      "type": [
+        "integer",
+        "array",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "warnings": {
+      "description": "The number of warnings, or their texts",
+      "type": [
+        "integer",
+        "array",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "links": {
+      "description": "{\"name\": \"address\"}",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "attribs": {
+      "description": "Any other facts",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "expected": {
+      "anyOf": [
+        {
+          "$ref": "gts://gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.growth.v0~"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expectations": {
+      "description": "What the suite expects from the load",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "gts://gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.load.v0~"
+      },
+      "maxItems": 50
+    },
+    "rules": {
+      "anyOf": [
+        {
+          "$ref": "gts://gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.rules.v0~"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "speedup": {
+      "description": "How many times better than one worker so many of them must be: {\"8\": 4}",
+      "type": [
+        "object",
+        "null"
+      ],
+      "maxProperties": 100,
+      "propertyNames": {
+        "pattern": "^([2-9]|[1-9][0-9]{1,8})$"
+      },
+      "additionalProperties": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 1000000
+      }
+    },
+    "noise": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/noise"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "style": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/style"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "tag"
+  ],
+  "if": {
+    "properties": {
+      "status": {
+        "const": "FAILED"
+      }
+    },
+    "required": [
+      "status"
+    ]
+  },
+  "else": {
+    "anyOf": [
+      {
+        "required": [
+          "score"
+        ],
+        "properties": {
+          "score": {
+            "type": "number"
+          }
+        }
+      },
+      {
+        "required": [
+          "scores"
+        ],
+        "properties": {
+          "scores": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      }
+    ]
+  },
+  "definitions": {
+    "noise": {
+      "description": "What the environment did before the test",
+      "type": "object",
+      "properties": {
+        "quiet": {
+          "description": "Null if it was not measured",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "wait": {
+          "description": "How long the suite has waited, in seconds",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1000000000000.0
+        },
+        "after": {
+          "description": "The test before",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512
+        },
+        "limit": {
+          "description": "The load that is still quiet",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "cpu": {
+              "description": "In cores",
+              "type": "number",
+              "minimum": 0
+            },
+            "disk": {
+              "description": "In bytes per second",
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "cpu",
+            "disk"
+          ]
+        },
+        "samples": {
+          "description": "[seconds since the test before, CPU cores, bytes per second of the disk]",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "maxItems": 200
+        }
+      },
+      "additionalProperties": false
+    },
+    "style": {
+      "description": "How the page draws the line",
+      "type": "object",
+      "properties": {
+        "line": {
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted",
+            null
+          ]
+        },
+        "shading": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "shading_color": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "shading_transparency": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "background": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "background_transparency": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+}

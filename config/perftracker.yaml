@@ -61,7 +61,11 @@ gears:
     database:
       server: "gears"
       file: "types_registry.db"
-    config: {}
+    config:
+      # The registry knows only the vendor "cf" of Constructor Fabric. The types of PerfTracker need this, or it does not start
+      registration_policy:
+        "gts.pt.perftracker.*":
+          allowed_vendors: ["pt"]
 
   # One static tenant. To have more, replace this plugin and add the tenants to the table perftracker_tenant
   tenant-resolver:

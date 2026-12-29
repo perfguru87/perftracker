@@ -289,6 +289,7 @@ fn a_job_moves_to_another_server() {
         ]
     );
     assert!(vm_a.asked("/api/v1/export/native")[0].contains("run-1"));
+    crate::gts::check(&crate::gts::validator(&a, "job_export.v0~"), &serde_json::from_str(&entry(&file, "manifest.json")).unwrap());
 
     let done = import(&b, &file, json!({}));
     eq!(pick(&done, "state message"), ["done", ""]);

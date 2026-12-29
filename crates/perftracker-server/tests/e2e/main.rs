@@ -8,6 +8,7 @@ mod commands;
 mod comparisons;
 mod dashboards;
 mod export;
+mod gts;
 mod hosts;
 mod jobs;
 mod ldap;

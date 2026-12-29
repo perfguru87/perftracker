@@ -22,6 +22,7 @@ mod export;
 mod gear;
 mod grafana;
 mod growth;
+mod gts;
 mod home;
 mod hosts;
 mod identity;
