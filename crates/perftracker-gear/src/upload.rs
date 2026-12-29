@@ -9,6 +9,7 @@ use crate::db::Q;
 use crate::dbtypes::Uuid;
 use crate::entity::job as entity;
 use crate::error::{Error, Res, suspicious};
+use crate::events;
 use crate::job;
 use crate::limits::heavy;
 use crate::py::{self, Dict, J};
@@ -68,6 +69,9 @@ pub async fn job(cx: &Cx, body: &[u8], title: &str, project: Option<&str>) -> Re
         let id = update_job(q, old.unwrap_or_else(|| job::new(uuid)), &data).await?;
         Ok((id, is_new))
     });
+    if let Ok((id, true)) = saved {
+        events::job_uploaded(cx, id).await;
+    }
     match saved {
         Ok((id, is_new)) => Ok((
             200,

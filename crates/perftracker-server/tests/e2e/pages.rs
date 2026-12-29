@@ -248,6 +248,11 @@ fn static_files_and_health() {
     for path in ["/static/%2e%2e/models/job.py", "/static/..%2fsettings.py", "/static/js", "/static/nope.js"] {
         t.get(&format!("!{path}")).is(404);
     }
+    // The event broker is ready some moments after the API
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while t.get("!/readyz").status == 503 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     t.get("!/readyz").ok();
     t.get("!/openapi.json").ok().has("/api/{api_ver}/{project_id}/job/");
 }

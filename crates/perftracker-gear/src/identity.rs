@@ -18,6 +18,7 @@ use crate::db::Q;
 use crate::django;
 use crate::entity::tenant;
 use crate::error::{Error, Res};
+use crate::page_token;
 use crate::web::{Req, Resp, User};
 
 const RESULTS: ResourceType = ResourceType::from_static("gts.cf.perftracker.core.results.v1~", &[pep_properties::OWNER_TENANT_ID]);
@@ -41,6 +42,7 @@ async fn who(app: &App, req: &Req) -> Res<(Option<User>, SecurityContext)> {
     let bearer = req.header(header::AUTHORIZATION).split_once(' ').filter(|(kind, _)| kind.eq_ignore_ascii_case("bearer"));
     if let Some((_, token)) = bearer {
         return match authenticate_bearer(app.authn.as_ref(), &SecretString::from(token.trim().to_owned())).await {
+            Ok(ctx) if page_token::is_of_page(&ctx) => refuse(403, "The token is only for the events"),
             Ok(ctx) => Ok((Some(User { name: ctx.subject_id().to_string(), id: None, is_staff: false, is_superuser: false }), ctx)),
             Err(BearerFailure::Rejected(_)) => refuse(401, "The token is not valid"),
             Err(e) => {
@@ -94,8 +96,9 @@ pub async fn identify(app: &App, req: &Req, auth: bool) -> Res<Identity> {
         return refuse(401, "Sign in to use PerfTracker");
     }
     check_tenant(app, &ctx).await?;
-    // Every tool of MCP sends its own request, which is checked again
-    let is_read = matches!(req.method, Method::GET | Method::HEAD | Method::OPTIONS) || req.path == "/mcp";
+    // Every tool of MCP sends its own request, which is checked again. A token of a page can only read
+    let is_read =
+        matches!(req.method, Method::GET | Method::HEAD | Method::OPTIONS) || req.path == "/mcp" || req.path.ends_with("/event/token/");
     let action = if is_read { "read" } else { "write" };
     let scope = match app.enforcer.access_scope(&ctx, &RESULTS, action, None).await {
         Ok(scope) => scope,

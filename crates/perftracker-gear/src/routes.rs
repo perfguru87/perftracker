@@ -117,6 +117,7 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/transfer/{u}/file" views::transfer_file as "pt_transfer_file" [GET "The file of an export"]
     "/api/v{v}/{p}/job/{u}" views::job_patch_tests as "pt_job_tests_patch_json" []
     "/api/v{v}/{p}/job/status/" views::job_status as "pt_job_status_json" [GET "What changes while jobs are running"]
+    "/api/v{v}/{p}/event/token/" views::event_token as "pt_event_token" [POST "A short-lived token for a page: with it, a browser reads the events about the jobs from the event broker"]
     "/api/v{v}/{p}/job/" views::jobs as "pt_job_all_json" [GET "A table of jobs", POST "Uploads the results of a job"]
     "/api/v{v}/{p}/hw_farm/{n}" views::host as "pt_hwfarm_node_id_json" [GET "A host"]
     "/api/v{v}/{p}/hw_farm/" views::hosts as "pt_hwfarm_node_all_json" [GET "A table of hosts", POST "Registers a host"]
@@ -626,6 +627,7 @@ mod tests {
             ("/api/v1.0/1/job/12/output/", "pt_job_output_json"),
             ("/api/v1.0/1/job/12/usage/", "pt_job_usage_json"),
             ("/api/v1.0/1/job/status/", "pt_job_status_json"),
+            ("/api/v1.0/1/event/token/", "pt_event_token"),
             ("/api/v1.0/1/job/12/output", ""),
             ("/api/v1.0/x/job/", ""),
             ("/api/1.0/1/job/", ""),

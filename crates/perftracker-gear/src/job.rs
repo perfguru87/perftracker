@@ -640,16 +640,15 @@ fn text(j: &PtJson, key: &str, max: usize) -> String {
     py::cut(&py::storable(&j.str(key)), max).to_owned()
 }
 
-/// Saves the report in the job. Returns None if there is no such job
-pub async fn heartbeat<R: DBRunner>(q: Q<'_, R>, uuid: Uuid, report: &Report) -> Res<Option<i32>> {
+/// Saves the report in the job. Returns the job id and whether this report has ended the job, or None if there is no such job
+pub async fn heartbeat<R: DBRunner>(q: Q<'_, R>, uuid: Uuid, report: &Report) -> Res<Option<(i32, bool)>> {
     let Some(id) = id_by_uuid(q, uuid).await? else { return Ok(None) };
-    let mut cond = all_of().add(Column::Id.eq(id));
-    // Requests can come in a wrong order: nothing follows the final report of a run
-    if report.is_alive {
-        let ended = all_of().add(Column::HeartbeatSession.eq(report.session)).add(Column::HeartbeatSession.is_not_null());
-        cond = cond.add(ended.add(Column::Status.is_in([COMPLETED, ABORTED, CANCELLED])).not());
-    }
-    if q.update::<Entity>(report.am.clone(), cond).await? > 0 {
+    let cond = all_of().add(Column::Id.eq(id));
+    // Requests can come in a wrong order: nothing follows the final report of a run, only another final one
+    let ended = all_of().add(Column::HeartbeatSession.eq(report.session)).add(Column::HeartbeatSession.is_not_null());
+    let ended = ended.add(Column::Status.is_in([COMPLETED, ABORTED, CANCELLED]));
+    let is_first = q.update::<Entity>(report.am.clone(), cond.clone().add(ended.not())).await? > 0;
+    if is_first || (!report.is_alive && q.update::<Entity>(report.am.clone(), cond).await? > 0) {
         move_end(q, id, report.now).await?;
     }
     // A job that reports keeps the locks of its host and of its suite, and the end of the job frees them
@@ -658,7 +657,7 @@ pub async fn heartbeat<R: DBRunner>(q: Q<'_, R>, uuid: Uuid, report: &Report) ->
     } else {
         crate::run_lock::release(q, uuid).await?;
     }
-    Ok(Some(id))
+    Ok(Some((id, is_first && !report.is_alive)))
 }
 
 /// What the client must do: `("stop" or "pause", who has asked)`. A request for another run with the same uuid does not count
@@ -731,7 +730,7 @@ pub async fn stop<R: DBRunner>(q: Q<'_, R>, job: &Model, by: &str) -> Res<Result
     Ok(Ok(()))
 }
 
-/// The first heartbeat creates the job, so it is visible before the upload of its first results.
+/// The first heartbeat creates the job, so it is visible before the upload of its first results. Call `heartbeat()` after it.
 /// Returns the job id, or None if the first upload of this job is in progress
 pub async fn create_by_heartbeat<R: DBRunner>(
     q: Q<'_, R>,
@@ -778,6 +777,7 @@ pub async fn create_by_heartbeat<R: DBRunner>(
         testcases_errors: Set(0),
         deleted: Set(false),
         planned_tests: Set(serde_json::json!([])),
+        heartbeat_session: Set(None), // heartbeat() sets it, and sees a job that begins with its final report
         ..report.am.clone()
     };
     Ok(Some(q.insert::<Entity>(am).await?.id))

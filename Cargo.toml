@@ -19,7 +19,12 @@ toolkit-macros = { package = "cf-gears-toolkit-macros", version = "0.8.1" }
 toolkit-security = { package = "cf-gears-toolkit-security", version = "0.18.0" }
 api-gateway = { package = "cf-gears-api-gateway", version = "0.8.1" }
 service-discovery = { package = "cf-gears-service-discovery", version = "0.4.8" }
+toolkit-gts = { package = "cf-gears-toolkit-gts", version = "0.3.2" }
 types-registry = { package = "cf-gears-types-registry", version = "0.9.3" }
+types-registry-sdk = { package = "cf-gears-types-registry-sdk", version = "0.7.3" }
+cluster = { package = "cf-gears-cluster", version = "0.4.8" }
+event-broker = { package = "cf-gears-event-broker", version = "0.8.1" }
+event-broker-sdk = { package = "cf-gears-event-broker-sdk", version = "0.8.1" }
 tenant-resolver = { package = "cf-gears-tenant-resolver", version = "0.2.9" }
 tenant-resolver-sdk = { package = "cf-gears-tenant-resolver-sdk", version = "0.4.18" }
 single-tenant-tr-plugin = { package = "cf-gears-single-tenant-tr-plugin", version = "0.1.52" }
@@ -45,6 +50,7 @@ clap = { version = "4", features = ["derive", "env"] }
 flate2 = "1"
 form_urlencoded = "1"
 futures-util = "0.3"
+gts = "0.17"
 hmac = "0.12"
 http = "1"
 ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-aws-lc-rs"] }
@@ -58,6 +64,7 @@ regex = "1"
 reqwest = { version = "0.13", default-features = false }
 rpassword = "7"
 rust_xlsxwriter = "0.90"
+schemars = "1"
 sea-orm = { version = "2.0", default-features = false, features = ["runtime-tokio", "sqlx-postgres", "sqlx-sqlite", "with-uuid", "with-chrono", "with-json", "macros"] }
 sea-orm-migration = { version = "2.0", default-features = false, features = ["runtime-tokio"] }
 secrecy = "0.10"

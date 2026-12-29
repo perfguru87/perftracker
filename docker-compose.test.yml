@@ -27,7 +27,7 @@ services:
   test:
     build:
       context: .
-      target: tools
+      target: test
     image: perftracker-test
     working_dir: /src
     # The unit tests, then the server as a whole: on PostgreSQL, then on SQLite
