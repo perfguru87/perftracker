@@ -20,7 +20,12 @@ impl Runner {
         let rows = self.t.rows("/job/");
         let job = only(&rows);
         let polled = self.t.json(&format!("/job/status/?ids={}", job["id"]))["jobs"].clone();
-        eq!(only(&polled)["status"], job["status"]);
+        // A second can pass between the two requests
+        let (first, second) = (&job["status"], &only(&polled)["status"]);
+        let age = |status: &Value| status["heartbeat_age"].as_i64();
+        assert_eq!(age(second).is_some(), age(first).is_some());
+        assert!(age(second).zip(age(first)).is_none_or(|(b, a)| (0..=1).contains(&(b - a))), "{first} {second}");
+        eq!(merge(second.clone(), json!({"heartbeat_age": first["heartbeat_age"]})), first);
         job["status"].clone()
     }
     pub fn silence(&self, seconds: i64) {
