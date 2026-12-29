@@ -69,7 +69,7 @@ const KEYS = {
   home: {},
   suites: {find: ['q', ''], page: ['page', 1]},
   suite: {tab: ['tab', 'sum'], sf: ['f', 'all'], sq: ['q', '']},
-  jobs: {find: ['q', ''], page: ['page', 1], sort: ['sort', '-id'], sel: ['sel', '']},
+  jobs: {find: ['q', ''], jsuite: ['type', ''], jenv: ['env', ''], page: ['page', 1], sort: ['sort', '-id'], sel: ['sel', '']},
   comparisons: {sel: ['sel', ''], find: ['q', ''], page: ['page', 1], sort: ['sort', '-id']},
   hosts: {find: ['q', ''], page: ['page', 1], sort: ['sort', ''], h: ['host', 0]},
   host: {page: ['page', 1]},
@@ -630,12 +630,14 @@ const jobUrl = j => `/${j.project && j.project.id !== undefined ? j.project.id :
 const thrSel = t => `<label>${t} <select data-set="thr" data-k="thr">${options([...new Set([2, 5, 10, 20, S.thr])].sort((a, b) => a - b).map(x => [x, x + '%']), S.thr)}</select></label>`;
 const search = (key, ph, v, st = '') => `<input type="search" data-k="${key}" data-f="${key}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph}" style="${st}">`;
 const STATUS = {COMPLETED: ['Completed', 'g'], RUNNING: ['Running', 'u'], ABORTED: ['Aborted', 'w'], CANCELLED: ['Cancelled', 'n'], STALE: ['No heartbeat', 'n'], WAITING: ['Waiting for a lock', 'q'], PAUSED: ['Paused', 'q']};
+// The badge of a completed job, a checkbox with a check mark
+const DONE = '<svg class="dn" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="4"/><path d="M4.6 8.3l2.3 2.3 4.6-5"/></svg>';
 const isLive = s => s && (s.name === 'RUNNING' || s.name === 'STALE' || s.name === 'WAITING' || s.name === 'PAUSED'), about = x => num(Math.round(x * 100) / 100), sec = x => span(Math.max(0, Math.round(x)));
 function jobSt(s, full) {                                  // a cancelled or aborted job keeps its percentage, only the bar is for the running ones
   const x = s.stop_by && isLive(s) ? ['Stopping', 'q'] : s.name === 'RUNNING' && s.pause_by ? ['Pausing', 'q'] : s.name === 'PAUSED' && !s.pause_by ? ['Resuming', 'u'] : STATUS[s.name] || [s.name, ''], part = s.name !== 'COMPLETED' && s.percent !== null, run = part && isLive(s), done = part ? `${about(s.done)} of ${about(s.total)} done` : '', last = s.heartbeat_age !== null && isLive(s) ? `last report ${sec(s.heartbeat_age)} ago` : '';
-  if (s.name === 'COMPLETED' && !full) return `<span class="mu" title="${esc(s.message)}">${x[0]}</span>`;
+  if (s.name === 'COMPLETED' && !full) return `<span class="done"${hint(s.message)}>${DONE}<span>${x[0]}</span></span>`;
   const more = [s.eta !== null ? sec(s.eta) + ' left' : '', s.name === 'STALE' && s.heartbeat_age !== null ? `silent for ${sec(s.heartbeat_age)}` : '', ...(full ? [done, s.name === 'RUNNING' ? last : ''] : [])].filter(Boolean).join(', ');
-  return `<span class="jst"><span class="v ${x[1]}${s.name === 'RUNNING' ? ' spin' : ''}" title="${esc([s.name === 'RUNNING' && s.pause_by ? `${s.pause_by} has paused the job. The test that runs now finishes first` : '', s.message, done, last].filter(Boolean).join('; '))}">${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span><span class="jsl">${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${(full || s.name === 'WAITING') && s.message ? `<span class="mu sm wr" title="${esc(s.message)}">${esc(s.message)}</span>` : ''}</span></span>`;
+  return `<span class="jst"><span class="v ${x[1]}${s.name === 'RUNNING' ? ' spin' : ''}" title="${esc([s.name === 'RUNNING' && s.pause_by ? `${s.pause_by} has paused the job. The test that runs now finishes first` : '', s.message, done, last].filter(Boolean).join('; '))}">${s.name === 'COMPLETED' ? DONE : ''}${esc(x[0])}${part ? `, ${Math.round(s.percent)}%` : ''}</span><span class="jsl">${run ? `<span class="prg" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.percent)}"><i style="width:${Math.max(0, Math.min(100, +s.percent || 0))}%"></i></span>` : ''}${more ? `<span class="mu sm">${more}</span>` : ''}${(full || s.name === 'WAITING') && s.message ? `<span class="mu sm wr" title="${esc(s.message)}">${esc(s.message)}</span>` : ''}</span></span>`;
 }
 // What changes while a job is running. It is updated in place, so that nothing jumps under the mouse
 // What the suite has measured in the tested product: numbers as they are, they are exact
@@ -1244,6 +1246,10 @@ const pkOn = () => picked().length ? ' pkon' : '';
 // The jobs that run now are in a table of their own above the other ones, when the page of the list has such jobs.
 // The jobs that wait for the lock of their host or of their suite are in the next table
 const runs = j => !!j.status && ['RUNNING', 'PAUSED'].includes(j.status.name), waits = j => !!j.status && j.status.name === 'WAITING', part = j => runs(j) ? 1 : waits(j) ? 2 : 0;
+// The type of a job is its suite. A choice from a link stays in the list, even if no job has it
+const jobFilter = (k, all1, tip, list, cur) => `<select data-set="${k}" data-k="${k}" aria-label="${tip}" class="flt ${cur ? 'on' : ''}">${options([['', all1], ...list, ...(cur && !list.some(q => q[0] === cur) ? [[cur, cur]] : [])], cur)}</select>`;
+const jobFilters = () => { const f = LIST.filters || {suites: [], envs: []}; return jobFilter('jsuite', 'All job types', 'Job type, the suite of the job', f.suites.map(q => [q, q]), S.jsuite) + jobFilter('jenv', 'All environments', 'Environment', f.envs.map(e => [e.name, e.display_name]), S.jenv); };
+const narrowed = () => !!(S.find || S.jsuite || S.jenv);
 function jobsPage() {
   if (!LIST) return wait(); const sel = picked(), pages = Math.max(1, Math.ceil(LIST.total / PER)), now = LIST.rows.filter(runs), queue = LIST.rows.filter(waits), rest = LIST.rows.filter(j => !part(j));
   // A row has two lines at most: a longer text ends with an ellipsis, and all of it is in the tooltip
@@ -1254,8 +1260,8 @@ function jobsPage() {
   };
   // The widths of the columns are in the styles and not from the content, so the columns of all the tables are in line
   const table = (rows, k) => `<div class="pn tw jobs${pkOn()}" data-k="${k}"><table><thead><tr>${sorted('id', '#', 'num w-id')}${sorted('title', 'Title')}<th class="w-env">Env</th><th class="w-ver"${hint(CHECKS.map(c => `${c[1]}: ${c[0]}`).join('\n'), 'Verdicts')}>Verdicts</th>${sorted('product_ver', 'Product', 'hide1 w-prod')}${sorted('tests_total', 'Tests', 'num w-n')}${sorted('tests_errors', 'Errors', 'num w-n')}${logTh('the job', 'w-log')}${sorted('duration', 'Duration', 'num hide0 w-dur')}${sorted('end', 'Finished', 'hide2 w-end')}${sorted('status', 'Status', 'w-st')}</tr></thead><tbody>
-   ${rows.map(row).join('') || `<tr><td colspan="11" class="mu">${S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>`;
-  return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Jobs</h1><div class="bar">${S.fresh ? btn('fresh', '', 'Show the new jobs', 'b pri') : ''}${search('find', 'Search title, env, version, #', S.find, 'width:270px')}${btn('import', '', 'Import')}</div></div>
+   ${rows.map(row).join('') || `<tr><td colspan="11" class="mu">${S.jsuite || S.jenv ? 'No jobs match the search and the filters' : S.find ? 'No jobs match the search' : 'No jobs yet'}</td></tr>`}</tbody></table></div>`;
+  return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Jobs</h1><div class="bar">${S.fresh ? btn('fresh', '', 'Show the new jobs', 'b pri') : ''}${jobFilters()}${search('find', 'Search title, env, version, #', S.find, 'width:270px')}${btn('import', '', 'Import')}</div></div>
    ${timeline()}${pickedBar('job', btn('cnew', sel.join('.'), 'Compare', 'b pri'))}
    ${now.length ? `<h2 class="jt"><span class="spin">Running jobs</span> <span class="mu">${num(now.length)}</span></h2>${table(now, 'jrun')}` : ''}${queue.length ? `<h2 class="jt">Jobs that wait for a lock <span class="mu">${num(queue.length)}</span></h2>${table(queue, 'jwait')}` : ''}${now.length || queue.length ? (rest.length ? `<h2 class="jt">Other jobs</h2>${table(rest, 'jrest')}` : '') : table(rest, 'jrest')}${pager(S.page, pages, LIST.total, 'job')}<p class="mu sm">${VLETTERS()}</p></div></div>`;
 }
@@ -1567,7 +1573,8 @@ function suitePage() {
 /* ================= Test infrastructure ================= */
 const colour = (c, d) => /^#[0-9a-f]{3,8}$/i.test(c) ? c : d;
 const admin = (model, id) => `/admin/perftracker/${model}/${id}/change/`;
-async function loadTL() { try { TL = await api('hw_lock/timeline/'); } catch (e) { TL = null; toast('The bookings are not loaded: ' + e.message); } render(); }
+const BOOKING = B.booking !== false;                       // the server can have no bookings of the hosts
+async function loadTL() { if (!BOOKING) return; try { TL = await api('hw_lock/timeline/'); } catch (e) { TL = null; toast('The bookings are not loaded: ' + e.message); } render(); }
 function timeline(host) {                                  // the bookings of the hosts: 7 days back, 3 days ahead
   if (!TL || !TL.hosts.length) return ''; const hosts = host ? TL.hosts.filter(h => h.id === host) : TL.hosts; if (!hosts.length) return '';
   const day = n => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return +d; }, days = range(-7, 3), from = day(-7), to = day(4), at1 = t => (t - from) / (to - from) * 100, now = Date.now();
@@ -1585,10 +1592,10 @@ const lockOf = h => h.locked_by ? `<button class="v n lkb" data-a="lock" data-x=
 const amount = (x, u) => x === null || x === undefined || x === '' ? '' : `${esc(num(+x))}${u}`, both = (...a) => a.filter(Boolean).join(' ');
 function hostInfo(h) {                                     // all that is known about a host
   const row = (n, v) => v ? `<tr><td>${n}</td><td>${v}</td></tr>` : '', scores = [['CPU', 'cpu_score'], ['RAM', 'ram_score'], ['Storage', 'disk_score'], ['Network', 'network_score'], ['Storage flushes per second', 'storage_flush_per_sec']].filter(x => h[x[1] + '_up'] !== null || h[x[1] + '_smp'] !== null);
-  return `<table class="kv"><tbody>${row('Host', `#${h.id} ${esc(h.name)}`)}${row('Hostname', esc(h.hostname))}${row('IP', esc(h.ip))}${row('System', esc(h.os))}${row('Purpose', esc(h.purpose))}${row('Model', esc(both(h.vendor, h.model)))}${row('CPU', both(amount(h.cpus_count, ''), esc(h.cpu_info)))}${row('NUMA nodes', amount(h.numa_nodes, ''))}${row('RAM', both(amount(h.ram_gb, ' GB'), esc(h.ram_info)))}${row('Storage', both(amount(h.storage_tb, ' TB'), esc(h.storage_info)))}${row('Network', both(amount(h.network_gbs, ' Gb/s'), esc(h.network_info)))}${row('Dashboard', isUrl(h.dashboard) ? `<a href="${esc(h.dashboard)}" target="_blank" rel="noopener noreferrer">Open the dashboard</a>` : esc(h.dashboard))}${row('Inventory ID', esc(h.inv_id))}${row('Location', esc(h.phys_location))}${row('Notes', esc(h.notes))}${row('Booking', lockOf(h))}</tbody></table>
+  return `<table class="kv"><tbody>${row('Host', `#${h.id} ${esc(h.name)}`)}${row('Hostname', esc(h.hostname))}${row('IP', esc(h.ip))}${row('System', esc(h.os))}${row('Purpose', esc(h.purpose))}${row('Model', esc(both(h.vendor, h.model)))}${row('CPU', both(amount(h.cpus_count, ''), esc(h.cpu_info)))}${row('NUMA nodes', amount(h.numa_nodes, ''))}${row('RAM', both(amount(h.ram_gb, ' GB'), esc(h.ram_info)))}${row('Storage', both(amount(h.storage_tb, ' TB'), esc(h.storage_info)))}${row('Network', both(amount(h.network_gbs, ' Gb/s'), esc(h.network_info)))}${row('Dashboard', isUrl(h.dashboard) ? `<a href="${esc(h.dashboard)}" target="_blank" rel="noopener noreferrer">Open the dashboard</a>` : esc(h.dashboard))}${row('Inventory ID', esc(h.inv_id))}${row('Location', esc(h.phys_location))}${row('Notes', esc(h.notes))}${BOOKING ? row('Booking', lockOf(h)) : ''}</tbody></table>
    ${scores.length ? `<h3 style="margin:16px 0 6px">Performance scores</h3><div class="pn tw"><table><thead><tr><th>Resource</th><th class="num" title="One processor">UP</th><th class="num" title="All processors">SMP</th></tr></thead><tbody>${scores.map(([t, k]) => `<tr><td>${t}</td><td class="num">${amount(h[k + '_up'], '')}</td><td class="num">${amount(h[k + '_smp'], '')}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
 }
-const HCOL = [['id', '#', 'num'], ['name', 'Name', ''], ['os', 'System', 'hide1'], ['hostname', 'Hostname', 'hide0'], ['purpose', 'Purpose', 'hide1'], ['model', 'Model', 'hide0'], ['cpus_count', 'CPUs', 'num'], ['ram_gb', 'RAM, GB', 'num'], ['storage_tb', 'Storage, TB', 'num hide2'], ['network_gbs', 'Network, Gb/s', 'num hide2'], ['locked_by', 'Booking', '']];
+const HCOL = [['id', '#', 'num'], ['name', 'Name', ''], ['os', 'System', 'hide1'], ['hostname', 'Hostname', 'hide0'], ['purpose', 'Purpose', 'hide1'], ['model', 'Model', 'hide0'], ['cpus_count', 'CPUs', 'num'], ['ram_gb', 'RAM, GB', 'num'], ['storage_tb', 'Storage, TB', 'num hide2'], ['network_gbs', 'Network, Gb/s', 'num hide2'], ...(BOOKING ? [['locked_by', 'Booking', '']] : [])];
 function hostsPage() {
   if (!LIST) return wait(); const words = S.find.toLowerCase().split(/\s+/), key = S.sort.replace('-', ''), d = S.sort[0] === '-' ? -1 : 1, get = h => key === 'model' ? both(h.vendor, h.model).toLowerCase() : typeof h[key] === 'string' ? h[key].toLowerCase() : h[key];
   const names1 = (x, y) => y.order - x.order || x.name.localeCompare(y.name), a = LIST.filter(h => words.every(w => `#${h.id} ${h.name} ${h.os} ${h.hostname} ${h.purpose || ''} ${h.vendor} ${h.model}`.toLowerCase().includes(w)));
@@ -1994,8 +2001,8 @@ const LOAD = {
   async suites() { const r = await latest(() => api(`suite/?page=${S.page}&search=${encodeURIComponent(S.find)}`)); if (r) { LIST = {rows: r.suites, total: r.total, per: r.per_page}; render(); } },
   async suite() { const r = await latest(() => api('suite/' + B.id)); if (r) { META = r; render(); } },
   async jobs() {
-    const d = S.sort[0] === '-', c = JC[S.sort.replace('-', '')] || 1, r = await latest(() => api(`job/?with_logs=1&start=${(S.page - 1) * PER}&length=${PER}&order%5B0%5D%5Bcolumn%5D=${c}&order%5B0%5D%5Bdir%5D=${d ? 'desc' : 'asc'}&q=${encodeURIComponent(S.find)}`));
-    if (!r) return; LIST = {rows: remember(r.data), total: r.recordsFiltered}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.jobs(); } render(); loadVer(LIST.rows);
+    const d = S.sort[0] === '-', c = JC[S.sort.replace('-', '')] || 1, r = await latest(() => api(`job/?with_logs=1&with_filters=1${S.jsuite ? `&suite=${encodeURIComponent(S.jsuite)}` : ''}${S.jenv ? `&env=${encodeURIComponent(S.jenv)}` : ''}&start=${(S.page - 1) * PER}&length=${PER}&order%5B0%5D%5Bcolumn%5D=${c}&order%5B0%5D%5Bdir%5D=${d ? 'desc' : 'asc'}&q=${encodeURIComponent(S.find)}`));
+    if (!r) return; LIST = {rows: remember(r.data), total: r.recordsFiltered, filters: r.filters}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.jobs(); } render(); loadVer(LIST.rows);
   },
   async job() {
     const js = S.base && S.base !== B.id ? [S.base, B.id] : [B.id], r = await latest(() => Promise.all([api('job/' + B.id), getResults(js, js.length > 1 ? S.base : 0)])); if (!r) return;
@@ -2077,7 +2084,7 @@ const ACT = {
   sort: x => { S.sort = S.sort === '-' + x ? x : '-' + x; S.page = 1; if (LOCAL) render(); else reload(); },
   pick: x => { const a = picked(), i = a.indexOf(+x); if (i < 0) a.push(+x); else a.splice(i, 1); S.sel = a.join('.'); render(); },
   sel0: () => { S.sel = ''; render(); },
-  fresh: () => { S.fresh = false; S.sort = '-id'; S.page = 1; S.find = ''; render(); reload(); },
+  fresh: () => { S.fresh = false; S.sort = '-id'; S.page = 1; S.find = S.jsuite = S.jenv = ''; render(); reload(); },
   export: () => { const d = S.dlg = {type: 'export', all: true, on: PARTS.map(([k]) => k), of: {}}; render(); sizesOf(d); },
   xstart: () => { const d = S.dlg; busy(d, async () => { d.err = ''; d.t = await api(`job/${B.id}/export/`, 'POST', {parts: PARTS.map(([k]) => k).filter(k => partOn(d, k))}); watch(d); }); },
   xagain: () => { S.dlg.t = null; render(); },
@@ -2230,6 +2237,7 @@ document.addEventListener('change', ev => {
   else if (k === 'zn') { const g = D.G[d.g], x = e.dataset.x; d.zones = {...d.zones, ...(x === 'all' ? Object.fromEntries(g.fl.map((_, f) => [f, e.checked])) : {[x]: e.checked})}; }
   else if (k === 'lkind') d.kind = v; else if (k === 'luntil') { const t = Date.parse(v); if (!isNaN(t)) d.until = t; return; } else if (k === 'lhost') d.hosts = e.checked ? [...d.hosts, +v] : d.hosts.filter(x => x !== +v);
   else if (k === 'cbase') { S.base = +v === (META.baseline || 0) ? null : +v; S.v = 'all'; D.base = D.jobs.findIndex(j => j.id === +v); }
+  else if (k === 'jsuite' || k === 'jenv') { S[k] = v; S.page = 1; render(); return reload(); }
   else if (k === 'kind') { if (!leave()) return render(); S.kind = v; S.page = 1; return reload(); } else if (k === 'fkind') { S.form.kind = v; S.form.dirty = true; }
   else if (k === 'xall') d.all = v === 'all'; else if (k === 'xpart') d.on = e.checked ? [...d.on, v] : d.on.filter(x => x !== v);
   else if (k === 'cmode') d.base = v === 'base' ? d.jobs[0] : 0; else if (k === 'cb') d.base = +v; else if (k === 'dk') d.ks = e.checked ? [...d.ks, +v].sort((a, b) => a - b) : d.ks.filter(x => x !== +v);
@@ -2385,8 +2393,8 @@ async function follow(now) {
   });
   if (moved) render();                                      // a job has started or ended: it is in the other table now
   if (list && LIST.rows.length && r.newest > Math.max(S.newest || 0, ...js.map(j => j.id))) {
-    if (S.sort === '-id' && S.page === 1 && !S.find) reload(); else if (S.newest) { S.fresh = true; render(); } S.newest = r.newest;
-  } else if (list) { S.newest = Math.max(S.newest || 0, r.newest); if (!LIST.rows.length && r.newest && !S.find) reload(); }
+    if (S.sort === '-id' && S.page === 1 && !narrowed()) reload(); else if (S.newest) { S.fresh = true; render(); } S.newest = r.newest;
+  } else if (list) { S.newest = Math.max(S.newest || 0, r.newest); if (!LIST.rows.length && r.newest && !narrowed()) reload(); }
   if (more && !list && B.page !== 'host') { expire(S.hist); expire(S.tests); expire(SUM); TLOG.stale = true; reload(); }
   if (ran) render();
 }

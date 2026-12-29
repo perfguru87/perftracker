@@ -91,7 +91,7 @@ async fn page(cx: &Cx, project: i64, kind: &str, name: &str, obj: Option<(i32, &
     };
     let boot = obj! {
         "page" => kind, "project" => project, "api" => format!("/api/v{API_VER}/{project}"), "user" => cx.user.is_some(), "id" => id,
-        "title" => title, "deleted" => deleted, "charts" => charts,
+        "title" => title, "deleted" => deleted, "charts" => charts, "booking" => cx.app.has_booking(),
     };
     render(cx, q, project, name, "page.html", obj! {"boot_json" => script(&boot), "boot" => boot}).await
 }

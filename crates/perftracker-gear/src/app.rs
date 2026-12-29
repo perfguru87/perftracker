@@ -69,6 +69,10 @@ pub struct Config {
     /// The login via Active Directory
     #[expand_vars]
     pub ldap: crate::ldap::Config,
+    /// False: the pages do not show the bookings of the hosts, and the API refuses them. It is a text, so that a variable
+    /// can set it. The locks of the runs work in both cases, see `run_lock.rs`
+    #[expand_vars]
+    pub host_booking: String,
     /// For how long the home page keeps the summary of a regression
     pub regression_cache_sec: u64,
 }
@@ -95,7 +99,19 @@ impl Default for Config {
             static_root: String::new(),
             env_node_display_name_re: None,
             ldap: Default::default(),
+            host_booking: "true".into(),
             regression_cache_sec: 60,
+        }
+    }
+}
+
+impl Config {
+    /// None: the setting is not clear
+    pub fn host_booking(&self) -> Option<bool> {
+        match self.host_booking.trim().to_lowercase().as_str() {
+            "" | "1" | "true" | "yes" | "on" => Some(true),
+            "0" | "false" | "no" | "off" => Some(false),
+            _ => None,
         }
     }
 }
@@ -134,6 +150,10 @@ impl App {
             Some((re, replacement)) => re.replace_all(name, replacement.as_str()).into_owned(),
             None => name.to_owned(),
         }
+    }
+    /// People can book the hosts. The gear does not start with a setting that is not clear
+    pub fn has_booking(&self) -> bool {
+        self.config.host_booking().unwrap_or(true)
     }
     pub fn regression_cache(&self) -> Duration {
         Duration::from_secs(self.config.regression_cache_sec)

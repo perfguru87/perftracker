@@ -560,7 +560,7 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 | `GET results/?jobs=1,2,3` | All results of the jobs side by side |
 | `GET job/<job id>/log/` | The executed tests of a job, the newest first |
 | `GET history/?tests=1,2&jobs=3` | Scores of the same tests in the latest jobs of the suite, and in the given jobs |
-| `GET job/?q=words` | Jobs that have all the words, also `ids=`, `suite=`, `host=`, `with_logs=1` |
+| `GET job/?q=words` | Jobs that have all the words, also `ids=`, `suite=`, `env=` (the name of the first node of the environment), `host=`, `with_logs=1`. `with_filters=1` adds the suites and the environments of all jobs |
 | `PATCH job/<job id>` | Change `title`, `product_name`, `product_ver`, `suite_ver`, `links` or `deleted`, the results are not touched |
 | `GET comparison/?job=<job id>` | Comparisons that have the job |
 | `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
@@ -569,7 +569,7 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 | `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `noise=1` adds the noise of each line. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
 | `GET verdicts/<job id>/summary/` | The table of the page of a job: each test with its answers, its problems, and all its expectations with what was measured. It works for a running job too |
 | `GET suite/?search=words&page=1`, `GET suite/<id>` | The suites with the verdicts of their latest full runs, and one suite with its lines and runs |
-| `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones |
+| `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones, unless `HOST_BOOKING` is `false` |
 
 `PATCH` and `POST` of this table take a JSON object with the `Content-Type: application/json`, and `deleted: false` restores
 a deleted job or comparison.
@@ -717,6 +717,7 @@ The settings are environment variables. In the Docker installation they are in `
 | `ALLOWED_HOSTS` | The names of the site, with commas between them: `perf.example.com,.example.org`. Other names get the status 400. `*` by default |
 | `CSRF_TRUSTED_ORIGINS` | When TLS ends in a proxy: `https://perftracker.example.com` |
 | `TIME_ZONE` | `Europe/London`, UTC by default |
+| `HOST_BOOKING` | `false` turns off the bookings of the hosts: the pages do not show them, and `hw_lock/` answers with 404. The saved ones stay in the database. `true` by default. The locks of the runs do not depend on it |
 | `METRICS_URL` | VictoriaMetrics with the metrics of the test suites: the page of a job shows the load of its environment from there. Docker Compose sets it to the one of the stack. Empty: the page shows only the limits |
 | `GRAFANA_URL`, `GRAFANA_USER`, `GRAFANA_PASSWORD` | Grafana that gets the [dashboards of the test suites](#dashboards-of-the-test-suites). Docker Compose sets them to the one of the stack. An empty `GRAFANA_URL`: the pages have no links to these dashboards |
 | `GRAFANA_PUBLIC_URL` | The address of Grafana for the browsers. `/grafana` by default, on the site of PerfTracker |

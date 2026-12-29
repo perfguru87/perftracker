@@ -657,6 +657,13 @@ details > summary {cursor: pointer}
 @media (hover: hover) {:not(.pkon) > table :is(.rw:hover .pkn, .pkn:has(input:focus-visible)) span {opacity: 0}}
 @media (hover: none) {.pkn input {grid-area: 2 / 1; opacity: 1}}
 
+/* a completed job: the badge at the left, the text at the right */
+.done, .m td .done {display: inline-flex; align-items: center; gap: 6px; color: var(--mu)}
+.dn {flex: none; vertical-align: -2px} .dn rect {fill: var(--be)} .dn path {fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round}
+.v .dn {margin-right: 6px}
+/* the filters of the list of jobs */
+.m select.flt {max-width: 230px; text-overflow: ellipsis} .m select.flt.on {border-color: var(--ac); background-color: var(--sel)}
+
 /* running jobs */
 .jst {display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
 .m td .jst {display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap}
