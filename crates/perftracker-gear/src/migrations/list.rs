@@ -105,4 +105,5 @@
     migration!("perftracker_rust/0012_test_expectations"),
     migration!("perftracker_rust/0013_test_limit"),
     migration!("perftracker_rust/0014_problem_reason"),
+    migration!("perftracker_rust/0015_test_rules"),
 ]

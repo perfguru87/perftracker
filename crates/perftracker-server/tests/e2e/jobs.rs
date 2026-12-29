@@ -306,6 +306,32 @@ fn selector_and_search() {
     }
 }
 
+#[test]
+fn filters() {
+    let t = T::new();
+    let node = |name: &str| json!([{"name": name, "uuid": uuid(), "children": [{"name": "child", "uuid": uuid()}]}]);
+    for (title, suite, env) in [("A", "disk", "lab-2"), ("B", "disk", "lab-1"), ("C", "Net", "lab-1"), ("Deleted", "old", "lab-0")] {
+        let id = t.job(json!({"job_title": title, "env_nodes": node(env)}));
+        t.exec(&format!("UPDATE perftracker_jobmodel SET suite_name = '{suite}' WHERE id = {id}"));
+    }
+    t.exec("UPDATE perftracker_jobmodel SET deleted = true WHERE title = 'Deleted'");
+    // The lists have what all jobs of the project have, whatever is selected now
+    let page = t.json("/job/?with_filters=1&suite=Net");
+    eq!(page["filters"]["suites"], ["disk", "Net"]);
+    eq!(page["filters"]["envs"], [{"name": "lab-1", "display_name": "lab-1"}, {"name": "lab-2", "display_name": "lab-2"}]);
+    let (other, _) = t.add_project("Other project");
+    eq!(t.json(&format!("{other}/job/?with_filters=1"))["filters"], {"suites": [], "envs": []});
+    eq!(t.json("/job/")["filters"], null);
+    for (query, titles) in
+        [("env=lab-1", json!(["B", "C"])), ("env=lab-1&suite=disk", json!(["B"])), ("env=lab", json!([])), ("env=child", json!([]))]
+    {
+        let mut found: Vec<_> =
+            t.rows(&format!("/job/?{query}")).as_array().unwrap().iter().map(|j| j["title"].as_str().unwrap().to_owned()).collect();
+        found.sort_unstable();
+        same(json!(found), titles, query);
+    }
+}
+
 fn job_with_tests(t: &T) -> (i64, String) {
     let id = t.job(json!({"tests": [
         {"tag": "read", "group": "disk", "category": "1 thread", "scores": [10, 20], "errors": 3, "metrics": "MB/s"},

@@ -301,6 +301,16 @@ a.b.pri, a.b.pri:hover {color: #fff}
 #tp.kt b {font-size: 14px}
 #tp.kt p {margin: 1px 0 0}
 #tp .rw b {color: var(--ink); font-weight: 600; text-align: right}
+/* The popups made by hint() in pt_new.js, see design/ui-styles.md */
+#tp.tt {width: auto; max-width: min(340px, calc(100vw - 16px)); z-index: 60; padding: 10px 13px}
+#tp.tt h5 {align-items: center}
+#tp.tt h5 .va {font-size: 12.5px; font-weight: 600}
+#tp.tt .a-p {color: var(--be)} #tp.tt .a-d {color: var(--wo)} #tp.tt .a-n, #tp.tt .a-u {color: #6b4700}
+#tp.tt p {margin: 4px 0 0; overflow-wrap: anywhere}
+#tp.tt p:first-child {margin: 0}
+[data-tt] {cursor: help}
+a [data-tt], button [data-tt] {cursor: inherit}
+button[data-tt] {cursor: pointer}
 .pcx {display: grid; grid-template-columns: auto 1fr; gap: 0 6px}
 .pcx .spk {height: 112px; background: linear-gradient(var(--ln), var(--ln)) 0 50%/100% 1px no-repeat, var(--bg); border: solid var(--ln); border-width: 1px 0}
 .pcx .spk polyline {stroke-width: 1.75}
@@ -558,7 +568,6 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 /* A result with a failed check of the test itself: it says nothing about the product */
 .ozm.nvm {background: var(--mu)}
 .ch .pt.nvp {fill: var(--mu); stroke: var(--pn); stroke-width: 1.5}
-.jf.evs {margin-top: -10px}
 .evt td {vertical-align: top; overflow-wrap: anywhere}
 .ch .zs {fill: color-mix(in srgb, var(--ac) 11%, transparent)}
 .ch .zb {stroke: color-mix(in srgb, var(--ac) 28%, var(--pn))}   /* the left and the right side of the selected zone */
@@ -630,6 +639,7 @@ details > summary {cursor: pointer}
 .jobs th.wr {white-space: normal}
 .jobs .w-id {width: 62px} .jobs .w-n {width: 70px} .jobs .w-log {width: 76px} .jobs .w-dur {width: 106px} .jobs .w-end {width: 112px} .jobs .w-st {width: 168px}
 .jobs .w-env {width: clamp(130px, calc((100cqw - 1000px) * .4), 230px)} .jobs .w-prod {width: clamp(140px, calc((100cqw - 1000px) * .29), 230px)}
+.jobs .envh {display: flex; gap: 5px} .jobs .envh > :first-child {overflow: hidden; text-overflow: ellipsis}
 .jobs .el, .jobs .el > div, .jobs .jsl .sm {overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
 /* The duration makes room for the verdicts, so that the status is seen without a scroll */
 @container rt (max-width: 1300px) {.jobs .hide0 {display: none} .jobs table {min-width: 1180px}}
@@ -646,6 +656,13 @@ details > summary {cursor: pointer}
 @media (hover: hover) {:not(.pkon) > table .rw:hover .pkn input {opacity: 1}}
 @media (hover: hover) {:not(.pkon) > table :is(.rw:hover .pkn, .pkn:has(input:focus-visible)) span {opacity: 0}}
 @media (hover: none) {.pkn input {grid-area: 2 / 1; opacity: 1}}
+
+/* a completed job: the badge at the left, the text at the right */
+.done, .m td .done {display: inline-flex; align-items: center; gap: 6px; color: var(--mu)}
+.dn {flex: none; vertical-align: -2px} .dn rect {fill: var(--be)} .dn path {fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round}
+.v .dn {margin-right: 6px}
+/* the filters of the list of jobs */
+.m select.flt {max-width: 230px; text-overflow: ellipsis} .m select.flt.on {border-color: var(--ac); background-color: var(--sel)}
 
 /* running jobs */
 .jst {display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: center}
@@ -746,7 +763,7 @@ details > summary {cursor: pointer}
 @container rt (max-width: 900px) {.hcs {grid-template-columns: repeat(2, minmax(0, 1fr))} .hgr {grid-template-columns: minmax(0, 1fr)}}
 
 /* the verdicts: OK is green, a problem is red, unsure is yellow, and what is not checked has only a border */
-.jobs .w-ver {width: 166px}
+.jobs .w-ver {width: 184px}
 .vds {display: inline-flex; gap: 2px}
 .vds i {width: 18px; height: 18px; border-radius: 4px; font: 700 11px/18px inherit; font-style: normal; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; border: 0}
 .va {display: inline-block; border-radius: 10px; padding: 0 9px; font-size: 12.5px; font-weight: 600; white-space: nowrap}
@@ -761,17 +778,48 @@ details > summary {cursor: pointer}
 .vsay.q {border-color: #d9a520} .vsay.g {border-color: var(--be)}
 .vscale details {margin-top: 4px} .vscale summary {cursor: pointer; color: var(--ac)}
 .vmx th:not(:first-child), .vmx td:not(:first-child) {text-align: center; white-space: nowrap}
-.vmx button[aria-pressed=true] {outline: 2px solid var(--ink); border-radius: 10px}
-.vst .lnk:hover, .vmx .lnk:hover {text-decoration: none; filter: brightness(.95)}
-.vst button[aria-pressed=true] .va {outline: 2px solid var(--ink)}
-.vwhy {margin: 8px 0; padding: 10px 14px; background: var(--bg); border: 1px solid var(--ln); border-radius: 6px; white-space: normal; text-align: left}
-.vwhy p {margin: 0 0 8px; max-width: 110ch} .vwhy .vwhy {padding: 0; border: 0}
-.vwhy table {width: auto; min-width: 50%; margin-bottom: 8px}
-.vmx .vwhy td:not(:first-child), .vmx .vwhy th:not(:first-child) {text-align: left; white-space: normal}
-.vmx .vwhy .num {text-align: right} .vmx .vwhy .nw {white-space: nowrap}
-.vchs {display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 620px)); gap: 12px; margin-bottom: 8px}
-.vmom {margin: 10px 0}
+.vst a:hover {text-decoration: none; filter: brightness(.95)}
 .chs button.v {border: 0; cursor: pointer} .chs button.v:hover {filter: brightness(.95)}
+/* the summary of a job: a row for each test, its answers in columns with a filter at the top, and the opened row */
+.srb {gap: 8px 14px; margin: 0 0 10px}
+.srw {overflow-x: auto; container-type: inline-size}
+.srt > thead tr:first-child th {padding-bottom: 4px; border-bottom: 0}
+.srt > thead tr + tr th {padding-top: 0; padding-bottom: 8px}
+.srt > thead th:not(:first-child), .srr > td:not(:first-child) {text-align: center; white-space: nowrap}
+.srt > thead input {width: 100%; min-width: 200px; font-weight: 400}
+.m .srt > thead select {width: 100%; min-width: 98px; font-weight: 400}   /* the padding on the right is for the arrow */
+.m .srt > thead select.set {border-color: var(--ac); background-color: var(--sel); font-weight: 600}
+.srg > th {padding: 5px 12px; font-size: 12.5px; text-align: left; background: color-mix(in srgb, var(--mu) 8%, var(--pn))}
+.srr {cursor: pointer} .srr:hover > td, .srr.on > td {background: var(--sel)}
+.srr .nm::before {content: ""; display: inline-block; width: 6px; height: 6px; border: solid var(--mu); border-width: 0 2px 2px 0; transform: rotate(-45deg); margin: 0 9px 2px 2px}
+.srr .nm[aria-expanded=true]::before {transform: translateY(-2px) rotate(45deg)}
+.srr .lnk:hover {text-decoration: none; filter: brightness(.95)}
+.m .sro > td {padding: 0; white-space: normal}
+.srd {position: sticky; left: 0; width: 100cqw; border-left: 4px solid var(--ac); padding: 14px 16px 18px}
+.srh {display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px}
+.srh h3 {margin: 0; font-size: 16px; overflow-wrap: anywhere}
+.srd .ch {border: 1px solid var(--ln); border-radius: var(--r)}
+/* two thirds are for the charts, and one is for the expectations */
+.srq {display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr)}
+.srq1 {padding: 12px 16px 16px; min-width: 0}
+.srq2 {padding: 14px 12px 16px; min-width: 0; border-left: 1px solid var(--ln)}
+.srq2 h3 {margin: 0 0 6px 6px}
+@container (max-width: 1040px) {.srq {grid-template-columns: minmax(0, 1fr)} .srq2 {border-left: 0; border-top: 1px solid var(--ln)}}
+.srs {display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px}
+.srl {width: auto; margin-bottom: 10px} .m .srl td, .m .srl th {padding: 4px 9px; text-align: left; vertical-align: middle}
+.srl input {display: block; margin: 0} .srl .off td:nth-child(n+3) {opacity: .5} .srl .gfl {display: block}
+.srp .bar {margin-bottom: 4px}
+.srq .envc {margin: 14px 0 0} .srq .ecs {--c: 2 !important}
+.m .srx td, .m .srx th {padding: 6px; font-size: 12.5px} .m .srx td.wrap {white-space: normal; overflow-wrap: anywhere; min-width: 80px}
+.srx .nm {font-size: inherit; text-align: left; white-space: normal} .m .srx .why td {padding-top: 0; padding-bottom: 0} .m .srq2 .srx tbody td {border: 0} .m .srq2 .srx tbody tr[data-r] td {border-top: 1px solid var(--ln)}
+.srx .why.open .more {grid-template-rows: 1fr; visibility: visible} .srx .why .more > div > :last-child {margin-bottom: 9px} .srx .srp {margin: 2px 0 0} .srx .srp .ch {background: var(--pn)} .srx tr td {transition: background-color .2s}
+.srm {display: flex; align-items: center; gap: 6px; margin-top: 2px} .srn {margin: 10px 6px 0} .srn span {text-decoration: underline dotted}
+.srx td {vertical-align: top} .srx tr[data-r] {cursor: pointer} .srx tr[data-r]:hover td {background: var(--bg)}
+.srx tr.on td, .srx tr.on:hover td {background: var(--sel)} .srx tr.on td:last-child {box-shadow: inset -3px 0 0 var(--ac)}
+.ch .mkl {stroke: var(--ink); stroke-dasharray: 3 3} .ch .mkc {fill: none; stroke: var(--ink); stroke-width: 2}
+.ch .mkt {fill: var(--ink); font-weight: 600; stroke: var(--pn); stroke-width: 4; paint-order: stroke}
+.ch .nd {opacity: .75; stroke-width: 1.5}
+.ch .evz {fill: color-mix(in srgb, var(--be) 11%, transparent)} .ch .evb {stroke: var(--be); stroke-dasharray: 5 4}
 .lns {gap: 4px 12px; margin-left: 8px}
 .cver {margin-top: 10px; display: grid; gap: 5px}
 .cver .vsay {margin: 4px 0}
@@ -810,3 +858,24 @@ details > summary {cursor: pointer}
 .cfs {display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; border-top: 1px solid var(--ln); padding-top: 12px}
 .cfk {display: grid; gap: 4px; border-top: 1px solid var(--ln); padding-top: 10px}
 .cfk .warn {margin: 0}
+
+/* The code of a suite: a window of 90% of the screen, the files at the left */
+.srm1 {display: flex; gap: 16px; align-items: flex-end; justify-content: space-between} .srm1 > div {min-width: 0} .srm1 .lnk {white-space: nowrap; flex: none}
+.cdb {display: block; margin-top: 6px; text-align: left; overflow-wrap: anywhere; white-space: normal}
+.ov.code {overflow: hidden; padding: 0} .ov.code .dlg {width: 90vw; height: 90vh; max-height: none; display: flex; flex-direction: column; overflow: hidden}
+.cdn {margin-bottom: 10px; color: var(--mu)} .cdp {gap: 6px; margin-bottom: 10px} .cdp b {font-weight: 600}
+.cd {flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(170px, 260px) minmax(0, 1fr); border: 1px solid var(--ln); border-radius: var(--r); overflow: hidden}
+.cdt {overflow: auto; border-right: 1px solid var(--ln); background: var(--bg); padding: 6px 0} .cdm {display: flex; flex-direction: column; min-height: 0; min-width: 0}
+.cdd {padding: 8px 12px 3px; font-size: 12px; color: var(--mu); overflow-wrap: anywhere}
+.m .cdf {display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 12px 3px 20px; font: 12.5px/1.45 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.m .cdf:hover {background: var(--ln)} .m .cdf[aria-pressed=true] {background: var(--sel); color: var(--ac); font-weight: 600} .m .cdf.hit {padding-left: 12px; font-size: 12px}
+.cdf:focus-visible, .cdv:focus-visible {outline-offset: -2px !important}
+.cdo {display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ac); margin-left: 7px; vertical-align: 1px}
+.cdh {padding: 6px 12px; border-bottom: 1px solid var(--ln); font-size: 12.5px} .cdh .mono {overflow-wrap: anywhere}
+.cdv {flex: 1; min-height: 0; overflow: auto; position: relative} .cdl1 {font: 12.5px/1.55 var(--mono); min-width: max-content; padding: 6px 0; tab-size: 4}
+.cdl1 > div {white-space: pre; padding-right: 20px} .cdl1 > div::before {content: attr(data-n); display: inline-block; width: 52px; padding-right: 14px; margin-right: 10px; text-align: right; color: var(--mu); border-right: 1px solid var(--ln); position: sticky; left: 0; background: var(--pn)}
+.cdl1 > .own {background: color-mix(in srgb, var(--sel) 45%, var(--pn))} .cdl1 > .on {background: var(--sel)} .cdl1 > .on::before {background: var(--sel); border-right-color: var(--ac); box-shadow: inset 3px 0 0 var(--ac); color: var(--ink)}
+.cdl1 > .hit {background: color-mix(in srgb, var(--j2) 25%, var(--pn))}
+.m .cdl {border: 0; background: none; padding: 0; font: inherit; color: var(--ac)} .m .cdl:hover {text-decoration: underline}
+.k-c {color: var(--mu); font-style: italic} .k-s {color: var(--be)} .k-k {color: var(--j5); font-weight: 600} .k-m {color: var(--no)} .k-d {color: var(--no)} .k-n {color: var(--ink); font-weight: 700} .k-f {color: var(--c3)}
+@container m (max-width: 760px) {.cd {grid-template-columns: minmax(0, 1fr); grid-template-rows: 130px minmax(0, 1fr)} .cdt {border-right: 0; border-bottom: 1px solid var(--ln)}}

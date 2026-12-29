@@ -21,6 +21,7 @@ use crate::growth::{self, Expected};
 use crate::job::{self as jobs, Planned};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J, Time, time_json};
+use crate::rules::Rules;
 use crate::server_log::LogErrors;
 use crate::{grafana, obj};
 
@@ -115,6 +116,9 @@ struct Row {
     style: Option<sea_orm::JsonValue>,
     speedup: Option<sea_orm::JsonValue>,
     expectations: Option<sea_orm::JsonValue>,
+    rules: Option<sea_orm::JsonValue>,
+    noise: Option<sea_orm::JsonValue>,
+    loops: Option<i32>,
     avg_score: Option<f64>,
     avg_dev: Option<f64>,
     errors: i32,
@@ -144,6 +148,9 @@ async fn rows<R: DBRunner>(q: Q<'_, R>, cond: Condition) -> Res<Vec<Row>> {
             T::Style,
             T::Speedup,
             T::Expectations,
+            T::Rules,
+            T::Noise,
+            T::Loops,
             T::AvgScore,
             T::AvgDev,
             T::Errors,
@@ -174,6 +181,12 @@ pub struct Cell {
     pub not_valid: Vec<String>,
     /// As the suite has sent them
     pub expectations: Option<sea_orm::JsonValue>,
+    /// If the environment was quiet before the test, see `rules::parse_noise`
+    pub noise: Option<sea_orm::JsonValue>,
+    /// The number of the requests, 0 if it is not known
+    pub loops: i32,
+    /// How long the test ran, in seconds. None if it is not known
+    pub seconds: Option<f64>,
     /// It is one of the results after the run broke, see `mark_broken`
     pub broken: bool,
 }
@@ -200,6 +213,9 @@ impl Cell {
             verdicts,
             not_valid,
             expectations: t.expectations.clone(),
+            noise: t.noise.clone(),
+            loops: t.loops.unwrap_or(0),
+            seconds: t.begin.zip(t.end).map(|(b, e)| (e - b).num_milliseconds() as f64 / 1000.0).filter(|s| *s > 0.0),
             broken: false,
         }
     }
@@ -268,6 +284,8 @@ pub struct Flavour {
     pub number: i64,
     /// What the latest test of each job expects from the lines with more workers, see `growth::parse_speedup`
     speedup: Vec<Option<sea_orm::JsonValue>>,
+    /// The numbers that the suite expects from this line in each job
+    pub rules: Vec<Rules>,
     /// By the category, in the order of the tests, for each job
     tests: Vec<Vec<(String, Cell)>>,
     /// [job][category of the X axis]
@@ -329,9 +347,10 @@ fn mark_broken(families: &mut [Family], job: usize) {
     cells.filter(|c| c.id >= first && c.is_bad()).for_each(|c| c.broken = true);
 }
 
-/// None is a point without a result, or with a result that says nothing about the product
+/// None is a point without a result. The checks of the test itself, such as a client at its limit, do not matter here: the
+/// expected range is about the results only, and the page shows these checks separately
 pub fn scores(line: &[Option<Cell>]) -> Vec<Option<f64>> {
-    line.iter().map(|c| c.as_ref().filter(|c| !c.failed && !c.broken && c.not_valid.is_empty()).and_then(|c| c.score)).collect()
+    line.iter().map(|c| c.as_ref().filter(|c| !c.failed && !c.broken).and_then(|c| c.score)).collect()
 }
 
 /// What the expectations of the results of a line say together
@@ -342,6 +361,21 @@ fn verdicts(line: &[Option<Cell>]) -> Counts {
 }
 
 impl Family {
+    /// Where the points of a line must be because of its shape, see `expected`. Null if it is not known
+    pub fn shape(&self, n: usize, job: usize) -> J {
+        let (flavour, line) = (&self.flavours[n], &self.flavours[n].cells[job]);
+        let errors: Vec<bool> = line.iter().map(|c| c.as_ref().is_some_and(|c| c.is_bad() && !c.broken)).collect();
+        growth::check(&flavour.expected[job], self.less_better, self.numbers.as_deref(), &scores(line), &errors)
+    }
+    /// The same with how much slower they may become
+    pub fn zone(&self, n: usize, job: usize) -> J {
+        let (flavour, scores) = (&self.flavours[n], scores(&self.flavours[n].cells[job]));
+        let zone = self.shape(n, job);
+        match self.numbers.as_deref().filter(|_| !flavour.rules[job].slower.is_empty()) {
+            Some(numbers) => growth::stairs(zone, &flavour.rules[job].slower, self.less_better, numbers, &scores),
+            None => zone,
+        }
+    }
     /// For each line and each job: how much better than the line of one worker it must be, and the points where it is not. Null
     /// if the suite expects nothing
     pub fn speedups(&self) -> Vec<J> {
@@ -351,7 +385,9 @@ impl Family {
             // The test with these workers knows it best, but any test of the chart can say it
             let number = f.number.to_string();
             let said = |f: &Flavour| f.speedup[job].as_ref()?.get(&number)?.as_f64();
-            let times = said(f).or_else(|| self.flavours.iter().find_map(said))?;
+            // A formula is about the rate: more workers do not have to make one request faster
+            let by_rule = || self.flavours.iter().filter(|_| !self.less_better).find_map(|r| r.rules[job].gain(f.number as f64));
+            let times = said(f).or_else(|| self.flavours.iter().find_map(said)).or_else(by_rule)?;
             let (one, own) = (scores(&one.cells[job]), scores(&f.cells[job]));
             let known: Vec<usize> = (0..own.len()).filter(|n| one.get(*n).is_some_and(Option::is_some) && own[*n].is_some()).collect();
             let out = growth::without_glitches(&known, &growth::slower(times, self.less_better, &one, &own));
@@ -416,6 +452,7 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
                     style: None,
                     number: tag.number,
                     speedup: vec![None; jobs.len()],
+                    rules: vec![Rules::default(); jobs.len()],
                     tests: jobs.iter().map(|_| vec![]).collect(),
                     cells: vec![],
                 });
@@ -424,6 +461,7 @@ pub async fn families<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], 
                     Expected { growth: t.expected, threshold: t.threshold, strict: t.strict, tolerance: t.tolerance, limit: t.score_limit };
                 flavour.style = t.style.or(flavour.style.take());
                 flavour.speedup[n] = t.speedup;
+                flavour.rules[n] = Rules::of(t.rules.as_ref());
                 let own = &mut flavour.tests[n];
                 match place {
                     Entry::Occupied(place) => own[*place.get()].1 = cell,
@@ -481,22 +519,19 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
     let mut totals = vec![(Counts::default(), 0i64); jobs.len()];
     let groups = groups.into_iter().map(|f| {
         let speedups = f.speedups();
-        let flavours = f.flavours.into_iter().zip(speedups).map(|(v, speedup)| {
+        let zones: Vec<J> = (0..f.flavours.len()).map(|n| J::List((0..jobs.len()).map(|job| f.zone(n, job)).collect())).collect();
+        let flavours = f.flavours.into_iter().zip(speedups).zip(zones).map(|((v, speedup), expected)| {
             let counts: Vec<Counts> = v.cells.iter().map(|line| verdicts(line)).collect();
             for (n, counts) in counts.iter().enumerate() {
                 let has_results = v.cells[n].iter().any(Option::is_some);
                 let expects = !v.expected[n].growth.is_empty()
+                    || !v.rules[n].slower.is_empty()
                     || matches!(&speedup, J::List(l) if l.get(n).is_some_and(|s| !s.is_null()))
                     || !counts.is_empty();
                 totals[n].0.add(*counts);
                 totals[n].1 += i64::from(has_results && !expects);
             }
             let cells = v.cells.iter().map(|line| J::List(line.iter().map(|c| c.as_ref().map(Cell::json).into()).collect())).collect();
-            let expected = v.expected.iter().zip(&v.cells).map(|(e, line)| {
-                let errors: Vec<bool> = line.iter().map(|c| c.as_ref().is_some_and(Cell::is_bad)).collect();
-                growth::check(e, f.less_better, f.numbers.as_deref(), &scores(line), &errors)
-            });
-            let expected = J::List(expected.collect());
             obj! {
                 "name" => v.name, "tag" => v.tag, "grafana" => v.grafana, "style" => v.style.as_ref().map(J::from),
                 "cells" => J::List(cells), "expected" => expected, "speedup" => speedup,

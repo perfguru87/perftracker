@@ -155,3 +155,30 @@ fn no_metrics_server_and_no_job() {
     eq!(pick(&usage(&t, json!({})).1, "nodes message"), [{}, "The server has no address of the metrics"]);
     t.get("/job/12345/usage/").is(404);
 }
+
+#[test]
+fn load_during_tests() {
+    let metrics = Metrics::new(json!({"perf_server": [[BEGIN + 41, "0.5"]], "": [[BEGIN + 41, "7"]]}));
+    let t = T::with(&[("metrics_url", &metrics.url)]);
+    let test = |n: i64| {
+        let time = |s: i64| format!("2024-04-30T10:00:{s:02}+00:00");
+        json!({"uuid": uuid(), "seq_num": n, "tag": format!("test {n}"), "group": "g", "scores": [1], "begin": time(n * 10), "end": time(n * 10 + 10)})
+    };
+    let (id, _) = usage(&t, json!({"tests": [test(1), test(3)]}));
+    let ids: Vec<i64> = t.json(&format!("/job/{id}/log/"))["tests"].as_array().unwrap().iter().map(|t| t["id"].as_i64().unwrap()).collect();
+    let (first, last) = (*ids.iter().min().unwrap(), *ids.iter().max().unwrap());
+    let before = metrics.asked().len();
+    let load = t.json(&format!("/job/{id}/usage/?tests={last},{first},99999"));
+    // In the order of the request, without the tests of other jobs. The fake server has a value only for the time of the last test
+    eq!(load["tests"], [last, first]);
+    eq!(load["nodes"]["perf_server"]["cpu"], [0.5, null]);
+    eq!(pick(&load["vm"], "cpu ram"), [[7.0, null], [7.0, null]]);
+    eq!(load["api"]["err"], [7.0, null]);
+    let asked = metrics.asked();
+    // One point at the end of the test, for all its time
+    eq!(asked.len(), before + 38);
+    let end = json!((BEGIN + 41).to_string());
+    let last = asked[before..].iter().find(|q| q["end"] == end).unwrap();
+    eq!(pick(last, "start step"), [end, "11"]);
+    t.get(&format!("/job/{id}/usage/?tests=x")).is(400);
+}

@@ -241,7 +241,7 @@ fn described(file: &J) -> Option<File> {
     let text = |key: &str, max: usize| py::cut(&py::storable(file.get(key).as_str().unwrap_or("")), max).to_owned();
     let mut a = artifact::new(py::valid_uuid(&text("uuid", 36).to_lowercase())?);
     (a.filename, a.description, a.mime, a.kind) = (text("filename", 128), text("description", 256), text("mime", 255), text("kind", 32));
-    if !a.kind.is_empty() && !artifact::LOG_KINDS.contains(&a.kind.as_str()) {
+    if !artifact::is_kind(&a.kind) {
         return None;
     }
     (a.inline, a.compression) = (file.get("inline").is_true(), file.get("compression").is_true());
