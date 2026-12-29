@@ -79,6 +79,23 @@ test('the saturation during the tests of a line', async t => {
   await p.click('.srd [data-a=ev][data-x=charts]'); assert.deepEqual(p.texts('.srd .ec .xa span').slice(0, 2), ['1,000 events', '2,000 events']); assert.deepEqual(p.errors, []);
 });
 
+test('the line under the mouse is at the same point of all charts of the row', async t => {
+  const job = makeJob({id: 7}), node = (name, more) => ({name, uuid: name, id: name, node_type: {name: 'Docker container'}, cpus: 2, ram_mb: 1000, children: [], ...more});
+  job.meta.env_node = [node('vm', {node_type: {name: 'Docker VM'}, cpus: 8, ram_mb: 8000, children: [node('perf_server')]})];
+  const p = await openJob(t, job, {summary: summary()}), W = p.d.defaultView; layout(p);
+  p.serve((m, path) => { const l = /usage\/\?tests=([\d,]+)/.exec(path); return l ? {tests: l[1].split(',').map(Number), nodes: {perf_server: {cpu: [1, 1.9]}}, vm: {}, host: {}, api: {}} : undefined; });
+  await row(p); await p.click('.srd [data-a=split][data-x="1"]'); await p.click('.srd [data-a=ev][data-x=charts]');
+  const move = (q, x) => { const e = p.d.querySelector(q); for (const type of ['pointerover', 'pointermove']) e.dispatchEvent(new W.MouseEvent(type, {bubbles: true, clientX: x})); };
+  const mains = [...p.d.querySelectorAll('.srs .ch')], curs = () => [...p.d.querySelectorAll('.srd .plot .cur')]; assert.equal(mains.length, 3); assert.ok(curs().length);
+  const lines = () => mains.map(e => { const q = e.querySelector('.xh'); return +q.style.opacity ? e._x.xs.findIndex(x => String(x) === q.getAttribute('x1')) : -1; });
+  move('.srs .ch', 790); assert.deepEqual(lines(), [1, 1, 1]); assert.ok(curs().every(e => !e.hidden && e.style.left === '100%'), curs().map(e => e.style.left).join());
+  move('.srs .ch', 0); assert.deepEqual(lines(), [0, 0, 0]); assert.ok(curs().every(e => !e.hidden && e.style.left === '0%'));
+  move('.srd h3', 0); assert.deepEqual(lines(), [-1, -1, -1]); assert.ok(curs().every(e => e.hidden));
+  move('.srd .plot[data-ec=cpu]', 0); assert.deepEqual(lines(), [0, 0, 0]); assert.ok(curs().every(e => !e.hidden));   // and from the load to the charts
+  move('.srd h3', 0); assert.deepEqual(lines(), [-1, -1, -1]); assert.ok(curs().every(e => e.hidden));
+  const ev = p.d.querySelector('.srd .ch[data-ch=ev]'); assert.ok(ev); move('.srs .ch', 0); assert.deepEqual(p.errors, []);
+});
+
 test('an unsure answer says what to do', async t => {
   const said = async more => { const p = await open(t, {summary: {rows: [{...WRITE, facts: [fact({answer: 'u', ...more})]}]}}); await row(p); return p.text(p.d.querySelector('.srx .why.open')); };
   assert.ok((await said({check: 0, own: false})).includes('Make the test longer')); assert.ok((await said({check: 0, load: load()})).includes('Give it more room'));

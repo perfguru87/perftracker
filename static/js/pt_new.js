@@ -601,8 +601,27 @@ function history(g, k) {
   return `<div class="bar" style="margin:18px 0 6px"><h3>Last ${h.jobs.length} jobs</h3><span class="mu sm">${where}Shaded: within ${S.thr}% of the usual result, the median of the 5 jobs before. ▲ better, ▼ worse than usual</span></div>${one ? ch(k) : `<div class="charts" style="--n:${c};margin-top:0">${g.fl.map((_, q) => `<div class="cc"><div class="ct"><b>${esc(fname(g, q))}</b></div>${ch(q)}</div>`).join('')}</div>`}`;
 }
 const tip = $('tip');
+// The vertical line at the point i of a chart. There is no line if this chart does not show the point
+function lineAt(e, i) {
+  const q = e.querySelector('.xh'); if (!q || !e._x) return; const {xs, a = 0, b = xs.length - 1} = e._x, on = xs.length > 1 && i >= a && i <= b;
+  if (on) { q.setAttribute('x1', xs[i]); q.setAttribute('x2', xs[i]); } q.style.opacity = on ? .6 : 0;
+}
+// The opened row: the same point of the X axis is marked in all its charts, also in the load and in the evidence. `from` is the chart
+// under the mouse, i is its point. The charts can have different points, so they are matched by the tests
+function lineAll(from, i) {
+  const box = from.closest('.srd'), main = box.querySelector('.ch[data-ch=ln]'), g = main && D && D.G[+main.dataset.g]; if (!g) return false;
+  const proof = e => PROOFS[+e.dataset.x], xOf = id => id ? g.x.findIndex((_, n) => g.fl.some((_, k) => (R(mine(), g, k, n) || {}).id === id)) : -1;
+  const x = from.dataset.ec ? ((SHOWN || {}).x || [])[i] : from.dataset.ch === 'ev' ? (proof(from).time ? -1 : xOf(proof(from).points[i][2])) : i; if (x === undefined || x < 0) return false;
+  box.querySelectorAll('.ch[data-ch=ln]').forEach(e => lineAt(e, x));
+  box.querySelectorAll('.ch[data-ch=ev]').forEach(e => { if (proof(e)) lineAt(e, e === from ? i : proof(e).time ? -1 : proof(e).points.findIndex(q => xOf(q[2]) === x)); });
+  // A long chart has the load of some of its points only: the nearest one
+  const xs = (SHOWN || {}).x || [], far = g.n > MAX_LOAD ? g.n / MAX_LOAD : 0, at = from.dataset.ec ? i : xs.reduce((m, v, n) => Math.abs(v - x) <= far && (m < 0 || Math.abs(v - x) < Math.abs(xs[m] - x)) ? n : m, -1);
+  loadLine(box, at); return true;
+}
+// The line at the point i of the charts of the load, -1: no line
+const loadLine = (box, i) => box.querySelectorAll('.plot .cur').forEach(e => { if (i >= 0) e.style.left = `${(i / Math.max(1, +e.parentNode.dataset.pts - 1) * 100).toFixed(2)}%`; e.hidden = i < 0; });
 function point(el, i, px, py) {
-  (el.closest('.charts') || el.parentNode).querySelectorAll(`.ch[data-ch=${el.dataset.ch}]`).forEach(e => { const q = e.querySelector('.xh'); if (q && e._x && e._x.xs[i] !== undefined && e._x.xs.length > 1) { q.setAttribute('x1', e._x.xs[i]); q.setAttribute('x2', e._x.xs[i]); q.style.opacity = .6; } });
+  if (!el.closest('.srd') || !lineAll(el, i)) (el.closest('.charts') || el.parentNode).querySelectorAll(`.ch[data-ch=${el.dataset.ch}]`).forEach(e => lineAt(e, i));
   const [head, ...rows] = el._x.rows(i); if (!head) return; const p = document.createElement('p'); p.textContent = head; tip.replaceChildren(p);
   rows.forEach(([a, b]) => { const d = document.createElement('div'), s = document.createElement('span'), t = document.createElement('b'); s.textContent = a; t.textContent = b; d.append(s, t); tip.append(d); }); tip.hidden = false;
   const w = tip.offsetWidth; tip.style.left = Math.max(4, px + w + 20 > innerWidth ? px - w - 14 : px + 14) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - tip.offsetHeight - 6, py + 12)) + 'px';
@@ -615,7 +634,7 @@ function jobTip(el) {
   tip.className = 'jt'; tip._of = el; tip.hidden = false; const r = el.getBoundingClientRect();
   tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 6, r.left)) + 'px'; tip.style.top = r.bottom + 6 + 'px';
 }
-const unpoint = () => { tip.hidden = true; tip.className = ''; tip._of = null; document.querySelectorAll('.xh').forEach(x => { x.style.opacity = 0; }); };
+const unpoint = () => { tip.hidden = true; tip.className = ''; tip._of = null; document.querySelectorAll('.xh').forEach(x => { x.style.opacity = 0; }); document.querySelectorAll('.srd').forEach(e => loadLine(e, -1)); };
 const near = (el, x) => { const {a = 0, b = el._x.xs.length - 1} = el._x, p = x - el.getBoundingClientRect().left; let i = a; el._x.xs.forEach((v, n) => { if (n >= a && n <= b && Math.abs(v - p) < Math.abs(el._x.xs[i] - p)) i = n; }); return i; };
 
 /* ================= Pieces ================= */
@@ -1415,7 +1434,7 @@ function loadCard(g, on, f) {
   const own = f && f.load ? g.fl.findIndex(q => q.tag === f.tag) : -1, k = g.fl[S.sat] ? S.sat : own >= 0 ? own : on[on.length - 1];
   let pts = g.x.map((_, i) => [i, R(mine(), g, k, i)]).filter(p => p[1]); if (pts.length > MAX_LOAD) pts = range(0, MAX_LOAD - 1).map(n => pts[Math.round(n * (pts.length - 1) / (MAX_LOAD - 1))]);
   const ids = pts.map(p => p[1].id), r = ids.length ? cached(SAT, ids.join(), `job/${B.id}/usage/?tests=${ids}`) : {error: 'no results'};
-  if (r.nodes) { const name = new Map(pts.map(([i, t]) => [t.id, `${xl(g, i)}${unit(g)}`])); SHOWN = {...r, begin: 0, end: 0, step: 0, at: r.tests.map(id => name.get(id))}; }
+  if (r.nodes) { const name = new Map(pts.map(([i, t]) => [t.id, `${xl(g, i)}${unit(g)}`])); SHOWN = {...r, begin: 0, end: 0, step: 0, at: r.tests.map(id => name.get(id)), x: r.tests.map(id => (pts.find(p => p[1].id === id) || [-1])[0])}; }
   else if (r.error) SHOWN = {nodes: {}, vm: {}, host: {}, api: {}, begin: 0, end: 0, step: 0, at: [], message: 'The load of these tests is not loaded'};
   const pick = g.fl.length > 1 ? `<span class="seg" role="group" aria-label="Show the load during the tests of this line">${g.fl.map((q, n) => btn('sat', n, esc(q.name), 'b sml', n === k)).join('')}</span>` : '';
   return withUse(SHOWN, () => envCard(META, rows, {title: 'Saturation', act: 'renv', open: S.renv, id: 'envr', about: 'How much of their limits the load client, the server and the database used during each of these tests. Open it to see each of them', pick}));
@@ -2303,7 +2322,7 @@ function envPoint(ev) {
   const at = ev.target.closest ? ev.target : null, card = at && at.closest('.envc'), t = card && at.closest('[data-u]'), h = card && at.closest('[data-n]');
   app.querySelectorAll('.envc .hi').forEach(e => e.classList.remove('hi')); if (h) card.querySelectorAll(`.sg[data-n="${h.dataset.n}"], tr[data-n="${h.dataset.n}"], .ln[data-n="${h.dataset.n}"]`).forEach(e => e.classList.add('hi'));
   if (card && at.closest('.plot')) return envChartPoint(ev);
-  app.querySelectorAll('.plot .cur').forEach(e => { e.hidden = true; });
+  app.querySelectorAll('.plot .cur').forEach(e => { e.hidden = true; }); app.querySelectorAll('.srd .xh').forEach(e => { e.style.opacity = 0; });
   if (!t || !ENV.length) { tp.hidden = true; return; }
   tp.className = `k${t.dataset.free ? 0 : tint(+t.dataset.n)}`; tp.innerHTML = useAt(t, () => t.dataset.free ? envFree(+t.dataset.free, t.dataset.u) : envTip(+t.dataset.n, t.dataset.u)); tp.hidden = false;
   const b = t.getBoundingClientRect(), bars = t.closest('.bars'), w = tp.offsetWidth, hh = tp.offsetHeight; let x = b.left, y = (bars ? bars.getBoundingClientRect().bottom : b.bottom) + 8;
@@ -2315,7 +2334,7 @@ function envPoint(ev) {
 function envChartPoint(ev) {
   const plot = ev.target.closest ? ev.target.closest('.envc .plot') : null; if (!plot || !(plot.closest('.srd') ? SHOWN : USE) || !plot.querySelector('svg')) return;
   const b = plot.getBoundingClientRect(), n = +plot.dataset.pts - 1, i = b.width ? Math.max(0, Math.min(n, Math.round((ev.clientX - b.left) / b.width * n))) : 0;
-  plot.closest('.envc').querySelectorAll('.plot .cur').forEach(e => { e.style.left = `${(i / Math.max(1, +e.parentNode.dataset.pts - 1) * 100).toFixed(2)}%`; e.hidden = false; });
+  if (!plot.closest('.srd') || !lineAll(plot, i)) loadLine(plot.closest('.envc'), i);
   tp.className = 'ect'; tp.innerHTML = useAt(plot, () => envChartTip(plot.dataset.ec, i)); tp.hidden = false;
   const w = tp.offsetWidth, hh = tp.offsetHeight; let x = (ev.clientX || b.left) + 14, y = b.bottom + 8; if (x + w > innerWidth - 8) x = (ev.clientX || b.left) - w - 14; if (y + hh > innerHeight - 8) y = b.top - hh - 8;
   tp.style.left = Math.max(8, x) + 'px'; tp.style.top = Math.max(8, y) + 'px';
