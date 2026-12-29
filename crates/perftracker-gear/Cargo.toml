@@ -12,6 +12,7 @@ name = "perftracker"
 toolkit = { workspace = true }
 toolkit-canonical-errors = { workspace = true }
 toolkit-db = { workspace = true }
+toolkit-gts = { workspace = true }
 toolkit-macros = { workspace = true }
 toolkit-security = { workspace = true }
 tenant-resolver = { workspace = true }
@@ -20,6 +21,9 @@ authn-resolver = { workspace = true }
 authn-resolver-sdk = { workspace = true }
 authz-resolver = { workspace = true }
 authz-resolver-sdk = { workspace = true, features = ["rest-client"] }
+types-registry-sdk = { workspace = true, features = ["rest-client"] }
+event-broker = { workspace = true }
+event-broker-sdk = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
@@ -33,6 +37,7 @@ clap = { workspace = true }
 flate2 = { workspace = true }
 form_urlencoded = { workspace = true }
 futures-util = { workspace = true }
+gts = { workspace = true }
 hmac = { workspace = true }
 http = { workspace = true }
 ldap3 = { workspace = true }
@@ -44,6 +49,7 @@ regex = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
 rpassword = { workspace = true }
 rust_xlsxwriter = { workspace = true }
+schemars = { workspace = true }
 sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
 secrecy = { workspace = true }

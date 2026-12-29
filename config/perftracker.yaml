@@ -40,6 +40,17 @@ gears:
       enable_docs: true
       # The gear checks the user of a request itself: the test suites have no login, and the browsers have a session
       require_auth_by_default: false
+      # The token of a page can only read events. Every API that takes tokens needs a line here: the first one that matches counts
+      route_policies:
+        enabled: true
+        rules:
+          - { path: "/event-broker/v1/events:sse", required_scopes: ["events:read"] }
+          - { path: "/event-broker/v1/consumer-groups", method: POST, required_scopes: ["events:read"] }
+          - { path: "/event-broker/v1/subscriptions", method: POST, required_scopes: ["events:read"] }
+          - { path: "/event-broker/v1/subscriptions/*", required_scopes: ["events:read"] }
+          - { path: "/event-broker/**", required_scopes: ["events:write"] }
+          - { path: "/types-registry/**", required_scopes: ["types"] }
+          - { path: "/service-discovery/**", required_scopes: ["gears"] }
       openapi:
         title: "PerfTracker API"
         version: "1.0"
@@ -61,7 +72,43 @@ gears:
     database:
       server: "gears"
       file: "types_registry.db"
-    config: {}
+    config:
+      # The registry takes only the types of the vendor "cf" by default, and the types of PerfTracker have the vendor "pt"
+      registration_policy:
+        "gts.cf.core.events.topic.v1~pt.perftracker.*": { allowed_vendors: ["pt"] }
+        "gts.cf.core.events.event.v1~pt.perftracker.*": { allowed_vendors: ["pt"] }
+        "gts.cf.toolkit.plugins.plugin.v1~cf.core.authn_resolver.plugin.v1~pt.perftracker.*": { allowed_vendors: ["pt"] }
+
+  # The notifications about the ends of the jobs. It works inside of this process. Its two files are in home_dir, one of them has
+  # the events of the last day. They belong together: delete both or none. They need no backup
+  cluster:
+    config:
+      profiles:
+        event-broker:
+          cache: { provider: standalone }
+  event-broker:
+    database:
+      engine: "sqlite"
+      file: "event_broker.db"
+      params:
+        journal_mode: "WAL"
+        busy_timeout: "5000"
+        synchronous: "NORMAL"
+        transaction_mode: "immediate"
+    config:
+      mode: standalone
+      backends:
+        main:
+          type: "gts.cf.core.events.backend.v1~cf.core.backend.sqlite.v1~"
+          path: "${APP__SERVER__HOME_DIR:-var}/event-broker/events.db"
+          synchronous: normal
+      backend_routing:
+        "gts.cf.core.events.topic.v1~": main
+      topics:
+        "gts.cf.core.events.topic.v1~":
+          partitions: 1
+          retention:
+            duration: "1d"
 
   # One static tenant. To have more, replace this plugin and add the tenants to the table perftracker_tenant
   tenant-resolver:
@@ -82,6 +129,13 @@ gears:
       priority: 100
       mode: static_tokens
       tokens: []
+  # The short-lived tokens of the pages of PerfTracker, for the events. The plugin "next" checks all other tokens
+  perftracker-page-token:
+    config:
+      vendor: "constructorfabric"
+      priority: 50
+      secret_key: "${SECRET_KEY}"
+      next: "gts.cf.toolkit.plugins.plugin.v1~cf.core.authn_resolver.plugin.v1~cf.builtin.static_authn_resolver.plugin.v1"
 
   authz-resolver:
     config:

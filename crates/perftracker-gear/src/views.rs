@@ -19,8 +19,8 @@ use crate::transfers::Phase;
 use crate::upload::{self, Form};
 use crate::web::{Cx, Resp, SUCCESS, login_required};
 use crate::{
-    analysis, artifact as artifacts_db, charts, comparison as cmps, dashboards as dashboards_db, django, export, grafana,
-    hosts as hosts_db, import, job as jobs_db, ldap, limits, locks as locks_db, obj, output, problem as problems_db,
+    analysis, artifact as artifacts_db, charts, comparison as cmps, dashboards as dashboards_db, django, events, export, grafana,
+    hosts as hosts_db, import, job as jobs_db, ldap, limits, locks as locks_db, obj, output, page_token, problem as problems_db,
     project as projects_db, regression as regrs, results as results_db, run_lock, server_log, test as tests_db, train_data, transfers, tx,
     usage,
 };
@@ -558,15 +558,19 @@ pub async fn job_heartbeat(cx: Arc<Cx>, args: Args) -> Answer {
         };
         let report = jobs_db::parse_heartbeat(&data)?;
         let running = report.is_alive.then_some(report.session);
-        let mut id = jobs_db::heartbeat(q, uuid, &report).await?;
-        if id.is_none() {
-            id = tx!(cx, |q| {
-                let Some(created) = jobs_db::create_by_heartbeat(q, &project, uuid, &data, &report).await? else { return Ok(None) };
-                // Another request could create it before the lock
-                jobs_db::heartbeat(q, uuid, &report).await?;
-                Ok(Some(created))
+        let mut saved = jobs_db::heartbeat(q, uuid, &report).await?;
+        if saved.is_none() {
+            saved = tx!(cx, |q| {
+                if jobs_db::create_by_heartbeat(q, &project, uuid, &data, &report).await?.is_none() {
+                    return Ok(None);
+                }
+                jobs_db::heartbeat(q, uuid, &report).await
             })?;
         }
+        if let Some((id, true)) = saved {
+            events::job_ended(&cx, id).await;
+        }
+        let id = saved.map(|(id, _)| id);
         let mut answer = obj! {"id" => id};
         if let (Some(id), Some(session), J::Dict(answer)) = (id, running, &mut answer)
             && let Some((what, by)) = jobs_db::asked(q, id, session).await?
@@ -728,13 +732,20 @@ async fn ask_client(cx: Arc<Cx>, args: Args, ask: Ask) -> Answer {
     };
     let by = cx.user.as_ref().map_or_else(|| "somebody".to_owned(), |u| u.name.clone());
     let id = job.id;
+    // A client that reports ends the job itself
+    let ends = matches!(ask, Ask::Stop) && jobs_db::status(&job).name == jobs_db::STALE;
     let done = tx!(cx, |q| match ask {
         Ask::Stop => jobs_db::stop(q, &job, &by).await,
         Ask::Pause => jobs_db::pause(q, &job, &by, true).await,
         Ask::Resume => jobs_db::pause(q, &job, &by, false).await,
     })?;
     match done {
-        Ok(()) => Ok(Resp::json(obj! {"id" => id})),
+        Ok(()) => {
+            if ends {
+                events::job_ended(&cx, id).await;
+            }
+            Ok(Resp::json(obj! {"id" => id}))
+        }
         Err(why) => Ok(Resp::message(409, why)),
     }
 }
@@ -849,6 +860,23 @@ pub async fn job_usage(cx: Arc<Cx>, args: Args) -> Answer {
         return Ok(Resp::json(usage::tests_usage(&cx.app, q, &job, &ids).await?));
     }
     Ok(Resp::json(usage::job_usage(&cx.app, q, &job).await?))
+}
+
+/// What a page needs to read the ends of the jobs from the event broker. `browser` is a random UUID that the browser keeps: the
+/// broker must tell the visitors without a login from each other
+pub async fn event_token(cx: Arc<Cx>, _: Args) -> Answer {
+    if cx.req.method != Method::POST {
+        return method_not_allowed(&cx);
+    }
+    let data = cx.req.safe_object()?;
+    let Some(browser) = data.get("browser").and_then(J::as_str).and_then(crate::py::valid_uuid) else {
+        return Ok(Resp::message(400, "'browser' must be a UUID"));
+    };
+    let owner = cx.user.as_ref().map_or_else(|| "visitor".to_owned(), |u| format!("user:{}", u.name));
+    let subject = uuid::Uuid::new_v5(&cx.tenant, format!("page:{owner}:{browser}").as_bytes());
+    let token = page_token::create(&cx.app.config.secret_key, subject, cx.tenant)?;
+    let answer = obj! {"token" => token, "lifetime" => page_token::LIFETIME, "topic" => events::TOPIC, "type" => events::JOB_ENDED};
+    Ok(Resp::json(answer).never_cache())
 }
 
 /// The status of the jobs ?ids=1,2,3 and the id of the newest job, for the pages that refresh themselves
