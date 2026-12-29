@@ -138,6 +138,7 @@ pub struct App {
     pub logins: crate::limits::Logins,
     /// The test endpoint "contact" is slow on purpose
     pub contact: tokio::sync::Mutex<()>,
+    pub events: crate::events::Events,
 }
 
 impl App {

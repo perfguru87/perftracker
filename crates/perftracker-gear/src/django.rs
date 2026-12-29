@@ -50,7 +50,7 @@ fn base62(mut value: u64) -> String {
 }
 
 /// `TimestampSigner(key, salt).sign_object(data, compress=True)`
-fn sign(key: &[u8], salt: &str, data: &[u8]) -> String {
+pub fn sign(key: &[u8], salt: &str, data: &[u8]) -> String {
     let mut zip = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::default());
     let packed = zip.write_all(data).and_then(|()| zip.finish()).ok().filter(|z| z.len() + 1 < data.len());
     let text = match packed {
@@ -62,7 +62,7 @@ fn sign(key: &[u8], salt: &str, data: &[u8]) -> String {
     format!("{text}:{signature}")
 }
 
-fn unsign(key: &[u8], salt: &str, text: &str) -> Option<Vec<u8>> {
+pub fn unsign(key: &[u8], salt: &str, text: &str) -> Option<Vec<u8>> {
     let (text, signature) = text.rsplit_once(':')?;
     if !same(signature, &URL_SAFE_NO_PAD.encode(hmac(&format!("{salt}signer"), key, text.as_bytes()))) {
         return None;

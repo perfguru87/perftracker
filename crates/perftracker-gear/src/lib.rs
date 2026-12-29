@@ -17,6 +17,7 @@ mod drf;
 mod entity;
 mod env_node;
 mod error;
+mod events;
 mod excel;
 mod expectations;
 mod export;
@@ -37,6 +38,7 @@ mod mcp;
 mod metrics;
 mod migrations;
 mod output;
+mod page_token;
 mod pages;
 mod problem;
 mod project;
@@ -63,5 +65,8 @@ mod usage;
 mod views;
 mod vm;
 mod web;
+
+// The types of the events, for the registry of types
+toolkit_gts::declare_gts_inventory!();
 
 pub use gear::PerfTracker;

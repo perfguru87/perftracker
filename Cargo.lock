@@ -703,6 +703,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "bytes-utils"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7dafe3a8757b027e2be6e4e5601ed563c55989fcf1546e933c66c8eb3a058d35"
+dependencies = [
+ "bytes",
+ "either",
+]
+
+[[package]]
 name = "bzip2"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -883,17 +893,60 @@ dependencies = [
 ]
 
 [[package]]
+name = "cf-gears-cluster"
+version = "0.4.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22304dc42d451705a43a10d0edd9a2b7d62b7ce9b5f900f48fa25483859b3c4d"
+dependencies = [
+ "anyhow",
+ "arc-swap",
+ "async-trait",
+ "axum",
+ "cf-gears-cluster-sdk",
+ "cf-gears-grpc-hub",
+ "cf-gears-standalone-cluster-plugin",
+ "cf-gears-toolkit",
+ "cf-gears-toolkit-contract",
+ "cf-gears-toolkit-security",
+ "cf-gears-toolkit-transport-grpc",
+ "cf-gears-toolkit-utils",
+ "cf-postgres-cluster-plugin",
+ "cf-redis-cluster-plugin",
+ "clap",
+ "futures-util",
+ "opentelemetry",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tonic",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "cf-gears-cluster-sdk"
 version = "0.3.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "78aabfd0141a9595706da1b7a9f90ba21588facfdbf640bc663527515e488510"
 dependencies = [
+ "async-stream",
  "async-trait",
+ "bytes",
  "cf-gears-toolkit",
  "cf-gears-toolkit-canonical-errors",
  "cf-gears-toolkit-contract",
  "cf-gears-toolkit-gts",
+ "cf-gears-toolkit-security",
+ "cf-gears-toolkit-transport-grpc",
+ "futures-core",
+ "futures-util",
  "gts",
+ "http-body",
+ "opentelemetry",
+ "prost",
  "rand 0.10.5",
  "schemars",
  "serde",
@@ -901,7 +954,88 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
  "tracing",
+]
+
+[[package]]
+name = "cf-gears-event-broker"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c4a4356568e5981b42c6bad77e73cb1df54bd0e6922613964976ad3779c72c7"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "bytes",
+ "cf-gears-authz-resolver-sdk",
+ "cf-gears-cluster-sdk",
+ "cf-gears-event-broker-sdk",
+ "cf-gears-kafka-event-broker-plugin",
+ "cf-gears-memory-event-broker-plugin",
+ "cf-gears-mysql-event-broker-plugin",
+ "cf-gears-postgres-event-broker-plugin",
+ "cf-gears-sqlite-event-broker-plugin",
+ "cf-gears-toolkit",
+ "cf-gears-toolkit-canonical-errors",
+ "cf-gears-toolkit-db",
+ "cf-gears-toolkit-db-macros",
+ "cf-gears-toolkit-gts",
+ "cf-gears-toolkit-http-proxy",
+ "cf-gears-toolkit-macros",
+ "cf-gears-toolkit-odata",
+ "cf-gears-toolkit-security",
+ "cf-gears-toolkit-stable-hash",
+ "cf-gears-toolkit-taskward",
+ "cf-gears-toolkit-utils",
+ "cf-gears-types-registry-sdk",
+ "chrono",
+ "gts",
+ "http-body-util",
+ "jsonschema 0.60.2",
+ "opentelemetry",
+ "rand 0.10.5",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "thiserror",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "cf-gears-event-broker-sdk"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef8e91f3d6ac20c4eaca54121003180d115b8e39c5eb8710506f5a8245a021c2"
+dependencies = [
+ "async-trait",
+ "cf-gears-toolkit-canonical-errors",
+ "cf-gears-toolkit-gts",
+ "cf-gears-toolkit-security",
+ "cf-gears-toolkit-stable-hash",
+ "cf-gears-toolkit-utils",
+ "chrono",
+ "futures-core",
+ "futures-util",
+ "gts",
+ "jsonschema 0.60.2",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -928,6 +1062,27 @@ dependencies = [
  "tonic",
  "tower",
  "tracing",
+]
+
+[[package]]
+name = "cf-gears-kafka-event-broker-plugin"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9dd2d4974649d66766c2673fa64281a1d99c1dd93c739791139805913838565"
+dependencies = [
+ "async-trait",
+ "cf-gears-event-broker-sdk",
+ "cf-gears-toolkit-gts",
+ "cf-gears-toolkit-utils",
+ "chrono",
+ "rdkafka",
+ "rdkafka-sys",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -982,6 +1137,68 @@ dependencies = [
 ]
 
 [[package]]
+name = "cf-gears-memory-event-broker-plugin"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "230ebdc55d1b60c94839124dee48a05a291a34379d25c136914d4c4c06d17b13"
+dependencies = [
+ "async-trait",
+ "cf-gears-event-broker-sdk",
+ "cf-gears-toolkit-gts",
+ "chrono",
+ "futures-util",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "cf-gears-mysql-event-broker-plugin"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a528ec31c7c59042d619722bafafb67d155e6d8928738fbacfacac7252895fa0"
+dependencies = [
+ "async-trait",
+ "cf-gears-event-broker-sdk",
+ "cf-gears-toolkit-gts",
+ "cf-gears-toolkit-taskward",
+ "cf-gears-toolkit-utils",
+ "chrono",
+ "futures-util",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "cf-gears-postgres-event-broker-plugin"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53121fff296ee3ca00c858ae6884ca9035b4e839440c30e4e85b6ef45463eb42"
+dependencies = [
+ "async-trait",
+ "cf-gears-event-broker-sdk",
+ "cf-gears-toolkit-gts",
+ "cf-gears-toolkit-taskward",
+ "cf-gears-toolkit-utils",
+ "chrono",
+ "futures-util",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "cf-gears-service-discovery"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1029,6 +1246,42 @@ dependencies = [
  "serde_json",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "cf-gears-sqlite-event-broker-plugin"
+version = "0.2.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "afc170f9c3b578faf93ce3d98616cc86801dce50ecac0e11b0462e090fa91164"
+dependencies = [
+ "async-trait",
+ "cf-gears-event-broker-sdk",
+ "cf-gears-toolkit-gts",
+ "cf-gears-toolkit-utils",
+ "chrono",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "cf-gears-standalone-cluster-plugin"
+version = "0.2.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b82468981374bcb5035f923639237530f22d32623c1d0f8a1478a173d31ffa20"
+dependencies = [
+ "async-trait",
+ "cf-gears-cluster-sdk",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -1289,6 +1542,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
+ "tonic",
  "tower",
  "tracing",
 ]
@@ -1477,6 +1731,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "cf-gears-toolkit-http-proxy"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53467263d38819dc025a45e07927388c84ed4c546ac72e97c3f9c626afe33b99"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "bytes",
+ "cf-gears-toolkit-http",
+ "dashmap",
+ "foldhash 0.2.0",
+ "futures-util",
+ "h2",
+ "http",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "parking_lot",
+ "pin-project-lite",
+ "rustls",
+ "rustls-pki-types",
+ "sync_wrapper",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "cf-gears-toolkit-macro-model"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1518,6 +1803,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "utoipa",
  "uuid",
 ]
 
@@ -1577,6 +1863,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cf-gears-toolkit-stable-hash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cafe4836da52a8db59de921ebd8e07fa34f56ab2a7b61c9a4d0999a036d0ed9f"
+
+[[package]]
 name = "cf-gears-toolkit-taskward"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1634,6 +1926,7 @@ checksum = "5d5ab06083272b24c1c0419c1659d6cd41bfc56ec5d3f4377c4d1684ac63f440"
 dependencies = [
  "humantime",
  "regex",
+ "schemars",
  "secrecy",
  "serde",
  "zeroize",
@@ -1702,6 +1995,51 @@ dependencies = [
  "serde_json",
  "thiserror",
  "time",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "cf-postgres-cluster-plugin"
+version = "0.5.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "587254aad924efdceabeec150c79d7f2fc9709cb722cd32312fd03b2c17d6754"
+dependencies = [
+ "async-trait",
+ "cf-gears-cluster-sdk",
+ "cf-gears-toolkit",
+ "cf-gears-toolkit-macros",
+ "dashmap",
+ "opentelemetry",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "cf-redis-cluster-plugin"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c8013c41a58ad7d3d7150e30161a39239bda5851fe4b3ad7599ed5b5750d2cb7"
+dependencies = [
+ "async-trait",
+ "cf-gears-cluster-sdk",
+ "cf-gears-toolkit",
+ "cf-gears-toolkit-macros",
+ "dashmap",
+ "fred",
+ "futures-util",
+ "opentelemetry",
+ "rand 0.10.5",
+ "serde",
+ "serde_json",
  "tokio",
  "tokio-util",
  "tracing",
@@ -1884,6 +2222,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cookie-factory"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "396de984970346b0d9e93d1415082923c679e5ae5c3ee3dcbd104f5610af126b"
+
+[[package]]
 name = "core-foundation"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1937,6 +2281,12 @@ name = "crc-catalog"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
+
+[[package]]
+name = "crc16"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "338089f42c427b86394a5ee60ff321da23a5c89c9d89514c829687b26359fcff"
 
 [[package]]
 name = "crc32fast"
@@ -2400,6 +2750,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "float-cmp"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b09cf3155332e944990140d967ff5eceb70df778b34f77d8075db46e4704e6d8"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "fluent-uri"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2456,6 +2815,48 @@ checksum = "a04345776ae19baebbe9ecb2b4a64fb48bb1ec460f730e263e598c2c6795b0da"
 dependencies = [
  "num",
  "num-bigint 0.4.8",
+]
+
+[[package]]
+name = "fred"
+version = "10.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a7b2fd0f08b23315c13b6156f971aeedb6f75fb16a29ac1872d2eabccc1490e"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "bytes",
+ "bytes-utils",
+ "float-cmp",
+ "fred-macros",
+ "futures",
+ "log",
+ "parking_lot",
+ "rand 0.8.8",
+ "redis-protocol",
+ "rustls",
+ "rustls-native-certs",
+ "semver",
+ "socket2 0.5.10",
+ "tokio",
+ "tokio-rustls",
+ "tokio-stream",
+ "tokio-util",
+ "tracing",
+ "tracing-futures",
+ "url",
+ "urlencoding",
+]
+
+[[package]]
+name = "fred-macros"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1458c6e22d36d61507034d5afecc64f105c1d39712b7ac6ec3b352c423f715cc"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2965,7 +3366,7 @@ dependencies = [
  "libc",
  "percent-encoding",
  "pin-project-lite",
- "socket2",
+ "socket2 0.6.7",
  "sync_wrapper",
  "tokio",
  "tower-service",
@@ -3815,6 +4216,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "num_enum"
+version = "0.7.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3366ff2f9d8e9a371fafcbf03e1b747312f1f0cbdb188bfab2dd17e97f825a24"
+dependencies = [
+ "num_enum_derive",
+ "rustversion",
+]
+
+[[package]]
+name = "num_enum_derive"
+version = "0.7.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b91242475ccaa0ffebbaf838d3d463cb942504f3300d4db21288b8b9adefea68"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "num_threads"
 version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4100,11 +4523,14 @@ dependencies = [
  "cf-gears-authn-resolver-sdk",
  "cf-gears-authz-resolver",
  "cf-gears-authz-resolver-sdk",
+ "cf-gears-event-broker",
+ "cf-gears-event-broker-sdk",
  "cf-gears-tenant-resolver",
  "cf-gears-tenant-resolver-sdk",
  "cf-gears-toolkit",
  "cf-gears-toolkit-canonical-errors",
  "cf-gears-toolkit-db",
+ "cf-gears-toolkit-gts",
  "cf-gears-toolkit-macros",
  "cf-gears-toolkit-security",
  "cf-gears-types-registry-sdk",
@@ -4114,6 +4540,7 @@ dependencies = [
  "flate2",
  "form_urlencoded",
  "futures-util",
+ "gts",
  "hmac 0.12.1",
  "http",
  "jsonschema 0.58.6",
@@ -4156,6 +4583,8 @@ dependencies = [
  "cf-gears-api-gateway",
  "cf-gears-authn-resolver",
  "cf-gears-authz-resolver",
+ "cf-gears-cluster",
+ "cf-gears-event-broker",
  "cf-gears-license-resolver",
  "cf-gears-service-discovery",
  "cf-gears-single-tenant-tr-plugin",
@@ -4577,6 +5006,50 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "498cd0dc59d73224351ee52a95fee0f1a617a2eae0e7d9d720cc622c73a54186"
 dependencies = [
  "bitflags",
+]
+
+[[package]]
+name = "rdkafka"
+version = "0.38.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f1856d72dbbbea0d2a5b2eaf6af7fb3847ef2746e883b11781446a51dbc85c0"
+dependencies = [
+ "futures-channel",
+ "futures-util",
+ "libc",
+ "log",
+ "rdkafka-sys",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "slab",
+ "tokio",
+]
+
+[[package]]
+name = "rdkafka-sys"
+version = "4.9.0+2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5230dca48bc354d718269f3e4353280e188b610f7af7e2fcf54b7a79d5802872"
+dependencies = [
+ "cmake",
+ "libc",
+ "num_enum",
+ "pkg-config",
+]
+
+[[package]]
+name = "redis-protocol"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cdba59219406899220fc4cdfd17a95191ba9c9afb719b5fa5a083d63109a9f1"
+dependencies = [
+ "bytes",
+ "bytes-utils",
+ "cookie-factory",
+ "crc16",
+ "log",
+ "nom",
 ]
 
 [[package]]
@@ -5401,6 +5874,16 @@ dependencies = [
 
 [[package]]
 name = "socket2"
+version = "0.5.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e22376abed350d73dd1cd119b57ffccad95b4e585a7cda43e286245ce23c0678"
+dependencies = [
+ "libc",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "socket2"
 version = "0.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
@@ -5533,6 +6016,7 @@ dependencies = [
  "sqlx-postgres",
  "sqlx-sqlite",
  "syn 2.0.119",
+ "thiserror",
  "tokio",
  "url",
 ]
@@ -5867,7 +6351,7 @@ dependencies = [
  "mio",
  "pin-project-lite",
  "signal-hook-registry",
- "socket2",
+ "socket2 0.6.7",
  "tokio-macros",
  "windows-link 0.101.0",
 ]
@@ -5980,7 +6464,7 @@ dependencies = [
  "hyper-util",
  "percent-encoding",
  "pin-project",
- "socket2",
+ "socket2 0.6.7",
  "sync_wrapper",
  "tokio",
  "tokio-stream",
@@ -6168,6 +6652,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 dependencies = [
  "valuable",
+]
+
+[[package]]
+name = "tracing-futures"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97d095ae15e245a057c8e8451bab9b3ee1e1f68e9ba2b4fbc18d0ac5237835f2"
+dependencies = [
+ "pin-project",
+ "tracing",
 ]
 
 [[package]]

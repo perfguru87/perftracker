@@ -16,6 +16,7 @@ The Python version continues in the branch [0.5.x](https://github.com/perfguru87
 Version 1.0.0-alpha.21 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
+- popups about the jobs that have ended, in the top right corner of every page, until a click on them
 - job details view
 - job tests view
 - job tests details
@@ -54,7 +55,7 @@ Versions after 1.0 will guarantee backward compatibility and upgrade steps
 ## Requirements
 
 - Docker with Docker Compose v2 to run the whole stack, or
-- Rust 1.95+ and `protoc` to build and run the server on its own
+- Rust 1.95+ and `protoc` and `cmake` to build and run the server on its own
 - PostgreSQL 14+ (16 is recommended) or SQLite
 
 ## Installation
@@ -656,24 +657,24 @@ this token.
 
 ## Installation without Docker
 
-### Install Rust and protoc
+### Install Rust, protoc and cmake
 
-Rust 1.95 or newer comes from [rustup](https://rustup.rs). `protoc` with its standard files and a C compiler are needed for the build.
+Rust 1.95 or newer comes from [rustup](https://rustup.rs). `protoc` with its standard files, `cmake` and a C++ compiler are needed for the build.
 
 Debian/Ubuntu:
 ```
-sudo apt-get install build-essential protobuf-compiler libprotobuf-dev
+sudo apt-get install build-essential protobuf-compiler libprotobuf-dev cmake
 ```
 
 Fedora:
 ```
-sudo dnf install gcc gcc-c++ protobuf-compiler protobuf-devel
+sudo dnf install gcc gcc-c++ protobuf-compiler protobuf-devel cmake
 ```
 
 MacOS:
 ```
 xcode-select --install
-brew install protobuf
+brew install protobuf cmake
 ```
 
 ### Build and run
@@ -856,7 +857,7 @@ docker exec -it perftracker-demo sh compose/demo/run.sh changepassword admin
 | Command | What it runs |
 |---|---|
 | `make test` | All tests in docker, with PostgreSQL, SQLite, OpenLDAP and Node.js |
-| `cargo test` | The tests of the server on this computer, with SQLite. `TEST_POSTGRES=postgres://user:password@host:port` adds PostgreSQL (its user must be able to create databases), `TEST_LDAP` the login via a directory, see `docker-compose.test.yml` |
+| `cargo test` | The tests of the server on this computer, with SQLite. `TEST_POSTGRES=postgres://user:password@host:port` adds PostgreSQL (its user must be able to create databases), `TEST_LDAP` the login via a directory, see `docker-compose.test.yml`. One of them needs Node.js 24 and `npm ci` in `tests/ui` |
 | `cd tests/ui && npm ci && npm test` | The tests of the pages on this computer, with Node.js 24 |
 
 `crates/perftracker-server/tests/e2e` starts the server for every test, with a database of its own, and sends requests to it. There is a
@@ -873,6 +874,23 @@ A request goes through the API gateway to the gear `perftracker` (`crates/perftr
    a query can't forget the tenant.
 
 `templates` has the pages, and `static` in the root of the repository has their CSS and JS.
+
+#### Notifications
+
+A view that ends a job (its last heartbeat, a new upload without heartbeats, or a stop of a silent job) publishes the event
+`gts.cf.core.events.event.v1~pt.perftracker.core.job_ended.v1~` to the gear `event-broker`, which works in the same process.
+`static/js/pt_notify.js` reads the events from the API of the broker, `/event-broker/v1`, and shows them. A browser is one
+consumer group and its visible tabs are the members. Other gears and services can subscribe to the same topic.
+
+The gateway checks the token of every request to the broker with the AuthN resolver. A page gets a token for 10 minutes from
+`/api/v1.0/{project}/event/token/`, if its user may see PerfTracker. The plugin `perftracker-page-token` accepts these tokens and
+gives all others to the plugin in its setting `next`. They have the scope `events:read`, and `route_policies` of the gateway let
+them only read events. If you add a gear with an API of its own, add a rule for its path too.
+
+The broker keeps the events of the last day in the folder `var/event-broker`. In Docker they live as long as the container.
+A suite that died without its last heartbeat gives no event: its job is only shown as stale. A config of your own needs the
+sections `cluster`, `event-broker` and `perftracker-page-token`, the `route_policies` and the `registration_policy` of
+[perftracker.yaml](config/perftracker.yaml).
 
 #### Tenants
 

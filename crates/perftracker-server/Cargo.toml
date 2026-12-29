@@ -11,6 +11,8 @@ toolkit = { workspace = true, features = ["bootstrap"] }
 api-gateway = { workspace = true }
 service-discovery = { workspace = true }
 types-registry = { workspace = true }
+cluster = { workspace = true }
+event-broker = { workspace = true }
 tenant-resolver = { workspace = true }
 single-tenant-tr-plugin = { workspace = true }
 authn-resolver = { workspace = true }

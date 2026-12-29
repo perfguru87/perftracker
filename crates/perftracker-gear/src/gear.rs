@@ -9,10 +9,10 @@ use toolkit::{DatabaseCapability, Gear, GearCtx, RestApiCapability};
 use toolkit_db::DBProvider;
 
 use crate::app::{App, Config};
-use crate::{dbtypes, metrics, py, routes, security, templates};
+use crate::{dbtypes, events, metrics, py, routes, security, templates};
 
 /// The results of performance tests: the API of the test suites, and the pages for people
-#[toolkit::gear(name = "perftracker", deps = [authn_resolver, authz_resolver, tenant_resolver], capabilities = [db, rest], gts_publication(entities = crate::gts::publication))]
+#[toolkit::gear(name = "perftracker", deps = [authn_resolver, authz_resolver, event_broker, tenant_resolver], capabilities = [db, rest], gts_publication(crates = [crate], entities = crate::gts::publication))]
 #[derive(Default)]
 pub struct PerfTracker {
     app: OnceLock<Arc<App>>,
@@ -54,6 +54,7 @@ impl Gear for PerfTracker {
             transfers: Default::default(),
             logins: Default::default(),
             contact: Default::default(),
+            events: events::Events::new(hub.clone()),
             config,
         };
         self.app.set(Arc::new(app)).map_err(|_| anyhow::anyhow!("the gear is already initialized"))
@@ -68,8 +69,18 @@ impl DatabaseCapability for PerfTracker {
 }
 
 impl RestApiCapability for PerfTracker {
-    fn register_rest(&self, _: &GearCtx, router: axum::Router, openapi: &dyn OpenApiRegistry) -> anyhow::Result<axum::Router> {
+    fn register_rest(&self, ctx: &GearCtx, router: axum::Router, openapi: &dyn OpenApiRegistry) -> anyhow::Result<axum::Router> {
         let app = self.app.get().ok_or_else(|| anyhow::anyhow!("the gear is not initialized"))?;
+        // The broker is a dependency, so its routes are here already
+        let stop = ctx.cancellation_token().clone();
+        let router = router.layer(axum::middleware::from_fn(move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let stop = stop.clone().cancelled_owned();
+            let is_stream = request.uri().path().ends_with("/events:sse");
+            async move {
+                let answer = next.run(request).await;
+                if is_stream { events::end_with(answer, stop) } else { answer }
+            }
+        }));
         Ok(routes::register(router, openapi, app.clone()))
     }
 }

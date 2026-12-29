@@ -334,6 +334,12 @@ impl Web {
         }
         R { status: answer.status().as_u16(), headers: answer.headers().clone(), body: answer.bytes().ok().map(Into::into), request }
     }
+    /// An answer that has no end
+    pub fn open(&self, path: &str) -> reqwest::blocking::Response {
+        let path = path.strip_prefix('!').map_or_else(|| format!("{}{path}", self.api), str::to_owned);
+        let headers = self.headers.iter().fold(HTTP.get(format!("{}{path}", self.base)), |r, (name, value)| r.header(*name, value));
+        headers.send().unwrap()
+    }
     pub fn get(&self, path: &str) -> R {
         self.send("GET", path, ())
     }
@@ -478,6 +484,20 @@ impl T {
             _ = child.kill();
             _ = child.wait();
         }
+    }
+    /// Asks the server to stop, like Docker does, and tells how long it takes
+    pub fn terminate(&mut self) -> Duration {
+        let mut child = self.process.take().unwrap();
+        let begin = Instant::now();
+        assert!(Command::new("kill").arg(child.id().to_string()).status().unwrap().success());
+        while child.try_wait().unwrap().is_none() {
+            if begin.elapsed() > Duration::from_secs(60) {
+                _ = child.kill();
+                panic!("the server does not stop");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        begin.elapsed()
     }
     pub fn home(&self) -> &Path {
         self.place.home.path()
