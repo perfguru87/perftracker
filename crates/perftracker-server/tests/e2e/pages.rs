@@ -24,6 +24,21 @@ fn menu() {
 }
 
 #[test]
+fn guide() {
+    let t = T::new();
+    for page in ["home", "job", "regression", "guide"] {
+        t.get(&format!("~/{page}/")).ok().has(&format!(r#"<a class="ptn-help" href="/{}/guide/""#, t.project));
+    }
+    let page = t.get("~/guide/").ok().has("/static/js/pt_guide.js").has("href=\"/docs\"").has("/openapi.json").has("change_api").text();
+    let mcp = &find1(r#"<code id="mcp-url">([^<]*)</code>"#, &page)[0];
+    assert!(mcp.starts_with("http://") && mcp.ends_with("/mcp"), "{mcp}");
+    // Grafana is another program, it is not in the tests
+    for link in find(r##"href="(/[^"#]*)""##, &page).into_iter().filter(|l| !l[0].starts_with("/grafana")) {
+        t.get(&format!("!{}", link[0])).ok();
+    }
+}
+
+#[test]
 fn projects() {
     let t = T::new();
     let (_, second) = t.add_project("Second");

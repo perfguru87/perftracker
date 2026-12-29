@@ -27,6 +27,7 @@ const COMPARISONS: &str = "Comparisons";
 const REGRESSIONS: &str = "Regressions";
 const PROBLEMS: &str = "Problems";
 const HOSTS: &str = "Test Infrastructure";
+const GUIDE: &str = "Guide";
 
 async fn get_project<R: DBRunner>(q: Q<'_, R>, id: i64) -> Res<Option<J>> {
     if id == 0 {
@@ -113,6 +114,21 @@ pub async fn suite(cx: Arc<Cx>, args: Args) -> Answer {
 
 pub async fn suites(cx: Arc<Cx>, args: Args) -> Answer {
     page(&cx, args.project, "suites", SUITES, None).await
+}
+
+/// The guide for newcomers: its text is in the template, its charts are drawn by `static/js/pt_guide.js`
+pub async fn guide(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    if get_project(q, args.project).await?.is_none() {
+        return Err(Error::Http404);
+    }
+    let mcp = crate::mcp::address(&cx);
+    let site = mcp.strip_suffix("/mcp").unwrap_or(&mcp).to_owned();
+    let tools = crate::mcp::about_tools().into_iter();
+    let tools = tools.map(|(name, about, changes)| obj! {"name" => name, "about" => about, "changes" => changes});
+    let params = obj! {"mcp" => mcp, "site" => site, "tools" => J::List(tools.collect())};
+    render(&cx, q, args.project, GUIDE, "guide.html", params).await
 }
 
 pub async fn problems(cx: Arc<Cx>, args: Args) -> Answer {

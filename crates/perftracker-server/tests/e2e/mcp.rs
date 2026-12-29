@@ -36,7 +36,7 @@ fn protocol() {
     let tools = ask(&t, "tools/list", json!({}))["result"]["tools"].clone();
     for tool in tools.as_array().unwrap() {
         assert!(tool["description"].is_string() && tool["inputSchema"]["type"] == "object", "{tool}");
-        let changes = ["create_problem", "pause_job", "resume_job", "stop_job"].contains(&tool["name"].as_str().unwrap());
+        let changes = ["change_api", "create_problem", "pause_job", "resume_job", "stop_job"].contains(&tool["name"].as_str().unwrap());
         eq!(tool["annotations"]["readOnlyHint"], !changes);
     }
     // A notification has no answer
@@ -52,7 +52,93 @@ fn protocol() {
     other.post("!/mcp", json!({"jsonrpc": "2.0", "id": 1, "method": "ping"})).is(403);
     let mut old = t.browser();
     old.headers.push(("MCP-Protocol-Version", "1999-01-01".into()));
-    old.post("!/mcp", json!({"jsonrpc": "2.0", "id": 1, "method": "ping"})).is(400);
+    old.post("!/mcp", json!({"jsonrpc": "2.0", "id": 1, "method": "ping"})).is(400).has("-32022");
+}
+
+/// The version without `initialize`: each request says its version, and the headers repeat the body
+#[test]
+fn protocol_2026() {
+    const VERSION: &str = "2026-07-28";
+    let t = T::new();
+    let send = |method: &str, name: Option<&'static str>, header: &str, more: Value| {
+        let meta = json!({"io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}});
+        let mut web = t.browser();
+        web.headers.push(("MCP-Protocol-Version", VERSION.into()));
+        web.headers.push(("Mcp-Method", header.into()));
+        web.headers.extend(name.map(|n| ("Mcp-Name", n.into())));
+        web.post("!/mcp", json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": merge(json!({"_meta": meta}), more)}))
+    };
+    let about = send("server/discover", None, "server/discover", json!({})).ok().json()["result"].clone();
+    eq!(about["supportedVersions"][0], VERSION);
+    eq!(about["resultType"], "complete");
+    let tools = send("tools/list", None, "tools/list", json!({})).ok().json()["result"].clone();
+    assert!(tools["ttlMs"].is_number() && tools["tools"].as_array().unwrap().len() > 20, "{tools}");
+    let projects = json!({"name": "list_projects", "arguments": {}});
+    send("tools/call", Some("list_projects"), "tools/call", projects.clone()).ok().has("Test project");
+    send("tools/call", Some("get_job"), "tools/call", projects).is(400).has("-32020");
+    send("tools/list", None, "tools/call", json!({})).is(400).has("-32020");
+    send("nope", None, "nope", json!({})).is(404).has("-32601");
+}
+
+#[test]
+fn discovery() {
+    let mut t = T::new();
+    t.start(&[("allow_anonymous", "false")]);
+    let web = t.browser();
+    let catalog = web.get("!/.well-known/ai-catalog.json").ok().json();
+    let url = catalog["entries"][0]["url"].as_str().unwrap().to_owned();
+    assert!(url.ends_with("/mcp/server-card"), "{url}");
+    let card = web.get("!/mcp/server-card").ok().json();
+    eq!(card["version"], env!("CARGO_PKG_VERSION"));
+    eq!(card["remotes"][0]["type"], "streamable-http");
+    assert!(card["remotes"][0]["url"].as_str().unwrap().ends_with("/mcp"));
+    web.get("~/guide/").is(401);
+}
+
+#[test]
+fn whole_api() {
+    let t = T::new();
+    let (a, b) = (run(&t, "Before", [100, 100, 5]), run(&t, "After", [120, 110, 5]));
+    // Every address of the API is there, except the login and the files
+    let found = call(&t, "list_api", json!({})).unwrap()["operations"].clone();
+    let found = found.as_array().unwrap();
+    let has = |method: &str, end: &str| found.iter().any(|o| o["method"] == method && o["path"].as_str().unwrap().ends_with(end));
+    assert!(has("GET", "/verdicts/") && has("PATCH", "/job/{job_id}") && has("GET", "/hw_lock/timeline/"), "{found:?}");
+    assert!(!found.iter().any(|o| o["path"].as_str().unwrap().contains("/auth")), "{found:?}");
+    let part = call(&t, "list_api", json!({"search": "comparison"})).unwrap()["operations"].as_array().unwrap().len();
+    assert!(part > 0 && part < found.len());
+
+    let read = |path: &str, query: Value| call(&t, "read_api", json!({"path": path, "query": query}));
+    eq!(each(&read("/api/v1.0/0/results/", json!({"jobs": format!("{a},{b}")})).unwrap()["data"]["jobs"], "id"), [a, b]);
+    for path in ["/admin/", "/api/v1.0/0/auth", "http://evil.com/", "/api/v1.0/../admin/", "/mcp"] {
+        assert!(read(path, json!({})).unwrap_err().contains("There is no address"), "{path}");
+    }
+    assert!(read("/api/v1.0/0/job/999999", json!({})).is_err());
+
+    let job = format!("/api/v1.0/0/job/{a}");
+    let change = json!({"method": "PATCH", "path": job, "body": {"title": "New title"}});
+    assert!(call(&t, "change_api", change.clone()).unwrap_err().contains("needs a user"));
+    eq!(call(&t, "get_job", json!({"job_id": a})).unwrap()["title"], "Before");
+    t.login();
+    call(&t, "change_api", change).unwrap();
+    eq!(call(&t, "get_job", json!({"job_id": a})).unwrap()["title"], "New title");
+    assert!(call(&t, "change_api", json!({"method": "GET", "path": job})).is_err());
+}
+
+#[test]
+fn verdicts() {
+    let t = T::new();
+    let job = run(&t, "One", [1, 2, 3]);
+    let bad = call(&t, "get_job_summary", json!({"job_id": job})).unwrap();
+    eq!(pick(&bad, "tests_in_job total"), [3, 1]); // 'sync' has errors
+    let all = call(&t, "get_job_summary", json!({"job_id": job, "only_problems": false})).unwrap();
+    eq!(all["total"], 3);
+    assert!(all["tests"][0]["answers"].is_object());
+    assert!(call(&t, "get_verdicts", json!({"job_ids": [job]})).unwrap()["jobs"][job.to_string()].is_object());
+    let suites = call(&t, "list_suites", json!({})).unwrap();
+    eq!(pick(&suites["suites"][0], "name last_job"), ["fs", job]);
+    assert!(call(&t, "get_suite", json!({"job_id": job})).is_ok());
+    assert!(call(&t, "get_job_load", json!({"job_id": job})).is_ok());
 }
 
 #[test]

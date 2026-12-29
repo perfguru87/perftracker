@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "perftracker": {"url": "http://localhost:8033/mcp"}
+  }
+}

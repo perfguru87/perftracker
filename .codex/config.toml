@@ -1,0 +1,2 @@
+[mcp_servers.perftracker]
+url = "http://localhost:8033/mcp"

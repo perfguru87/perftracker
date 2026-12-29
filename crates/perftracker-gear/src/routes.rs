@@ -67,6 +67,8 @@ static ROUTES: &[Route] = routes! {
     "/metrics" views::metrics as "metrics" [GET "Metrics of the server for Prometheus"]
     "/metrics/comparisons" views::comparison_metrics as "pt_comparison_metrics" [GET "The latest comparisons, for the filters in Grafana"]
     "/mcp" mcp::mcp as "pt_mcp" [POST "The Model Context Protocol, for AI assistants"]
+    "/mcp/server-card" mcp::card as "pt_mcp_card" [GET "The card of the MCP server, for the programs that look for one"]
+    "/.well-known/ai-catalog.json" mcp::catalog as "pt_ai_catalog" [GET "The MCP servers of this site"]
     "/favicon.ico" views::favicon as "favicon" [GET "The icon of the site"]
 
     "/api/v{v}/auth" views::auth as "pt_auth" [GET "Who is signed in", POST "Sign in or sign out"]
@@ -146,6 +148,7 @@ static ROUTES: &[Route] = routes! {
     "/{p}/regression/{n}" pages::regression as "pt_regression_id_html" [GET "The page of a regression, or its Excel file"]
     "/{p}/regression/" pages::regressions as "pt_regression_all_html" [GET "The page of regressions"]
     "/{p}/hw_farm/{n}" pages::host as "pt_hwfarm_id_html" [GET "The page of a host"]
+    "/{p}/guide/" pages::guide as "pt_guide_html" [GET "How PerfTracker and perftracker-lib work, for newcomers"]
     "/{p}/hw_farm/" pages::hosts as "pt_hwfarm_all_html" [GET "The page of hosts"]
 
     "/test_endpoint/" pages::endpoint_home as "pt_test_endpoint_home" [GET "A page to test: the simplest one"]
@@ -202,6 +205,7 @@ fn view_name(route: &Route, args: &Args) -> String {
         "pt_comparison_id_html" | "pt_comparison_all_html" => "Comparisons",
         "pt_regression_id_html" | "pt_regression_all_html" => "Regressions",
         "pt_hwfarm_id_html" | "pt_hwfarm_all_html" => "Test Infrastructure",
+        "pt_guide_html" => "Guide",
         "pt_test_endpoint_news" => "News",
         "pt_test_endpoint_blog" => "Blog",
         "pt_test_endpoint_contact" => "Contact",
@@ -277,6 +281,28 @@ fn axum_path(path: &str) -> String {
         ret
     });
     parts.collect::<Vec<_>>().join("/")
+}
+
+/// All operations of the REST API: the method, the address and what it does
+pub fn api_operations() -> impl Iterator<Item = (&'static str, String, &'static str)> {
+    let is_api = |route: &&Route| route.path.starts_with("/api/");
+    ROUTES.iter().filter(is_api).flat_map(|route| {
+        let path = axum_path(route.path).replace("{api_ver}", "v1.0");
+        route.methods.iter().map(move |(method, summary)| (*method, path.clone(), *summary))
+    })
+}
+
+/// The methods that this address of the REST API knows, nothing if there is no such address
+pub fn api_methods(path: &str) -> Vec<&'static str> {
+    let Some((route, _)) = find(path).filter(|(route, _)| route.path.starts_with("/api/")) else { return vec![] };
+    // Two routes can have the same address in the list, one is for a number and the other one for a uuid
+    let same = axum_path(route.path);
+    ROUTES.iter().filter(|r| axum_path(r.path) == same).flat_map(|r| r.methods.iter().map(|m| m.0)).collect()
+}
+
+/// These work without a user when the anonymous access is off
+fn is_open(path: &str) -> bool {
+    ["/metrics", "/admin/", "/mcp/server-card", "/.well-known/"].iter().any(|p| path.starts_with(p))
 }
 
 pub fn register(mut router: Router, openapi: &dyn OpenApiRegistry, app: Arc<App>) -> Router {
@@ -445,13 +471,16 @@ fn address(parts: &http::request::Parts) -> String {
     told.filter(|_| is_proxy).or(peer).map_or_else(String::new, |ip| ip.to_string())
 }
 
+/// The biggest answer that `call` reads, in bytes. A file can be much bigger
+const MAX_CALL: usize = 64 << 20;
+
 /// Sends a request to the API from inside of the server, with the credentials of the request that is running. It is checked in the
 /// same way as a request from outside. Returns the status and the JSON of the answer, or its text
 pub async fn call(
     cx: &Cx,
     method: Method,
     path: &str,
-    query: Vec<(&str, String)>,
+    query: Vec<(String, String)>,
     body: Option<serde_json::Value>,
 ) -> Res<(u16, serde_json::Value)> {
     let Some((route, args)) = find(path) else { return Err(Error::Internal(anyhow::anyhow!("no such address: {path}"))) };
@@ -466,7 +495,7 @@ pub async fn call(
         method: method.clone(),
         path: path.to_owned(),
         raw_query: String::new(),
-        query: query.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+        query,
         headers,
         body: body.map_or_else(Bytes::new, |b| b.to_string().into()),
         address: cx.req.address.clone(),
@@ -489,14 +518,17 @@ pub async fn call(
         Err(Error::Suspicious(why) | Error::Value(why) | Error::Validation(why)) => return Ok((400, why.into())),
         answer => answer.unwrap_or_else(|e| error_page(&cx.app, &method, path, e)),
     };
-    let body = axum::body::to_bytes(resp.body.into_inner(), usize::MAX).await.map_err(|e| Error::Internal(e.into()))?;
+    let status = resp.status.as_u16();
+    let Ok(body) = axum::body::to_bytes(resp.body.into_inner(), MAX_CALL).await else {
+        return Ok((413, "The answer is too big, or it was interrupted".into()));
+    };
     let value = serde_json::from_slice(&body).unwrap_or_else(|_| String::from_utf8_lossy(&body).into_owned().into());
-    Ok((resp.status.as_u16(), value))
+    Ok((status, value))
 }
 
 async fn run(app: &Arc<App>, route: &Route, args: Args, mut req: Req, body: Body) -> Res<Resp> {
     let is_auth = route.path.ends_with("/auth");
-    let who = match identity::identify(app, &req, ["/metrics", "/admin/"].iter().any(|p| route.path.starts_with(p)) || is_auth).await {
+    let who = match identity::identify(app, &req, is_open(route.path) || is_auth).await {
         Ok(who) => who,
         Err(e) => {
             limits::skip(body).await;
@@ -614,6 +646,26 @@ mod tests {
         assert_eq!(view_name(route, &args), "");
         assert!(find("/admin/perftracker/jobmodel/x/change/").is_none());
         assert_eq!(find("/1/job/99999999999999999999").unwrap().1.id(0), i64::MAX);
+    }
+
+    #[test]
+    fn operations_of_the_api() {
+        for (method, path, _) in api_operations() {
+            // The numbers and the names that the address needs
+            let real: Vec<_> = path
+                .split('/')
+                .map(|part| match part {
+                    "{artifact_id}" | "{artifact_content_id}" | "{transfer_id}" => "5cc0b364-c095-11ee-8dd4-0242ac120002",
+                    _ if part.starts_with('{') => "1",
+                    _ => part,
+                })
+                .collect();
+            let real = real.join("/");
+            let for_uuid = real.replace("/job/1/", "/job/5cc0b364-c095-11ee-8dd4-0242ac120002/");
+            assert!(api_methods(&real).contains(&method) || api_methods(&for_uuid).contains(&method), "{method} {path}");
+        }
+        assert!(api_methods("/api/v1.0/1/job/5cc0b364-c095-11ee-8dd4-0242ac120002").contains(&"PATCH"));
+        assert!(api_methods("/metrics").is_empty() && api_methods("/admin/").is_empty() && api_methods("/1/job/").is_empty());
     }
 
     #[test]
