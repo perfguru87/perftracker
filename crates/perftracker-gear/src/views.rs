@@ -176,10 +176,9 @@ pub async fn verdicts(cx: Arc<Cx>, _: Args) -> Answer {
     Ok(Resp::json(crate::suites::verdicts(&cx.app, cx.q(&conn), &ids, cx.req.get("noise") == Some("1")).await?))
 }
 
-pub async fn verdict_why(cx: Arc<Cx>, args: Args) -> Answer {
+pub async fn job_summary(cx: Arc<Cx>, args: Args) -> Answer {
     let conn = cx.conn()?;
-    let group = cx.req.get("group").unwrap_or_default();
-    Ok(Resp::json(crate::suites::why(&cx.app, cx.q(&conn), args.id(0), args.id(1), group).await?))
+    Ok(Resp::json(crate::suites::summary(&cx.app, cx.q(&conn), args.id(0)).await?))
 }
 
 pub async fn suites(cx: Arc<Cx>, args: Args) -> Answer {
@@ -842,6 +841,13 @@ pub async fn job_usage(cx: Arc<Cx>, args: Args) -> Answer {
     let Some(job) = jobs_db::by_ids(q, args.project, &[args.id(0)]).await?.pop() else {
         return Ok(Resp::message(404, format!("job {} doesn't exist", args.text(0))));
     };
+    // ?tests=1,2,3: the load during these tests, and not over the time of the job
+    if cx.req.get("tests").is_some() {
+        let Ok(ids) = cx.req.ids("tests", usage::MAX_TESTS) else {
+            return Ok(Resp::message(400, "'tests' must be a list of numbers"));
+        };
+        return Ok(Resp::json(usage::tests_usage(&cx.app, q, &job, &ids).await?));
+    }
     Ok(Resp::json(usage::job_usage(&cx.app, q, &job).await?))
 }
 

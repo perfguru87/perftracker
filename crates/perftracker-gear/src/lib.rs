@@ -42,6 +42,7 @@ mod regression;
 mod results;
 mod routes;
 mod rows;
+mod rules;
 mod run_lock;
 mod schema;
 mod security;

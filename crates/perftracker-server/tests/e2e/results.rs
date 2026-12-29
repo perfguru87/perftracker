@@ -195,7 +195,7 @@ fn expectations() {
     let tests = json!([
         test("Read", 10, 100.0, proved.clone()),
         test("Read", 20, 100.0, json!([e(false, "disproved", json!(90.5)), e(true, "not_measured", Value::Null)])),
-        // The client was at its limit: the result is not valid, so it is not out of the zone
+        // The client was at its limit, so the result is not valid. The line came back, so it is not out of the zone
         test("Read", 30, 10.0, json!([e(false, "proved", json!(5)), e(true, "disproved", json!(93))])),
         test("Read", 40, 100.0, Value::Null),
         {"tag": "Write", "group": "db", "category": "10 rows", "scores": [1]},

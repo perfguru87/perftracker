@@ -44,8 +44,10 @@ export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs
 const settle = () => new Promise(r => setTimeout(r, 20));
 
 // comparison: {id, title, jobs: [the other jobs], dashboards} opens the page of a comparison of the job with these jobs instead
+// summary: the answer about the expectations of the job, 500 is an error. Without it the page of a job opens at its charts, and not at the summary
 // list: [more jobs] opens the list of jobs with the job and these jobs instead
-export async function openJob(t, job, {hash = '', baseline, comparison, list, home, suites, suite, why, verdicts: verdicts1, boot: boot1 = {}} = {}) {
+export async function openJob(t, job, {hash = '', baseline, comparison, list, home, suites, suite, summary, verdicts: verdicts1, boot: boot1 = {}} = {}) {
+  if (!summary && !comparison && !list && !boot1.page && !/tab=/.test(hash)) hash = hash ? `${hash}&tab=charts` : '#tab=charts';
   let page = {}; const errors = [], asked = [], sent = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
   let jobs = all;
   const answer = path => {
@@ -57,15 +59,15 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, ho
     if (out && +out[1] === job.meta.id) { const chunks = job.output.filter(c => out[2] === 'tail' || c[0] > +out[3]); asked.push(path);
       return {chunks, next: chunks.length ? chunks[chunks.length - 1][0] : +out[3], more: false, skipped: false, size: job.output.reduce((a, c) => a + c[3].length, 0), full: false}; }
     const one = path.match(/^\/job\/(\d+)\/group\/0\/test\/(\d+)$/), found = one && jobs.find(j => j.meta.id === +one[1]);
-    if (found) { asked.push(path); const t = found.tests[+one[2] - 1]; return {logs: [], warnings: 0, samples: 1, loops: 1, duration: 10, seq_num: t.id, uuid: `test-${t.id}`, ...t, description: `About ${t.tag}`, binary: 'k6', cmdline: `run ${t.id}`, scores: [t.score], deviations: [0], attribs: {}, links: {}}; }
+    if (found) { asked.push(path); const t = found.tests[+one[2] - 1]; return {logs: [], warnings: 0, samples: 1, loops: 1, duration: 10, seq_num: t.id, uuid: `test-${t.id}`, ...t, description: `About ${t.tag}`, binary: 'k6', cmdline: `run ${t.id}`, ...(t.cmdline && {binary: '', cmdline: t.cmdline}), scores: [t.score], deviations: [0], attribs: {}, links: {}}; }
     if (path.startsWith('/history/')) { asked.push(path); return {jobs: [], tags: {}}; }
     if (comparison && path === `/comparison/${comparison.id}`) return {id: comparison.id, title: comparison.title, updated: at(700), project: {id: 1, name: 'Project'}, jobs: [job, ...comparison.jobs].map(j => j.meta), baseline: null, deleted: false};
     if (path.startsWith('/results/')) jobs = shown(path);
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
-      ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards})};
+      ...f, grafana: jobs.map(() => f.grafana[0]), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards})};
     if (path.startsWith('/problem/')) return {problems: []};
     if (home && path === '/home/summary/') return home;
-    if (/^\/verdicts\/\d+\/check\//.test(path)) return why || {check: 3, group: '', lines: []};
+    if (/^\/verdicts\/\d+\/summary\/$/.test(path)) { asked.push(path); if (summary === 500) return null; return summary || {rows: [], broken: null, to_decide: 0, moments: [], runs: []}; }
     if (path.startsWith('/verdicts/')) return verdicts1 || {};
     if (suites && path.startsWith('/suite/?')) return suites; if (suite && path.startsWith('/suite/')) return suite;
     if (path.startsWith('/comparison/')) return {data: []};
@@ -103,8 +105,11 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, ho
     async set(q, v) { const e = d.querySelector(q); if (!e) throw new Error(`No ${q} on the page`); e.value = v; e.dispatchEvent(new window.Event('change', {bubbles: true})); await settle(); },
     view: x => page.click(`[data-a=tab][data-x=${x}]`),
     filter: x => page.click(`[data-a=jf][data-x=${x}]`),
+    async type(q, v) { const e = d.querySelector(q); e.value = v; e.dispatchEvent(new window.Event('input', {bubbles: true})); await settle(); },
     async search(s) { const e = d.querySelector('[data-f=jq]'); e.value = s; e.dispatchEvent(new window.Event('input', {bubbles: true})); await settle(); },
     async hover(q) { const e = d.querySelector(q); if (!e) throw new Error(`No ${q} on the page`); e.dispatchEvent(new window.Event('pointerover', {bubbles: true})); await settle(); return d.getElementById('tp'); },
+    // The text of a popup made by hint(): the title and the paragraphs are on their own lines
+    hint(e) { const x = d.createElement('div'); x.innerHTML = (typeof e === 'string' ? d.querySelector(e) : e).dataset.tt; return [...x.children].map(text).join('\n'); },
     async poll() { d.dispatchEvent(new window.Event('visibilitychange')); await settle(); },   // the page asks for the status of the job
     filters: () => texts('[data-a=jf]'),
     pressed: () => texts('[data-a=jf][aria-pressed=true]'),

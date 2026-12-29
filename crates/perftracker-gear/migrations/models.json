@@ -2344,6 +2344,24 @@
     "blank": true
    },
    {
+    "name": "rules",
+    "column": "rules",
+    "type": "JSONField",
+    "verbose": "rules",
+    "help": "What the suite expects in numbers: {'slower': {'500000': 60}, 'scaling': {'until': 8, 'efficiency': 0.5}, 'connections': {'hold': 50000}, 'errors_allowed': 0.01, 'dimension': 'connections', 'because': {'slower': 'the index gets deeper'}}",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "noise",
+    "column": "noise",
+    "type": "JSONField",
+    "verbose": "noise",
+    "help": "If the environment was quiet before the test: {'quiet': true, 'wait': 0.8, 'after': 'the test before', 'limit': {'cpu': 0.3, 'disk': 6000000}, 'samples': [[0, 1.5, 40000000]]}",
+    "null": true,
+    "blank": true
+   },
+   {
     "name": "errors",
     "column": "errors",
     "type": "IntegerField",

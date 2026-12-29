@@ -182,6 +182,8 @@ pub fn new(uuid: Uuid, seq_num: i32, job_id: i32) -> Model {
         style: None,
         speedup: None,
         expectations: None,
+        rules: None,
+        noise: None,
         errors: 0,
         warnings: 0,
         begin: None,
@@ -274,6 +276,8 @@ pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
     t.style = charts::style(&t.tag, data.get("style"))?.as_ref().map(Into::into);
     t.speedup = growth::parse_speedup(&t.tag, data.get("speedup"))?.as_ref().map(Into::into);
     t.expectations = crate::expectations::parse(&t.tag, data.get("expectations"))?.as_ref().map(Into::into);
+    t.rules = crate::rules::parse(&t.tag, data.get("rules"))?.as_ref().map(Into::into);
+    t.noise = crate::rules::parse_noise(&t.tag, data.get("noise"))?.as_ref().map(Into::into);
     t.begin = j.datetime_tz("begin")?;
     t.end = j.datetime_tz("end")?;
     t.loops = Some(int32(j.int("loops")?.unwrap_or(0))?);
@@ -336,6 +340,11 @@ pub async fn known_uuids<R: DBRunner>(q: Q<'_, R>, uuids: &[Uuid]) -> Res<HashSe
         ret.extend(found.into_iter().map(|(u,)| u));
     }
     Ok(ret)
+}
+
+/// Tests of one job, in no order
+pub async fn by_ids<R: DBRunner>(q: Q<'_, R>, job: i32, ids: &[i32]) -> Res<Vec<Model>> {
+    q.all::<Entity>(all_of().add(Column::JobId.eq(job)).add(Column::Id.is_in(ids.iter().copied())), &[]).await
 }
 
 pub async fn by_uuids<R: DBRunner>(q: Q<'_, R>, job: i32, uuids: &[Uuid]) -> Res<Vec<Model>> {
@@ -462,7 +471,8 @@ fn all_fields(t: &Model, nested: bool) -> Dict {
         "metrics" => &t.metrics, "links" => &t.links, "attribs" => &t.attribs, "less_better" => t.less_better,
         "expected" => growth::json(&t.expected, t.threshold, t.strict, t.tolerance, t.score_limit),
         "style" => t.style.as_ref().map(J::from), "speedup" => t.speedup.as_ref().map(J::from),
-        "expectations" => t.expectations.as_ref().map(J::from), "errors" => t.errors,
+        "expectations" => t.expectations.as_ref().map(J::from), "rules" => t.rules.as_ref().map(J::from),
+        "noise" => t.noise.as_ref().map(J::from), "errors" => t.errors,
         "warnings" => t.warnings, "begin" => t.begin.as_ref().map(time_drf), "end" => t.end.as_ref().map(time_drf), "loops" => t.loops,
         "duration" => if nested { J::Str(py::duration_string(&py::parse_interval(&t.duration))) } else { rounded_duration(t) },
         "status" => &t.status,

@@ -16,11 +16,14 @@ use crate::entity::job::Model;
 use crate::error::Res;
 use crate::py::{Dict, J};
 use crate::server_log::LogErrors;
-use crate::{env_node, grafana, job, py};
+use crate::{env_node, grafana, job, py, test};
 
 /// A chart of the page is about this wide, in pixels
 const POINTS: i64 = 120;
 const TIMEOUT: Duration = Duration::from_secs(5);
+/// The load during so many tests can be asked with one request, and is read at the same time
+pub const MAX_TESTS: usize = 60;
+const AT_ONCE: usize = 6;
 
 /// A series of each container: its name is the label `name`. `rate()` without a window is `MetricsQL`: the window is the
 /// step of the chart, but never shorter than the interval between the samples.
@@ -170,6 +173,69 @@ async fn log_errors<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model, begin: i64
         }
     }
     Ok(Some(J::from(counts)))
+}
+
+/// Lists of one value for each test become lists with a value for each of the tests: `parts` is in the order of the tests
+fn joined(parts: &[Dict]) -> Dict {
+    let mut ret = Dict::default();
+    for key in parts.iter().flat_map(|p| p.0.iter().map(|(key, _)| key)) {
+        if ret.get(key).is_some() {
+            continue;
+        }
+        let first = |part: &Dict| match part.get(key) {
+            Some(J::List(values)) => values.first().cloned().unwrap_or(J::Null),
+            _ => J::Null,
+        };
+        ret.set(key, J::List(parts.iter().map(first).collect()));
+    }
+    ret
+}
+
+/// The load during some tests of the job, and not over its time: {tests: [ids], nodes, vm, host, api} as in `job_usage`,
+/// but the series have one value for each test, the average of its time. The memory is the one at the end of the test
+pub async fn tests_usage<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model, ids: &[i64]) -> Res<J> {
+    let ids: Vec<i32> = ids.iter().filter_map(|id| i32::try_from(*id).ok()).collect();
+    let mut found = test::by_ids(q, job.id, &ids).await?;
+    found.retain(|t| t.begin.is_some() && t.end > t.begin);
+    found.sort_by_key(|t| ids.iter().position(|id| *id == t.id));
+    let mut ret = Dict::default();
+    ret.set("tests", J::from(found.iter().map(|t| i64::from(t.id)).collect::<Vec<_>>()));
+    let url = &app.config.metrics_url;
+    let mut parts: Vec<[Dict; 4]> = vec![];
+    if let Some(run) = run_of(job).filter(|_| !url.is_empty()) {
+        let nodes = env_node::of_jobs(q, &[job.id], false).await?.remove(&job.id).unwrap_or_default();
+        let names: HashSet<String> = nodes.into_iter().map(|n| n.name).collect();
+        // One point at the end of a test, and its step is the time of the test: `rate()` then covers exactly this time
+        let times = found.iter().filter_map(|t| Some((t.begin?.timestamp(), t.end?.timestamp() + 1)));
+        let times: Vec<(i64, i64)> = times.map(|(begin, end)| (end, end - begin)).collect();
+        for some in times.chunks(AT_ONCE) {
+            match futures_util::future::try_join_all(some.iter().map(|(end, step)| read(url, &run, &names, *end, *end, *step))).await {
+                Ok(more) => parts.extend(more),
+                Err(e) => {
+                    tracing::warn!(job = job.id, url, "can't read the metrics of the tests: {e}");
+                    ret.set("message", "The metrics are not available");
+                    parts.clear();
+                    break;
+                }
+            }
+        }
+    } else {
+        ret.set("message", "The job has no metrics");
+    }
+    let of = |n: usize| parts.iter().map(|p| p[n].clone()).collect::<Vec<_>>();
+    // A node can be missing in some of the tests, then it has no values there
+    let mut nodes = Dict::default();
+    for (name, _) in of(0).iter().flat_map(|p| p.0.iter()) {
+        if nodes.get(name).is_none() {
+            let one = |p: &Dict| if let Some(J::Dict(node)) = p.get(name) { node.clone() } else { Dict::default() };
+            nodes.set(name, joined(&of(0).iter().map(one).collect::<Vec<_>>()));
+        }
+    }
+    ret.set("nodes", nodes);
+    for (key, n) in [("vm", 1), ("host", 2), ("api", 3)] {
+        ret.set(key, joined(&of(n)));
+    }
+    Ok(J::Dict(ret))
 }
 
 /// {begin, end, step: seconds, nodes: {name: {cpu, ram, ...}}, vm: {cpu, ram, rd, wr}, host: {the same},

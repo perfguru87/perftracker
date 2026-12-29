@@ -384,6 +384,117 @@ pub fn check(expected: &Expected, less_better: bool, numbers: Option<&[f64]>, sc
     }
 }
 
+/// So many results are the start of a line, and so many are used for its value at a place: one bad result changes nothing
+const FEW: usize = 3;
+/// In points of %: two runs of the same product differ by that much
+pub const CLOSE: f64 = 10.0;
+/// What `growth` is for a line that has only `slower`
+pub const SLOWER: &str = "slower";
+
+fn middle(all: Vec<f64>) -> Option<f64> {
+    (!all.is_empty()).then(|| median(all))
+}
+
+/// How a line changes from its start to some place of the X axis
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Change {
+    pub start: f64,
+    pub value: f64,
+    /// The number of the point that is the nearest to the place
+    pub at: usize,
+    /// The additional time of one request, in %. A rate that is two times lower is 100% slower, as a latency that is two times higher
+    pub slower: f64,
+}
+
+/// The start and the end of a short line would have the same points, so each of them is one point there
+fn enough(known: &[usize]) -> usize {
+    if known.len() >= 2 * FEW { FEW } else { 1 }
+}
+
+/// None if the line has not reached this place, or if a number is zero: nothing can be said about it
+pub fn change(less_better: bool, numbers: &[f64], scores: &[Option<f64>], place: f64) -> Option<Change> {
+    let known: Vec<usize> = (0..scores.len()).filter(|n| scores[*n].is_some()).collect();
+    let few = enough(&known);
+    let last = *known.last()?;
+    if known.len() < 2 || numbers[last] < place * (1.0 - 1e-9) {
+        return None;
+    }
+    let mut near = known.clone();
+    near.sort_by(|a, b| (numbers[*a] - place).abs().total_cmp(&(numbers[*b] - place).abs()));
+    let begin = middle(known.iter().take(few).filter_map(|n| scores[*n]).collect())?;
+    let value = middle(near.iter().take(few).filter_map(|n| scores[*n]).collect())?;
+    let slower = if less_better { value / begin } else { begin / value };
+    (begin > 0.0 && value > 0.0).then_some(Change { start: begin, value, at: near[0], slower: (slower - 1.0) * 100.0 })
+}
+
+/// Adds to the zone of `check` how much slower a line may become: up to the first of the places by its part, then up to the next
+/// one by its own. After the last one the suite says nothing
+pub fn stairs(zone: J, slower: &[(f64, f64)], less_better: bool, numbers: &[f64], scores: &[Option<f64>]) -> J {
+    let known: Vec<usize> = (0..scores.len()).filter(|n| scores[*n].is_some()).collect();
+    let Some(start) = middle(known.iter().take(enough(&known)).filter_map(|n| scores[*n]).collect()).filter(|s| *s > 0.0) else {
+        return zone;
+    };
+    let border = |x: f64, more: f64| {
+        let percent = slower.iter().find(|(at, _)| x <= at * (1.0 + 1e-9))?.1 + more;
+        Some(if less_better { start * (1.0 + percent / 100.0) } else { start / (1.0 + percent / 100.0) })
+    };
+    let is_out = |n: &usize| match (border(numbers[*n], CLOSE), scores[*n]) {
+        (Some(border), Some(score)) => {
+            if less_better {
+                score > border
+            } else {
+                score < border
+            }
+        }
+        _ => false,
+    };
+    let own: Vec<usize> = known.iter().copied().filter(is_out).collect();
+    // A point after the last place is neither good nor bad, so a line has not come back there
+    let told: Vec<usize> = known.iter().copied().filter(|n| border(numbers[*n], 0.0).is_some()).collect();
+    let bad = without_glitches(&told, &own);
+    let glitches: Vec<usize> = own.iter().copied().filter(|n| !bad.contains(n)).collect();
+    let points = |key: &str| -> Vec<usize> {
+        zone.get(key).as_list().into_iter().flatten().filter_map(|n| usize::try_from(n.as_int()?).ok()).collect()
+    };
+    let joined = |mut a: Vec<usize>, b: &[usize]| -> Vec<i64> {
+        a.extend(b);
+        a.sort_unstable();
+        a.dedup();
+        a.into_iter().map(|n| n as i64).collect()
+    };
+    let has_shape = !zone.is_null() && zone.get("growth").as_str() != Some(NO_JUMP);
+    let out = joined(points("out"), &bad);
+    let tolerated = if out.is_empty() { joined(points("tolerated"), &glitches) } else { vec![] };
+    let side = if less_better { "high" } else { "low" };
+    let old = if has_shape { zone.get(side).as_list().unwrap_or_default() } else { &[] };
+    let tight = |n: usize, x: f64| -> J {
+        let old = old.get(n).filter(|v| !v.is_null()).map(py::number);
+        let both = [old, border(x, 0.0)].into_iter().flatten();
+        if less_better { both.reduce(f64::min) } else { both.reduce(f64::max) }.into()
+    };
+    let border: Vec<J> = numbers.iter().enumerate().map(|(n, x)| tight(n, *x)).collect();
+    let none: Vec<J> = vec![J::Null; numbers.len()];
+    let mut ret = match zone {
+        J::Dict(zone) => zone,
+        _ => Dict::default(),
+    };
+    if !has_shape {
+        ret = Dict::default();
+        ret.set("growth", SLOWER);
+        ret.set("threshold", 0.0);
+        ret.set("strict", false);
+        ret.set(if less_better { "low" } else { "high" }, none);
+        ret.set("tolerance", 0.0);
+        ret.set("limit", J::Null);
+        ret.set("limit_side", if less_better { "at most" } else { "at least" });
+    }
+    ret.set(side, border);
+    ret.set("out", out);
+    ret.set("tolerated", tolerated);
+    ret.set("slower", J::List(slower.iter().map(|(at, percent)| J::List(vec![(*at).into(), (*percent).into()])).collect()));
+    J::Dict(ret)
+}
+
 /// `{"8": 4, "64": 12}`: the result with 8 workers must be at least 4 times better than with one, and with 64 workers 12 times
 pub fn parse_speedup(tag: &str, value: Option<&J>) -> Res<Option<J>> {
     let data = match value {
@@ -420,6 +531,39 @@ pub fn slower(times: f64, less_better: bool, one: &[Option<f64>], line: &[Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slower_than_at_the_start() {
+        let x: Vec<f64> = (1..=10).map(|n| f64::from(n) * 100.0).collect();
+        let v = |a: [f64; 10]| a.map(Some);
+        let time = v([4.0, 4.0, 4.0, 5.0, 6.0, 6.0, 60.0, 7.0, 8.0, 8.0]);
+        // One bad result changes nothing, and a rate of a half is as slow as a time of two
+        let of = |place: f64| change(true, &x, &time, place).map(|c| (c.start, c.value, c.at, c.slower));
+        assert_eq!(of(1000.0), Some((4.0, 8.0, 9, 100.0)));
+        assert_eq!(of(500.0), Some((4.0, 6.0, 4, 50.0)));
+        assert_eq!(of(1001.0), None);
+        let rate = v([10.0, 10.0, 10.0, 9.0, 8.0, 8.0, 7.0, 6.0, 5.0, 5.0]);
+        assert_eq!(change(false, &x, &rate, 1000.0).unwrap().slower, 100.0);
+        assert_eq!(change(false, &x, &v([0.0; 10]), 1000.0), None);
+        assert_eq!(change(true, &x[..2], &[Some(2.0), Some(3.0)], 200.0).unwrap().slower, 50.0);
+        assert_eq!(change(true, &x[..1], &[Some(2.0)], 100.0), None);
+
+        let zone = |slower: &[(f64, f64)]| stairs(J::Null, slower, true, &x, &time);
+        let found = zone(&[(500.0, 60.0), (900.0, 110.0)]);
+        assert_eq!(
+            found.get("high").as_list().unwrap().iter().map(|h| (!h.is_null()).then(|| py::number(h))).collect::<Vec<_>>(),
+            [[Some(6.4); 5].as_slice(), &[Some(8.4); 4], &[None]].concat()
+        );
+        // The glitch is shown, but it is not a problem
+        assert_eq!((found.get("out"), found.get("tolerated")), (&J::List(vec![]), &J::from(vec![6i64])));
+        assert_eq!(zone(&[(1000.0, 60.0)]).get("out"), &J::from(vec![6i64, 7, 8, 9]));
+        // A rate, together with a shape: the tighter border is used
+        let flat = Expected { growth: "flat".into(), threshold: Some(1000.0), ..Expected::default() };
+        let shape = check(&flat, false, Some(&x), &rate, &[]);
+        let both = stairs(shape, &[(1000.0, 25.0)], false, &x, &rate);
+        assert_eq!((both.get("growth").as_str(), py::number(&both.get("low").as_list().unwrap()[9])), (Some("flat"), 8.0));
+        assert_eq!(both.get("out"), &J::from(vec![6i64, 7, 8, 9]));
+    }
 
     #[test]
     fn speedup() {

@@ -19,9 +19,10 @@ test('the running jobs are in a table of their own above the other jobs', async 
   assert.deepEqual(p.errors, []);
 });
 
-test('the profile of a job is under its title', async t => {
-  const job = makeJob({id: 7}), p = await openJob(t, (job.meta.env_profile = {name: 'small', about: ''}, job), {list: [makeJob({id: 8})]});
-  assert.deepEqual(p.texts('.page tr.rw td:nth-child(2) .mu').sort(), ['suite 1', 'suite 1, small profile']); assert.deepEqual(p.errors, []);
+test('the column Env has the host and the profile of a job', async t => {
+  const job = makeJob({id: 7}), p = await openJob(t, (Object.assign(job.meta, {env_profile: {name: 'small', about: ''}, env_node: [{id: 1, name: 'lab-1'}]}), job), {list: [makeJob({id: 8})]});
+  assert.deepEqual(p.texts('.page tr.rw td:nth-child(2) .mu'), ['suite 1', 'suite 1']); const env = p.d.querySelector('[data-go="/1/job/7"]').cells[2];
+  assert.deepEqual([...env.children].map(p.text), ['lab-1', 'small']); assert.equal(env.title, 'lab-1\nProfile: small'); assert.deepEqual(p.errors, []);
 });
 
 test('the jobs that wait for a lock are in a table of their own, and tell what they wait for', async t => {
@@ -79,7 +80,7 @@ test('a row of the list has two lines at most, and the whole texts are in the to
   const old = makeJob({id: 8}); old.meta.end = '2020-03-05T10:07:00';
   const p = await openJob(t, job, {list: [old]}), row = id => p.d.querySelector(`[data-go="/1/job/${id}"]`), cells = [...row(7).cells];
   cells.filter(c => c.matches('.el')).forEach(c => assert.ok(c.querySelectorAll(':scope > div').length <= 2 && !c.querySelector('br')));
-  assert.equal(cells[1].title, 'A <i>long</i> title\nsuite 1'); assert.equal(cells[2].title, hosts.join('\n')); assert.equal(p.text(cells[2]), 'lab-1and 2 more');
+  assert.equal(cells[1].title, 'A <i>long</i> title\nsuite 1'); assert.equal(cells[2].title, hosts.join('\n')); assert.equal(p.text(cells[2]), 'lab-1+2');
   // The bar and the time that is left are in one line under the status
   assert.equal(p.text(row(7).querySelector('.jsl')), '2 h 40 min left'); assert.ok(row(7).querySelector('.jsl .prg'));
   // The date is short, the year is there only for the other years
