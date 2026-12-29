@@ -69,15 +69,15 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, ho
     if (path.startsWith('/verdicts/')) return verdicts1 || {};
     if (suites && path.startsWith('/suite/?')) return suites; if (suite && path.startsWith('/suite/')) return suite;
     if (path.startsWith('/comparison/')) return {data: []};
-    if (list && path.startsWith('/job/?')) return {data: [job, ...list].map(j => ({...j.meta})), recordsFiltered: list.length + 1};
-    if (list && path.startsWith('/hw_lock/timeline/')) return {hosts: [], locks: []};
+    if (list && path.startsWith('/job/?')) asked.push(path); if (list && path.startsWith('/job/?')) return {data: [job, ...list].map(j => ({...j.meta})), recordsFiltered: list.length + 1, filters: {suites: ['disk', 'net'], envs: [{name: 'lab-1', display_name: 'Lab 1'}]}};
+    if (list && path.startsWith('/hw_lock/timeline/')) { asked.push(path); return {hosts: [{id: 1, name: 'lab-1', purpose: ''}], locks: [], types: []}; }
     if (list && path.startsWith('/job/status/')) return {newest: Math.max(job.meta.id, ...list.map(j => j.meta.id)), jobs: [job, ...list].map(j => ({...j.meta}))};
     if (path.startsWith('/job/?')) return {data: [], recordsFiltered: 0};   // the selector of a job to compare with
     if (path.startsWith('/job/status/')) return {newest: job.meta.id, jobs: [{...job.meta}]};
     errors.push(`No answer for ${path}`); return null;
   };
   const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.stack || e.message)); vc.on('error', e => errors.push(String(e)));
-  const boot = JSON.stringify(list ? {page: 'jobs', project: 1, api: API} : comparison ? {page: 'comparison', project: 1, id: comparison.id, title: comparison.title, api: API, deleted: false, user: true, ...boot1} : {page: 'job', project: 1, id: job.meta.id, title: job.meta.title, api: API, deleted: false, user: true, ...boot1});
+  const boot = JSON.stringify(list ? {page: 'jobs', project: 1, api: API, ...boot1} : comparison ? {page: 'comparison', project: 1, id: comparison.id, title: comparison.title, api: API, deleted: false, user: true, ...boot1} : {page: 'job', project: 1, id: job.meta.id, title: job.meta.title, api: API, deleted: false, user: true, ...boot1});
   const {window} = new JSDOM(`<!DOCTYPE html><main id="app"></main><div id="tip" hidden></div><div id="toast" hidden></div><form id="upload" hidden><input type="file" name="job_file"><input type="text" name="job_title"></form><script id="boot" type="application/json">${boot}</script>`,
     {url: `http://localhost/1/${list ? 'job/' : comparison ? 'comparison/' + comparison.id : 'job/' + job.meta.id}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc});
   // What jsdom does not have. It has no layout either, so the charts are not drawn

@@ -174,7 +174,7 @@ impl Home {
             attention: vec![],
             attention_count: 0,
         };
-        ret.add_attention(q, project, now, &bad, &hosts::visible(q, project).await?).await?;
+        ret.add_attention(app, q, project, now, &bad, &hosts::visible(q, project).await?).await?;
         Ok(ret)
     }
 
@@ -232,6 +232,7 @@ impl Home {
 
     async fn add_attention<R: DBRunner>(
         &mut self,
+        app: &App,
         q: Q<'_, R>,
         project: i64,
         now: Time,
@@ -285,29 +286,31 @@ impl Home {
                 since: last.end,
             });
         }
-        let names: HashMap<i32, &str> = hosts.iter().map(|h| (h.id, h.name.as_str())).collect();
-        let own = q.select::<lock_host::Entity>(
-            lock_host::Column::HwfarmnodelockmodelId,
-            all_of().add(lock_host::Column::HwfarmnodemodelId.is_in(names.keys().copied())),
-        );
-        let cond = all_of().add(lock::Column::Deleted.eq(false)).add(lock::Column::End.is_null()).add(in_select(lock::Column::Id, own));
-        let open = q.all::<lock::Entity>(cond, &[(lock::Column::Id, Order::Asc)]).await?;
-        let overdue: Vec<lock::Model> = open.into_iter().filter(|l| locks::deadline(l) < now).collect();
-        let locked = locks::hosts_of(q, &overdue).await?;
-        let ids = locked.values().flatten().copied().collect::<HashSet<_>>();
-        let cond = all_of().add(host::Column::Id.is_in(ids)); // a lock can have the hosts of other projects too
-        let names: HashMap<i32, String> = q.all::<host::Entity>(cond, &[]).await?.into_iter().map(|h| (h.id, h.name)).collect();
-        for l in &overdue {
-            let hosts: Vec<&str> = locked.get(&l.id).into_iter().flatten().filter_map(|id| names.get(id)).map(String::as_str).collect();
-            let by = if l.owner.is_empty() { String::new() } else { format!(" by {}", l.owner) };
-            items.push(Attention {
-                critical: false,
-                kind: "Host lock",
-                url: format!("/{project}/hw_farm/"),
-                title: if l.title.is_empty() { format!("Lock #{}", l.id) } else { l.title.clone() },
-                reason: format!("{} locked longer than planned{by}", hosts.join(", ")),
-                since: Some(locks::deadline(l)),
-            });
+        if app.has_booking() {
+            let names: HashMap<i32, &str> = hosts.iter().map(|h| (h.id, h.name.as_str())).collect();
+            let own = q.select::<lock_host::Entity>(
+                lock_host::Column::HwfarmnodelockmodelId,
+                all_of().add(lock_host::Column::HwfarmnodemodelId.is_in(names.keys().copied())),
+            );
+            let cond = all_of().add(lock::Column::Deleted.eq(false)).add(lock::Column::End.is_null()).add(in_select(lock::Column::Id, own));
+            let open = q.all::<lock::Entity>(cond, &[(lock::Column::Id, Order::Asc)]).await?;
+            let overdue: Vec<lock::Model> = open.into_iter().filter(|l| locks::deadline(l) < now).collect();
+            let locked = locks::hosts_of(q, &overdue).await?;
+            let ids = locked.values().flatten().copied().collect::<HashSet<_>>();
+            let cond = all_of().add(host::Column::Id.is_in(ids)); // a lock can have the hosts of other projects too
+            let names: HashMap<i32, String> = q.all::<host::Entity>(cond, &[]).await?.into_iter().map(|h| (h.id, h.name)).collect();
+            for l in &overdue {
+                let hosts: Vec<&str> = locked.get(&l.id).into_iter().flatten().filter_map(|id| names.get(id)).map(String::as_str).collect();
+                let by = if l.owner.is_empty() { String::new() } else { format!(" by {}", l.owner) };
+                items.push(Attention {
+                    critical: false,
+                    kind: "Host lock",
+                    url: format!("/{project}/hw_farm/"),
+                    title: if l.title.is_empty() { format!("Lock #{}", l.id) } else { l.title.clone() },
+                    reason: format!("{} locked longer than planned{by}", hosts.join(", ")),
+                    since: Some(locks::deadline(l)),
+                });
+            }
         }
         // The most important first, then the newest
         items.sort_by_key(|i| (!i.critical, Reverse(i.since)));

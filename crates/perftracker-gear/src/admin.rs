@@ -124,6 +124,9 @@ static SITE: &[Registered] = &[
     },
 ];
 
+/// The bookings of the hosts, they can be turned off
+const BOOKING: [&str; 2] = ["perftracker.hwfarmnodelockmodel", "perftracker.hwfarmnodelocktypemodel"];
+
 fn registered(app: &str, name: &str) -> Option<(&'static Registered, &'static Model)> {
     let label = format!("{app}.{name}");
     let site = SITE.iter().find(|r| r.label == label)?;
@@ -385,7 +388,8 @@ pub async fn app_index(cx: Arc<Cx>, args: Args) -> Answer {
 
 async fn apps_page(cx: &Cx, me: &Me, only: Option<&str>) -> Answer {
     let mut apps: BTreeMap<&str, (&str, Vec<J>)> = BTreeMap::new();
-    let mut models: Vec<&Model> = SITE.iter().filter_map(|r| schema::model(r.label)).collect();
+    let mut models: Vec<&Model> =
+        SITE.iter().filter(|r| cx.app.has_booking() || !BOOKING.contains(&r.label)).filter_map(|r| schema::model(r.label)).collect();
     models.sort_by_key(|m| m.verbose_plural.to_lowercase());
     for m in models {
         let (sees, adds) = (me.sees(m), me.can("add", m));

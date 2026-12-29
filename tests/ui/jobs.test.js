@@ -94,3 +94,24 @@ test('the checkbox of a job is in the cell of its number, and all rows show it w
   box(7).click(); assert.equal(on(), false); assert.equal(p.d.querySelector('.warn'), null);
   assert.deepEqual(p.errors, []);
 });
+
+test('a completed job has a badge at the left of the text', async t => {
+  const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 9, status: running(null)})]}), done = p.d.querySelector('[data-k=jrest] .done');
+  assert.equal(done.firstElementChild.tagName, 'svg'); assert.equal(p.text(done), 'Completed'); assert.equal(p.d.querySelector('[data-k=jrun] .dn'), null); assert.deepEqual(p.errors, []);
+});
+
+test('the list is filtered by the type of the job and by the environment', async t => {
+  const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8})], hash: '#page=2&type=gone'}), last = () => p.asked.filter(a => a.startsWith('/job/?')).pop(), opts = k => p.texts(`[data-set=${k}] option`);
+  // A type that no job has any more is still what the list shows
+  assert.deepEqual(opts('jsuite'), ['All job types', 'disk', 'net', 'gone']); assert.deepEqual(opts('jenv'), ['All environments', 'Lab 1']);
+  assert.equal(p.d.querySelector('[data-set=jsuite]').value, 'gone'); assert.match(last(), /&suite=gone&/);
+  await p.set('[data-set=jsuite]', 'disk'); await p.set('[data-set=jenv]', 'lab-1');
+  assert.match(last(), /&suite=disk&env=lab-1&start=0&/); assert.match(p.hash(), /type=disk/); assert.match(p.hash(), /env=lab-1/);
+  await p.set('[data-set=jsuite]', ''); assert.doesNotMatch(last(), /suite=/); assert.doesNotMatch(p.hash(), /type=/); assert.deepEqual(p.errors, []);
+});
+
+test('the bookings of the hosts are on the page only if the server has them', async t => {
+  const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8})]}); assert.deepEqual(p.texts('.tl b'), ['Host bookings']);
+  const q = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8})], boot: {booking: false}});
+  assert.equal(q.d.querySelector('.tl'), null); assert.ok(!q.asked.some(a => a.startsWith('/hw_lock/'))); assert.doesNotMatch(q.d.getElementById('app').textContent, /book/i); assert.deepEqual(q.errors, []);
+});

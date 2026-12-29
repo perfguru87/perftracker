@@ -869,6 +869,27 @@ pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
     Ok(Resp::json(obj! {"newest" => newest, "running" => running as i64, "waiting" => waiting as i64, "jobs" => J::List(rows)}))
 }
 
+/// What the list of jobs can be filtered by: the suites, and the first nodes of the environments, of all jobs of the project
+async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
+    use job_entity::Column as C;
+    let mut cond = all_of().add(C::Deleted.eq(false));
+    if project != 0 {
+        cond = cond.add(C::ProjectId.eq(int4(project)));
+    }
+    let nodes = all_of()
+        .add(env_node::Column::ParentId.is_null())
+        .add(in_select(env_node::Column::JobId, q.select::<job_entity::Entity>(C::Id, cond.clone())));
+    let suites = q.columns::<job_entity::Entity, (String,)>(cond, |s| s.column(C::SuiteName).distinct()).await?;
+    let envs = q.columns::<env_node::Entity, (String,)>(nodes, |s| s.column(env_node::Column::Name).distinct()).await?;
+    let sorted = |list: Vec<(String,)>| {
+        let mut list: Vec<String> = list.into_iter().map(|r| r.0).filter(|name| !name.is_empty()).collect();
+        list.sort_by_cached_key(|name| (name.to_lowercase(), name.clone()));
+        list
+    };
+    let envs: Vec<J> = sorted(envs).iter().map(|name| obj! {"name" => name, "display_name" => cx.app.display_name(name)}).collect();
+    Ok(obj! {"suites" => sorted(suites), "envs" => envs})
+}
+
 async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
     use job_entity::Column as C;
     let req = &cx.req;
@@ -899,6 +920,10 @@ async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
     }
     if req.get("suite").is_some() {
         cond = cond.add(C::SuiteName.eq(req.text("suite")));
+    }
+    if req.get("env").is_some() {
+        let first = env_node::Column::Name.eq(req.text("env"));
+        cond = cond.add(with_nodes(all_of().add(env_node::Column::ParentId.is_null()).add(first)));
     }
     if req.has("with_tests").is_some() {
         cond = cond.add(C::TestsTotal.gt(0));
@@ -941,7 +966,13 @@ async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
     if req.has("with_logs").is_some() {
         rows = server_log::add_log_errors(&cx.app, q, &page.rows, rows).await?;
     }
-    Ok(page.json(J::List(rows)))
+    let mut json = page.json(J::List(rows));
+    if req.has("with_filters").is_some()
+        && let J::Dict(d) = &mut json
+    {
+        d.set("filters", job_filters(cx, q, project).await?);
+    }
+    Ok(json)
 }
 
 pub async fn jobs(cx: Arc<Cx>, args: Args) -> Answer {
@@ -985,6 +1016,10 @@ pub async fn hosts(cx: Arc<Cx>, args: Args) -> Answer {
     explained(register.await)
 }
 
+fn no_booking() -> Answer {
+    Ok(Resp::message(404, "The bookings of the hosts are turned off on this server, see 'host_booking' in its settings"))
+}
+
 /// Creates or changes a lock
 async fn save_lock(cx: &Cx, lock: Option<lock_entity::Model>) -> Answer {
     let data = match cx.req.json() {
@@ -1002,6 +1037,9 @@ async fn save_lock(cx: &Cx, lock: Option<lock_entity::Model>) -> Answer {
 }
 
 pub async fn lock(cx: Arc<Cx>, args: Args) -> Answer {
+    if !cx.app.has_booking() {
+        return no_booking();
+    }
     let conn = cx.conn()?;
     let q = cx.q(&conn);
     let Some(lock) = q.get::<lock_entity::Entity>(args.id(0)).await? else { return Ok(Resp::text(404, "")) };
@@ -1025,11 +1063,17 @@ pub async fn lock(cx: Arc<Cx>, args: Args) -> Answer {
 }
 
 pub async fn locks_timeline(cx: Arc<Cx>, args: Args) -> Answer {
+    if !cx.app.has_booking() {
+        return no_booking();
+    }
     let conn = cx.conn()?;
     Ok(Resp::json(locks_db::timeline(cx.q(&conn), args.project).await?))
 }
 
 pub async fn locks(cx: Arc<Cx>, _: Args) -> Answer {
+    if !cx.app.has_booking() {
+        return no_booking();
+    }
     match cx.req.method {
         Method::POST if cx.user.is_none() => Ok(Resp::text(401, "")),
         Method::POST => save_lock(&cx, None).await,
