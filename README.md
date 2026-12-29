@@ -245,10 +245,21 @@ job and of a comparison also tell them in words. There are seven checks:
 | N | Connections | The same for connections, sessions and streams |
 | L | Limits | The other items of `expectations`: CPU, disk, rows that are read |
 
-A check is OK, a problem, unsure, or not checked if the suite does not say what it expects. It is unsure if a guard has failed, or if
+A check is OK, a problem, unsure, or not checked if the suite does not say what it expects. It is unsure if too many guards have failed, or if
 the problem is smaller than the noise of the chart. A group of tests has the worst verdict of its charts, and a job has the worst one
 of its groups. A problem waits for a decision until somebody marks the test as a bug, as expected or for a rerun. An open problem
 covers the next runs of the same test too.
+
+**The evidence.** Each check and each cell of the page of a job opens what is behind its answer: what was measured, what it must be, at
+which place, how many results have failed, the charts, and a link to the exact result. If the load of many charts is out of the same bound,
+it is one problem with all these charts, and one decision covers them. A decision that is made there covers only its reason: a bug about
+temporary files does not hide that the same chart has become slow. A decision from a chart covers the whole chart. Such a check has glitches as a chart does, but a bound with `=`,
+for example no deadlocks, has none. The results with a failed guard are left out of the other checks, and a chart is unsure only if they are
+a third of its results or more. If many charts have a glitch at the same place of the X axis, the page tells it once: the reason is rather
+the computer.
+
+The page can hide lines: `Lines` above the charts hides a number of workers in all of them, and the enlarged chart has a checkbox for each
+line. The Y axis is then only for the lines that are left.
 
 **A run that broke** is one problem. If the server dies, all tests after that have errors. When a run ends with errors in at least 10
 charts, and at least 80% of the results from the first of them are bad, the page of the job tells where it began. These results are not
@@ -342,32 +353,34 @@ test). `"strict": true` in `expected` marks the points on both sides. `zero`, `b
 
 The zone of a shape is made of the points of the chart itself, so a chart can have the right shape and be very slow. The page says
 `Shape as expected` then, and `As expected` is only for charts with a number that the suite has set. `"limit": 50` in `expected` is the
-worst result that is still fine, in the units of the test: the highest one if lower is better, else the lowest one. It is exact, and one
-result over it is a problem. The verdicts of a job tell how many charts have no limit.
+worst result that is still fine, in the units of the test: the highest one if lower is better, else the lowest one. It is exact, any
+result over it is a problem, unless it is a glitch, see below. The verdicts of a job tell how many charts have no limit.
 
-Not every point out of the zone is a problem: one slow moment of a long run is noise if the line comes back to the zone. PerfTracker
-decides it for each line of a chart. The points out of its zone are a problem if at least one of these is true:
+Not every point out of the zone is a problem. **One bad result with a good one after it is a glitch**, however far it is from the zone: a
+paused computer, a closed lid, another program. PerfTracker decides it for each line of a chart. The other points out of the zone are a
+problem if at least one of these is true:
 
 | Problem | Why |
 |---------|-----|
+| The last result is out | Nothing shows that the line comes back |
 | They are 5% of the results of the line or more | Too many to be an accident. `"tolerance": 10` in `expected` changes this part, in percents |
-| The 3 last results are out | The line does not come back |
 | One of them is 3 times worse than expected, or more | Too bad to be noise. A result with errors does not count here, it is in the filter `Test errors` already |
+| The glitches are a third of the results or more | The line is not stable |
 
-Two kinds of points are not counted for the 5%:
+A point that is just out of the zone, by a tenth of the threshold or less, does not count: up to 22% with a threshold of 20%. But 3 or
+more points out in a row always count, because a small change that stays is real.
 
-- The last result alone. The next one can be in the zone again.
-- A point that is just out of the zone, by a tenth of the threshold or less: up to 22% with a threshold of 20%. But 3 or more points
-  out in a row always count, because a small change that stays is real.
+`"tolerance": 0` makes each point out of the zone a problem, also a glitch, for example for a chart of lost data. `zero`, `below-X`,
+`above-X`, `limit` and `speedup` have glitches too.
 
-With 20 results or fewer one other point is already 5%, so only long lines tolerate it. `"tolerance": 0` makes each point out of the
-zone a problem, for example for a chart of lost data. `zero`, `below-X` and `above-X` are tolerant too. `speedup`, see below, is not.
+**A chart that the suite expects nothing from** is not forgotten: if it has at least 6 results, and the last one is 2 times worse than the
+line before it and worse than each result before it, this jump is a problem of the check Data.
 
 The filter `To check` of the page of a job has the charts with such problems. A chart with a problem has its points out of the zone
 marked, and a dashed line shows the border that they crossed, only this side of the zone and only near these points: a tenth of the
 width of the chart to the left and to the right. The badge says how many points are out and how far, for example `2 points up to 48%
 above the zone`. Its tooltip, and the enlarged chart, also tell if many other charts are out of their zones at the same place of the X axis:
-then the reason can be the environment and not this operation. The tolerated points are not marked, the tooltip of the badge
+then the reason can be the environment and not this operation. The enlarged chart has a ring around the tolerated points, and the tooltip of the badge
 `As expected` lists them. `Show expected range` in the settings of the charts shows the whole zones.
 
 All this does not change the errors and the status of the tests. perftrackerlib sends `expected` since 0.18.0, `strict` since 0.19.0
@@ -400,8 +413,8 @@ Only `what`, `op` and `bound` are required. A suite can send a test again when i
 **A result with a disproved guard is not valid.** It says nothing about the product, for example because the client was at its
 CPU limit. Its point is gray on the charts, it is not compared with the expected zone and with the speedup, and its other
 expectations are not counted. The page of a job without verdicts, for example while it runs, has the line `Expectations: 12 proved, 1 disproved, 2 not valid, 0 not measured,
-3 lines with no expectation`, the filter `Disproved` with the charts that have a disproved expectation or a result that is not
-valid, and the list of the expectations in the details of a test. A line has no expectation if its tests have no `expected`,
+3 lines with no expectation`, the filter `Load out of bounds` with the charts that have a disproved expectation, or where a third of the
+results is not valid, and the list of the expectations in the details of a test. A line has no expectation if its tests have no `expected`,
 no `speedup` and no `expectations`.
 
 In `/results/`, a cell has two more items: the counts of its test `{"proved", "disproved", "not_measured", "not_valid"}` or null,
@@ -496,8 +509,9 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 | `GET comparison/?job=<job id>` | Comparisons that have the job |
 | `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
 | `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page` |
-| `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests` |
-| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `noise=1` adds the noise of each line |
+| `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests`. A test can have a `reason`, which the decision covers: a check, `3`, or one measured thing of it, `6:CPU`. Without it the decision covers the whole chart |
+| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `noise=1` adds the noise of each line. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
+| `GET verdicts/<job id>/check/<0-6>?group=name` | Why a group of tests has its answer to a check: each line with what was measured |
 | `GET suite/?search=words&page=1`, `GET suite/<id>` | The suites with the verdicts of their latest full runs, and one suite with its lines and runs |
 | `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones |
 

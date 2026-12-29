@@ -2107,6 +2107,16 @@
     "verbose": "tag",
     "help": "Test tag",
     "max_length": 512
+   },
+   {
+    "name": "reason",
+    "column": "reason",
+    "type": "CharField",
+    "verbose": "reason",
+    "help": "What the decision covers: a check of the verdicts, like 3, or one measured thing of it, like 6:CPU. Empty for the whole chart",
+    "blank": true,
+    "max_length": 256,
+    "default": ""
    }
   ],
   "many": []

@@ -352,7 +352,10 @@ impl Family {
             let number = f.number.to_string();
             let said = |f: &Flavour| f.speedup[job].as_ref()?.get(&number)?.as_f64();
             let times = said(f).or_else(|| self.flavours.iter().find_map(said))?;
-            let out = growth::slower(times, self.less_better, &scores(&one.cells[job]), &scores(&f.cells[job]));
+            let (one, own) = (scores(&one.cells[job]), scores(&f.cells[job]));
+            let known: Vec<usize> = (0..own.len()).filter(|n| one.get(*n).is_some_and(Option::is_some) && own[*n].is_some()).collect();
+            let out = growth::without_glitches(&known, &growth::slower(times, self.less_better, &one, &own));
+            let out: Vec<i64> = out.into_iter().map(|n| n as i64).collect();
             Some(obj! {"times" => times, "out" => out})
         };
         self.flavours.iter().map(|f| J::List((0..f.cells.len()).map(|job| of(f, job).unwrap_or_default()).collect())).collect()

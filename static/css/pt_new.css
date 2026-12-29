@@ -332,6 +332,7 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .sgr + .gp, .gp + .sgr {margin-top: 14px}
 .pc.sc {grid-row: span 5; row-gap: 6px; padding: 10px 12px}
 .sc.bad, .sc.bad:hover {border-left: 3px solid var(--wo); padding-left: 10px}
+.sc.uns1, .sc.uns1:hover {border-left: 3px solid #c9a227; padding-left: 10px}
 .sh {line-height: 1.3; min-width: 0; overflow-wrap: anywhere}
 .sh .nm {display: inline}
 .sh .ln1 {font-weight: 600; color: var(--mu)}
@@ -761,6 +762,17 @@ details > summary {cursor: pointer}
 .vscale details {margin-top: 4px} .vscale summary {cursor: pointer; color: var(--ac)}
 .vmx th:not(:first-child), .vmx td:not(:first-child) {text-align: center; white-space: nowrap}
 .vmx button[aria-pressed=true] {outline: 2px solid var(--ink); border-radius: 10px}
+.vst .lnk:hover, .vmx .lnk:hover {text-decoration: none; filter: brightness(.95)}
+.vst button[aria-pressed=true] .va {outline: 2px solid var(--ink)}
+.vwhy {margin: 8px 0; padding: 10px 14px; background: var(--bg); border: 1px solid var(--ln); border-radius: 6px; white-space: normal; text-align: left}
+.vwhy p {margin: 0 0 8px; max-width: 110ch} .vwhy .vwhy {padding: 0; border: 0}
+.vwhy table {width: auto; min-width: 50%; margin-bottom: 8px}
+.vmx .vwhy td:not(:first-child), .vmx .vwhy th:not(:first-child) {text-align: left; white-space: normal}
+.vmx .vwhy .num {text-align: right} .vmx .vwhy .nw {white-space: nowrap}
+.vchs {display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 620px)); gap: 12px; margin-bottom: 8px}
+.vmom {margin: 10px 0}
+.chs button.v {border: 0; cursor: pointer} .chs button.v:hover {filter: brightness(.95)}
+.lns {gap: 4px 12px; margin-left: 8px}
 .cver {margin-top: 10px; display: grid; gap: 5px}
 .cver .vsay {margin: 4px 0}
 .ld {margin: 6px 0}

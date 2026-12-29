@@ -766,6 +766,7 @@ pub mod problem_test {
         pub job_id: i32,
         pub problem_id: i32,
         pub tenant_id: Uuid,
+        pub reason: String,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
