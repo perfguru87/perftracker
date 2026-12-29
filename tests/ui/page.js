@@ -45,7 +45,7 @@ const settle = () => new Promise(r => setTimeout(r, 20));
 
 // comparison: {id, title, jobs: [the other jobs], dashboards} opens the page of a comparison of the job with these jobs instead
 // list: [more jobs] opens the list of jobs with the job and these jobs instead
-export async function openJob(t, job, {hash = '', baseline, comparison, list, home, suites, suite, verdicts: verdicts1, boot: boot1 = {}} = {}) {
+export async function openJob(t, job, {hash = '', baseline, comparison, list, home, suites, suite, why, verdicts: verdicts1, boot: boot1 = {}} = {}) {
   let page = {}; const errors = [], asked = [], sent = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
   let jobs = all;
   const answer = path => {
@@ -65,6 +65,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, ho
       ...f, grafana: jobs.map(() => ''), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards})};
     if (path.startsWith('/problem/')) return {problems: []};
     if (home && path === '/home/summary/') return home;
+    if (/^\/verdicts\/\d+\/check\//.test(path)) return why || {check: 3, group: '', lines: []};
     if (path.startsWith('/verdicts/')) return verdicts1 || {};
     if (suites && path.startsWith('/suite/?')) return suites; if (suite && path.startsWith('/suite/')) return suite;
     if (path.startsWith('/comparison/')) return {data: []};

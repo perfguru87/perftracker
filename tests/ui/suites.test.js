@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {makeJob, openJob, running, IDLE} from './page.js';
 
-const problem = more => ({group: 'Write group', check: 3, answer: 'd', kind: 'new', tag: 'Write, 8 workers', text: '40 <b>ms</b> at 2000 events, expected at most 30 ms', tags: ['Write, 8 workers'], noise: .021, history: 'dppp', since: {job: 7, ver: 'v2'}, open: true, problem: null, ...more});
+const problem = more => ({group: 'Write group', check: 3, answer: 'd', reason: '3', kind: 'new', tag: 'Write, 8 workers', text: '40 <b>ms</b> at 2000 events, expected at most 30 ms', tags: ['Write, 8 workers'], noise: .021, history: 'dppp', since: {job: 7, ver: 'v2'}, open: true, problem: null, ...more});
 const report = more => ({strip: 'pppdeme', groups: [{group: 'Write group', strip: 'pppdeme', lines: 3}, {group: 'Read group', strip: 'ppppeee', lines: 1}], problems: [problem()], to_decide: 1, lines: 4, expects: 2,
   noise: {jobs: [5], typical: .01, worst: .2, worst_tag: 'Read', exact: true}, runs: [7, 6, 5, 4], suite: 4, ...more});
 const good = {...report(), strip: 'ppppppp', groups: [{group: 'Write group', strip: 'ppppppp', lines: 3}], problems: [], to_decide: 0};
@@ -17,18 +17,18 @@ test('the list of jobs has the seven checks and the first problem in words', asy
   assert.deepEqual(p.errors, []);
 });
 
-test('a job says what is wrong, and a cell of the table shows its charts', async t => {
+test('a job says what is wrong, and a cell of the table shows why', async t => {
   const p = await openJob(t, makeJob({id: 7}), {verdicts: {7: report()}}), card = p.d.querySelector('.vcard');
   assert.deepEqual(p.texts('.vst .va'), ['✓ Client', '✓ Errors', '✓ Start', '✕ Data: problem', '– Concurrency: not checked', '– Connections: not measured', '– Limits: not checked']);
   const said = p.text(card.querySelector('.vsay'));
-  assert.ok(said.includes('Write group: DataNew') && said.includes('Write, 8 workers: 40 <b>ms</b> at 2000 events') && said.includes('Since job #7, version v2; the noise of this chart is 2.1%'), said);
+  assert.ok(said.includes('Write group: DataNew') && said.includes('Write, 8 workers: 40 <b>ms</b> at 2,000 events') && said.includes('the noise of this chart is 2.1%') && !said.includes('Since job #7'), said);
   assert.ok(p.text(card).includes('Noise of this job: 1% in a typical chart, up to 20% in "Read". Measured with #5'));
-  // Only the group with a problem, until the user wants all of them
-  assert.deepEqual(p.texts('.vmx tbody tr td:first-child'), ['Write group, 3 charts']);
+  assert.equal(p.d.querySelector('.vmx'), null);           // the table is only for the one who wants it, without the checks that nobody has
   await p.click('[data-a=vo]'); assert.equal(p.d.querySelectorAll('.vmx tbody tr').length, 2);
-  const all = p.cards().length; await p.click('.vmx [data-a=vc][data-x="3.Write group"]');
+  assert.deepEqual(p.texts('.vmx th'), ['Test group', 'Client', 'Errors', 'Start', 'Data']); assert.ok(p.text(card).includes('Not checked by this suite: Concurrency, Connections, Limits'));
+  const all = p.cards().length; await p.click('.vmx [data-a=vc][data-x="3.Write group"]'); assert.equal(p.cards().length, all); await p.click('.vwhy [data-a=vf]');
   assert.ok(p.cards().length < all && p.cards().every(x => x.includes('Write')), p.cards().join()); assert.match(p.hash(), /check=3/);
-  await p.filter('all'); assert.equal(p.cards().length, all); assert.doesNotMatch(p.hash(), /check=/);
+  await p.filter('all'); assert.equal(p.cards().length, all); assert.doesNotMatch(p.hash(), /only=/);
   assert.deepEqual(p.errors, []);
 });
 
@@ -36,7 +36,7 @@ test('a decision about a problem has its tests', async t => {
   const p = await openJob(t, makeJob({id: 7}), {verdicts: {7: report()}});
   await p.click('.vsay [data-x="bug.0"]'); await p.click('[data-a=dsave]');
   const [method, path, body] = p.sent[0]; assert.deepEqual([method, path, body.kind, body.title], ['POST', '/problem/', 'bug', 'Write group: Write, 8 workers']);
-  assert.deepEqual(body.tests, [{job: 7, group: 'Write group', tag: 'Write, 8 workers'}]);
+  assert.deepEqual(body.tests, [{job: 7, group: 'Write group', tag: 'Write, 8 workers', reason: '3'}]);
 });
 
 test('a decided problem has its bug and no buttons, and the noise can be not known', async t => {
@@ -46,11 +46,34 @@ test('a decided problem has its bug and no buttons, and the noise can be not kno
   assert.ok(p.text(p.d.querySelector('.vcard')).includes('Noise of this job is not known')); assert.deepEqual(p.errors, []);
 });
 
-test('a job with many problems stays short: the same one is told once, and the table has a limit', async t => {
+test('a job with many problems stays short: the same one is told once', async t => {
   const groups = Array.from({length: 20}, (_, n) => ({group: `G${n}`, strip: 'pdppppp', lines: 1})), problems = groups.map((g, n) => problem({group: g.group, check: 1, text: n < 17 ? 'the same' : `text ${n}`}));
   const p = await openJob(t, makeJob({id: 7}), {verdicts: {7: report({groups, problems})}}), count = () => ['.vsay', '.vmx tbody tr'].map(q => p.d.querySelectorAll(q).length);
-  assert.deepEqual(count(), [3, 8]); assert.ok(p.text(p.d.querySelector('.vsay')).includes('The same in 16 more groups'));
-  await p.click('[data-a=vo]'); assert.deepEqual(count(), [20, 20]); assert.deepEqual(p.errors, []);
+  assert.deepEqual(count(), [4, 0]); assert.ok(p.text(p.d.querySelector('.vcard')).includes('4 things to look at')); assert.ok(p.text(p.d.querySelector('.vsay')).includes('The same in 16 more groups'));
+  await p.click('[data-a=vo]'); assert.deepEqual(count(), [4, 20]); assert.deepEqual(p.errors, []);
+});
+
+const cause = more => ({check: 6, reason: '6:Temporary files', what: 'Temporary files: <b>', op: '=', bound: 0, unit: 'bytes per second', because: 'the memory is enough', failed: 2, of: 4, value: 28311552, at: '2000 events', test: 0, tag: 'Write, 8 workers', group: 'Write group', lines: [['Write group', 'Write, 8 workers', 2, 2, 28311552, '2000 events', 0], ['Read group', 'Read', 1, 2, 5, '1000 events', 0]], bad: 2, open: true, problem: null, ...more});
+const guard = cause({check: 0, what: 'CPU: client', op: '<', bound: 90, unit: '%', value: 98.7654, lines: [['Write group', 'Write, 8 workers', 1, 2, 98.7654, '2000 events', 0]], bad: 1, open: false});
+
+test('one reason in many groups is one problem, with its evidence and one decision', async t => {
+  const problems = ['Write group', 'Read group'].map(group => problem({group, check: 6, text: 'x'})), p = await openJob(t, makeJob({id: 7}), {verdicts: {7: report({strip: 'npppeed', problems, causes: [cause(), guard, cause({check: 0, what: 'Quiet', bad: 0})], moments: [{at: '480000 rows', unit: 'rows', lines: 52}]})}});
+  const card = () => p.text(p.d.querySelector('.vcard')); assert.deepEqual([...p.d.querySelectorAll('.vsay')].map(e => p.text(e.querySelector('b'))), ['Temporary files: <b>', 'CPU: client']);
+  assert.ok(card().includes('2 things to look at') && card().includes("In 2 charts. The worst result is 27.0 MB per second at 2,000 events, and it must be exactly 0 bytes per second") && card().includes('98.8% at 2,000 events, and it must be under 90%'), card());
+  assert.ok(card().includes('At 480,000 rows 52 charts had one bad result and came back'), card());
+  await p.click('[data-a=vc][data-x="c0.*"]'); assert.deepEqual([...p.d.querySelectorAll('.vwhy tbody tr')].map(r => p.text(r.cells[1])), ['2 of 2', '1 of 2']); assert.ok(card().includes('the memory is enough'));
+  await p.click('.vst [data-x="0.*"]'); assert.ok(card().includes('Did the load client and the computer have enough room? Unsure') && card().includes('Quiet'), card());
+  await p.click('.vst [data-x="4.*"]'); assert.ok(card().includes('The suite does not say what it expects here, so nothing is checked'), card());
+  await p.click('[data-a=vcd][data-x="bug.0"]'); assert.ok(p.text(p.d.querySelector('.dlg')).includes('Applies to 2 charts') && p.text(p.d.querySelector('.dlg')).includes('Covers only Temporary files: <b>. Other problems of the same charts still wait')); await p.click('[data-a=dsave]');
+  assert.deepEqual(p.sent[0][2].tests, [{job: 7, group: 'Write group', tag: 'Write, 8 workers', reason: '6:Temporary files'}, {job: 7, group: 'Read group', tag: 'Read', reason: '6:Temporary files'}]); assert.deepEqual(p.errors, []);
+});
+
+test('a cell without a problem has its evidence too', async t => {
+  const load = {what: 'CPU: client', op: '<', bound: 90, unit: '%', because: 'it needs room', guard: true, value: 31, at: '1000 events', test: 0, answer: 'p', failed: 0, of: 2, points: []};
+  const why = {check: 0, group: 'Write group', lines: [{tag: 'Write, 8 workers', answer: 'p', text: '', expected: 'flat', results: 2, glitches: [], noise: null, load: [load]}]};
+  const p = await openJob(t, makeJob({id: 7}), {verdicts: {7: report()}, why, hash: '#check=0.Write%20group'}), said = () => p.text(p.d.querySelector('.vwr'));
+  assert.ok(said().includes('enough room? Yes') && said().includes('CPU: client') && said().includes('under 90%') && said().includes('31%') && said().includes('0 of 2'), said());
+  assert.ok(p.d.querySelector('.vwr .ch')); assert.deepEqual(p.errors, []);
 });
 
 test('a job without verdicts has no card', async t => {
@@ -97,6 +120,15 @@ test('the page of a suite: problems with their history, charts, coverage and run
 const stop = more => ({group: 'G', title: 'Create <i>, rate', tag: 'Create, 64 workers', from: 8, to: 64, gain: 1.137, latency: 6.45, unit: 'worker', ...more});
 const scaling = {tests: 34, usual: {from: 8, to: 64, unit: 'worker', tests: 28, gain: 1.1, latency: 6.7}, stops: [stop(), ...Array(28).fill(stop({gain: .95, latency: null}))]};
 
+test('the page of a suite tells one reason once too, and leads to its evidence', async t => {
+  const problems = ['Write group', 'Read group'].map(group => problem({group, check: 6, text: 'x'}));
+  const data = {...suite({report: report({strip: 'npppeed', problems: [problem(), problem({kind: 'fixed', answer: 'p', open: false}), ...problems], causes: [cause(), guard]})}), others: [], lines: [], history: []};
+  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: data}), rows = [...p.d.querySelectorAll('.page table tbody tr')].slice(0, 3).map(x => [...x.cells].map(c => p.text(c)));
+  assert.deepEqual(rows.map(x => x[2]), ['Newsince #7 v2', 'Out of its bound', 'Unsure']); assert.ok(rows[1][0].includes('In 2 charts. The worst result is 27.0 MB per second'), rows[1][0]);
+  assert.deepEqual([...p.d.querySelectorAll('tbody a[href*="check="]')].map(a => a.getAttribute('href').split('#')[1]), ['check=3.Write%20group', 'check=c0.*', 'check=c1.*']);
+  assert.equal(p.d.querySelector('.vcard a').getAttribute('href'), '/1/job/7#check=0.*'); assert.deepEqual(p.errors, []);
+});
+
 test('a job says where more workers stop to help, also without a problem', async t => {
   const none = report({strip: 'epeeeee', problems: [], to_decide: 0, scaling}), p = await openJob(t, makeJob({id: 7}), {verdicts: {7: none}}), said = p.text(p.d.querySelector('.vscale'));
   assert.ok(said.includes('Throughput stops growing after 8 workersin 28 of 34 tests'), said);
@@ -112,7 +144,7 @@ test('a job says where more workers stop to help, also without a problem', async
 
 test('a run that broke is told first and once', async t => {
   const broken = problem({kind: 'broken', check: 1, text: 'from this test, at 2000 events, 141 results have errors, in 141 charts'}), p = await openJob(t, makeJob({id: 7}), {verdicts: {7: report({problems: [broken, problem()], scaling})}});
-  assert.deepEqual([...p.d.querySelectorAll('.vsay')].map(e => p.text(e.querySelector('b'))), ['The run broke', 'Throughput stops growing after 8 workers', 'Write group: Data']);
+  assert.deepEqual([...p.d.querySelectorAll('.vsay')].map(e => p.text(e.querySelector('b'))), ['The run broke', 'Write group: Data', 'Throughput stops growing after 8 workers']);
   assert.ok(p.text(p.d.querySelector('.vsay')).includes('141 results have errors, in 141 charts')); assert.ok(p.d.querySelector('.vsay [data-x="bug.0"]'));
   await p.click('[data-a=vo]'); assert.equal([...p.d.querySelectorAll('.vsay b')].filter(b => p.text(b) === 'The run broke').length, 1);
   assert.deepEqual(p.errors, []);

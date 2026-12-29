@@ -118,7 +118,7 @@ static SITE: &[Registered] = &[
             label: "perftracker.problemtestmodel",
             parent: "problem_id",
             prefix: "tests",
-            fields: &["job", "group", "tag"],
+            fields: &["job", "group", "tag", "reason"],
         }),
         ..PLAIN
     },

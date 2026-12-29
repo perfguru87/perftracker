@@ -52,28 +52,30 @@ fn expected_growth() {
     let expected = |id: i64| only(&t.json(&format!("/results/?jobs={id}"))["groups"])["flavours"][0]["expected"].clone();
     let flat = job(&[100.0, 100.0, 150.0, 100.0], json!({"less_better": true, "expected": {"growth": "flat"}}));
     let found = expected(flat)[0].clone();
-    eq!(pick(&found, "growth threshold out tolerance tolerated"), ["flat", 20, [2], 5, []]);
+    eq!(pick(&found, "growth threshold out tolerance tolerated"), ["flat", 20, [], 5, [2]]);
     eq!([&found["low"], &found["high"]], [[80, 80, 80, 80], [120, 120, 120, 120]]);
     // A point that is better than expected is fine, unless the suite is strict
     for (less_better, strict, out) in
         [(false, false, json!([1])), (true, false, json!([2])), (false, true, json!([1, 2])), (true, true, json!([1, 2]))]
     {
-        let sent = json!({"less_better": less_better, "expected": {"growth": "flat", "strict": strict}});
+        let sent = json!({"less_better": less_better, "expected": {"growth": "flat", "strict": strict, "tolerance": 0}});
         let found = expected(job(&[100.0, 50.0, 150.0, 100.0], sent))[0].clone();
         eq!(pick(&found, "strict out"), [strict, out]);
     }
     let limit = expected(job(&[1.0, 5.0], json!({"expected": {"growth": "below-4", "threshold": 10, "tolerance": 0}})))[0].clone();
     eq!(pick(&limit, "threshold low high out"), [10, [null, null], [4.4, 4.4], [1]]);
-    // The last point alone can be out of the zone, and so can a few points if the line comes back. The suite says how many
+    // The last point is a problem: the line has not come back. Unless it is only just out
     let last = expected(job(&[1.0, 5.0], json!({"expected": {"growth": "below-4"}})))[0].clone();
-    eq!(pick(&last, "out tolerated"), [[], [1]]);
-    // Unless it is 3 times worse
-    let far = expected(job(&[1.0, 12.0], json!({"expected": {"growth": "below-4"}})))[0].clone();
-    eq!(pick(&far, "out tolerated"), [[1], []]);
+    eq!(pick(&last, "out tolerated"), [[1], []]);
+    let near = expected(job(&[1.0, 121.0], json!({"expected": {"growth": "below-100", "threshold": 20}})))[0].clone();
+    eq!(pick(&near, "out tolerated"), [[], [1]]);
+    // One bad result with a good one after it is a glitch, however far it is. The suite says how many longer ones are fine
     let mut long = [100.0; 25];
-    long[3] = 50.0;
+    long[3] = 1.0;
+    eq!(pick(&expected(job(&long, json!({"expected": {"growth": "flat"}})))[0], "out tolerated"), [[], [3]]);
+    (long[3], long[4]) = (50.0, 50.0);
     for (tolerance, out, tolerated) in
-        [(Value::Null, json!([]), json!([3])), (json!(4), json!([3]), json!([])), (json!(4.5), json!([]), json!([3]))]
+        [(Value::Null, json!([3, 4]), json!([])), (json!(8), json!([3, 4]), json!([])), (json!(8.5), json!([]), json!([3, 4]))]
     {
         let found = expected(job(&long, json!({"expected": {"growth": "flat", "tolerance": tolerance}})))[0].clone();
         eq!(pick(&found, "out tolerated"), [out, tolerated]);
@@ -83,6 +85,9 @@ fn expected_growth() {
     eq!(pick(&expected(slow)[0], "out high limit limit_side"), [[0, 1], [50, 50], 50, "at most"]);
     let none = job(&[1.0, 5.0], json!({"less_better": true}));
     eq!(expected(none), [null]);
+    // The suite expects nothing, but the last result is far from all the other ones
+    let jump = job(&[20.0, 10.0, 10.0, 11.0, 10.0, 10.0, 41.0], json!({"less_better": true}));
+    eq!(pick(&expected(jump)[0], "growth out tolerated limit"), ["no-jump", [6], [], null]);
     // Each job of a comparison has its own expectation
     eq!(only(&t.json(&format!("/results/?jobs={flat},{none}"))["groups"])["flavours"][0]["expected"][1], null);
     // A failed test has an error, it is not out of the zone
@@ -162,7 +167,7 @@ fn speedup() {
     let id = t.job(json!({"tests": tests}));
     let flavours = t.json(&format!("/results/?jobs={id}"))["groups"][0]["flavours"].clone();
     let found: Vec<_> = flavours.as_array().unwrap().iter().map(|f| f["speedup"].clone()).collect();
-    eq!(found, [json!([null]), json!([{"times": 4.0, "out": [1]}]), json!([{"times": 12.5, "out": [0]}]), json!([null])]);
+    eq!(found, [json!([null]), json!([{"times": 4.0, "out": [1]}]), json!([{"times": 12.5, "out": []}]), json!([null])]);
     eq!(t.json(&format!("~/job/{id}?as_json=1"))["tests"][0]["speedup"], all);
     // Nothing to compare with
     let id = t.job(json!({"tests": [test(8, 10, 1.0, all.clone()), test(64, 10, 1.0, Value::Null)]}));

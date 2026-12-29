@@ -21,8 +21,17 @@ const TOLERANCE: f64 = 5.0;
 const LAST: usize = 3;
 /// A point is just out of the zone if it is not further from the border than this part of the way from the middle to the border
 const NEAR: f64 = 0.1;
-/// A result that is so many times worse than expected is a problem even alone
+/// Two or more results in a row that are so many times worse than expected are a problem, also in a very long line
 const FAR: f64 = 3.0;
+/// A line where so many results are out of the zone, each one alone, is not stable: 1 of 3
+const UNSTABLE: usize = 3;
+/// For a line that the suite expects nothing from: the last result is a problem if it is so many times worse than the line before it
+const JUMP: f64 = 2.0;
+/// The results before it that are needed to know that, and the latest of them that it is compared with
+const JUMP_AFTER: usize = 5;
+const JUMP_FROM: usize = 3;
+/// What `growth` is for such a line
+pub const NO_JUMP: &str = "no-jump";
 /// The most points for the fit, it compares all pairs of them
 const MAX_FIT: usize = 200;
 /// The places for the end of the flat part between two points
@@ -263,43 +272,92 @@ fn zone(growth: Growth, threshold: f64, bad: Bad, numbers: Option<&[f64]>, score
     Zone { low, high, out, near, far }
 }
 
-/// Are the points out of the zone worth attention? One slow moment of a long run is not: the line comes back to the zone.
-/// `known` are the numbers of all points with a result, in the order of the X axis.
-/// - A point that is very far from the zone is a problem even alone
-/// - `LAST` last results are a problem: the line does not come back
-/// - The last result alone is fine, the next one can be in the zone again
-/// - A point that is just out of the zone is fine, unless it is one of `LAST` or more in a row: a small but steady change is real
+/// The results of `known` that are out, as runs of neighbours: (their numbers, is it the end of the line)
+fn runs(known: &[usize], out: &[usize]) -> Vec<(Vec<usize>, bool)> {
+    let is_out = |n: &usize| out.contains(n);
+    let mut ret = vec![];
+    let mut at = 0;
+    for run in known.chunk_by(|a, b| is_out(a) == is_out(b)) {
+        at += run.len();
+        if is_out(&run[0]) {
+            ret.push((run.to_vec(), at == known.len()));
+        }
+    }
+    ret
+}
+
+/// The bad results without the glitches. A glitch is one result with a good one after it: a paused computer, a closed lid.
+/// The last result is not a glitch, nothing shows that the line comes back. Many glitches are not an accident
+pub fn without_glitches(known: &[usize], out: &[usize]) -> Vec<usize> {
+    let runs = runs(known, out);
+    let glitches = runs.iter().filter(|(run, is_end)| run.len() == 1 && !is_end).count();
+    if glitches > 1 && glitches * UNSTABLE >= known.len() {
+        return out.to_vec();
+    }
+    runs.into_iter().filter(|(run, is_end)| run.len() > 1 || *is_end).flat_map(|(run, _)| run).collect()
+}
+
+/// Are the points out of the zone worth attention? `known` are the numbers of all points with a result, in the order of the X axis.
+/// - One result with a good one after it is a glitch, however far it is, see `without_glitches`
+/// - The last result is a problem, unless it is just out of the zone
+/// - Some results in a row that are very far from the zone are a problem
+/// - `LAST` last results are a problem, also if they are just out of the zone: a small but steady change is real
 /// - The other points are a problem if they are `tolerance` percents of the results or more
 fn is_problem(tolerance: f64, known: &[usize], zone: &Zone) -> bool {
     // Nothing can come back if there is only one result
     if zone.out.is_empty() || tolerance == 0.0 || known.len() == 1 {
         return !zone.out.is_empty();
     }
-    let is_out: Vec<bool> = known.iter().map(|n| zone.out.binary_search(n).is_ok()).collect();
-    let (mut counted, mut at, mut last) = (0, 0, 0);
-    for run in is_out.chunk_by(|a, b| a == b) {
-        let points = &known[at..at + run.len()];
-        at += run.len();
-        last = if run[0] { run.len() } else { 0 };
-        if !run[0] || (last == 1 && at == known.len()) {
-            continue;
+    let real = without_glitches(known, &zone.out);
+    let is_near = |n: &usize| zone.near.binary_search(n).is_ok();
+    let mut counted = 0;
+    for (run, is_end) in runs(known, &real) {
+        if is_end && (run.len() >= LAST || !is_near(&run[run.len() - 1])) {
+            return true;
         }
-        counted += if last >= LAST { last } else { points.iter().filter(|n| zone.near.binary_search(n).is_err()).count() };
+        counted += if run.len() >= LAST { run.len() } else { run.iter().filter(|n| !is_near(n)).count() };
     }
-    !zone.far.is_empty() || last >= LAST || (counted > 0 && counted as f64 * 100.0 >= tolerance * known.len() as f64)
+    real.iter().any(|n| zone.far.contains(n)) || (counted > 0 && counted as f64 * 100.0 >= tolerance * known.len() as f64)
 }
 
-/// What the page of a job draws for one line of a chart. Null if the suite expects nothing. `out` are the points to show and to
+/// The suite expects nothing from a line, but its last result has jumped far away from the line: somebody must see that
+fn jump(less_better: bool, numbers: Option<&[f64]>, scores: &[Option<f64>]) -> J {
+    let known: Vec<(usize, f64)> = scores.iter().enumerate().filter_map(|(n, s)| Some((n, (*s)?))).collect();
+    let Some(((last, value), before)) = known.split_last().filter(|(_, before)| before.len() >= JUMP_AFTER) else { return J::Null };
+    let x = |n: usize| numbers.map_or(n as f64, |a| a[n]);
+    let points: Vec<(f64, f64)> = before.iter().map(|(n, s)| (x(*n), *s)).collect();
+    let points: Vec<_> = points.iter().step_by(points.len().div_ceil(MAX_FIT).max(1)).copied().collect();
+    let (slope, start) = line(&points);
+    let latest = before[before.len() - JUMP_FROM..].iter().map(|b| b.1).chain([slope * x(*last) + start]);
+    // A line that is just very noisy has been there before
+    let (border, is_new) = if less_better {
+        (latest.fold(f64::MIN, f64::max) * JUMP, before.iter().all(|b| b.1 < *value))
+    } else {
+        (latest.fold(f64::MAX, f64::min) / JUMP, before.iter().all(|b| b.1 > *value))
+    };
+    let is_out = if less_better { *value > border } else { *value < border };
+    if border <= 0.0 || !is_new || !is_out {
+        return J::Null;
+    }
+    let side = |is_own: bool| (0..scores.len()).map(|n| (is_own && n == *last).then_some(border)).collect::<Vec<_>>();
+    obj! {
+        "growth" => NO_JUMP, "threshold" => 0.0, "strict" => false, "low" => side(!less_better), "high" => side(less_better),
+        "out" => vec![*last as i64], "tolerance" => 0.0, "tolerated" => Vec::<i64>::new(), "limit" => None::<f64>,
+        "limit_side" => if less_better { "at most" } else { "at least" },
+    }
+}
+
+/// What the page of a job draws for one line of a chart. Null if the suite expects nothing and the line has no `jump`. `out` are the points to show and to
 /// count, `tolerated` are the points out of the zone that are not a problem. One of these lists is always empty.
 /// `errors` are the points with errors. The chart is a problem because of them already, so one such point is not very far too
 pub fn check(expected: &Expected, less_better: bool, numbers: Option<&[f64]>, scores: &[Option<f64>], errors: &[bool]) -> J {
-    let Some(growth) = Growth::parse(&expected.growth) else { return J::Null };
+    let Some(growth) = Growth::parse(&expected.growth) else { return jump(less_better, numbers, scores) };
     let threshold = if growth == Growth::Zero { 0.0 } else { expected.threshold.unwrap_or(growth.threshold()) };
     let tolerance = expected.tolerance.unwrap_or(TOLERANCE);
     let mut zone = zone(growth, threshold, Bad::of(growth, less_better, expected.strict), numbers, scores);
     zone.far.retain(|n| !errors.get(*n).is_some_and(|e| *e));
     let known: Vec<usize> = (0..scores.len()).filter(|n| scores[*n].is_some()).collect();
-    // A limit is exact: one result over it is a problem, whatever the shape of the chart is
+    // A limit is exact: any result over it is a problem, unless it is a glitch
     let worse = |a: f64, b: f64| if less_better { a > b } else { a < b };
     let over: Vec<usize> =
         known.iter().copied().filter(|n| expected.limit.is_some_and(|l| scores[*n].is_some_and(|s| worse(s, l)))).collect();
@@ -307,15 +365,16 @@ pub fn check(expected: &Expected, less_better: bool, numbers: Option<&[f64]>, sc
         let side = if less_better { &mut zone.high } else { &mut zone.low };
         side.iter_mut().for_each(|s| *s = Some(s.filter(|s| worse(limit, *s)).unwrap_or(limit)));
     }
-    let is_problem = is_problem(tolerance, &known, &zone);
-    if !is_problem && !over.is_empty() {
+    let is_shape = is_problem(tolerance, &known, &zone);
+    let is_over = if tolerance == 0.0 || known.len() == 1 { !over.is_empty() } else { !without_glitches(&known, &over).is_empty() };
+    if !is_shape && is_over {
         // The shape is fine, so only the limit is told about
         zone.out.clone_from(&over);
     } else {
         zone.out.extend(over.iter().filter(|n| !zone.out.contains(n)).copied().collect::<Vec<_>>());
         zone.out.sort_unstable();
     }
-    let is_problem = is_problem || !over.is_empty();
+    let is_problem = is_shape || is_over;
     let points: Vec<i64> = zone.out.into_iter().map(|n| n as i64).collect();
     let (out, tolerated) = if is_problem { (points, vec![]) } else { (vec![], points) };
     obj! {
@@ -348,14 +407,14 @@ pub fn parse_speedup(tag: &str, value: Option<&J>) -> Res<Option<J>> {
 }
 
 /// The points where a line is not `times` better than the line of one worker. A point without both results is fine
-pub fn slower(times: f64, less_better: bool, one: &[Option<f64>], line: &[Option<f64>]) -> Vec<i64> {
+pub fn slower(times: f64, less_better: bool, one: &[Option<f64>], line: &[Option<f64>]) -> Vec<usize> {
     let is_slower = |one: f64, value: f64| {
         let (more, less) = if less_better { (one, value) } else { (value, one) };
         // Nothing can be said about zero
         one > 0.0 && more < less * times * (1.0 - 1e-9)
     };
     let points = one.iter().zip(line).enumerate();
-    points.filter_map(|(n, (one, value))| is_slower((*one)?, (*value)?).then_some(n as i64)).collect()
+    points.filter_map(|(n, (one, value))| is_slower((*one)?, (*value)?).then_some(n)).collect()
 }
 
 #[cfg(test)]
@@ -368,7 +427,7 @@ mod tests {
         let one = v(&[100.0, 100.0, 0.0]);
         assert_eq!(slower(4.0, false, &one, &v(&[400.0, 399.0, 1.0])), [1]);
         assert_eq!(slower(4.0, false, &one, &[None, Some(0.0), None]), [1]);
-        assert_eq!(slower(1.1, false, &v(&[0.1]), &v(&[0.11])), [0i64; 0]); // the edge
+        assert_eq!(slower(1.1, false, &v(&[0.1]), &v(&[0.11])), [0usize; 0]); // the edge
         // The latency must fall
         assert_eq!(slower(2.0, true, &one, &v(&[50.0, 51.0, 1.0])), [1]);
         assert_eq!(slower(0.5, true, &one, &v(&[200.0, 201.0, 1.0])), [1]); // may be two times worse
@@ -515,7 +574,7 @@ mod tests {
         // The shape is fine, and the results are too slow
         assert_eq!(of(None, true, &slow), [list(&[]), list(&[]), same(80.0), same(120.0)]);
         assert_eq!(of(Some(50.0), true, &slow), [list(&[0, 1, 2, 3]), list(&[]), same(80.0), same(50.0)]);
-        assert_eq!(of(Some(105.0), true, &slow), [list(&[2]), list(&[]), same(80.0), same(105.0)]);
+        assert_eq!(of(Some(105.0), true, &slow), [list(&[]), list(&[2]), same(80.0), same(105.0)]);
         assert_eq!(of(Some(500.0), true, &slow), [list(&[]), list(&[]), same(80.0), same(120.0)]);
         // The higher the better: the limit is the lowest result
         assert_eq!(of(Some(105.0), false, &slow), [list(&[0, 1, 3]), list(&[]), same(105.0), same(120.0)]);
@@ -529,43 +588,63 @@ mod tests {
         let is = |tolerance: f64, n: usize, out: &[usize]| is_problem(tolerance, &(0..n).collect::<Vec<_>>(), &zone_of(out));
         for (n, out, problem) in [
             (34, &[][..], false),
-            (34, &[7], false),     // 2.9%, and it came back
-            (34, &[7, 20], true),  // 5.9%
-            (41, &[7, 20], false), // 4.9%
-            (21, &[0], false),     // 4.8%
-            (20, &[0], true),      // exactly 5% is not less than 5%
-            (4, &[3], false),      // only the last one, whatever its part is
-            (2, &[1], false),
-            (1, &[0], true),       // there is nothing to come back to
-            (34, &[7, 33], false), // both reasons at once
-            (4, &[1, 3], true),
-            (4, &[2, 3], true), // two last ones count as the others
-            (100, &[98, 99], false),
-            (100, &[97, 98, 99], true), // three last ones are always a problem
-            (1000, &[997, 998, 999], true),
+            (34, &[7], false),         // it came back
+            (10, &[0], false),         // also if it is the first one
+            (34, &[7, 20], false),     // two glitches
+            (10, &[1, 3, 5, 7], true), // but this line is not stable
+            (3, &[1], false),
+            (34, &[7, 8], true),  // 5.9%
+            (41, &[7, 8], false), // 4.9%
+            (40, &[7, 8], true),  // exactly 5% is not less than 5%
+            (4, &[3], true),      // the last one has not come back
+            (2, &[1], true),
+            (2, &[0], false),
+            (1, &[0], true),
+            (34, &[7, 33], true),
+            (100, &[98, 99], true),
             (1000, &[996, 997, 998], false), // it came back
-            (1000, &[995, 997, 999], false),
         ] {
             assert_eq!(is(TOLERANCE, n, out), problem, "{n}: {out:?}");
         }
         assert!(is(0.0, 1000, &[999]) && is(0.0, 1000, &[5]) && !is(0.0, 1000, &[]));
         assert!(!is(50.0, 10, &[1, 2, 3, 4]) && is(50.0, 10, &[1, 2, 3, 4, 5]) && is(100.0, 10, &[7, 8, 9]));
+        assert_eq!(without_glitches(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], &[1, 4, 5, 9]), [4, 5, 9]);
         // A point without a result is not in between
-        assert!(is_problem(TOLERANCE, &[0, 1, 2, 3, 4, 5, 7, 9], &zone_of(&[5, 7, 9])));
+        assert!(is_problem(TOLERANCE, &[0, 1, 2, 3, 4, 5, 7, 9], &zone_of(&[7, 9])));
 
         let mut scores = vec![Some(100.0); 34];
-        scores[7] = Some(60.0);
+        (scores[7], scores[8]) = (Some(60.0), Some(60.0));
         let found = |tolerance, scores: &[Option<f64>]| {
             let expected = Expected { growth: "flat".to_owned(), tolerance, ..Expected::default() };
             let found = check(&expected, false, None, scores, &[]);
             [found.get("out").clone(), found.get("tolerated").clone(), found.get("tolerance").clone()]
         };
         let list = |a: &[i64]| J::from(a.to_vec());
-        assert_eq!(found(None, &scores), [list(&[]), list(&[7]), J::Float(5.0)]);
-        assert_eq!(found(Some(2.0), &scores), [list(&[7]), list(&[]), J::Float(2.0)]);
+        assert_eq!(found(Some(6.0), &scores), [list(&[]), list(&[7, 8]), J::Float(6.0)]);
+        assert_eq!(found(Some(2.0), &scores), [list(&[7, 8]), list(&[]), J::Float(2.0)]);
         scores[33] = Some(60.0);
         scores[32] = Some(60.0);
-        assert_eq!(found(None, &scores), [list(&[7, 32, 33]), list(&[]), J::Float(5.0)]);
+        assert_eq!(found(None, &scores), [list(&[7, 8, 32, 33]), list(&[]), J::Float(5.0)]);
+    }
+
+    #[test]
+    fn a_jump_that_nobody_expects() {
+        let found = |less_better: bool, y: &[f64]| {
+            let scores: Vec<_> = y.iter().map(|y| Some(*y)).collect();
+            let found = check(&Expected::default(), less_better, Some(&x(y.len())), &scores, &[]);
+            if found.is_null() { None } else { Some(found.get("out").clone()) }
+        };
+        let last = |n: i64| Some(J::from(vec![n]));
+        // As a real chart was: it starts slowly, has a glitch that is better, and jumps at the end
+        let real = [2064.0, 1058.0, 1038.0, 1047.0, 1055.0, 212.0, 1040.0, 1045.0, 1014.0, 1020.0, 4153.0];
+        assert_eq!(found(true, &real), last(10));
+        assert_eq!(found(false, &real), None); // the higher the better
+        assert_eq!(found(true, &real[..10]), None);
+        assert_eq!(found(false, &[100.0, 101.0, 99.0, 100.0, 100.0, 40.0]), last(5));
+        assert_eq!(found(true, &[100.0, 100.0, 100.0, 300.0]), None); // too few results to know
+        assert_eq!(found(true, &[10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0]), None); // it grows
+        assert_eq!(found(true, &[10.0, 90.0, 10.0, 11.0, 12.0, 10.0, 80.0]), None); // it has been there before
+        assert_eq!(found(true, &[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0]), None);
     }
 
     #[test]
@@ -579,39 +658,38 @@ mod tests {
         };
         for (n, at, problem) in [
             (10, &[(3, 78.0)][..], false), // just out, although it is 10% of the results
-            (10, &[(3, 77.0)], true),
+            (10, &[(3, 10.0)], false),     // a glitch, however far it is
+            (10, &[(3, 77.0), (4, 77.0)], true),
             (10, &[(3, 78.0), (6, 78.5), (8, 79.0)], false),
             (10, &[(3, 79.0), (4, 79.0), (5, 79.0)], true), // but it stays there
             (10, &[(3, 79.0), (4, 60.0), (5, 79.0)], true),
             (10, &[(8, 79.0), (9, 79.0)], false),
             (10, &[(7, 79.0), (8, 79.0), (9, 79.0)], true),
-            (100, &[(50, 34.0)], false), // 1% of the results
-            (100, &[(50, 33.0)], true),  // 3 times worse
-            (100, &[(99, 34.0)], false),
-            (100, &[(99, 0.0)], true), // also the last one
+            (100, &[(50, 34.0), (51, 34.0)], false), // 2% of the results
+            (100, &[(50, 34.0), (51, 33.0)], true),  // 3 times worse
+            (100, &[(99, 77.0)], true),              // the last one
+            (100, &[(99, 78.0)], false),             // just out
         ] {
             assert_eq!(found("flat", false, n, at), problem, "{n}: {at:?}");
         }
-        assert!(!found("flat", true, 100, &[(50, 299.0)]) && found("flat", true, 100, &[(50, 300.0)]));
-        // A result with errors is a problem of another kind
+        assert!(!found("flat", true, 100, &[(50, 299.0), (51, 299.0)]) && found("flat", true, 100, &[(50, 300.0), (51, 299.0)]));
+        // A result with errors is a problem of another kind, so it is not very far
         let mut scores = vec![Some(100.0); 100];
-        scores[99] = Some(0.0);
-        let expected = expect("flat", None, false);
-        let expected = Expected { tolerance: None, ..expected };
+        (scores[50], scores[51]) = (Some(0.0), Some(0.0));
+        let expected = Expected { tolerance: None, ..expect("flat", None, false) };
         let mut errors = vec![false; 100];
         let out = |errors: &[bool]| check(&expected, false, None, &scores, errors).get("out").clone();
-        assert_eq!(out(&errors), J::from(vec![99i64]));
-        errors[99] = true;
+        assert_eq!(out(&errors), J::from(vec![50i64, 51]));
+        (errors[50], errors[51]) = (true, true);
         assert_eq!(out(&errors), J::from(Vec::<i64>::new()));
         // The middle of a limit is the limit: the zone is up to 120 again
-        assert!(!found("below-100", true, 10, &[(3, 122.0)]) && found("below-100", true, 10, &[(3, 123.0)]));
-        assert!(!found("below-100", true, 100, &[(3, 299.0)]) && found("below-100", true, 100, &[(3, 300.0)]));
+        assert!(!found("below-100", true, 10, &[(9, 122.0)]) && found("below-100", true, 10, &[(9, 123.0)]));
         // Nothing is just out of zero or far from it, only the number of the points matters
         let zero = |n: usize| {
-            let scores: Vec<_> = (0..n).map(|n| Some(if n == 3 { 500.0 } else { 0.0 })).collect();
+            let scores: Vec<_> = (0..n).map(|n| Some(if n == 3 || n == 4 { 500.0 } else { 0.0 })).collect();
             check(&Expected { growth: "zero".to_owned(), ..Expected::default() }, true, None, &scores, &[]).get("tolerated").clone()
         };
-        assert_eq!([zero(100), zero(10)], [J::from(vec![3i64]), J::from(Vec::<i64>::new())]);
+        assert_eq!([zero(100), zero(10)], [J::from(vec![3i64, 4]), J::from(Vec::<i64>::new())]);
     }
 
     #[test]

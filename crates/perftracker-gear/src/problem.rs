@@ -61,26 +61,32 @@ fn links(data: &Dict) -> Res<Option<J>> {
     Ok(Some(ret.into()))
 }
 
-/// (the id of the job, the group, the tag)
-type Key = (i64, String, String);
+/// (the id of the job, the group, the tag, the reason: what the decision covers, see `reason`)
+type Key = (i64, String, String, String);
+
+const REASON_MAX: usize = 256;
+
+/// A decision about one check of the verdicts, or about one measured thing of it. An empty reason is the whole chart
+pub fn reason(check: usize, what: Option<&str>) -> String {
+    what.map_or_else(|| check.to_string(), |what| py::cut(&format!("{check}:{what}"), REASON_MAX).to_string())
+}
 
 fn tests(data: &Dict, key: &str) -> Res<Option<BTreeSet<Key>>> {
     let Some(value) = data.get(key) else { return Ok(None) };
     let parse = |t: &J| -> Option<Key> {
-        let group = match t.as_dict()?.get("group") {
-            None => "",
-            Some(g) => g.as_str()?,
-        };
+        let t1 = t.as_dict()?;
+        let optional = |name: &str| t1.get(name).map_or(Some(""), J::as_str);
+        let (group, reason) = (optional("group")?, optional("reason")?);
         let tag = t.get("tag").as_str().filter(|t| !t.is_empty())?;
-        Some((i64::try_from(t.get("job").as_int()?).ok()?, group.into(), tag.into()))
+        Some((i64::try_from(t.get("job").as_int()?).ok()?, group.into(), tag.into(), reason.into()))
     };
     let keys: Option<BTreeSet<Key>> = value.as_list().and_then(|l| l.iter().map(parse).collect());
     let Some(keys) = keys else { return suspicious("'tests' must be a list like [{'job': 1, 'group': '...', 'tag': '...'}, ...]") };
-    if keys.iter().any(|(_, group, tag)| !py::is_storable(group) || !py::is_storable(tag)) {
-        return suspicious("the tag or the group of a test can't have NUL characters");
+    if keys.iter().any(|(_, group, tag, reason)| [group, tag, reason].iter().any(|s| !py::is_storable(s))) {
+        return suspicious("the tag, the group or the reason of a test can't have NUL characters");
     }
-    if keys.iter().any(|(_, group, tag)| py::len(tag) > 512 || py::len(group) > 128) {
-        return suspicious("the tag or the group of a test is too long");
+    if keys.iter().any(|(_, group, tag, reason)| py::len(tag) > 512 || py::len(group) > 128 || py::len(reason) > REASON_MAX) {
+        return suspicious("the tag, the group or the reason of a test is too long");
     }
     Ok(Some(keys))
 }
@@ -151,26 +157,31 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, id: Option<i32>, project: i32, aut
     let of_problem = || all_of().add(ptest::Column::ProblemId.eq(id));
     if let Some(mut replace) = replace {
         for t in q.all::<ptest::Entity>(of_problem(), &[]).await? {
-            if !replace.remove(&(t.job_id.into(), t.group, t.tag)) {
+            if !replace.remove(&(t.job_id.into(), t.group, t.tag, t.reason)) {
                 q.delete::<ptest::Entity>(all_of().add(ptest::Column::Id.eq(t.id))).await?;
             }
         }
         add.extend(replace);
     }
-    for (job, group, tag) in remove {
-        let cond = of_problem().add(ptest::Column::JobId.eq(job)).add(ptest::Column::Group.eq(group)).add(ptest::Column::Tag.eq(tag));
+    for (job, group, tag, reason) in remove {
+        let mut cond = of_problem().add(ptest::Column::JobId.eq(job)).add(ptest::Column::Group.eq(group)).add(ptest::Column::Tag.eq(tag));
+        // Without a reason the whole chart is detached
+        if !reason.is_empty() {
+            cond = cond.add(ptest::Column::Reason.eq(reason));
+        }
         q.delete::<ptest::Entity>(cond).await?;
     }
-    for (job, group, tag) in add {
+    for (job, group, tag, reason) in add {
         let am = ptest::ActiveModel {
             problem_id: Set(id),
             job_id: Set(crate::test::int32(job)?),
             group: Set(group),
             tag: Set(tag),
+            reason: Set(reason),
             ..Default::default()
         };
         use ptest::Column as C;
-        q.insert_or_ignore::<ptest::Entity>(am, &[C::ProblemId, C::JobId, C::Group, C::Tag]).await?;
+        q.insert_or_ignore::<ptest::Entity>(am, &[C::ProblemId, C::JobId, C::Group, C::Tag, C::Reason]).await?;
     }
     Ok(id)
 }
@@ -184,7 +195,14 @@ pub async fn json<R: DBRunner>(q: Q<'_, R>, list: &[Model]) -> Res<J> {
     let mut tests: HashMap<i32, Vec<J>> = HashMap::new();
     let cond = all_of().add(ptest::Column::ProblemId.is_in(list.iter().map(|p| p.id)));
     for t in q.all::<ptest::Entity>(cond, &[(ptest::Column::JobId, Order::Desc), (ptest::Column::Id, Order::Asc)]).await? {
-        tests.entry(t.problem_id).or_default().push(obj! {"job" => t.job_id, "group" => t.group, "tag" => t.tag});
+        let mut test = Dict::default();
+        test.set("job", t.job_id);
+        test.set("group", t.group);
+        test.set("tag", t.tag);
+        if !t.reason.is_empty() {
+            test.set("reason", t.reason);
+        }
+        tests.entry(t.problem_id).or_default().push(J::Dict(test));
     }
     let rows = list.iter().map(|p| {
         obj! {
@@ -289,9 +307,11 @@ impl Decision {
     }
 }
 
-/// By the (group, tag) of a test: what is decided about it in this job, or in a problem of the project that is still open, so
+pub type Decisions = HashMap<(String, String), Vec<(String, Decision)>>;
+
+/// By the (group, tag) of a test, with the reasons, the most important ones first: what is decided about it in this job, or in a problem of the project that is still open, so
 /// that nobody decides the same again after each run. The newest problem counts, and an open one is before a closed one
-pub async fn decisions<R: DBRunner>(q: Q<'_, R>, job: i32, project: i32) -> Res<HashMap<(String, String), Decision>> {
+pub async fn decisions<R: DBRunner>(q: Q<'_, R>, job: i32, project: i32) -> Res<Decisions> {
     let open = q.select::<Entity>(Column::Id, all_of().add(Column::Status.eq(STATUSES[0])).add(Column::ProjectId.eq(project)));
     let cond = Condition::any().add(ptest::Column::JobId.eq(job)).add(in_select(ptest::Column::ProblemId, open));
     let tests = q.all::<ptest::Entity>(cond, &[]).await?;
@@ -302,14 +322,13 @@ pub async fn decisions<R: DBRunner>(q: Q<'_, R>, job: i32, project: i32) -> Res<
             known.insert(p.id, Decision { id: p.id, project: p.project_id, kind: p.kind, status: p.status, title: p.title });
         }
     }
-    let mut ret: HashMap<(String, String), Decision> = HashMap::new();
-    let rank = |d: &Decision| (d.status == STATUSES[0], d.id);
+    let mut ret = Decisions::new();
     for t in tests {
         let Some(found) = known.get(&t.problem_id) else { continue };
-        let old = ret.entry((t.group, t.tag)).or_insert_with(|| found.clone());
-        if rank(found) > rank(old) {
-            *old = found.clone();
-        }
+        ret.entry((t.group, t.tag)).or_default().push((t.reason, found.clone()));
+    }
+    for list in ret.values_mut() {
+        list.sort_by_key(|(_, d)| std::cmp::Reverse((d.status == STATUSES[0], d.id)));
     }
     Ok(ret)
 }

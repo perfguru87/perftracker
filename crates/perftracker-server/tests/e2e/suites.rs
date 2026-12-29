@@ -334,3 +334,143 @@ fn the_worst_load_is_told() {
     eq!(job("<", 10, [5, 28, 30]), "Temporary files is 30 B/s, expected < 10 B/s");
     eq!(job(">", 10, [50, 8, 3]), "Temporary files is 3 B/s, expected > 10 B/s");
 }
+
+/// The load of the results of one line, with the bound 50 for the CPU of the product, or of the client if it is a guard
+fn load(values: &[f64], is_guard: bool, op: &str) -> Value {
+    let tests = values.iter().enumerate().flat_map(|(n, v)| {
+        let is_fine = if op == "=" { *v == 50.0 } else { *v < 50.0 };
+        let item = json!({"what": "CPU", "op": op, "bound": 50, "unit": "%", "because": "it is small", "guard": is_guard, "value": v,
+                          "verdict": if is_fine { "proved" } else { "disproved" }});
+        ["Read", "Write"].map(|tag| {
+            json!({"tag": tag, "group": format!("{tag} group"), "category": format!("{} events", 1000 * (n + 1)), "scores": [100],
+                   "expectations": [item]})
+        })
+    });
+    json!({"tests": tests.collect::<Vec<_>>()})
+}
+
+#[test]
+fn one_cause_of_many_problems_with_its_evidence() {
+    let s = S::new();
+    let job = s.run("1", FLAT, load(&[10.0, 60.0, 70.0, 20.0], false, "<"));
+    let v = s.verdict(job);
+    let cause = only(&v["causes"]).clone();
+    eq!(
+        pick(&cause, "check what op bound because failed of value at bad open problem"),
+        [6, "CPU", "<", 50, "it is small", 4, 8, 70, "3000 events", 2, true, null]
+    );
+    eq!(
+        cause["lines"].as_array().unwrap().iter().map(|l| l.as_array().unwrap()[..6].to_vec()).collect::<Vec<_>>(),
+        [json!(["Read group", "Read", 2, 4, 70, "3000 events"]), json!(["Write group", "Write", 2, 4, 70, "3000 events"])]
+    );
+    let why = s.t.json(&format!("/verdicts/{job}/check/6?group=Read%20group"));
+    let line = only(&why["lines"]).clone();
+    eq!(pick(&line, "tag answer results"), ["Read", "d", 4]);
+    eq!(pick(only(&line["load"]), "failed of value at"), [2, 4, 70, "3000 events"]);
+    // The failed results: the place, the value and the test
+    let points = only(&line["load"])["points"].clone();
+    eq!([&points[0][0], &points[1][1]], [&json!("2000 events"), &json!(70.0)]);
+    assert!(points[0][2].as_i64().unwrap() > 0);
+    eq!(s.t.json(&format!("/verdicts/{job}/check/0?group=Read%20group"))["lines"][0]["load"], []);
+    s.t.get(&format!("/verdicts/{job}/check/7?group=x")).is(404);
+    s.t.get("/verdicts/999999/check/1?group=x").is(404);
+}
+
+#[test]
+fn a_decision_covers_only_its_reason() {
+    let s = S::new();
+    // The same chart is slow, and its load is out of two bounds
+    let item = |what: &str| json!({"what": what, "op": "<", "bound": 50, "value": 90, "verdict": "disproved"});
+    let run = || {
+        let tests = SLOW.iter().enumerate().map(|(n, v)| {
+            json!({"tag": "Read", "group": "Orders", "category": format!("{} events", 1000 * (n + 1)), "less_better": true, "scores": [v],
+                   "expected": {"growth": "flat"}, "expectations": [item("CPU"), item("Disk")]})
+        });
+        s.run("1", FLAT, json!({"tests": tests.collect::<Vec<_>>()}))
+    };
+    let job = run();
+    let open = |job: i64| {
+        let v = s.verdict(job);
+        let causes = v["causes"].as_array().unwrap().iter().map(|c| (c["what"].clone(), c["open"].clone())).collect::<Vec<_>>();
+        let checks =
+            v["problems"].as_array().unwrap().iter().filter(|p| p["answer"] == "d").map(|p| (p["check"].clone(), p["open"].clone()));
+        json!([v["to_decide"], causes, checks.collect::<Vec<_>>()])
+    };
+    let before = open(job);
+    eq!(before[0], 1);
+    eq!(before[1], [["CPU", true], ["Disk", true]]);
+    let decide = |reason: &str| {
+        let tests = json!([{"job": job, "group": "Orders", "tag": "Read", "reason": reason}]);
+        let made = s.t.post("/problem/", json!({"kind": "bug", "title": format!("About {reason}"), "tests": tests})).ok().json();
+        // An empty reason is not told
+        eq!(made["tests"][0]["reason"], if reason.is_empty() { Value::Null } else { json!(reason) });
+        made["id"].clone()
+    };
+    let cpu = decide("6:CPU");
+    let after = open(job);
+    eq!(after[0], 1);
+    eq!(after[1], [["CPU", false], ["Disk", true]]);
+    eq!(after[2], before[2]); // the slow chart and the other bound still wait
+    // The next run too
+    eq!(open(run())[1], after[1]);
+    decide("6:Disk");
+    let limits = |v: &Value| v[2].as_array().unwrap().iter().find(|p| p[0] == 6).unwrap()[1].clone();
+    eq!([limits(&open(job)), open(job)[0].clone()], [false, 1]);
+    // An empty reason is the whole chart, as before
+    decide("");
+    eq!(open(job)[0], 0);
+    // Detached by the reason, and all of them without one
+    let path = format!("/problem/{cpu}");
+    let test = |reason: Value| merge(json!({"job": job, "group": "Orders", "tag": "Read"}), reason);
+    let add = |reason: &str| {
+        s.t.patch(&path, json!({"add_tests": [test(json!({"reason": reason}))]})).ok().json()["tests"].as_array().unwrap().len()
+    };
+    eq!([add("3"), add("3"), add("2")], [2, 2, 3]);
+    let left = |t: Value| s.t.patch(&path, json!({"remove_tests": [t]})).ok().json()["tests"].as_array().unwrap().len();
+    eq!([left(test(json!({"reason": "3"}))), left(test(json!({})))], [2, 0]);
+    s.t.patch(&path, json!({"add_tests": [test(json!({"reason": "x".repeat(257)}))]})).is(400);
+}
+
+#[test]
+fn one_moment_over_a_bound_is_a_glitch() {
+    let s = S::new();
+    let strip = |values: &[f64], is_guard: bool, op: &str| {
+        s.verdict(s.run("1", FLAT, load(values, is_guard, op)))["strip"].as_str().unwrap().to_owned()
+    };
+    eq!(strip(&[10.0, 60.0, 10.0, 20.0], false, "<"), "epeeeep");
+    eq!(strip(&[10.0, 10.0, 10.0, 60.0], false, "<"), "epeeeed"); // it has not come back
+    eq!(strip(&[50.0, 51.0, 50.0, 50.0], false, "="), "epeeeed"); // such a thing must never be there
+    // The results that can't be trusted: one of four is only left out, two make all of them unsure
+    eq!(strip(&[10.0, 60.0, 10.0, 20.0], true, "<"), "ppeeeee");
+    eq!(strip(&[10.0, 60.0, 10.0, 60.0], true, "<"), "npeeeee");
+}
+
+#[test]
+fn a_moment_that_is_bad_for_many_charts() {
+    let s = S::new();
+    let job = |bad: usize| {
+        let tests = (0..4).flat_map(|line| {
+            (0..6).map(move |n| {
+                let score = if n == 3 && line < bad { 900.0 } else { 100.0 };
+                json!({"tag": format!("Read {line}, all"), "group": "Orders", "category": format!("{n}000 events"), "less_better": true,
+                       "scores": [score], "expected": {"growth": "flat"}})
+            })
+        });
+        s.verdict(s.run("1", FLAT, json!({"tests": tests.collect::<Vec<_>>()})))
+    };
+    let v = job(3);
+    eq!(pick(&v, "strip problems moments"), ["eppp".to_owned() + "eee", [], [{"at": "3000 events", "unit": "events", "lines": 3}]]);
+    eq!(job(2)["moments"], []);
+}
+
+#[test]
+fn a_jump_that_the_suite_does_not_expect() {
+    let s = S::new();
+    let tests = [100.0, 101.0, 99.0, 100.0, 100.0, 410.0].iter().enumerate().map(
+        |(n, v)| json!({"tag": "Read", "group": "Orders", "category": format!("{}000 events", n + 1), "less_better": true, "scores": [v]}),
+    );
+    let v = s.verdict(s.run("1", FLAT, json!({"tests": tests.collect::<Vec<_>>()})));
+    eq!(pick(&v, "strip expects to_decide"), ["epedeee", 0, 1]);
+    let text = v["problems"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("410 loops/sec at 6000 events, expected at most ") && text.contains("The suite expects nothing"), "{text}");
+}

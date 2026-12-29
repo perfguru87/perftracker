@@ -65,6 +65,13 @@ const MAIN_PART: i64 = 3;
 const GAIN: f64 = 1.25;
 /// And there must be so many times more of them: nobody expects much from 9 workers instead of 8
 const MORE: i64 = 2;
+/// So many results that can't be trusted make a line unsure: 1 of 3. The other results of the line still say enough with less
+const NOT_VALID_PART: usize = 3;
+/// A moment that is bad for so many charts, and such a part of all of them, is about the computer: 3%
+const MOMENT: usize = 3;
+const MOMENT_PART: f64 = 0.03;
+/// The failed results of one check of the load that the evidence shows
+const MAX_POINTS: usize = 50;
 /// A problem that comes and goes so many times is a noise
 const FLIPS: usize = 3;
 /// With less runs nothing is typical
@@ -104,6 +111,8 @@ pub struct Line {
     /// How far the worst point is out of what is expected, as a part of the expected value
     excess: [f64; CHECKS],
     load: Vec<J>,
+    /// The places of the results that are out of the zone and are not a problem, because the line came back
+    glitches: Vec<String>,
 }
 
 /// The results of a line after the run broke, see `results::mark_broken`
@@ -177,20 +186,43 @@ fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
         first: JsonValue,
         guard: bool,
         counts: (usize, usize, usize),
-        worst: Option<(f64, String)>,
+        worst: Option<(f64, String, i32)>,
+        /// The numbers of the results where it is measured, and the ones of them where it is not as expected
+        known: Vec<usize>,
+        failed: Vec<usize>,
+        points: Vec<J>,
     }
     let mut ret: Vec<Load> = vec![];
-    for (cell, x) in line.iter().zip(x) {
+    for (at, (cell, x)) in line.iter().zip(x).enumerate() {
+        let id = cell.as_ref().map_or(0, |c| c.id);
         let list = cell.as_ref().and_then(|c| c.expectations.as_ref()).and_then(|e| e.as_array());
         for e in list.into_iter().flatten() {
             let n = ret.iter().position(|l| ["what", "op", "bound", "guard"].iter().all(|k| l.first[*k] == e[*k])).unwrap_or(ret.len());
             if n == ret.len() {
-                ret.push(Load { first: e.clone(), guard: e["guard"].as_bool() == Some(true), counts: (0, 0, 0), worst: None });
+                ret.push(Load {
+                    first: e.clone(),
+                    guard: e["guard"].as_bool() == Some(true),
+                    counts: (0, 0, 0),
+                    worst: None,
+                    known: vec![],
+                    failed: vec![],
+                    points: vec![],
+                });
             }
             let load = &mut ret[n];
             match e["verdict"].as_str() {
-                Some(expectations::PROVED) => load.counts.0 += 1,
-                Some(expectations::DISPROVED) => load.counts.1 += 1,
+                Some(expectations::PROVED) => {
+                    load.counts.0 += 1;
+                    load.known.push(at);
+                }
+                Some(expectations::DISPROVED) => {
+                    load.counts.1 += 1;
+                    load.known.push(at);
+                    load.failed.push(at);
+                    if load.points.len() < MAX_POINTS {
+                        load.points.push(J::List(vec![x.as_str().into(), J::from(&e["value"]), i64::from(id).into()]));
+                    }
+                }
                 _ => load.counts.2 += 1,
             }
             if let Some(value) = e["value"].as_f64() {
@@ -202,16 +234,22 @@ fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
                     _ => (value - bound).abs(),
                 };
                 if load.worst.as_ref().is_none_or(|w| bad(value) > bad(w.0)) {
-                    load.worst = Some((value, x.clone()));
+                    load.worst = Some((value, x.clone(), id));
                 }
             }
         }
     }
     let json = |l: Load| {
+        // One moment over a bound is a glitch as in a chart. But a deadlock or a lost row must never be there
+        let is_exact = l.first["op"].as_str() == Some("=");
+        let is_glitch = !l.guard && !is_exact && l.known.len() > 1 && growth::without_glitches(&l.known, &l.failed).is_empty();
+        let counts = if is_glitch { (l.counts.0 + l.counts.1, 0, l.counts.2) } else { l.counts };
         obj! {
             "what" => J::from(&l.first["what"]), "op" => J::from(&l.first["op"]), "bound" => J::from(&l.first["bound"]),
             "unit" => J::from(&l.first["unit"]), "because" => J::from(&l.first["because"]), "guard" => l.guard,
-            "value" => l.worst.as_ref().map(|w| w.0), "at" => l.worst.map(|w| w.1), "answer" => (of_counts(l.counts) as char).to_string(),
+            "value" => l.worst.as_ref().map(|w| w.0), "test" => l.worst.as_ref().map(|w| i64::from(w.2)), "at" => l.worst.map(|w| w.1),
+            "answer" => (of_counts(counts) as char).to_string(), "failed" => l.failed.len() as i64, "of" => l.known.len() as i64,
+            "points" => J::List(l.points),
         }
     };
     ret.into_iter().map(json).collect()
@@ -247,8 +285,12 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
             texts[check] = format!("{} is {}{unit}, expected {} {}{unit}", text("what"), short(value), text("op"), short(bound));
         }
     }
-    if not_valid.contains(&true) {
+    let unusable = not_valid.iter().filter(|n| **n).count();
+    if unusable * NOT_VALID_PART >= known.len() {
         answers[CLIENT] = NOT_VALID;
+    } else if answers[CLIENT] == DISPROVED {
+        answers[CLIENT] = PROVED;
+        texts[CLIENT].clear();
     }
     let errors: i64 = cells.iter().flatten().filter(|c| !c.broken).map(|c| i64::from(c.errors.max(i32::from(c.failed)))).sum();
     let broken: Vec<(i32, usize)> = known.iter().filter_map(|n| cells[*n].as_ref().filter(|c| c.broken).map(|c| (c.id, *n))).collect();
@@ -267,6 +309,8 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     let axis = axis(family);
     let expected = &flavour.expected[0];
     let zone = growth::check(expected, family.less_better, family.numbers.as_deref(), &scores, &bad_cells);
+    let is_expected = !zone.is_null() && zone.get("growth").as_str() != Some(growth::NO_JUMP);
+    let glitches = numbers(zone.get("tolerated")).into_iter().map(|n| family.x[n].clone()).collect();
     if !zone.is_null() {
         let out = numbers(zone.get("out"));
         let limit = |side: &str, n: usize| zone.get(side).as_list().and_then(|l| l.get(n)).filter(|v| !v.is_null()).map(py::number);
@@ -282,7 +326,8 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
         };
         let (start, rest) = known.split_at(if axis.is_some() { known.len().min(FEW) } else { known.len() });
         for (check, points) in [(START, start), (axis.unwrap_or(START), rest)] {
-            if check == START && points.is_empty() {
+            // Without an expectation only the jump is known
+            if (check == START && points.is_empty()) || (!is_expected && !points.iter().any(|n| out.contains(n))) {
                 continue;
             }
             answers[check] = of_points(points, &scores, &not_valid, &out);
@@ -297,6 +342,11 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
                     "above the expected zone".to_owned()
                 } else {
                     format!("expected {border}")
+                };
+                let more = if is_expected {
+                    more
+                } else {
+                    ". The suite expects nothing from this chart, but the results before it were steady".to_owned()
                 };
                 texts[check] = format!("{}{unit}{}, {expected}{more}", short(scores[n].unwrap_or_default()), at(n));
             }
@@ -321,7 +371,7 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
         }
     }
     let mut text = vec![];
-    if !zone.is_null() {
+    if is_expected {
         text.push(format!("{}, within {}%", expected.growth, short(py::number(zone.get("threshold")))));
         if let Some(limit) = expected.limit {
             text.push(format!("at {} {}{unit}", if family.less_better { "most" } else { "least" }, short(limit)));
@@ -341,7 +391,7 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
         axis,
         unit: family.x_unit.clone(),
         answers,
-        expects: !zone.is_null() || gain.is_some() || load.iter().any(|l| !l.get("guard").is_true()),
+        expects: is_expected || gain.is_some() || load.iter().any(|l| !l.get("guard").is_true()),
         has_limit: expected.has_limit() || gain.is_some(),
         expected: text.join("; "),
         points: known.iter().filter_map(|n| Some((family.x[*n].clone(), scores[*n]?))).collect(),
@@ -350,6 +400,7 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
         texts,
         excess,
         load,
+        glitches,
     })
 }
 
@@ -741,6 +792,11 @@ fn kind(history: &[Option<u8>]) -> &'static str {
     }
 }
 
+/// The check that a measured thing belongs to
+fn check_of(load: &J) -> usize {
+    if load.get("guard").is_true() { CLIENT } else { LIMITS }
+}
+
 /// What the runs of a suite say about the newest of them
 struct Report<'a> {
     runs: &'a [Run1],
@@ -748,7 +804,7 @@ struct Report<'a> {
     noise: Vec<Noise<'a>>,
     /// Of the lines of the newest run
     answers: Vec<Answers>,
-    decided: HashMap<(String, String), problems::Decision>,
+    decided: problems::Decisions,
 }
 
 impl<'a> Report<'a> {
@@ -767,14 +823,35 @@ impl<'a> Report<'a> {
     fn lines(&self) -> &'a [Line] {
         self.runs.first().map_or(&[], |r| r.1.as_slice())
     }
-    fn decision(&self, line: &Line) -> Option<&problems::Decision> {
-        self.decided.get(&(line.group.clone(), line.tag.clone()))
+    /// What is decided about a check of a line, or only about one measured thing of it
+    fn decision_about(&self, line: &Line, check: usize, what: Option<&str>) -> Option<&problems::Decision> {
+        let list = self.decided.get(&(line.group.clone(), line.tag.clone()))?;
+        let (all, one) = (problems::reason(check, None), what.map(|w| problems::reason(check, Some(w))));
+        list.iter().find(|(r, _)| r.is_empty() || *r == all || Some(r) == one.as_ref()).map(|(_, d)| d)
+    }
+    /// What is decided about a problem of a line. If the load is out of some bounds, somebody has to decide about each of them
+    fn decision(&self, line: &Line, check: usize) -> Option<&problems::Decision> {
+        if let Some(found) = self.decision_about(line, check, None) {
+            return Some(found);
+        }
+        let failed = line.load.iter().filter(|l| check == check_of(l) && l.get("answer").as_str() == Some("d"));
+        let all: Option<Vec<_>> = failed.map(|l| self.decision_about(line, check, l.get("what").as_str())).collect();
+        all?.first().copied()
+    }
+    /// For a table with one place for it: nothing while one of the problems of the line waits
+    fn line_decision(&self, line: &Line, answers: &Answers) -> Option<&problems::Decision> {
+        let bad = (0..CHECKS).filter(|c| answers[*c] == DISPROVED).map(|c| self.decision(line, c));
+        bad.collect::<Option<Vec<_>>>()?.first().copied()
+    }
+    /// Is there a problem of this line that nobody has decided about
+    fn is_open(&self, line: &Line, answers: &Answers) -> bool {
+        (0..CHECKS).any(|c| answers[c] == DISPROVED && self.decision(line, c).is_none())
     }
     /// The lines with a problem that nobody has decided about. All lines of a run that broke are one problem
     fn open(&self) -> usize {
         let first = self.broken().map(|b| key(b.0));
-        let is_bad = |l: &Line, a: &Answers| a.contains(&DISPROVED) || first == Some(key(l));
-        self.lines().iter().zip(&self.answers).filter(|(l, a)| is_bad(l, a) && self.decision(l).is_none()).count()
+        let is_open = |l: &Line, a: &Answers| self.is_open(l, a) || (first == Some(key(l)) && self.decision(l, ERRORS).is_none());
+        self.lines().iter().zip(&self.answers).filter(|(l, a)| is_open(l, a)).count()
     }
     fn strip(answers: &[Answers]) -> String {
         (0..CHECKS).map(|c| worst(answers.iter().map(|a| a[c])) as char).collect()
@@ -798,10 +875,10 @@ impl<'a> Report<'a> {
         let place = if first.at.is_empty() { String::new() } else { format!(", at {}", first.at) };
         let count = all().map(|b| b.count).sum::<usize>();
         let text = format!("from this test{place}, {count} results have errors, in {} charts", all().count());
-        let decision = self.decision(line);
+        let decision = self.decision(line, ERRORS);
         let history = self.runs.iter().map(|r| if r.1.iter().any(|l| l.broken.is_some()) { 'd' } else { 'p' });
         Some(obj! {
-            "group" => &line.group, "check" => ERRORS as i64, "answer" => "d", "kind" => "broken", "tag" => &line.tag, "text" => text,
+            "group" => &line.group, "check" => ERRORS as i64, "reason" => problems::reason(ERRORS, None), "answer" => "d", "kind" => "broken", "tag" => &line.tag, "text" => text,
             "tags" => vec![line.tag.clone()], "noise" => J::Null, "history" => history.collect::<String>(),
             "since" => self.runs.first().map(|r| obj! {"job" => r.0.id, "ver" => r.0.product_ver.clone()}),
             "open" => decision.is_none(), "problem" => decision.map(problems::Decision::json),
@@ -817,6 +894,82 @@ impl<'a> Report<'a> {
             }
         }
         ret
+    }
+    /// The failed checks of the load, each one with all charts where it has failed. One reason can be behind a hundred of charts
+    fn causes(&self) -> Vec<J> {
+        struct Cause<'a> {
+            first: &'a J,
+            check: usize,
+            lines: Vec<(f64, usize, &'a J)>,
+            failed: i64,
+            of: i64,
+        }
+        let mut ret: Vec<Cause> = vec![];
+        for (n, line) in self.lines().iter().enumerate() {
+            for load in line.load.iter().filter(|l| l.get("answer").as_str() == Some("d")) {
+                let check = check_of(load);
+                let (value, bound) = (py::number(load.get("value")), py::number(load.get("bound")));
+                let far = (value - bound).abs();
+                let count = |k: &str| load.get(k).as_int().and_then(|n| i64::try_from(n).ok()).unwrap_or_default();
+                let same = |c: &Cause| ["what", "op", "bound", "guard"].iter().all(|k| c.first.get(k) == load.get(k));
+                if let Some(cause) = ret.iter_mut().find(|c| same(c)) {
+                    cause.lines.push((far, n, load));
+                    cause.failed += count("failed");
+                    cause.of += count("of");
+                } else {
+                    ret.push(Cause { first: load, check, lines: vec![(far, n, load)], failed: count("failed"), of: count("of") });
+                }
+            }
+        }
+        ret.sort_by_key(|c| (c.check != LIMITS, std::cmp::Reverse(c.lines.len())));
+        let json = |mut c: Cause| {
+            let all = self.lines();
+            c.lines.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let is_bad = |l: &&(f64, usize, &J)| [DISPROVED, NOT_VALID].contains(&self.answers[l.1][c.check]);
+            let (_, worst, load) = c.lines[0];
+            let line = |l: &(f64, usize, &J)| {
+                let known = ["failed", "of", "value", "at", "test"].map(|k| l.2.get(k).clone());
+                J::List([all[l.1].group.as_str().into(), all[l.1].tag.as_str().into()].into_iter().chain(known).collect())
+            };
+            let what = c.first.get("what").as_str();
+            let decided: Vec<_> = c.lines.iter().map(|l| self.decision_about(&all[l.1], c.check, what)).collect();
+            obj! {
+                "reason" => problems::reason(c.check, what), "check" => c.check as i64, "what" => c.first.get("what").clone(), "op" => c.first.get("op").clone(),
+                "bound" => c.first.get("bound").clone(), "unit" => c.first.get("unit").clone(), "because" => c.first.get("because").clone(),
+                "failed" => c.failed, "of" => c.of, "value" => load.get("value").clone(), "at" => load.get("at").clone(),
+                "test" => load.get("test").clone(), "tag" => all[worst].tag.clone(), "group" => all[worst].group.clone(),
+                "lines" => c.lines.iter().map(line).collect::<Vec<_>>(),
+                // The charts where so many results have failed that the answer is not OK
+                "bad" => c.lines.iter().filter(is_bad).count() as i64,
+                "open" => c.check == LIMITS && decided.iter().any(Option::is_none),
+                "problem" => decided.iter().find_map(|d| *d).map(problems::Decision::json),
+            }
+        };
+        ret.into_iter().map(json).collect()
+    }
+    /// The places of the X axis where many charts were bad for one result only: `[[place, unit, charts], ...]`
+    fn moments(&self) -> Vec<J> {
+        let mut count: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+        for line in self.lines() {
+            line.glitches.iter().for_each(|x| *count.entry((x, &line.unit)).or_default() += 1);
+        }
+        let least = MOMENT.max((self.lines().iter().filter(|l| l.expects).count() as f64 * MOMENT_PART).ceil() as usize);
+        let mut found: Vec<_> = count.into_iter().filter(|c| c.1 >= least).collect();
+        found.sort_by_key(|c| std::cmp::Reverse(c.1));
+        found.into_iter().take(FEW).map(|((x, unit), n)| obj! {"at" => x, "unit" => unit, "lines" => n as i64}).collect()
+    }
+    /// All that is known about one check of one group: what each of its lines says, and what was measured for that
+    fn why(&self, check: usize, group: &str) -> J {
+        let lines = self.lines().iter().zip(&self.answers).filter(|(l, _)| l.group == group);
+        let json = |(line, answers): (&Line, &Answers)| {
+            let load = line.load.iter().filter(|l| check == check_of(l));
+            obj! {
+                "tag" => line.tag.clone(), "answer" => (answers[check] as char).to_string(), "text" => line.texts[check].clone(),
+                "expected" => line.expected.clone(), "results" => line.points.len() as i64, "glitches" => line.glitches.clone(),
+                "noise" => self.noise[0].lines.get(&key(line)).copied(), "load" => J::List(load.cloned().collect()),
+            }
+        };
+        obj! {"check" => check as i64, "group" => group, "lines" => J::List(lines.map(json).collect())}
     }
     fn json(&self) -> J {
         let groups = self.groups();
@@ -848,8 +1001,8 @@ impl<'a> Report<'a> {
                 let own: Vec<usize> = lines.iter().copied().filter(|n| self.answers[*n][check] == now && now != PROVED).collect();
                 let all = self.lines();
                 let first = own.iter().copied().max_by(|a, b| all[*a].excess[check].total_cmp(&all[*b].excess[check]).then(b.cmp(a)));
-                let decision = own.iter().find_map(|n| self.decision(&all[*n]));
-                let is_open = now == DISPROVED && own.iter().any(|n| self.decision(&all[*n]).is_none());
+                let decision = own.iter().find_map(|n| self.decision(&all[*n], check));
+                let is_open = now == DISPROVED && own.iter().any(|n| self.decision(&all[*n], check).is_none());
                 // The oldest run of the same answers without a break
                 let is_same = |a: u8| (a == PROVED) == (now == PROVED);
                 let says = |h: &Option<u8>| h.filter(|a| ![NOT_MEASURED, NONE].contains(a));
@@ -857,7 +1010,7 @@ impl<'a> Report<'a> {
                 let same = history[..streak].iter().rposition(|h| says(h).is_some()).map_or(0, |n| n + 1);
                 let text = |a: &Option<u8>| a.map_or("-".to_owned(), |a| (a as char).to_string());
                 problems.push(obj! {
-                    "group" => *group, "check" => check as i64, "answer" => (now as char).to_string(), "kind" => kind,
+                    "group" => *group, "check" => check as i64, "reason" => problems::reason(check, None), "answer" => (now as char).to_string(), "kind" => kind,
                     "tag" => first.map(|n| all[n].tag.clone()), "text" => first.map(|n| all[n].texts[check].clone()),
                     "tags" => own.iter().map(|n| all[*n].tag.clone()).collect::<Vec<_>>(),
                     "noise" => first.filter(|_| (START..=CONNECTIONS).contains(&check)).and_then(|n| self.noise[0].lines.get(&key(&all[n])).copied()),
@@ -882,7 +1035,8 @@ impl<'a> Report<'a> {
             "strip" => Self::job_strip(self.lines(), &self.answers), "groups" => J::List(groups.collect()), "problems" => J::List(problems),
             "to_decide" => self.open() as i64, "lines" => self.lines().len() as i64,
             "expects" => self.lines().iter().filter(|l| l.expects).count() as i64,
-            "limits" => self.lines().iter().filter(|l| l.has_limit).count() as i64, "scaling" => scaling(self.lines()), "noise" => self.noise.first().map(Noise::json),
+            "limits" => self.lines().iter().filter(|l| l.has_limit).count() as i64, "scaling" => scaling(self.lines()),
+            "causes" => J::List(self.causes()), "moments" => J::List(self.moments()), "noise" => self.noise.first().map(Noise::json),
             "runs" => self.runs.iter().map(|r| r.0.id).collect::<Vec<_>>(),
         }
     }
@@ -935,6 +1089,16 @@ pub async fn verdicts<R: DBRunner>(app: &App, q: Q<'_, R>, ids: &[i64], with_noi
         ret.set(&id.to_string(), J::Dict(found));
     }
     Ok(J::Dict(ret))
+}
+
+/// Why a group of tests of a job has its answer to a check: `Report::why`
+pub async fn why<R: DBRunner>(app: &App, q: Q<'_, R>, id: i64, check: i64, group: &str) -> Res<J> {
+    let check = usize::try_from(check).ok().filter(|c| *c < CHECKS).ok_or(Error::Http404)?;
+    let suites = all(app, q, 0).await?;
+    let suite = suites.iter().find(|s| s.runs.iter().any(|r| i64::from(r.id) == id && r.tests_total > 0)).ok_or(Error::Http404)?;
+    let job = load(q, i32::try_from(id).map_err(|_| Error::Http404)?).await?;
+    let runs = runs_of(app, q, Some(suite), job, false).await?;
+    Ok(Report::new(q, &runs).await?.why(check, group))
 }
 
 /// For the home page: (charts with a problem that nobody has decided about, all charts) of each job
@@ -1035,7 +1199,7 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
             "expected" => &line.expected, "from" => line.points.first().map(|p| p.0.clone()), "to" => line.points.last().map(|p| p.0.clone()),
             "points" => line.points.len() as i64, "texts" => line.texts.to_vec(), "load" => J::List(line.load.clone()),
             "history" => J::List(history), "values" => J::List(values), "noise" => report.noise[0].lines.get(&key(line)).copied(),
-            "problem" => report.decision(line).map(problems::Decision::json),
+            "problem" => report.line_decision(line, answers).map(problems::Decision::json),
             "ratio" => (indexes.len() > 1).then(|| old(1)).flatten().and_then(|old| ratio(line, old)),
         }
     });

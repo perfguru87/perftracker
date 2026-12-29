@@ -176,6 +176,12 @@ pub async fn verdicts(cx: Arc<Cx>, _: Args) -> Answer {
     Ok(Resp::json(crate::suites::verdicts(&cx.app, cx.q(&conn), &ids, cx.req.get("noise") == Some("1")).await?))
 }
 
+pub async fn verdict_why(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let group = cx.req.get("group").unwrap_or_default();
+    Ok(Resp::json(crate::suites::why(&cx.app, cx.q(&conn), args.id(0), args.id(1), group).await?))
+}
+
 pub async fn suites(cx: Arc<Cx>, args: Args) -> Answer {
     let conn = cx.conn()?;
     let page = cx.req.get("page").and_then(|p| p.parse().ok()).unwrap_or(1);

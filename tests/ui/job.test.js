@@ -929,15 +929,27 @@ check('the job says what the expectations of the suite about the load of the tes
     5: {expectations: [e('Disk reads', 'proved', 5), e('CPU: client', 'disproved', 93, true)]}, 7: {expectations: [e('Disk reads', 'not_measured', null)]}};
   const p = await open(makeJob({change})); layout(p); await p.view('data'); await p.view('sum');
   assert.equal(p.text(p.d.querySelector('.evs')), 'Expectations: 1 proved1 disproved1 not valid1 not measured0 lines with no expectation');
-  assert.deepEqual(p.filters(), ['All 4', 'To check 0', 'Disproved 2']);
+  assert.deepEqual(p.filters(), ['All 4', 'To check 0', 'Load out of bounds 2']);
   await p.click('[data-a=jf][data-x=ex]');
   assert.deepEqual(p.lines(), ['8 workers', '64 workers']);
-  assert.deepEqual(p.texts('.pc .chs .v'), ['1 disproved', '1 not valid']);
+  assert.deepEqual(p.texts('.pc .chs .v'), ['Load out of bounds in 1 result', '1 result not used']);
   assert.equal(p.d.querySelectorAll('.pt.nvp').length, 1);                        // the gray point of test 5
   await p.click('[data-a=jf][data-x=all]');
   await p.click('.pc .nm'); await p.click('tr[data-r=det]');                      // test 1
   assert.deepEqual(p.texts('.abt h4').filter(t => /^(Expect|Checks)/.test(t)), ['Expectations', 'Checks of the test itself']);
-  assert.deepEqual(p.texts('.evt tbody tr'), ['Disk readsBecause it is read from the cache< 70 %5Proved', 'CPU: client< 70 %40Proved']);
+  assert.deepEqual(p.texts('.evt tbody tr'), ['Disk reads5% measured, it must be under 70%It is read from the cacheOK', 'CPU: client40% measured, it must be under 70%OK']);
+});
+
+check('the lines can be hidden in all charts, and in one enlarged chart', async open => {
+  const p = await open(makeJob(), {hash: '#workers=1'}); layout(p); await p.view('data'); await p.view('sum');
+  const curves = q => p.d.querySelector(q).querySelectorAll('path.sr').length, card = '.sc .ch', n = curves(card), box = q => p.d.querySelector(q), flip = async q => { await p.click(q); };
+  assert.ok(n > 1); const lines = p.d.querySelectorAll('.lns input'); assert.equal(lines.length, n);
+  await flip('.lns input'); assert.equal(curves(card), n - 1); assert.match(p.hash(), /off=/);
+  await p.click('.sc [data-a=full]'); assert.equal(curves('.dlg .ch'), n - 1); assert.equal(p.d.querySelectorAll('.dlg [data-set=ln]').length, n);
+  await flip('.dlg [data-set=ln]'); assert.equal(curves('.dlg .ch'), n); assert.equal(curves(card), n - 1);   // only this chart
+  for (const e of [...p.d.querySelectorAll('.dlg [data-set=ln]')].slice(1)) await flip(`.dlg [data-k="${e.dataset.k}"]`);
+  assert.equal(curves('.dlg .ch'), 1); assert.ok(box('.dlg [data-set=ln]').disabled);            // the last one stays
+  assert.deepEqual(p.errors, []);
 });
 
 check('a job without expectations has no line and no filter for them', async open => {

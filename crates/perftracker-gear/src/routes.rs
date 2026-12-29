@@ -74,6 +74,7 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/home/" views::home as "pt_home_json" [GET "Nothing, for the old clients"]
     "/api/v{v}/{p}/home/summary/" views::home_summary as "pt_home_summary_json" [GET "What the home page shows"]
     "/api/v{v}/{p}/verdicts/" views::verdicts as "pt_verdicts_json" [GET "What some jobs say about the product, in short"]
+    "/api/v{v}/{p}/verdicts/{n}/check/{n}" views::verdict_why as "pt_verdict_why_json" [GET "Why a group of tests of a job has its answer to a check. The numbers are of the job and of the check, from 0"]
     "/api/v{v}/{p}/suite/{n}" views::suite as "pt_suite_id_json" [GET "What the runs of a suite say. The number is of any of its jobs"]
     "/api/v{v}/{p}/suite/" views::suites as "pt_suite_all_json" [GET "The suites with the verdicts of their latest main runs"]
     "/api/v{v}/{p}/regression/{n}" views::regression as "pt_regression_id_json" [GET "A regression with its jobs"]
