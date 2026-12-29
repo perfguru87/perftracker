@@ -1,40 +1,87 @@
 //! The types of the Global Type System: what a suite uploads, and the words of the domain: verdicts, checks, measures, decisions.
 //!
-//! `schemas` has a JSON Schema for each type, and `instances.json` with all values of the fixed lists. They go to the registry
-//! of the types, and `/api/v1.0/schema/` gives them to the suites.
+//! The schemas are made from the types of Rust in `contract.rs`. Only `HAND_WRITTEN` are files: the outer objects of an upload,
+//! which have no type of Rust yet. `schemas` has a copy of all types, and `instances.json` with all values of the fixed lists, for
+//! the other languages. They go to the registry of the types, and `/api/v1.0/schema/` gives them to the suites.
 //!
 //! - Our own types have the vendor `pt`. `cf` belongs to Constructor Fabric. `registration_policy` in the config allows ours.
 //! - The formats have the version 0: they still change. The registry accepts any change of such a type. A new revision of `v1~`
 //!   must accept all that the old one did, or the server does not start: then make `v2~`.
 //! - An instance can't belong to a type with the version 0, so the fixed lists have the version 1.
 //! - The registry refuses `if` in a type with a parent, because it can't compare the two. `anyOf` says the same.
-//! - The schemas only describe the uploads. The parsers check them, and they also take what the old suites send, for example a
-//!   number in a text. The tests compare both.
+//! - The parsers of the outer objects also take what the old suites send, for example a number in a text. Their schemas do not
+//!   describe that, the tests compare both.
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use serde_json::{Map, Value};
+use schemars::generate::SchemaSettings;
+use serde_json::{Map, Value, json};
 use toolkit::gts_publication::GtsPublicationInputs;
 use types_registry_sdk::GtsId;
 
+use crate::contract::{
+    self, CheckType, Contract, DecisionType, Expected, LoadExpectation, Manifest, MeasureType, Profile, TestRules, VerdictType,
+};
 use crate::obj;
 use crate::py::J;
 
 const URI: &str = "gts://";
 
-macro_rules! files {
-    ($($name:literal)*) => { [$(include_str!(concat!("../schemas/", $name, ".json"))),*] };
+const HAND_WRITTEN: [&str; 3] =
+    [include_str!("../schemas/expectation.json"), include_str!("../schemas/job.json"), include_str!("../schemas/test.json")];
+
+/// The names of the files and the schemas that are made from the types of Rust
+fn generated() -> Vec<(&'static str, Value)> {
+    vec![
+        ("check", schema_of::<CheckType>()),
+        ("decision", schema_of::<DecisionType>()),
+        ("expectation_growth", schema_of::<Expected>()),
+        ("expectation_load", schema_of::<LoadExpectation>()),
+        ("expectation_rules", schema_of::<TestRules>()),
+        ("job_export", schema_of::<Manifest>()),
+        ("measure", schema_of::<MeasureType>()),
+        ("profile", schema_of::<Profile>()),
+        ("verdict", schema_of::<VerdictType>()),
+    ]
+}
+
+/// `double` and `int64` are names of Rust, not formats of JSON Schema
+fn without_formats(value: &mut Value) {
+    if let Value::Object(fields) = value {
+        if fields.contains_key("type") && fields.get("format").is_some_and(|f| ["double", "int64", "uint"].iter().any(|name| f == name)) {
+            fields.shift_remove("format");
+        }
+        fields.values_mut().for_each(without_formats);
+    } else if let Value::Array(items) = value {
+        items.iter_mut().for_each(without_formats);
+    }
+}
+
+fn schema_of<T: Contract>() -> Value {
+    let settings = SchemaSettings::draft07().with(|s| s.inline_subschemas = true);
+    let mut body = settings.into_generator().into_root_schema_for::<T>().to_value();
+    without_formats(&mut body);
+    let fields = body.as_object_mut().expect("the schema of a type");
+    let mut ret = Map::new();
+    ret.insert("$id".into(), format!("{URI}{}", T::ID).into());
+    for name in ["$schema", "title", "description"] {
+        ret.extend(fields.shift_remove_entry(name));
+    }
+    match T::PARENT {
+        Some(parent) => {
+            ret.insert("type".into(), "object".into());
+            ret.insert("allOf".into(), json!([{"$ref": format!("{URI}{parent}")}, body]));
+        }
+        None => ret.append(fields),
+    }
+    ret.into()
 }
 
 /// By the identifier
 static DOCUMENTS: LazyLock<BTreeMap<String, Value>> = LazyLock::new(|| {
-    let types = files! {
-        "check" "decision" "expectation" "expectation_growth" "expectation_load" "expectation_rules" "job" "job_export" "measure"
-        "profile" "test" "verdict"
-    };
-    let types = types.iter().map(|text| serde_json::from_str::<Value>(text).expect("a schema"));
-    let instances: Vec<Value> = serde_json::from_str(include_str!("../schemas/instances.json")).expect("instances.json");
-    types.chain(instances).map(|d| (id_of(&d).to_owned(), d)).collect()
+    let types = HAND_WRITTEN.iter().map(|text| serde_json::from_str::<Value>(text).expect("a schema"));
+    let types = types.chain(generated().into_iter().map(|(_, schema)| schema));
+    types.chain(contract::instances()).map(|d| (id_of(&d).to_owned(), d)).collect()
 });
 
 fn id_of(document: &Value) -> &str {
@@ -118,36 +165,42 @@ pub fn bundle(id: &str) -> Option<Value> {
     Some(ret)
 }
 
+/// Checks the values of a type
+pub fn validator(id: &str) -> Option<jsonschema::Validator> {
+    jsonschema::options().should_validate_formats(true).build(&bundle(id)?).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use serde_json::json;
-
     use super::*;
+    use crate::contract::{Check, Decision, Measure, Verdict};
     use crate::error::Res;
-    use crate::{expectations, growth, problem, rules, schema, suites};
+    use crate::{expectations, growth, rules, schema};
 
     const CORE: &str = "gts.pt.perftracker.core.";
 
-    fn instances(kind: &str) -> Vec<&'static Value> {
-        let prefix = format!("{CORE}{kind}.v1~");
-        DOCUMENTS.iter().filter(|(id, _)| id.starts_with(&prefix) && !is_type(id)).map(|(_, d)| d).collect()
-    }
-
-    fn sorted(kind: &str, key: &str) -> Vec<&'static Value> {
-        let mut all = instances(kind);
-        all.sort_by_key(|d| d[key].as_i64());
-        all
-    }
-
-    fn codes(kind: &str) -> BTreeSet<&'static str> {
-        instances(kind).iter().filter_map(|d| d["code"].as_str()).collect()
-    }
-
     fn validator(id: &str) -> jsonschema::Validator {
-        let schema = bundle(&format!("{CORE}{id}")).unwrap();
-        jsonschema::options().should_validate_formats(true).build(&schema).unwrap()
+        super::validator(&format!("{CORE}{id}")).unwrap()
+    }
+
+    /// The files are the same as the types. `UPDATE_SCHEMAS=1` writes them
+    #[test]
+    fn files() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("schemas");
+        let mut names: BTreeSet<String> = ["expectation", "job", "test"].map(|n| format!("{n}.json")).into();
+        for (name, value) in generated().into_iter().chain([("instances", contract::instances().into())]) {
+            let (name, text) = (format!("{name}.json"), serde_json::to_string_pretty(&value).unwrap() + "\n");
+            if std::env::var_os("UPDATE_SCHEMAS").is_some() {
+                std::fs::write(folder.join(&name), &text).unwrap();
+            }
+            let old = std::fs::read_to_string(folder.join(&name)).unwrap_or_default();
+            assert!(old == text, "schemas/{name} is old: run UPDATE_SCHEMAS=1 cargo test -p perftracker-gear --lib gts");
+            names.insert(name);
+        }
+        let found = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+        assert_eq!(names, found);
     }
 
     #[test]
@@ -169,20 +222,33 @@ mod tests {
         assert!(bundle("gts.pt.perftracker.core.nothing.v1~").is_none());
     }
 
-    /// The fixed lists are the same as in the code
     #[test]
     fn words() {
-        let letters: String = sorted("verdict", "rank").iter().filter_map(|d| d["letter"].as_str()).collect();
-        assert_eq!(letters.as_bytes(), suites::ORDER);
-        for code in [expectations::PROVED, expectations::DISPROVED, expectations::NOT_MEASURED] {
-            assert!(codes("verdict").contains(code), "{code}");
+        let letters: String = Verdict::ALL.iter().map(|v| v.letter()).collect();
+        assert_eq!(letters, "dnupme"); // from the worst one, the pages have the same letters
+        assert_eq!(Measure::of("Open connections"), Some(Measure::OpenConnections));
+        assert_eq!(Measure::of("orders"), None);
+        assert_eq!(serde_json::to_value(Verdict::NotValid).unwrap(), Verdict::NotValid.word().code);
+    }
+
+    /// The pages have the same words
+    #[test]
+    fn pages() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../static/js/pt_new.js");
+        let script = std::fs::read_to_string(file).unwrap();
+        let line = |name: &str| script.lines().skip_while(|l| !l.starts_with(name)).take(6).collect::<String>();
+        let checks: Vec<String> = Check::ALL.iter().map(|c| format!("['{}', ", c.word().title)).collect();
+        let places: Vec<_> = checks.iter().map(|c| line("const CHECKS = ").find(c)).collect();
+        assert!(places.iter().all(Option::is_some) && places.is_sorted(), "{checks:?} {places:?}");
+        for v in Verdict::ALL {
+            assert!(
+                line("const ANSWER = ").contains(&format!("{}: ['{}'", v.letter(), v.word().title.to_lowercase().replace("ok", "OK"))),
+                "{v:?}"
+            );
         }
-        let numbers: Vec<_> = sorted("check", "number").iter().map(|d| d["number"].as_u64()).collect();
-        assert_eq!(numbers, (0..suites::CHECKS as u64).map(Some).collect::<Vec<_>>());
-        assert_eq!(codes("decision"), problem::KINDS.iter().map(|k| k.0).collect());
-        let names: BTreeSet<_> =
-            instances("measure").iter().flat_map(|d| d["names"].as_array().unwrap()).filter_map(Value::as_str).collect();
-        assert_eq!(names, suites::MEASURES.into_iter().collect());
+        for d in Decision::ALL {
+            assert!(line("const KIND = ").contains(&format!("{}: '{}'", d.word().code, d.word().title)), "{d:?}");
+        }
     }
 
     /// The longest texts are the same as in the database
@@ -277,6 +343,37 @@ mod tests {
     }
 
     #[test]
+    fn profiles() {
+        compare(
+            "profile.v0~",
+            |v| contract::read::<Profile>("t", v).map(|_| true),
+            &[
+                json!({"name": "small"}),
+                json!({"name": " small ", "about": null}),
+                json!({"name": "a".repeat(64), "about": "b".repeat(512)}),
+            ],
+            &[
+                json!("small"),
+                json!({}),
+                json!({"name": " "}),
+                json!({"name": 5}),
+                json!({"name": "a".repeat(65)}),
+                json!({"name": "a", "about": 1}),
+            ],
+        );
+        let profile: Profile = contract::read("t", &J::from(&json!({"name": " small ", "about": null, "new": 1}))).unwrap();
+        assert_eq!(serde_json::to_value(profile).unwrap(), json!({"name": "small", "about": ""}));
+        let infinite = contract::read::<Expected>("t", &obj! {"growth" => "flat", "limit" => f64::INFINITY});
+        assert!(format!("{:?}", infinite.unwrap_err()).contains("infinity"));
+        let wrong = contract::read::<Expected>("MyTest: 'expected'", &obj! {"growth" => "flat", "threshold" => 1001});
+        let text = format!("{:?}", wrong.unwrap_err());
+        assert!(
+            text.contains("MyTest: 'expected': 'threshold': 1001 is greater than the maximum of 1000. It must be like {'growth'"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn numbers() {
         compare(
             "expectation.v0~pt.perftracker.expectation.rules.v0~",
@@ -284,7 +381,7 @@ mod tests {
             &[
                 json!({}),
                 json!({"slower": null, "scaling": null, "connections": null, "errors_allowed": null, "dimension": null, "because": null}),
-                json!({"slower": {"500000": 60, "0.5": 0}, "scaling": {"until": 8, "efficiency": 0.5}, "connections": {"hold": 50000},
+                json!({"slower": {"500000": 60, "0.5": 0, "1e+16": 5}, "scaling": {"until": 8, "efficiency": 0.5}, "connections": {"hold": 50000},
                        "errors_allowed": 0, "dimension": "workers", "because": {"slower": "the index gets deeper"}}),
             ],
             &[

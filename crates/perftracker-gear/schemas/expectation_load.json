@@ -12,8 +12,8 @@
       "type": "object",
       "properties": {
         "what": {
-          "description": "The panel and the series: 'Disk requests: database: reads'",
           "type": "string",
+          "description": "The panel and the series: 'Disk requests: database: reads'",
           "maxLength": 200,
           "pattern": "\\S"
         },
@@ -28,41 +28,50 @@
           ]
         },
         "bound": {
-          "description": "In the unit of the series",
-          "type": "number"
+          "type": "number",
+          "description": "In the unit of the series"
         },
         "unit": {
-          "description": "The unit of the bound and of the value",
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 40
+          "description": "The unit of the bound and of the value",
+          "maxLength": 40,
+          "default": ""
         },
         "because": {
-          "description": "The reason. If the expectation is disproved, it says what is wrong in the model of the author",
           "type": [
             "string",
             "null"
           ],
-          "maxLength": 500
+          "description": "The reason. If the expectation is disproved, it says what is wrong in the model of the author",
+          "maxLength": 500,
+          "default": ""
         },
         "guard": {
-          "description": "Is it about the test itself, not about the product? A test with a disproved guard is not valid",
           "type": [
             "boolean",
             "null"
-          ]
+          ],
+          "description": "Is it about the test itself, not about the product? A test with a disproved guard is not valid",
+          "default": false
         },
         "value": {
-          "description": "What was measured, null if nothing was",
           "type": [
             "number",
             "null"
-          ]
+          ],
+          "description": "What was measured, null if nothing was",
+          "default": null
         },
         "verdict": {
-          "description": "The `code` of a verdict. By default it is not measured",
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The `code` of a verdict",
+          "default": "not_measured",
           "enum": [
             "proved",
             "disproved",

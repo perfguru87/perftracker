@@ -1,0 +1,353 @@
+{
+ "summary": {
+  "rows": [
+   {
+    "group": "orders",
+    "title": "Create an order",
+    "answers": "pepepmed",
+    "charts": [
+     [
+      "orders",
+      "Create an order, latency",
+      "ms"
+     ],
+     [
+      "orders",
+      "Create an order, rate",
+      "loops/sec"
+     ]
+    ],
+    "facts": [
+     {
+      "check": 0,
+      "what": "CPU: client < 70%",
+      "real": "At most 12% at 1 worker",
+      "answer": "p",
+      "own": true,
+      "because": "",
+      "at": "1 worker",
+      "group": "orders",
+      "tag": "Create an order, latency",
+      "metrics": "ms",
+      "lines": 1,
+      "bad": 0,
+      "load": {
+       "what": "CPU: client",
+       "op": "<",
+       "bound": 70,
+       "unit": "%",
+       "because": "",
+       "guard": true,
+       "value": 12.0,
+       "test": 1,
+       "at": "1 worker",
+       "answer": "p",
+       "failed": 0,
+       "of": 1,
+       "near": 0,
+       "points": [
+        [
+         "1 worker",
+         12,
+         1,
+         0
+        ]
+       ]
+      },
+      "noise": null
+     },
+     {
+      "check": 2,
+      "what": "No request fails",
+      "real": "No errors in 1 result",
+      "answer": "p",
+      "own": true,
+      "because": "",
+      "at": null,
+      "group": "orders",
+      "tag": "Create an order, latency",
+      "metrics": "ms",
+      "lines": 1,
+      "bad": 0,
+      "load": null,
+      "noise": null
+     },
+     {
+      "check": 2,
+      "what": "At most 0.01% of the requests fail",
+      "real": "No errors in 1 result",
+      "answer": "p",
+      "own": false,
+      "because": "",
+      "at": null,
+      "group": "orders",
+      "tag": "Create an order, rate",
+      "metrics": "loops/sec",
+      "lines": 1,
+      "bad": 0,
+      "load": null,
+      "noise": null
+     },
+     {
+      "check": 4,
+      "what": "It stays flat, within 20%, and is at most 50 ms",
+      "real": "1.5 ms",
+      "answer": "p",
+      "own": true,
+      "because": "",
+      "at": null,
+      "group": "orders",
+      "tag": "Create an order, latency",
+      "metrics": "ms",
+      "lines": 1,
+      "bad": 0,
+      "load": null,
+      "noise": null
+     },
+     {
+      "check": 4,
+      "what": "At 500000 worker a request is at most 60.5% slower than at the start",
+      "real": "Not reached, the last result is at 1 worker",
+      "answer": "e",
+      "own": true,
+      "because": "the index gets deeper",
+      "at": null,
+      "group": "orders",
+      "tag": "Create an order, latency",
+      "metrics": "ms",
+      "lines": 1,
+      "bad": 0,
+      "load": null,
+      "noise": null
+     },
+     {
+      "check": 4,
+      "what": "At 1000000 worker a request is at most 130% slower than at the start",
+      "real": "Not reached, the last result is at 1 worker",
+      "answer": "e",
+      "own": true,
+      "because": "the index gets deeper",
+      "at": null,
+      "group": "orders",
+      "tag": "Create an order, latency",
+      "metrics": "ms",
+      "lines": 1,
+      "bad": 0,
+      "load": null,
+      "noise": null
+     },
+     {
+      "check": 4,
+      "what": "At least 3 loops/sec",
+      "real": "5 loops/sec",
+      "answer": "p",
+      "own": true,
+      "because": "",
+      "at": null,
+      "group": "orders",
+      "tag": "Create an order, rate",
+      "metrics": "loops/sec",
+      "lines": 1,
+      "bad": 0,
+      "load": null,
+      "noise": null
+     },
+     {
+      "check": 5,
+      "what": "50000 connections stay open, none fails",
+      "real": "The number of the open connections is not known",
+      "answer": "m",
+      "own": true,
+      "because": "",
+      "at": null,
+      "group": "orders",
+      "tag": "Create an order, latency",
+      "metrics": "ms",
+      "lines": 1,
+      "bad": 0,
+      "load": null,
+      "noise": null
+     },
+     {
+      "check": 7,
+      "what": "Disk: reads <= 501",
+      "real": "700 at 1 worker. Out of the bound in 1 of 1 results",
+      "answer": "d",
+      "own": true,
+      "because": "the cache",
+      "at": "1 worker",
+      "group": "orders",
+      "tag": "Create an order, latency",
+      "metrics": "ms",
+      "lines": 1,
+      "bad": 1,
+      "load": {
+       "what": "Disk: reads",
+       "op": "<=",
+       "bound": 500.5,
+       "unit": "",
+       "because": "the cache",
+       "guard": false,
+       "value": 700.0,
+       "test": 1,
+       "at": "1 worker",
+       "answer": "d",
+       "failed": 1,
+       "of": 1,
+       "near": 1,
+       "points": [
+        [
+         "1 worker",
+         700,
+         1,
+         1
+        ]
+       ]
+      },
+      "noise": null
+     },
+     {
+      "check": 7,
+      "what": "Locks = 0",
+      "real": "Not measured",
+      "answer": "m",
+      "own": true,
+      "because": "",
+      "at": null,
+      "group": "orders",
+      "tag": "Create an order, latency",
+      "metrics": "ms",
+      "lines": 1,
+      "bad": 0,
+      "load": {
+       "what": "Locks",
+       "op": "=",
+       "bound": 0,
+       "unit": "",
+       "because": "",
+       "guard": false,
+       "value": null,
+       "test": null,
+       "at": null,
+       "answer": "m",
+       "failed": 0,
+       "of": 0,
+       "near": 0,
+       "points": []
+      },
+      "noise": null
+     }
+    ],
+    "problems": [
+     {
+      "check": 7,
+      "answer": "d",
+      "reason": "7",
+      "text": "Disk: reads is 700, expected <= 501",
+      "tag": "Create an order, latency",
+      "kind": "first",
+      "tests": [
+       [
+        "orders",
+        "Create an order, latency"
+       ]
+      ],
+      "since": {
+       "job": 1,
+       "ver": ""
+      },
+      "open": true,
+      "problem": null
+     }
+    ]
+   }
+  ],
+  "broken": null,
+  "to_decide": 1,
+  "moments": [],
+  "runs": [
+   1
+  ]
+ },
+ "verdicts": {
+  "strip": "pepepmed",
+  "groups": [
+   {
+    "group": "orders",
+    "strip": "pepepmed",
+    "lines": 2
+   }
+  ],
+  "problems": [
+   {
+    "group": "orders",
+    "check": 7,
+    "reason": "7",
+    "answer": "d",
+    "kind": "first",
+    "tag": "Create an order, latency",
+    "text": "Disk: reads is 700, expected <= 501",
+    "tags": [
+     "Create an order, latency"
+    ],
+    "noise": null,
+    "history": "d",
+    "since": {
+     "job": 1,
+     "ver": ""
+    },
+    "open": true,
+    "problem": null
+   }
+  ],
+  "to_decide": 1,
+  "lines": 2,
+  "expects": 2,
+  "limits": 2,
+  "scaling": null,
+  "causes": [
+   {
+    "reason": "7:Disk: reads",
+    "check": 7,
+    "what": "Disk: reads",
+    "op": "<=",
+    "bound": 500.5,
+    "unit": "",
+    "because": "the cache",
+    "failed": 1,
+    "of": 1,
+    "value": 700.0,
+    "at": "1 worker",
+    "test": 1,
+    "tag": "Create an order, latency",
+    "group": "orders",
+    "lines": [
+     [
+      "orders",
+      "Create an order, latency",
+      1,
+      1,
+      700.0,
+      "1 worker",
+      1
+     ]
+    ],
+    "bad": 1,
+    "open": true,
+    "problem": null
+   }
+  ],
+  "moments": [],
+  "noise": {
+   "jobs": [],
+   "typical": null,
+   "worst": null,
+   "worst_tag": null,
+   "exact": true
+  },
+  "runs": [
+   1
+  ],
+  "suite": 1
+ }
+}

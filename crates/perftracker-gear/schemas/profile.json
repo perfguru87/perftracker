@@ -6,18 +6,19 @@
   "type": "object",
   "properties": {
     "name": {
-      "description": "The runs with different profiles are not compared",
       "type": "string",
+      "description": "The runs with different profiles are not compared",
       "maxLength": 64,
       "pattern": "\\S"
     },
     "about": {
-      "description": "The limits in words: '2 vCPU and 8 GB'",
       "type": [
         "string",
         "null"
       ],
-      "maxLength": 512
+      "description": "The limits in words: '2 vCPU and 8 GB'",
+      "maxLength": 512,
+      "default": ""
     }
   },
   "required": [

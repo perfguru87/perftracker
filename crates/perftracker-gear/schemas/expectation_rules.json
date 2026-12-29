@@ -10,60 +10,61 @@
     },
     {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "slower": {
-          "description": "By how many % a request may be slower than at the start, by the place on the X axis: {\"1000000\": 130}",
           "type": [
             "object",
             "null"
           ],
-          "minProperties": 1,
-          "maxProperties": 20,
-          "propertyNames": {
-            "pattern": "^([0-9]*[1-9][0-9]*(\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)$"
-          },
           "additionalProperties": {
             "type": "number",
             "minimum": 0,
             "maximum": 1000000
+          },
+          "description": "By how many % a request may be slower than at the start, by the place on the X axis: {\"1000000\": 130}",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": {
+            "pattern": "^([0-9]*[1-9][0-9]*(\\.[0-9]*)?|[0-9]*\\.[0-9]*[1-9][0-9]*)([eE][+-]?[0-9]{1,2})?$"
           }
         },
         "scaling": {
-          "description": "Each of up to `until` workers gives at least this part of a single one",
           "type": [
             "object",
             "null"
           ],
+          "additionalProperties": false,
           "properties": {
             "until": {
-              "description": "The number of workers",
               "type": "number",
+              "description": "The number of workers",
               "minimum": 1,
               "maximum": 1000000000000.0
             },
             "efficiency": {
-              "description": "0.5 is a half of a single worker",
               "type": "number",
-              "exclusiveMinimum": 0,
-              "maximum": 1000
+              "description": "0.5 is a half of a single worker",
+              "maximum": 1000,
+              "exclusiveMinimum": 0
             }
           },
           "required": [
             "until",
             "efficiency"
           ],
-          "additionalProperties": false
+          "description": "Each of up to `until` workers gives at least this part of a single one"
         },
         "connections": {
-          "description": "So many connections must stay open without a failed one",
           "type": [
             "object",
             "null"
           ],
+          "additionalProperties": false,
           "properties": {
             "hold": {
-              "description": "The number of connections",
               "type": "number",
+              "description": "The number of connections",
               "minimum": 1,
               "maximum": 1000000000000.0
             }
@@ -71,32 +72,36 @@
           "required": [
             "hold"
           ],
-          "additionalProperties": false
+          "description": "So many connections must stay open without a failed one"
         },
         "errors_allowed": {
-          "description": "In % of the requests",
           "type": [
             "number",
             "null"
           ],
+          "description": "In % of the requests",
           "minimum": 0,
           "maximum": 100
         },
         "dimension": {
-          "description": "What the X axis is about, if its unit does not tell it",
+          "type": [
+            "string",
+            "null"
+          ],
           "enum": [
             "data",
             "workers",
             "connections",
             null
-          ]
+          ],
+          "description": "What the X axis is about, if its unit does not tell it"
         },
         "because": {
-          "description": "The reasons, by the name of the rule",
           "type": [
             "object",
             "null"
           ],
+          "additionalProperties": false,
           "properties": {
             "slower": {
               "type": "string",
@@ -115,10 +120,9 @@
               "maxLength": 500
             }
           },
-          "additionalProperties": false
+          "description": "The reasons, by the name of the rule"
         }
-      },
-      "additionalProperties": false
+      }
     }
   ]
 }

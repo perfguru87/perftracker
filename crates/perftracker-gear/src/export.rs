@@ -23,6 +23,7 @@ use toolkit_db::secure::{AccessScope, DBRunner};
 use zip::write::SimpleFileOptions;
 
 use crate::app::App;
+use crate::contract::{ExportedFile, ExportedRun, Manifest, Upload};
 use crate::db::{Q, all_of};
 use crate::dbtypes::Uuid;
 use crate::entity::artifact::{Column, Model as Artifact};
@@ -265,9 +266,18 @@ async fn feed(cx: &Worker, t: &Arc<Transfer>, id: i32, out: Feed) -> Res<()> {
         t.begin(part, list.iter().map(|f| size(&f.a)).sum());
         for (n, File { a, links, .. }) in list.into_iter().enumerate() {
             let name = format!("{folder}/{:04}-{}", n + 1, safe_filename(&a.filename));
-            described.push(obj! {
-                "path" => &name, "part" => part, "uuid" => a.uuid, "filename" => &a.filename, "description" => &a.description, "mime" => &a.mime,
-                "kind" => &a.kind, "inline" => a.inline, "compression" => a.compression, "ttl_days" => a.ttl_days, "links" => links.clone(),
+            described.push(ExportedFile {
+                path: name.clone(),
+                part: part.to_owned(),
+                uuid: a.uuid.to_string(),
+                filename: a.filename.clone(),
+                description: a.description.clone(),
+                mime: a.mime.clone(),
+                kind: a.kind.clone(),
+                inline: a.inline,
+                compression: a.compression,
+                ttl_days: Some(a.ttl_days.into()),
+                links: links.iter().map(ToString::to_string).collect(),
             });
             let path = artifact::path(app, a.uuid)?;
             out.send(Msg::Stored { name, path, compression: a.compression, part, size: size(a) }).await?;
@@ -309,13 +319,22 @@ async fn feed(cx: &Worker, t: &Arc<Transfer>, id: i32, out: Feed) -> Res<()> {
         }
         out.send(Msg::End("metrics")).await?;
     }
-    let manifest = obj! {
-        "format" => FORMAT, "version" => VERSION, "server" => env!("CARGO_PKG_VERSION"), "exported" => py::time_drf(&py::now()),
-        "job" => job.id, "uuid" => job.uuid, "title" => &job.title, "status" => job::status(&job).name, "parts" => selected.clone(), "output" => has("output"),
-        "metrics" => run.filter(|_| has_metrics).map(|r| obj! {"run" => r.name, "begin" => r.begin, "end" => r.end}),
-        "dashboards" => boards, "files" => J::List(described),
+    let manifest = Manifest {
+        format: FORMAT.to_owned(),
+        version: VERSION,
+        server: env!("CARGO_PKG_VERSION").to_owned(),
+        exported: py::time_drf(&py::now()).as_str().map(str::to_owned),
+        job: job.id.into(),
+        uuid: job.uuid.to_string(),
+        title: job.title.clone(),
+        status: job::status(&job).name.to_string(),
+        parts: selected.iter().map(ToString::to_string).collect(),
+        output: has("output"),
+        metrics: run.filter(|_| has_metrics).map(|r| ExportedRun { run: r.name, begin: r.begin, end: r.end }),
+        dashboards: boards,
+        files: described,
     };
-    out.file("manifest.json", manifest.dumps_pretty()).await
+    out.file("manifest.json", manifest.json().dumps_pretty()).await
 }
 
 /// Returns false if there are none. The export goes on without them: the results are worth more

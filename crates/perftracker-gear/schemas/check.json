@@ -4,28 +4,29 @@
   "title": "Check",
   "description": "A question that every job answers. The checks have the same order on all pages",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "id": {
-      "description": "The GTS identifier",
-      "type": "string"
+      "type": "string",
+      "description": "The GTS identifier"
     },
     "code": {
-      "description": "How the uploads and the API name it",
       "type": "string",
+      "description": "How the uploads and the API name it",
       "pattern": "^[a-z][a-z_]*$"
     },
     "title": {
-      "description": "How the pages name it",
-      "type": "string"
+      "type": "string",
+      "description": "How the pages name it"
     },
     "description": {
-      "description": "What it means",
-      "type": "string"
+      "type": "string",
+      "description": "What it means"
     },
     "number": {
-      "description": "Its place in `answers`. The `reason` of a problem has it too",
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "description": "Its place in `answers`. The `reason` of a problem has it too"
     }
   },
   "required": [
@@ -34,6 +35,5 @@
     "title",
     "description",
     "number"
-  ],
-  "additionalProperties": false
+  ]
 }

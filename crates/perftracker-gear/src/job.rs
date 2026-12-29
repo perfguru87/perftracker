@@ -7,6 +7,7 @@ use sea_orm::{ColumnTrait, IntoActiveModel, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
+use crate::contract::{self, Profile, Upload};
 use crate::db::{NotSet, Q, Set, all_of, int4};
 use crate::dbtypes::Uuid;
 use crate::entity::job::{ActiveModel, Column, Entity, Model};
@@ -218,20 +219,14 @@ fn parse_env_charts(charts: Option<&J>) -> Res<Option<J>> {
     Ok(Some(J::from(ret)))
 }
 
-/// The limits that the tests ran with, see `env_profile` of a job: `{"name": "small", "about": "2 vCPU and 8 GB"}`. The text
-/// `about` is optional
+/// The limits that the tests ran with, see `env_profile` of a job
 fn parse_env_profile(profile: Option<&J>) -> Res<Option<J>> {
     let Some(profile) = profile.filter(|p| p.is_true()) else { return Ok(None) };
-    let text = |key: &str, max: usize| match profile.get(key) {
-        J::Null => Some(String::new()),
-        value => value.as_str().map(|s| s.trim().to_owned()).filter(|s| py::len(s) <= max && py::is_storable(s)),
-    };
-    match (profile, text("name", 64), text("about", 512)) {
-        (J::Dict(_), Some(name), Some(about)) if !name.is_empty() => Ok(Some(obj! {"name" => name, "about" => about})),
-        _ => suspicious(
-            "job json: 'env_profile' must be an object like {'name': 'small', 'about': '2 vCPU and 8 GB'}, with at most 64 and 512 characters",
-        ),
+    let ret: Profile = contract::read("job json: 'env_profile'", profile)?;
+    if !py::is_storable(&ret.name) || !py::is_storable(&ret.about) {
+        return suspicious("job json: 'env_profile' has characters that can't be stored");
     }
+    Ok(Some(ret.json()))
 }
 
 /// The size of the data in the tested product, as the suite has measured it: `{"at": "<time>", "values": [{"name": "Tasks",
@@ -281,11 +276,7 @@ pub fn profile_of(profile: Option<&sea_orm::JsonValue>, nodes: &[env_node::Model
     }
     let params = nodes.iter().filter(|n| n.parent_id.is_none()).filter_map(|n| n.params.as_deref()).next();
     let name = params.and_then(|p| p.strip_prefix("profile=")).and_then(|p| p.split(',').next()).map_or("", str::trim);
-    if name.is_empty() {
-        J::Null
-    } else {
-        obj! {"name" => name, "about" => ""}
-    }
+    if name.is_empty() { J::Null } else { Profile { name: name.to_owned(), about: String::new() }.json() }
 }
 
 fn parse_planned_tests(planned: Option<&J>) -> Res<J> {

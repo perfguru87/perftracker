@@ -590,8 +590,13 @@ The formats of the uploads and the words of PerfTracker are types of the [Global
   level of a chart, the load, and the rules in numbers. `job_export.v0~` is `manifest.json` of an exported job.
 - `verdict.v1~`, `check.v1~`, `measure.v1~` and `decision.v1~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
 
-The version 0 means that a format can still change. The schemas describe what a new suite should send. The server also takes what the old ones do,
-for example a number in a text. To change a type, change its file in `crates/perftracker-gear/schemas` together with the parser.
+The version 0 means that a format can still change. Most of the types are types of Rust in `crates/perftracker-gear/src/contract.rs`: the server
+checks an upload with the schema of the type, reads it into the type, and writes the response from it. An import checks `manifest.json` in the same
+way. After a change there, `UPDATE_SCHEMAS=1 cargo test -p perftracker-gear --lib gts` writes the files in `crates/perftracker-gear/schemas`.
+
+Only `job.v0~`, `test.v0~` and `expectation.v0~` are still written by hand, in the same folder. The parser of a job and a test also takes what the old
+suites send, for example a number in a text, so change it together with the schema.
+
 The vendor of these types is `pt`. `registration_policy` in `config/perftracker.yaml` allows it: a server with an own copy of this file needs it too.
 A `v1~` type can only accept more than before: the server does not start with a stricter one, so then make `v2~`.
 

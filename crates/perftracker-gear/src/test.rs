@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use sea_orm::{ColumnTrait, FromQueryResult, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
+use crate::contract::{Expected, Upload};
 use crate::db::{NotSet, Q, Set, all_of};
 use crate::dbtypes::Uuid;
 use crate::entity::test::{ActiveModel, Column, Entity, Model};
@@ -322,6 +323,12 @@ pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
     Ok(())
 }
 
+/// What the suite expects from the values of the test
+fn expected(t: &Model) -> Option<Expected> {
+    let growth = Some(t.expected.clone()).filter(|g| !g.is_empty())?;
+    Some(Expected { growth, threshold: t.threshold, strict: t.strict, tolerance: t.tolerance, limit: t.score_limit })
+}
+
 /// The database returns an interval in another form than it gets
 pub fn same(a: &Model, b: &Model) -> bool {
     py::parse_interval(&a.duration) == py::parse_interval(&b.duration) && *a == Model { duration: a.duration.clone(), ..b.clone() }
@@ -469,7 +476,7 @@ fn all_fields(t: &Model, nested: bool) -> Dict {
         "group" => &t.group, "description" => &t.description, "scores" => &t.scores, "scores_rejected" => t.scores_rejected,
         "deviations" => &t.deviations, "deviations_rejected" => t.deviations_rejected, "samples" => t.samples, "category" => &t.category,
         "metrics" => &t.metrics, "links" => &t.links, "attribs" => &t.attribs, "less_better" => t.less_better,
-        "expected" => growth::json(&t.expected, t.threshold, t.strict, t.tolerance, t.score_limit),
+        "expected" => expected(t).map(|e| e.json()),
         "style" => t.style.as_ref().map(J::from), "speedup" => t.speedup.as_ref().map(J::from),
         "expectations" => t.expectations.as_ref().map(J::from), "rules" => t.rules.as_ref().map(J::from),
         "noise" => t.noise.as_ref().map(J::from), "errors" => t.errors,

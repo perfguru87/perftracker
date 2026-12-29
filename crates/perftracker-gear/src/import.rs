@@ -11,6 +11,7 @@ use sea_orm::ColumnTrait;
 use tokio::sync::mpsc;
 use toolkit_db::secure::DBRunner;
 
+use crate::contract::{self, ExportedFile, Manifest};
 use crate::db::{Q, Set, all_of};
 use crate::dbtypes::Uuid;
 use crate::entity::artifact::Model as Artifact;
@@ -53,7 +54,7 @@ fn object(data: &[u8], name: &str) -> Res<Dict> {
 }
 
 /// The manifest and the results. A JSON file has no manifest
-fn load(t: &Arc<Transfer>) -> Res<(Option<Dict>, Dict)> {
+fn load(t: &Arc<Transfer>) -> Res<(Option<Manifest>, Dict)> {
     let mut magic = vec![];
     t.open().take(4).read_to_end(&mut magic)?;
     if magic != b"PK\x03\x04" {
@@ -73,6 +74,7 @@ fn load(t: &Arc<Transfer>) -> Res<(Option<Dict>, Dict)> {
     if version > Some(VERSION.into()) {
         return suspicious("A newer PerfTracker has made this file. Update this server first");
     }
+    let manifest = contract::read("manifest.json", &J::Dict(manifest))?;
     Ok((Some(manifest), object(&entry(&mut zip, "job.json")?, "job.json")?))
 }
 
@@ -121,9 +123,9 @@ impl Links {
 // Results ###
 
 /// (the status, its message). A job that was running there does not run here
-fn status(data: &Dict, manifest: &Dict) -> (String, String) {
+fn status(data: &Dict, manifest: &Manifest) -> (String, String) {
     let text = |d: &Dict, key: &str| d.get(key).and_then(J::as_str).unwrap_or("").to_owned();
-    let (name, message) = (text(manifest, "status"), text(data, "status_msg"));
+    let (name, message) = (manifest.status.clone(), text(data, "status_msg"));
     match name.as_str() {
         job::COMPLETED | job::ABORTED | job::CANCELLED => (name, py::cut(&py::storable(&message), 512).to_owned()),
         job::STALE => (job::CANCELLED.into(), "The suite had stopped to report before the export".into()),
@@ -141,7 +143,7 @@ async fn project<R: DBRunner>(q: Q<'_, R>, t: &Transfer, data: &Dict) -> Res<Opt
     Ok(data.get("project").and_then(|p| p.get("name").as_str()).map(str::to_owned))
 }
 
-async fn results(cx: &Worker, t: &Transfer, mut data: Dict, manifest: Option<&Dict>, links: &Links) -> Res<Model> {
+async fn results(cx: &Worker, t: &Transfer, mut data: Dict, manifest: Option<&Manifest>, links: &Links) -> Res<Model> {
     let conn = cx.app.db.conn()?;
     if let Some(project) = project(cx.q(&conn), t, &data).await? {
         data.set("project_name", project);
@@ -162,7 +164,7 @@ async fn results(cx: &Worker, t: &Transfer, mut data: Dict, manifest: Option<&Di
         // A job that has only begun has no end
         for key in ["end", "begin"] {
             if data.get(key).is_none_or(|v| !v.is_true()) {
-                let other = data.get("end").filter(|v| v.is_true()).or(manifest.get("exported")).cloned();
+                let other = data.get("end").filter(|v| v.is_true()).cloned().or(manifest.exported.clone().map(J::Str));
                 data.set(key, other);
             }
         }
@@ -199,10 +201,9 @@ fn uuid_of(data: &Dict) -> Res<Uuid> {
 
 // The other parts ###
 
-async fn dashboards(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, links: &mut Links) -> Res<()> {
-    let names: Vec<String> = strings(manifest.get("dashboards"));
+async fn dashboards(cx: &Worker, t: &Arc<Transfer>, manifest: &Manifest, links: &mut Links) -> Res<()> {
     let mut failed = vec![];
-    for name in names.iter().take(20) {
+    for name in manifest.dashboards.iter().take(20) {
         let imported = async {
             let content = heavy(|| object(&entry(&mut open(t)?, name)?, name)).map(J::Dict)?;
             let uid = content.get("uid").as_str().unwrap_or("").to_owned();
@@ -227,28 +228,25 @@ async fn dashboards(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, links: &mut
     Ok(())
 }
 
-fn strings(list: Option<&J>) -> Vec<String> {
-    list.and_then(J::as_list).unwrap_or_default().iter().filter_map(J::as_str).map(str::to_owned).collect()
-}
-
 struct File {
     path: String,
     links: Vec<Uuid>,
     a: Artifact,
 }
 
-fn described(file: &J) -> Option<File> {
-    let text = |key: &str, max: usize| py::cut(&py::storable(file.get(key).as_str().unwrap_or("")), max).to_owned();
-    let mut a = artifact::new(py::valid_uuid(&text("uuid", 36).to_lowercase())?);
-    (a.filename, a.description, a.mime, a.kind) = (text("filename", 128), text("description", 256), text("mime", 255), text("kind", 32));
+fn described(file: &ExportedFile) -> Option<File> {
+    let text = |value: &str, max: usize| py::cut(&py::storable(value), max).to_owned();
+    let mut a = artifact::new(py::valid_uuid(&file.uuid.to_lowercase())?);
+    (a.filename, a.description) = (text(&file.filename, 128), text(&file.description, 256));
+    (a.mime, a.kind) = (text(&file.mime, 255), text(&file.kind, 32));
     if !artifact::is_kind(&a.kind) {
         return None;
     }
-    (a.inline, a.compression) = (file.get("inline").is_true(), file.get("compression").is_true());
-    a.ttl_days = file.get("ttl_days").as_int().and_then(|d| i32::try_from(d).ok()).unwrap_or(a.ttl_days).clamp(1, 3650);
+    (a.inline, a.compression) = (file.inline, file.compression);
+    a.ttl_days = file.ttl_days.and_then(|d| i32::try_from(d).ok()).unwrap_or(a.ttl_days).clamp(1, 3650);
     a.expires_dt = (*a.uploaded_dt + chrono::Duration::days(a.ttl_days.into())).into();
-    let links = strings(Some(file.get("links"))).iter().filter_map(|u| py::valid_uuid(u)).collect();
-    Some(File { path: file.get("path").as_str()?.to_owned(), links, a })
+    let links = file.links.iter().filter_map(|u| py::valid_uuid(u)).collect();
+    Some(File { path: file.path.clone(), links, a })
 }
 
 struct Counted<'a, R> {
@@ -265,9 +263,8 @@ impl<R: Read> Read for Counted<'_, R> {
     }
 }
 
-async fn files(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, part: &'static str) -> Res<()> {
-    let all = manifest.get("files").and_then(J::as_list).unwrap_or_default();
-    let list: Vec<File> = all.iter().filter(|f| f.get("part").as_str() == Some(part)).filter_map(described).collect();
+async fn files(cx: &Worker, t: &Arc<Transfer>, manifest: &Manifest, part: &'static str) -> Res<()> {
+    let list: Vec<File> = manifest.files.iter().filter(|f| f.part == part).filter_map(described).collect();
     if list.is_empty() {
         return Ok(());
     }
@@ -330,8 +327,8 @@ async fn files(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, part: &'static s
     Ok(())
 }
 
-async fn printed(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, job: i32) -> Res<()> {
-    if !manifest.get("output").is_some_and(J::is_true) {
+async fn printed(cx: &Worker, t: &Arc<Transfer>, manifest: &Manifest, job: i32) -> Res<()> {
+    if !manifest.output {
         return Ok(());
     }
     let lines = heavy(|| entry(&mut open(t)?, "output.jsonl"))?;
@@ -342,9 +339,9 @@ async fn printed(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, job: i32) -> R
     Ok(())
 }
 
-async fn metrics(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, job: &Model) -> Res<()> {
+async fn metrics(cx: &Worker, t: &Arc<Transfer>, manifest: &Manifest, job: &Model) -> Res<()> {
     let app = &cx.app;
-    let Some(there) = manifest.get("metrics").filter(|m| m.is_true()) else {
+    let Some(there) = &manifest.metrics else {
         t.skip("metrics", "The file has no metrics of this job");
         return Ok(());
     };
@@ -356,8 +353,7 @@ async fn metrics(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, job: &Model) -
         t.skip("metrics", "The job has no name of its run");
         return Ok(());
     };
-    let time = |key: &str| there.get(key).as_int().and_then(|n| i64::try_from(n).ok());
-    (run.begin, run.end) = (time("begin").unwrap_or(run.begin), time("end").unwrap_or(run.end));
+    (run.begin, run.end) = (there.begin, there.end);
     let is_broken = app.transfers.is_broken(&run.name);
     let fail = |e: String| Error::Suspicious(e);
     if !is_broken && vm::has(app, &run).await.map_err(fail)? {
@@ -399,7 +395,7 @@ async fn metrics(cx: &Worker, t: &Arc<Transfer>, manifest: &Dict, job: &Model) -
 async fn run(cx: &Worker, t: &Arc<Transfer>, mut links: Links, update: bool) -> Res<bool> {
     let (manifest, data) = heavy(|| load(t))?;
     let uuid = uuid_of(&data)?;
-    let selected = manifest.as_ref().map_or_else(|| vec!["results".to_owned()], |m| strings(m.get("parts")));
+    let selected = manifest.as_ref().map_or_else(|| vec!["results".to_owned()], |m| m.parts.clone());
     let parts = PARTS.into_iter().filter(|k| *k == "results" || selected.iter().any(|s| s == k));
     t.state().parts = parts.map(|key| Part { key, progress: Progress::Waiting, done: 0, total: 0, note: String::new() }).collect();
 
@@ -495,7 +491,7 @@ mod tests {
     #[test]
     fn statuses() {
         let status = |name: &str| {
-            let manifest = obj! {"status" => name}.as_dict().cloned().unwrap();
+            let manifest = Manifest { status: name.to_owned(), ..Default::default() };
             super::status(&obj! {"status_msg" => "why"}.as_dict().cloned().unwrap(), &manifest)
         };
         assert_eq!(status("ABORTED"), ("ABORTED".into(), "why".into()));

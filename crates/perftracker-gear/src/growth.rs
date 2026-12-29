@@ -5,11 +5,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::contract::{self, Expected};
 use crate::error::{Res, suspicious};
 use crate::obj;
 use crate::py::{self, Dict, J};
 
-const MAX_THRESHOLD: f64 = 1000.0;
 const MAX_SPEEDUP: f64 = 1_000_000.0;
 /// In `speedup` of a test
 const MAX_LINES: usize = 100;
@@ -69,20 +69,6 @@ impl Growth {
     }
 }
 
-/// What a suite says about the values of a chart. The growth is empty if it expects nothing
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Expected {
-    pub growth: String,
-    pub threshold: Option<f64>,
-    /// A point that is better than the zone is out of it too
-    pub strict: bool,
-    /// See `is_problem`. 0 is to report every point out of the zone
-    pub tolerance: Option<f64>,
-    /// The worst result that is still fine, in the units of the chart. The zone is made of the points of the chart itself, so
-    /// without a limit a result can be as expected and very slow
-    pub limit: Option<f64>,
-}
-
 impl Expected {
     /// Is there a number that the points of the chart can't move? A shape alone has none
     pub fn has_limit(&self) -> bool {
@@ -93,53 +79,7 @@ impl Expected {
 /// `{"growth": "flat", "threshold": 10, "strict": true, "tolerance": 5, "limit": 50}`. Only the growth is required
 pub fn parse(tag: &str, expected: Option<&J>) -> Res<Expected> {
     let Some(expected) = expected.filter(|e| e.is_true()) else { return Ok(Expected::default()) };
-    let Some(name) = expected.get("growth").as_str().filter(|n| n.len() <= 64 && Growth::parse(n).is_some()) else {
-        return suspicious(format!(
-            "{tag}: 'expected' must be like {{'growth': 'flat', 'threshold': 20}}, where the growth is flat, linear-growing, \
-             linear-stick, zero, below-X or above-X"
-        ));
-    };
-    let threshold = match expected.get("threshold") {
-        J::Null => None,
-        value @ (J::Int(_) | J::Float(_)) if (0.0..=MAX_THRESHOLD).contains(&py::number(value)) => Some(py::number(value)),
-        _ => return suspicious(format!("{tag}: 'threshold' must be a number of percents from 0 to {MAX_THRESHOLD}")),
-    };
-    let strict = match expected.get("strict") {
-        J::Null => false,
-        J::Bool(strict) => *strict,
-        _ => return suspicious(format!("{tag}: 'strict' must be true or false")),
-    };
-    let tolerance = match expected.get("tolerance") {
-        J::Null => None,
-        value @ (J::Int(_) | J::Float(_)) if (0.0..=100.0).contains(&py::number(value)) => Some(py::number(value)),
-        _ => return suspicious(format!("{tag}: 'tolerance' must be a number of percents from 0 to 100")),
-    };
-    let limit = match expected.get("limit") {
-        J::Null => None,
-        value @ (J::Int(_) | J::Float(_)) if py::number(value).is_finite() => Some(py::number(value)),
-        _ => return suspicious(format!("{tag}: 'limit' must be a number in the units of the test")),
-    };
-    Ok(Expected { growth: name.to_owned(), threshold, strict, tolerance, limit })
-}
-
-/// The same object as `parse()` takes
-pub fn json(name: &str, threshold: Option<f64>, strict: bool, tolerance: Option<f64>, limit: Option<f64>) -> J {
-    if name.is_empty() {
-        return J::Null;
-    }
-    let mut ret = Dict::default();
-    ret.set("growth", name);
-    ret.set("threshold", threshold);
-    if strict {
-        ret.set("strict", true);
-    }
-    if tolerance.is_some() {
-        ret.set("tolerance", tolerance);
-    }
-    if limit.is_some() {
-        ret.set("limit", limit);
-    }
-    J::Dict(ret)
+    contract::read(&format!("{tag}: 'expected'"), expected)
 }
 
 fn median(mut a: Vec<f64>) -> f64 {

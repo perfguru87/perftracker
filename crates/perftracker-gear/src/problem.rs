@@ -14,7 +14,10 @@ use crate::py::{self, Dict, J, time_drf};
 use crate::web::Req;
 
 /// A bug must be fixed, an expected change needs no action, a rerun is for a result that is not reliable
-pub const KINDS: [(&str, &str); 3] = [("bug", "Bug"), ("expected", "Expected"), ("rerun", "Rerun")];
+pub const KINDS: [(&str, &str); 3] = {
+    let [a, b, c] = crate::contract::Decision::ALL;
+    [(a.word().code, a.word().title), (b.word().code, b.word().title), (c.word().code, c.word().title)]
+};
 const STATUSES: [&str; 2] = ["open", "closed"];
 const LINKS_MAX: usize = 20;
 const DESCRIPTION_MAX: usize = 65536;

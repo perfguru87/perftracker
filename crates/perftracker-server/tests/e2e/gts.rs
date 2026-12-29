@@ -131,3 +131,56 @@ fn uploads() {
         compare(test(fields), false);
     }
 }
+
+/// The API returns the same types as it takes, with all fields
+#[test]
+fn responses() {
+    let t = T::new();
+    let load = json!({"what": "CPU: client", "op": "<", "bound": 70});
+    let test = json!({"tag": "read", "scores": [1, 2.5], "expected": {"growth": "flat", "strict": null, "limit": 5}, "expectations": [load],
+                      "rules": {"slower": {"500000": 60}, "scaling": null, "errors_allowed": 1}});
+    t.upload(json!({"uuid": uuid(), "env_profile": {"name": " small "}, "tests": [test]})).ok();
+    let job = t.one("SELECT id FROM perftracker_jobmodel");
+    let profile = t.json(&format!("/job/{job}"))["env_profile"].clone();
+    check(&validator(&t, "profile.v0~"), &profile);
+    eq!(profile, json!({"name": "small", "about": ""}));
+    let test = t.json(&format!("/job/{job}/group/0/test/{}", t.one("SELECT id FROM perftracker_testmodel")));
+    for (field, id, value) in [
+        ("expected", "growth", json!({"growth": "flat", "threshold": null, "limit": 5.0})),
+        ("rules", "rules", json!({"slower": {"500000": 60}, "errors_allowed": 1.0})),
+        (
+            "expectations",
+            "load",
+            json!([{"what": "CPU: client", "op": "<", "bound": 70, "unit": "", "because": "", "guard": false, "value": null,
+                    "verdict": "not_measured"}]),
+        ),
+    ] {
+        eq!(test[field], value);
+        let one = if value.is_array() { &test[field][0] } else { &test[field] };
+        check(&validator(&t, &format!("expectation.v0~pt.perftracker.expectation.{id}.v0~")), one);
+    }
+}
+
+/// A wrong upload says which test and which field is wrong, and how to write it. Nothing is saved
+#[test]
+fn errors() {
+    let t = T::new();
+    for (fields, words) in [
+        (json!({"expected": {"growth": "flat", "threshold": 1001}}), ["read: 'expected'", "'threshold'", "1001", "'growth': 'flat'"]),
+        (json!({"rules": {"scaling": {"until": "8", "efficiency": 1}}}), ["read: 'rules'", "'scaling/until'", "number", "'hold': 50000"]),
+        (json!({"rules": {"faster": 1}}), ["read: 'rules'", "faster", "", "'slower'"]),
+        (json!({"expectations": [{"what": "CPU", "op": "!=", "bound": 1}]}), ["read: 'expectations'", "'op'", "!=", "< <= > >= ="]),
+        (
+            json!({"expectations": [{"what": "CPU", "op": "<", "bound": 1, "verdict": "proved"}]}),
+            ["read: 'expectations'", "", "", "has the measured 'value'"],
+        ),
+    ] {
+        let r = t.upload(json!({"uuid": uuid(), "tests": [merge(json!({"tag": "read", "scores": [1]}), fields)]})).is(400);
+        for word in words {
+            assert!(r.text().contains(word), "{word}: {}", r.text());
+        }
+    }
+    let r = t.upload(json!({"uuid": uuid(), "env_profile": {"name": "x".repeat(1000)}})).is(400);
+    assert!(r.text().contains("'env_profile'") && r.text().len() < 600, "{}", r.text());
+    eq!([t.count("jobmodel"), t.count("testmodel")], [0, 0]);
+}

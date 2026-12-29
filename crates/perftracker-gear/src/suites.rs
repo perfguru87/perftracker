@@ -17,6 +17,7 @@ use sea_orm::{ColumnTrait, FromQueryResult, JsonValue, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
+use crate::contract::{self, Check, Dimension, LoadExpectation, Measure, Op, Verdict};
 use crate::db::{Q, all_of, int4};
 use crate::entity::{env_node, job};
 use crate::error::{Error, Res};
@@ -25,39 +26,27 @@ use crate::job as jobs;
 use crate::limits::heavy;
 use crate::py::{self, J, Time, time_drf};
 use crate::results::{self, Family};
-use crate::rules::{self, ERRORS_ALLOWED, Rules};
-use crate::{env_node as env, expectations, hosts, obj, problem as problems, project as projects};
+use crate::rules::{ERRORS_ALLOWED, Rules};
+use crate::{env_node as env, hosts, obj, problem as problems, project as projects};
 
-/// The checks, in the order of the strip
-/// The load client had room
-const CLIENT: usize = 0;
-/// Nothing else decided the result: the computer, the containers
-const ENV: usize = 1;
-const ERRORS: usize = 2;
-/// While the data grows
-const VOLUME: usize = 3;
-/// With more workers
-const WORKERS: usize = 4;
-/// With more open connections
-const CONNECTIONS: usize = 5;
-/// The environment was quiet before the test
-const NOISE: usize = 6;
-/// What the suite expects besides that: temporary files, deadlocks, a limit of a test without an X axis
-const OWN: usize = 7;
-pub const CHECKS: usize = 8;
+// The checks, in the order of the strip
+const CLIENT: usize = Check::Client as usize;
+const ENV: usize = Check::Environment as usize;
+const ERRORS: usize = Check::Errors as usize;
+const VOLUME: usize = Check::Volume as usize;
+const WORKERS: usize = Check::Workers as usize;
+const CONNECTIONS: usize = Check::Connections as usize;
+const NOISE: usize = Check::Noise as usize;
+const OWN: usize = Check::Own as usize;
+const CHECKS: usize = Check::ALL.len();
 
-/// The answers
-const PROVED: u8 = b'p';
-const DISPROVED: u8 = b'd';
-/// A check of the test itself has failed, for example the client was at its limit: the result says nothing about the product
-const NOT_VALID: u8 = b'n';
-/// Not as expected, but by less than the noise of the line
-const UNSURE: u8 = b'u';
-const NOT_MEASURED: u8 = b'm';
-/// The suite does not say what it expects
-const NONE: u8 = b'e';
-/// From the worst one
-pub const ORDER: [u8; 6] = [DISPROVED, NOT_VALID, UNSURE, PROVED, NOT_MEASURED, NONE];
+// The answers
+const PROVED: Verdict = Verdict::Proved;
+const DISPROVED: Verdict = Verdict::Disproved;
+const NOT_VALID: Verdict = Verdict::NotValid;
+const UNSURE: Verdict = Verdict::Unsure;
+const NOT_MEASURED: Verdict = Verdict::NotMeasured;
+const NONE: Verdict = Verdict::NoExpectation;
 
 /// So many last results tell how a line ends, and so many places are told
 const FEW: usize = 3;
@@ -102,7 +91,7 @@ const CACHE: usize = 300;
 const PER_PAGE: usize = 50;
 pub const MAX_JOBS: usize = 25;
 
-type Answers = [u8; CHECKS];
+type Answers = [Verdict; CHECKS];
 
 /// One expectation of a line, and what the run says about it
 #[derive(Clone)]
@@ -114,7 +103,7 @@ struct Fact {
     real: String,
     /// The same for a list of problems, where nobody sees `what`
     text: String,
-    answer: u8,
+    answer: Verdict,
     /// The suite says it. If not, it is a default of the server
     own: bool,
     /// Its name in the code of the suite, see `perftrackerlib.code`: the page shows how it is configured
@@ -130,7 +119,7 @@ struct Fact {
 }
 
 impl Fact {
-    fn new(check: usize, answer: u8, what: impl Into<String>, real: impl Into<String>) -> Self {
+    fn new(check: usize, answer: Verdict, what: impl Into<String>, real: impl Into<String>) -> Self {
         let real = real.into();
         Fact {
             check,
@@ -220,8 +209,13 @@ fn clients(unit: &str) -> Option<usize> {
     }
 }
 
-fn worst(answers: impl Iterator<Item = u8>) -> u8 {
-    answers.min_by_key(|a| ORDER.iter().position(|o| o == a)).unwrap_or(NONE)
+/// How the API tells the answers
+fn letters(answers: &Answers) -> String {
+    answers.iter().map(|a| a.letter()).collect()
+}
+
+fn worst(answers: impl Iterator<Item = Verdict>) -> Verdict {
+    answers.min().unwrap_or(NONE)
 }
 
 /// A number for a person: 4 digits are enough
@@ -233,7 +227,7 @@ fn short(value: f64) -> String {
 }
 
 /// Of some verdicts of the load: (how many are proved, disproved, not measured)
-fn of_counts((proved, disproved, not_measured): (usize, usize, usize)) -> u8 {
+fn of_counts((proved, disproved, not_measured): (usize, usize, usize)) -> Verdict {
     match (proved, disproved, not_measured) {
         (_, 1.., _) => DISPROVED,
         (1.., ..) => PROVED,
@@ -245,8 +239,7 @@ fn of_counts((proved, disproved, not_measured): (usize, usize, usize)) -> u8 {
 /// The same expectation at all points of a line, with the worst value of them
 fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
     struct Load {
-        first: JsonValue,
-        guard: bool,
+        first: LoadExpectation,
         counts: (usize, usize, usize),
         worst: Option<(f64, String, i32)>,
         /// The numbers of the results where it is measured, and the ones of them where it is not as expected
@@ -258,50 +251,42 @@ fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
     let mut ret: Vec<Load> = vec![];
     for (at, (cell, x)) in line.iter().zip(x).enumerate() {
         let id = cell.as_ref().map_or(0, |c| c.id);
-        let list = cell.as_ref().and_then(|c| c.expectations.as_ref()).and_then(|e| e.as_array());
-        for e in list.into_iter().flatten() {
-            let n = ret.iter().position(|l| ["what", "op", "bound", "guard"].iter().all(|k| l.first[*k] == e[*k])).unwrap_or(ret.len());
+        let list = cell.as_ref().and_then(|c| c.expectations.as_ref());
+        for e in contract::stored_list::<LoadExpectation>(list) {
+            let is_same = |l: &Load| {
+                let f = &l.first;
+                f.what == e.what && f.op == e.op && f.bound == e.bound && f.guard == e.guard
+            };
+            let n = ret.iter().position(is_same).unwrap_or(ret.len());
             if n == ret.len() {
-                ret.push(Load {
-                    first: e.clone(),
-                    guard: e["guard"].as_bool() == Some(true),
-                    counts: (0, 0, 0),
-                    worst: None,
-                    known: vec![],
-                    failed: vec![],
-                    near: 0,
-                    points: vec![],
-                });
+                ret.push(Load { first: e.clone(), counts: (0, 0, 0), worst: None, known: vec![], failed: vec![], near: 0, points: vec![] });
             }
             let load = &mut ret[n];
-            match e["verdict"].as_str() {
-                Some(expectations::PROVED) => {
+            let failed = e.verdict == DISPROVED;
+            match e.verdict {
+                PROVED => {
                     load.counts.0 += 1;
                     load.known.push(at);
                 }
-                Some(expectations::DISPROVED) => {
+                DISPROVED => {
                     load.counts.1 += 1;
                     load.known.push(at);
                     load.failed.push(at);
                 }
                 _ => load.counts.2 += 1,
             }
-            if let Some(value) = e["value"].as_f64() {
+            if let Some(number) = &e.value {
+                let value = number.as_f64().unwrap_or_default();
                 if load.points.len() < MAX_POINTS {
-                    let failed = e["verdict"].as_str() == Some(expectations::DISPROVED);
-                    load.points.push(J::List(vec![
-                        x.as_str().into(),
-                        J::from(&e["value"]),
-                        i64::from(id).into(),
-                        i64::from(failed).into(),
-                    ]));
+                    let shown = J::from(&JsonValue::Number(number.clone()));
+                    load.points.push(J::List(vec![x.as_str().into(), shown, i64::from(id).into(), i64::from(failed).into()]));
                 }
-                let bound = e["bound"].as_f64().unwrap_or_default();
-                load.near += i64::from(e["op"].as_str().is_some_and(|op| op.starts_with('<')) && bound > 0.0 && value >= bound * NEAR);
+                let bound = e.bound.as_f64().unwrap_or_default();
+                load.near += i64::from(e.op.is_upper() && bound > 0.0 && value >= bound * NEAR);
                 // How bad it is: far on the wrong side of the bound, and on any side of it for '='
-                let bad = |value: f64| match e["op"].as_str() {
-                    Some(op) if op.starts_with('<') => value,
-                    Some(op) if op.starts_with('>') => -value,
+                let bad = |value: f64| match e.op {
+                    op if op.is_upper() => value,
+                    op if op.is_lower() => -value,
                     _ => (value - bound).abs(),
                 };
                 if load.worst.as_ref().is_none_or(|w| bad(value) > bad(w.0)) {
@@ -312,14 +297,14 @@ fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
     }
     let json = |l: Load| {
         // One moment over a bound is a glitch as in a chart. But a deadlock or a lost row must never be there
-        let is_exact = l.first["op"].as_str() == Some("=");
-        let is_glitch = !l.guard && !is_exact && l.known.len() > 1 && growth::without_glitches(&l.known, &l.failed).is_empty();
+        let is_exact = l.first.op == Op::Equal;
+        let is_glitch = !l.first.guard && !is_exact && l.known.len() > 1 && growth::without_glitches(&l.known, &l.failed).is_empty();
         let counts = if is_glitch { (l.counts.0 + l.counts.1, 0, l.counts.2) } else { l.counts };
         obj! {
-            "what" => J::from(&l.first["what"]), "op" => J::from(&l.first["op"]), "bound" => J::from(&l.first["bound"]),
-            "unit" => J::from(&l.first["unit"]), "because" => J::from(&l.first["because"]), "guard" => l.guard,
+            "what" => &l.first.what, "op" => l.first.op.text(), "bound" => J::from(&JsonValue::Number(l.first.bound.clone())),
+            "unit" => &l.first.unit, "because" => &l.first.because, "guard" => l.first.guard,
             "value" => l.worst.as_ref().map(|w| w.0), "test" => l.worst.as_ref().map(|w| i64::from(w.2)), "at" => l.worst.map(|w| w.1),
-            "answer" => (of_counts(counts) as char).to_string(), "failed" => l.failed.len() as i64, "of" => l.known.len() as i64,
+            "answer" => of_counts(counts).letter().to_string(), "failed" => l.failed.len() as i64, "of" => l.known.len() as i64,
             "near" => l.near, "points" => J::List(l.points),
         }
     };
@@ -403,7 +388,7 @@ impl<'a> Facts<'a> {
     fn valid(&self) -> Vec<usize> {
         self.known.iter().copied().filter(|n| self.scores[*n].is_some()).collect()
     }
-    fn answer(&self, check: usize) -> u8 {
+    fn answer(&self, check: usize) -> Verdict {
         worst(self.ret.iter().filter(|f| f.check == check).map(|f| f.answer))
     }
 
@@ -411,7 +396,7 @@ impl<'a> Facts<'a> {
     fn guards(&mut self) {
         let all = self.known.len();
         for check in [CLIENT, ENV] {
-            let own: Vec<J> = self.load.iter().filter(|l| check_of(l) == check && l.get("guard").is_true()).cloned().collect();
+            let own: Vec<J> = self.load.iter().filter(|l| check_of_load(l) == check && l.get("guard").is_true()).cloned().collect();
             if own.is_empty() {
                 continue;
             }
@@ -429,11 +414,8 @@ impl<'a> Facts<'a> {
             }
             // Different guards can fail in different results
             let is_bad = |cell: &results::Cell| {
-                let list = cell.expectations.as_ref().and_then(|e| e.as_array());
-                list.into_iter().flatten().any(|e| {
-                    let e = J::from(e);
-                    e.get("guard").is_true() && e.get("verdict").as_str() == Some(expectations::DISPROVED) && check_of(&e) == check
-                })
+                let mut list = contract::stored_list::<LoadExpectation>(cell.expectations.as_ref());
+                list.any(|e| e.guard && e.verdict == DISPROVED && check_of(e.guard, &e.what) == check)
             };
             let bad = self.cells.iter().flatten().filter(|c| is_bad(c)).count();
             if bad * NOT_VALID_PART >= all
@@ -674,7 +656,7 @@ impl<'a> Facts<'a> {
     }
 
     /// An answer that is only about the product: a full load client explains less gain
-    fn excused(&self, answer: u8, real: &mut String) -> u8 {
+    fn excused(&self, answer: Verdict, real: &mut String) -> Verdict {
         if answer == DISPROVED && [CLIENT, ENV].iter().any(|c| self.answer(*c) == NOT_VALID) {
             real.push_str(". The load client or the environment was at its limit, so it says little about the product");
             return UNSURE;
@@ -683,7 +665,7 @@ impl<'a> Facts<'a> {
     }
 
     /// The same for some places of the line: they are out of the range, but the client or the environment was at its limit at all of them
-    fn excused_at(&self, answer: u8, points: &[usize], real: &mut String) -> u8 {
+    fn excused_at(&self, answer: Verdict, points: &[usize], real: &mut String) -> Verdict {
         let is_valid = |n: &usize| self.cells[*n].as_ref().is_some_and(|c| c.not_valid.is_empty());
         if answer == DISPROVED && !points.iter().any(is_valid) {
             real.push_str(". The load client or the environment was at its limit there, so it says little about the product");
@@ -916,7 +898,7 @@ fn speedup_of(speedup: &J) -> Option<&J> {
 }
 
 /// One measured thing of the load in words
-fn load_fact(check: usize, answer: u8, load: &J) -> Fact {
+fn load_fact(check: usize, answer: Verdict, load: &J) -> Fact {
     let text = |k: &str| load.get(k).as_str().unwrap_or_default().to_owned();
     let (what, op, unit) = (text("what"), text("op"), text("unit"));
     let bound = measured(py::number(load.get("bound")), &unit);
@@ -960,11 +942,11 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     }
     let rules = &flavour.rules[0];
     let axis = axis(family);
-    let main = match rules.dimension.as_deref() {
+    let main = match rules.dimension {
         _ if counts_connections(&family.metrics) => Some(CONNECTIONS),
-        Some(rules::CONNECTIONS) => Some(CONNECTIONS),
-        Some(rules::WORKERS) => Some(WORKERS),
-        Some(rules::DATA) => Some(VOLUME),
+        Some(Dimension::Connections) => Some(CONNECTIONS),
+        Some(Dimension::Workers) => Some(WORKERS),
+        Some(Dimension::Data) => Some(VOLUME),
         _ => axis,
     };
     let mut facts = Facts {
@@ -989,9 +971,9 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     });
     facts.named("connections", Facts::connections);
     facts.named("quiet", Facts::noise);
-    let own: Vec<J> = facts.load.iter().filter(|l| check_of(l) == OWN).cloned().collect();
+    let own: Vec<J> = facts.load.iter().filter(|l| check_of_load(l) == OWN).cloned().collect();
     for load in &own {
-        let answer = load.get("answer").as_str().and_then(|a| a.bytes().next()).unwrap_or(NONE);
+        let answer = load.get("answer").as_str().and_then(|a| Verdict::of(a.chars().next()?)).unwrap_or(NONE);
         facts.add(load_fact(OWN, answer, load));
     }
     let (scores, load, facts) = (facts.scores, facts.load, facts.ret);
@@ -1109,13 +1091,9 @@ fn is_rate(metrics: &str) -> bool {
 
 /// 'Create a task, rate' and 'Create a task, latency' are the same operation
 fn operation(name: &str) -> String {
-    let is_measure = |part: &&str| MEASURES.contains(&part.to_lowercase().as_str());
-    let parts: Vec<&str> = name.split(", ").filter(|p| !is_measure(p)).collect();
+    let parts: Vec<&str> = name.split(", ").filter(|p| Measure::of(p).is_none()).collect();
     if parts.is_empty() { name.to_owned() } else { parts.join(", ") }
 }
-
-pub const MEASURES: [&str; 10] =
-    ["rate", "throughput", "latency", "time", "duration", "errors", "failures", "open connections", "failed connections", "connections"];
 
 /// The results of one test by the number of its workers. They are in the names of the tests, or on the X axis. At other places
 /// of the X axis the results can be other ones, so only the places that all lines have are used
@@ -1408,7 +1386,7 @@ impl<'a> Noise<'a> {
 }
 
 /// How often a problem is there. The answers are from the newest run, None is a run without this group
-fn kind(history: &[Option<u8>]) -> &'static str {
+fn kind(history: &[Option<Verdict>]) -> &'static str {
     // A run that has not checked it is neither good nor bad
     let known: Vec<bool> =
         history.iter().flatten().filter(|a| [PROVED, DISPROVED, UNSURE].contains(a)).map(|a| [DISPROVED, UNSURE].contains(a)).collect();
@@ -1434,10 +1412,14 @@ fn kind(history: &[Option<u8>]) -> &'static str {
 }
 
 /// The check that a measured thing belongs to
-fn check_of(load: &J) -> usize {
-    if !load.get("guard").is_true() {
+fn check_of_load(load: &J) -> usize {
+    check_of(load.get("guard").is_true(), load.get("what").as_str().unwrap_or_default())
+}
+
+fn check_of(is_guard: bool, what: &str) -> usize {
+    if !is_guard {
         OWN
-    } else if load.get("what").as_str().is_some_and(|w| w.to_lowercase().contains("client")) {
+    } else if what.to_lowercase().contains("client") {
         CLIENT
     } else {
         ENV
@@ -1483,7 +1465,7 @@ impl<'a> Report<'a> {
         if let Some(found) = self.decision_about(line, check, None) {
             return Some(found);
         }
-        let failed = line.load.iter().filter(|l| check == check_of(l) && l.get("answer").as_str() == Some("d"));
+        let failed = line.load.iter().filter(|l| check == check_of_load(l) && l.get("answer").as_str() == Some("d"));
         let all: Option<Vec<_>> = failed.map(|l| self.decision_about(line, check, l.get("what").as_str())).collect();
         all?.first().copied()
     }
@@ -1503,7 +1485,7 @@ impl<'a> Report<'a> {
         self.lines().iter().zip(&self.answers).filter(|(l, a)| is_open(l, a)).count()
     }
     fn strip(answers: &[Answers]) -> String {
-        (0..CHECKS).map(|c| worst(answers.iter().map(|a| a[c])) as char).collect()
+        (0..CHECKS).map(|c| worst(answers.iter().map(|a| a[c])).letter()).collect()
     }
     /// Of a whole job
     fn job_strip(lines: &[Line], answers: &[Answers]) -> String {
@@ -1556,7 +1538,7 @@ impl<'a> Report<'a> {
         let mut ret: Vec<Cause> = vec![];
         for (n, line) in self.lines().iter().enumerate() {
             for load in line.load.iter().filter(|l| l.get("answer").as_str() == Some("d")) {
-                let check = check_of(load);
+                let check = check_of_load(load);
                 let (value, bound) = (py::number(load.get("value")), py::number(load.get("bound")));
                 let far = (value - bound).abs();
                 let count = |k: &str| load.get(k).as_int().and_then(|n| i64::try_from(n).ok()).unwrap_or_default();
@@ -1625,14 +1607,14 @@ impl<'a> Report<'a> {
     fn facts(&self, own: &[usize]) -> Vec<J> {
         struct Found<'a> {
             fact: &'a Fact,
-            answer: u8,
+            answer: Verdict,
             line: &'a Line,
             is_noise: bool,
             lines: i64,
             bad: i64,
         }
         let mut found: Vec<Found> = vec![];
-        let place = |a: u8| ORDER.iter().position(|o| *o == a);
+        let place = |a: Verdict| a as usize;
         for n in own {
             let line = &self.lines()[*n];
             for fact in &line.facts {
@@ -1657,7 +1639,7 @@ impl<'a> Report<'a> {
             let more = if f.is_noise { ". It is less than the noise between the runs" } else { "" };
             obj! {
                 "check" => f.fact.check as i64, "what" => &f.fact.what, "real" => format!("{}{more}", f.fact.real),
-                "answer" => (f.answer as char).to_string(), "own" => f.fact.own, "rule" => &f.fact.rule, "because" => &f.fact.because, "at" => f.fact.at.clone(),
+                "answer" => f.answer.letter().to_string(), "own" => f.fact.own, "rule" => &f.fact.rule, "because" => &f.fact.because, "at" => f.fact.at.clone(),
                 "group" => &f.line.group, "tag" => &f.line.tag, "metrics" => &f.line.metrics, "lines" => f.lines, "bad" => f.bad,
                 "load" => f.fact.load.clone(), "noise" => f.fact.noise.clone(),
             }
@@ -1686,12 +1668,12 @@ impl<'a> Report<'a> {
                 let bad: Vec<usize> = own.iter().copied().filter(|n| self.answers[*n][check] == answer).collect();
                 let first = bad.iter().copied().max_by(|a, b| all[*a].excess[check].total_cmp(&all[*b].excess[check]).then(b.cmp(a)))?;
                 let decided: Vec<_> = bad.iter().map(|n| self.decision(&all[*n], check)).collect();
-                let history: Vec<Option<u8>> = old.iter().map(|r| r.get(&key).map(|a| a[check])).collect();
-                let is_bad = |h: &Option<u8>| *h == Some(answer);
+                let history: Vec<Option<Verdict>> = old.iter().map(|r| r.get(&key).map(|a| a[check])).collect();
+                let is_bad = |h: &Option<Verdict>| *h == Some(answer);
                 let streak = history.iter().take_while(|h| is_bad(h) || h.is_none_or(|a| [NOT_MEASURED, NONE, NOT_VALID].contains(&a)));
                 let since = history[..streak.count()].iter().rposition(is_bad).and_then(|n| self.runs.get(n));
                 Some(obj! {
-                    "check" => check as i64, "answer" => (answer as char).to_string(), "reason" => problems::reason(check, None),
+                    "check" => check as i64, "answer" => answer.letter().to_string(), "reason" => problems::reason(check, None),
                     "text" => &all[first].texts[check], "tag" => &all[first].tag, "kind" => kind(&history),
                     "tests" => bad.iter().map(|n| J::List(vec![all[*n].group.as_str().into(), all[*n].tag.as_str().into()])).collect::<Vec<_>>(),
                     "since" => since.map(|r| obj! {"job" => r.0.id, "ver" => r.0.product_ver.clone()}),
@@ -1708,7 +1690,7 @@ impl<'a> Report<'a> {
                 }
             }
             obj! {
-                "group" => &key.0, "title" => &key.1, "answers" => String::from_utf8_lossy(&answers).into_owned(),
+                "group" => &key.0, "title" => &key.1, "answers" => letters(&answers),
                 "charts" => J::List(tests.iter().map(|(g, t, m)| J::List(vec![(*g).into(), (*t).into(), (*m).into()])).collect()),
                 "facts" => J::List(self.facts(&own)), "problems" => J::List(bad.collect()),
             }
@@ -1740,7 +1722,7 @@ impl<'a> Report<'a> {
         for (group, lines) in &groups {
             for check in 0..CHECKS {
                 let now = worst(lines.iter().map(|n| answers[*n][check]));
-                let history: Vec<Option<u8>> = old.iter().map(|r| r.get(group).map(|a| a[check])).collect();
+                let history: Vec<Option<Verdict>> = old.iter().map(|r| r.get(group).map(|a| a[check])).collect();
                 let kind = kind(&history);
                 // That the client was busy is said once, and not for each check that it makes not valid
                 if kind.is_empty() || (kind == "noise" && now == PROVED) || (now == NOT_VALID && ![CLIENT, ENV, NOISE].contains(&check)) {
@@ -1752,13 +1734,13 @@ impl<'a> Report<'a> {
                 let decision = own.iter().find_map(|n| self.decision(&all[*n], check));
                 let is_open = now == DISPROVED && own.iter().any(|n| self.decision(&all[*n], check).is_none());
                 // The oldest run of the same answers without a break
-                let is_same = |a: u8| (a == PROVED) == (now == PROVED);
-                let says = |h: &Option<u8>| h.filter(|a| ![NOT_MEASURED, NONE].contains(a));
+                let is_same = |a: Verdict| (a == PROVED) == (now == PROVED);
+                let says = |h: &Option<Verdict>| h.filter(|a| ![NOT_MEASURED, NONE].contains(a));
                 let streak = history.iter().take_while(|h| says(h).is_none_or(is_same)).count();
                 let same = history[..streak].iter().rposition(|h| says(h).is_some()).map_or(0, |n| n + 1);
-                let text = |a: &Option<u8>| a.map_or("-".to_owned(), |a| (a as char).to_string());
+                let text = |a: &Option<Verdict>| a.map_or("-".to_owned(), |a| a.letter().to_string());
                 problems.push(obj! {
-                    "group" => *group, "check" => check as i64, "reason" => problems::reason(check, None), "answer" => (now as char).to_string(), "kind" => kind,
+                    "group" => *group, "check" => check as i64, "reason" => problems::reason(check, None), "answer" => now.letter().to_string(), "kind" => kind,
                     "tag" => first.map(|n| all[n].tag.clone()), "text" => first.map(|n| all[n].texts[check].clone()),
                     "tags" => own.iter().map(|n| all[*n].tag.clone()).collect::<Vec<_>>(),
                     "noise" => first.filter(|_| (VOLUME..=CONNECTIONS).contains(&check)).and_then(|n| self.noise[0].lines.get(&key(&all[n])).copied()),
@@ -1936,7 +1918,7 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
     }
     let indexes: Vec<_> = runs.list.iter().map(|r| index(&r.1)).collect();
     let rows = report.lines().iter().zip(&report.answers).map(|(line, answers)| {
-        let text = |a: &Answers| String::from_utf8_lossy(a).into_owned();
+        let text = letters;
         let old = |n: usize| indexes[n].get(&key(line)).copied();
         let history = (0..indexes.len()).map(|n| J::from(old(n).map(|l| text(&report.noise[n].judge(l))))).collect();
         let values = (0..indexes.len()).map(|n| J::from(old(n).and_then(|l| l.points.last()).map(|p| p.1))).collect();
@@ -1963,7 +1945,7 @@ mod tests {
 
     #[test]
     fn kinds() {
-        let of = |text: &str| kind(&text.bytes().map(|b| Some(b).filter(|b| *b != b'-')).collect::<Vec<_>>());
+        let of = |text: &str| kind(&text.chars().map(Verdict::of).collect::<Vec<_>>());
         // The newest run is the first
         assert_eq!(of("dppppppp"), "new");
         assert_eq!(of("ddpppppp"), "new");
@@ -1991,9 +1973,9 @@ mod tests {
 
     #[test]
     fn worst_answers() {
-        assert_eq!(worst(b"pdneu".iter().copied()), DISPROVED);
-        assert_eq!(worst(b"peum".iter().copied()), UNSURE);
-        assert_eq!(worst(b"epm".iter().copied()), PROVED);
+        assert_eq!(worst("pdneu".chars().filter_map(Verdict::of)), DISPROVED);
+        assert_eq!(worst("peum".chars().filter_map(Verdict::of)), UNSURE);
+        assert_eq!(worst("epm".chars().filter_map(Verdict::of)), PROVED);
         assert_eq!(worst([].into_iter()), NONE);
     }
 

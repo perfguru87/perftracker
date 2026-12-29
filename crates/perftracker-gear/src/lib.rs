@@ -8,6 +8,7 @@ mod charts;
 pub mod commands;
 mod comparison;
 pub mod connect;
+mod contract;
 mod dashboards;
 mod db;
 mod dbtypes;

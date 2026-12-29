@@ -4126,6 +4126,7 @@ dependencies = [
  "reqwest",
  "rpassword",
  "rust_xlsxwriter",
+ "schemars",
  "sea-orm",
  "sea-orm-migration",
  "secrecy",

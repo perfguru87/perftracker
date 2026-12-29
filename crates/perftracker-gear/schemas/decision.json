@@ -4,23 +4,24 @@
   "title": "Decision",
   "description": "What a person has decided about a failed check. It is the `kind` of a problem",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "id": {
-      "description": "The GTS identifier",
-      "type": "string"
+      "type": "string",
+      "description": "The GTS identifier"
     },
     "code": {
-      "description": "How the uploads and the API name it",
       "type": "string",
+      "description": "How the uploads and the API name it",
       "pattern": "^[a-z][a-z_]*$"
     },
     "title": {
-      "description": "How the pages name it",
-      "type": "string"
+      "type": "string",
+      "description": "How the pages name it"
     },
     "description": {
-      "description": "What it means",
-      "type": "string"
+      "type": "string",
+      "description": "What it means"
     }
   },
   "required": [
@@ -28,6 +29,5 @@
     "code",
     "title",
     "description"
-  ],
-  "additionalProperties": false
+  ]
 }

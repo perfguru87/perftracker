@@ -49,6 +49,7 @@ futures-util = "0.3"
 hmac = "0.12"
 http = "1"
 # Only for the tests
+schemars = "1"
 jsonschema = { version = "0.58", default-features = false }
 ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-aws-lc-rs"] }
 mimalloc = "0.1"

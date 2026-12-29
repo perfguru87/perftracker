@@ -1,0 +1,669 @@
+//! The contract between the suites, the server and the pages, as types of Rust. Each of them is a type of the Global Type System.
+//!
+//! These types are the only place where a field, its limits and its meaning are written:
+//! - the JSON Schemas are made from them, see `gts.rs`. The files in `schemas` are a copy for the other languages
+//! - `read()` checks an upload with the schema and returns the type, so a parser has no checks of its own
+//! - what is stored, and what the API returns, is written from the same type
+//!
+//! A comment of a field is its description in the schema. After a change run
+//! `UPDATE_SCHEMAS=1 cargo test -p perftracker-gear --lib gts`, it writes the files.
+use std::collections::BTreeMap;
+
+use jsonschema::Validator;
+use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Number, Value, json};
+
+use crate::error::{Res, suspicious};
+use crate::export;
+use crate::gts;
+use crate::py::{self, J};
+
+/// A type of the Global Type System
+pub trait Contract: JsonSchema {
+    const ID: &'static str;
+    /// The type that it is derived from
+    const PARENT: Option<&'static str> = None;
+}
+
+/// A type that a suite uploads
+pub trait Upload: Contract + Serialize + DeserializeOwned {
+    /// For the text of an error
+    const EXAMPLE: &'static str;
+    fn validator() -> &'static Validator;
+
+    fn json(&self) -> J {
+        J::from(&serde_json::to_value(self).unwrap_or_default())
+    }
+}
+
+macro_rules! upload {
+    ($name:ident, $id:expr, $parent:expr, $example:expr) => {
+        impl Contract for $name {
+            const ID: &'static str = $id;
+            const PARENT: Option<&'static str> = $parent;
+        }
+        impl Upload for $name {
+            const EXAMPLE: &'static str = $example;
+            fn validator() -> &'static Validator {
+                static VALIDATOR: std::sync::LazyLock<Validator> = std::sync::LazyLock::new(|| gts::validator($id).expect($id));
+                &VALIDATOR
+            }
+        }
+    };
+}
+
+/// A JSON has no such numbers, but the parser of the uploads takes them as Python does. They would become null
+fn is_finite(value: &J) -> bool {
+    match value {
+        J::Float(f) => f.is_finite(),
+        J::List(l) => l.iter().all(is_finite),
+        J::Dict(d) => d.0.iter().all(|(_, v)| is_finite(v)),
+        _ => true,
+    }
+}
+
+/// Checks the value with the schema of the type. `name` is what the upload calls it: "MyTest: 'rules'"
+pub fn read<T: Upload>(name: &str, value: &J) -> Res<T> {
+    const MAX_ERROR: usize = 300;
+    let wrong = |what: &str| suspicious(format!("{name}: {}. It must be like {}", py::cut(what, MAX_ERROR), T::EXAMPLE));
+    if !is_finite(value) {
+        return wrong("infinity and NaN are not allowed");
+    }
+    let value = Value::from(value);
+    if let Err(e) = T::validator().validate(&value) {
+        let at = e.instance_path().to_string();
+        let at = at.trim_start_matches('/');
+        return wrong(&if at.is_empty() { e.to_string() } else { format!("'{at}': {e}") });
+    }
+    T::deserialize(&value).or_else(|e| wrong(&e.to_string()))
+}
+
+/// What `read()` has checked before, from the database. Nothing if somebody has changed it by hand to something else
+pub fn stored<T: Upload>(value: &Value) -> Option<T> {
+    T::deserialize(value).ok()
+}
+
+/// All items of a stored list
+pub fn stored_list<T: Upload>(value: Option<&Value>) -> impl Iterator<Item = T> {
+    value.and_then(Value::as_array).into_iter().flatten().filter_map(stored)
+}
+
+/// null is the same as no field
+fn or_default<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Result<T, D::Error> {
+    Ok(Option::deserialize(d)?.unwrap_or_default())
+}
+
+/// A text without the spaces around it
+fn text<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(or_default::<D, String>(d)?.trim().to_owned())
+}
+
+// Words ###
+// The version 1 of a fixed list is frozen: a value can be added, but not changed or removed
+
+/// A value of a fixed list: how the uploads and the API name it, how the pages name it, and what it means
+pub struct Word {
+    pub code: &'static str,
+    pub title: &'static str,
+    pub about: &'static str,
+}
+
+macro_rules! words {
+    ($(#[$meta:meta])* $name:ident { $($value:ident $code:literal $title:literal $about:literal,)* }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+        pub enum $name { $(#[serde(rename = $code)] $value,)* }
+        impl $name {
+            pub const ALL: [$name; [$($code),*].len()] = [$($name::$value),*];
+            pub const fn word(self) -> Word {
+                match self { $($name::$value => Word { code: $code, title: $title, about: $about },)* }
+            }
+        }
+    };
+}
+
+words! {
+    // From the worst one. A group of tests has the worst verdict of its tests
+    Verdict {
+        Disproved "disproved" "Fail" "The run is valid, and it does not agree with the expectation",
+        NotValid "not_valid" "Warning" "A check of the test itself has failed, for example the load client was at its limit. The result says nothing about the product",
+        Unsure "unsure" "Unsure" "The suite does not say what is fine here, or the result is too close to the bound",
+        Proved "proved" "OK" "The run agrees with the expectation",
+        NotMeasured "not_measured" "Not measured" "The run has no data for it",
+        NoExpectation "no_expectation" "No answer" "The tests can't answer it",
+    }
+}
+
+words! {
+    // In the order of the pages: `answers` of the API has a letter for each of them
+    Check {
+        Client "client" "Load client" "The load client had room, so the results are about the product",
+        Environment "environment" "Test env" "The computer had room, so the results are about the product",
+        Errors "errors" "Errors" "Almost no requests fail",
+        Volume "volume" "Volume scale" "It is not slower than allowed with more data",
+        Workers "workers" "Concurrency scale" "More workers give the gain that they should",
+        Connections "connections" "Connections" "It holds the open connections without a failed one",
+        Noise "noise" "Noise" "The system was quiet before each test",
+        Own "own" "Own checks" "The load of the product, for example its disk, is as the suite expects",
+    }
+}
+
+words! {
+    Measure {
+        Rate "rate" "Rate" "How many operations are done in a second",
+        Latency "latency" "Latency" "How long an operation takes",
+        Errors "errors" "Errors" "How many operations have failed",
+        OpenConnections "open_connections" "Open connections" "How many connections are open at the same time",
+        FailedConnections "failed_connections" "Failed connections" "How many connections could not be opened, or were lost",
+    }
+}
+
+words! {
+    Decision {
+        Bug "bug" "Bug" "It must be fixed",
+        Expected "expected" "Expected" "It is an expected change, nothing has to be done",
+        Rerun "rerun" "Rerun" "The result is not reliable, the tests must run again",
+    }
+}
+
+impl Verdict {
+    /// How `answers` of the API names it
+    pub const fn letter(self) -> char {
+        match self {
+            Verdict::Disproved => 'd',
+            Verdict::NotValid => 'n',
+            Verdict::Unsure => 'u',
+            Verdict::Proved => 'p',
+            Verdict::NotMeasured => 'm',
+            Verdict::NoExpectation => 'e',
+        }
+    }
+    pub fn of(letter: char) -> Option<Self> {
+        Verdict::ALL.into_iter().find(|v| v.letter() == letter)
+    }
+}
+
+impl Measure {
+    /// The words in the names of the tests that mean it
+    pub const fn names(self) -> &'static [&'static str] {
+        match self {
+            Measure::Rate => &["rate", "throughput"],
+            Measure::Latency => &["latency", "time", "duration"],
+            Measure::Errors => &["errors", "failures"],
+            Measure::OpenConnections => &["open connections", "connections"],
+            Measure::FailedConnections => &["failed connections"],
+        }
+    }
+    const fn less_better(self) -> bool {
+        matches!(self, Measure::Latency | Measure::Errors | Measure::FailedConnections)
+    }
+    pub fn of(name: &str) -> Option<Self> {
+        let name = name.to_lowercase();
+        Measure::ALL.into_iter().find(|m| m.names().contains(&name.as_str()))
+    }
+}
+
+/// The types of the lists, and how a value of a list is published
+macro_rules! word_types {
+    ($($(#[$meta:meta])* $name:ident of $list:ident $kind:literal { $($(#[$field_meta:meta])* $field:ident: $type:ty = $value:expr,)* })*) => {
+        $(
+            #[derive(Serialize, JsonSchema)]
+            $(#[$meta])*
+            #[serde(deny_unknown_fields)]
+            pub struct $name {
+                /// The GTS identifier
+                id: String,
+                /// How the uploads and the API name it
+                #[schemars(regex(pattern = "^[a-z][a-z_]*$"))]
+                code: &'static str,
+                /// How the pages name it
+                title: &'static str,
+                /// What it means
+                description: &'static str,
+                $($(#[$field_meta])* $field: $type,)*
+            }
+            impl Contract for $name {
+                const ID: &'static str = concat!("gts.pt.perftracker.core.", $kind, ".v1~");
+            }
+            impl From<$list> for $name {
+                fn from(value: $list) -> Self {
+                    let Word { code, title, about } = value.word();
+                    let id = format!("{}pt.perftracker.{}.{code}.v1", Self::ID, $kind);
+                    $name { id, code, title, description: about, $($field: $value(value),)* }
+                }
+            }
+        )*
+        /// All values of the lists, for the registry
+        pub fn instances() -> Vec<Value> {
+            let mut ret = vec![];
+            $(ret.extend($list::ALL.map(|v| serde_json::to_value($name::from(v)).expect("a word")));)*
+            ret
+        }
+    };
+}
+
+word_types! {
+    /// What a run says about an expectation, or about a check of a job
+    #[schemars(title = "Verdict")]
+    VerdictType of Verdict "verdict" {
+        /// How the answers of the API name it: `answers` of a test has a letter for each check
+        #[schemars(regex(pattern = "^[a-z]$"))]
+        letter: String = |v: Verdict| v.letter().to_string(),
+        /// 0 is the worst one. A group of tests has the worst verdict of its tests
+        rank: usize = |v| v as usize,
+    }
+    /// A question that every job answers. The checks have the same order on all pages
+    #[schemars(title = "Check")]
+    CheckType of Check "check" {
+        /// Its place in `answers`. The `reason` of a problem has it too
+        number: usize = |v| v as usize,
+    }
+    /// What a chart shows. The name of a test ends with it: 'Create an order, latency'
+    #[schemars(title = "Measure")]
+    MeasureType of Measure "measure" {
+        /// The words in the names of the tests that mean it
+        #[schemars(length(min = 1))]
+        names: &'static [&'static str] = Measure::names,
+        /// Is a lower value better?
+        less_better: bool = Measure::less_better,
+    }
+    /// What a person has decided about a failed check. It is the `kind` of a problem
+    #[schemars(title = "Decision")]
+    DecisionType of Decision "decision" {}
+}
+
+// Uploads ###
+
+/// The limits that the tests ran with. Each suite has its own profiles
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Profile")]
+pub struct Profile {
+    /// The runs with different profiles are not compared
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 64), regex(pattern = r"\S"))]
+    pub name: String,
+    /// The limits in words: '2 vCPU and 8 GB'
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 512))]
+    pub about: String,
+}
+upload!(Profile, "gts.pt.perftracker.core.profile.v0~", None, "{'name': 'small', 'about': '2 vCPU and 8 GB'}");
+
+const EXPECTATION: Option<&str> = Some("gts.pt.perftracker.core.expectation.v0~");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum Op {
+    #[serde(rename = "<")]
+    Less,
+    #[serde(rename = "<=")]
+    AtMost,
+    #[serde(rename = ">")]
+    More,
+    #[serde(rename = ">=")]
+    AtLeast,
+    #[serde(rename = "=")]
+    Equal,
+}
+
+impl Op {
+    pub fn text(self) -> &'static str {
+        match self {
+            Op::Less => "<",
+            Op::AtMost => "<=",
+            Op::More => ">",
+            Op::AtLeast => ">=",
+            Op::Equal => "=",
+        }
+    }
+    /// A big value is the wrong one
+    pub fn is_upper(self) -> bool {
+        matches!(self, Op::Less | Op::AtMost)
+    }
+    pub fn is_lower(self) -> bool {
+        matches!(self, Op::More | Op::AtLeast)
+    }
+}
+
+/// What the suite expects from the load of the tested system during a test, and what the run has said about it
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Expectation of a load", extend("anyOf" = json!([
+    // Only a measured value can be proved or disproved. The registry refuses `if` in a type with a parent
+    {"properties": {"verdict": {"enum": ["not_measured", null]}}},
+    {"properties": {"value": {"type": "number"}}, "required": ["value"]}
+])))]
+pub struct LoadExpectation {
+    /// The panel and the series: 'Disk requests: database: reads'
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 200), regex(pattern = r"\S"))]
+    pub what: String,
+    pub op: Op,
+    /// In the unit of the series
+    pub bound: Number,
+    /// The unit of the bound and of the value
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 40))]
+    pub unit: String,
+    /// The reason. If the expectation is disproved, it says what is wrong in the model of the author
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 500))]
+    pub because: String,
+    /// Is it about the test itself, not about the product? A test with a disproved guard is not valid
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<bool>")]
+    pub guard: bool,
+    /// What was measured, null if nothing was
+    #[serde(default)]
+    pub value: Option<Number>,
+    /// The `code` of a verdict
+    #[serde(default = "not_measured", deserialize_with = "verdict")]
+    #[schemars(with = "Option<String>", extend("enum" = json!(["proved", "disproved", "not_measured", null])))]
+    pub verdict: Verdict,
+}
+upload!(
+    LoadExpectation,
+    "gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.load.v0~",
+    EXPECTATION,
+    "{'what': 'CPU: client', 'op': '<', 'bound': 70}, op is one of < <= > >= =, and a proved or disproved one has the measured 'value'"
+);
+
+fn not_measured() -> Verdict {
+    Verdict::NotMeasured
+}
+
+fn verdict<'de, D: Deserializer<'de>>(d: D) -> Result<Verdict, D::Error> {
+    Ok(Option::deserialize(d)?.unwrap_or(Verdict::NotMeasured))
+}
+
+/// How the values of a chart should change along its X axis, or the level that they must keep
+// The growth is empty if the suite expects nothing
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Expectation of a shape or a level")]
+pub struct Expected {
+    /// A shape: flat, linear-growing or linear-stick (flat, then linear). A level: zero, below-X or above-X
+    #[schemars(length(max = 64), regex(pattern = r"^(flat|linear-growing|linear-stick|zero|(below|above)-(-?[0-9]+(\.[0-9]+)?))$"))]
+    pub growth: String,
+    /// How far from the expected value a point can be, in %
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 1000))]
+    pub threshold: Option<f64>,
+    /// Is a point that is better than expected a problem too?
+    #[serde(default, deserialize_with = "or_default", skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(with = "Option<bool>")]
+    pub strict: bool,
+    /// How many points of a line can be out of the zone, in %. 0 is to report every point out of it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0, max = 100))]
+    pub tolerance: Option<f64>,
+    /// The worst result that is still fine, in the units of the test. The zone is made of the points of the chart itself, so
+    /// without a limit a result can be as expected and very slow
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+}
+upload!(
+    Expected,
+    "gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.growth.v0~",
+    EXPECTATION,
+    "{'growth': 'flat', 'threshold': 20}, where the growth is flat, linear-growing, linear-stick, zero, below-X or above-X"
+);
+
+/// Each of up to `until` workers gives at least this part of a single one
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Scaling {
+    /// The number of workers
+    #[schemars(range(min = 1, max = 1e12))]
+    pub until: f64,
+    /// 0.5 is a half of a single worker
+    #[schemars(range(max = 1000), extend("exclusiveMinimum" = 0))]
+    pub efficiency: f64,
+}
+
+/// So many connections must stay open without a failed one
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hold {
+    /// The number of connections
+    #[schemars(range(min = 1, max = 1e12))]
+    pub hold: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Dimension {
+    Data,
+    Workers,
+    Connections,
+}
+
+/// The reasons, by the name of the rule
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Reasons {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 500))]
+    pub slower: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 500))]
+    pub scaling: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 500))]
+    pub connections: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 500))]
+    pub errors_allowed: String,
+}
+
+/// What the suite expects in numbers that do not depend on the points of the chart
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Expectations in numbers")]
+#[serde(deny_unknown_fields)]
+pub struct TestRules {
+    /// By how many % a request may be slower than at the start, by the place on the X axis: {"1000000": 130}
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend(
+        "minProperties" = 1,
+        "maxProperties" = 20,
+        "propertyNames" = json!({"pattern": r"^([0-9]*[1-9][0-9]*(\.[0-9]*)?|[0-9]*\.[0-9]*[1-9][0-9]*)([eE][+-]?[0-9]{1,2})?$"}),
+        "additionalProperties" = json!({"type": "number", "minimum": 0, "maximum": 1_000_000})
+    ))]
+    pub slower: Option<BTreeMap<String, Number>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scaling: Option<Scaling>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connections: Option<Hold>,
+    /// In % of the requests
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0, max = 100))]
+    pub errors_allowed: Option<f64>,
+    /// What the X axis is about, if its unit does not tell it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimension: Option<Dimension>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub because: Option<Reasons>,
+}
+upload!(
+    TestRules,
+    "gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.rules.v0~",
+    EXPECTATION,
+    "{'slower': {'500000': 60, '1000000': 130}, 'scaling': {'until': 8, 'efficiency': 0.5}, 'connections': {'hold': 50000}, \
+     'errors_allowed': 0.01, 'dimension': 'workers', 'because': {'slower': 'the index gets deeper'}}, all of them are optional"
+);
+
+// Export ###
+
+/// metrics.native
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ExportedRun {
+    /// The name of the run
+    pub run: String,
+    /// Unix time
+    pub begin: i64,
+    /// Unix time
+    pub end: i64,
+}
+
+/// A log or another file
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ExportedFile {
+    /// In the zip file
+    pub path: String,
+    #[schemars(extend("enum" = ["client_logs", "server_logs", "files"]))]
+    pub part: String,
+    pub uuid: String,
+    pub filename: String,
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<String>")]
+    pub description: String,
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<String>")]
+    pub mime: String,
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<String>")]
+    pub kind: String,
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<bool>")]
+    pub inline: bool,
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<bool>")]
+    pub compression: bool,
+    #[serde(default)]
+    pub ttl_days: Option<i64>,
+    /// The uuids of the job, the tests and the nodes that have it
+    pub links: Vec<String>,
+}
+
+/// manifest.json of an exported job: what the file has
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Export of a job")]
+pub struct Manifest {
+    #[schemars(extend("const" = export::FORMAT))]
+    pub format: String,
+    /// An older server refuses a newer version
+    #[schemars(range(min = 1))]
+    pub version: i64,
+    /// The version of the server that has made it
+    #[serde(default)]
+    pub server: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String", extend("format" = "date-time"))]
+    pub exported: Option<String>,
+    /// The number of the job there
+    #[serde(default)]
+    pub job: i64,
+    #[serde(default)]
+    pub uuid: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    #[schemars(extend("items" = json!({"type": "string", "enum": export::PARTS})))]
+    pub parts: Vec<String>,
+    /// Is there output.jsonl?
+    #[serde(default)]
+    pub output: bool,
+    /// metrics.native. Null if there are none
+    #[serde(default)]
+    pub metrics: Option<ExportedRun>,
+    /// The files of the dashboards
+    #[serde(default)]
+    pub dashboards: Vec<String>,
+    /// The logs and the other files
+    #[serde(default)]
+    pub files: Vec<ExportedFile>,
+}
+upload!(
+    Manifest,
+    "gts.pt.perftracker.core.job_export.v0~",
+    None,
+    "{'format': 'perftracker-job', 'version': 1, 'parts': ['results'], 'files': []}"
+);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn j(value: Value) -> J {
+        J::from(&value)
+    }
+
+    /// What was stored can be read again, and says the same
+    #[track_caller]
+    fn same<T: Upload + PartialEq + std::fmt::Debug>(value: Value) -> T {
+        let ret: T = stored(&value).unwrap();
+        assert_eq!(serde_json::to_value(&ret).unwrap(), value);
+        assert_eq!(read::<T>("t", &j(value)).unwrap(), ret);
+        ret
+    }
+
+    /// From the database of 1.0.0-alpha.21, before these types
+    #[test]
+    fn stored_before() {
+        assert_eq!(same::<Profile>(json!({"name": "small", "about": ""})).name, "small");
+        let list = json!([
+            {"what": "CPU: client", "op": "<", "bound": 70, "unit": "%", "because": "", "guard": true, "value": 12, "verdict": "proved"},
+            {"what": "Disk: reads", "op": "<=", "bound": 500.5, "unit": "", "because": "the cache", "guard": false, "value": 700, "verdict": "disproved"},
+            {"what": "Locks", "op": "=", "bound": 0, "unit": "", "because": "", "guard": false, "value": null, "verdict": "not_measured"}
+        ]);
+        let verdicts: Vec<_> = list.as_array().unwrap().iter().map(|e| same::<LoadExpectation>(e.clone()).verdict).collect();
+        assert_eq!(verdicts, [Verdict::Proved, Verdict::Disproved, Verdict::NotMeasured]);
+        let rules: TestRules = same(json!({"slower": {"1000000": 130, "500000": 60.5}, "scaling": {"until": 8.0, "efficiency": 0.5},
+            "connections": {"hold": 50000.0}, "errors_allowed": 0.0, "dimension": "workers", "because": {"slower": "the index gets deeper"}}));
+        assert_eq!((rules.dimension, rules.slower.map(|s| s.len())), (Some(Dimension::Workers), Some(2)));
+    }
+
+    /// Somebody can change a row in the admin site. One wrong item does not hide the other ones
+    #[test]
+    fn stored_by_hand() {
+        let good = json!({"what": "a", "op": "<", "bound": 1});
+        let list = json!([good, {"what": "a"}, 5, null, good]);
+        assert_eq!(stored_list::<LoadExpectation>(Some(&list)).count(), 2);
+        assert_eq!(stored_list::<LoadExpectation>(Some(&json!({"a": 1}))).count(), 0);
+        assert_eq!(stored_list::<LoadExpectation>(None).count(), 0);
+        assert_eq!(stored::<TestRules>(&json!({"slower": 5})), None);
+    }
+
+    #[test]
+    fn numbers_stay_as_they_are() {
+        // A whole number does not get a point, and a number that no f64 can hold exactly is not changed
+        let big = 9_007_199_254_740_993_i64;
+        let load = read::<LoadExpectation>("t", &j(json!({"what": "a", "op": ">", "bound": 70, "value": big}))).unwrap();
+        assert_eq!((load.bound.to_string(), load.value.unwrap().to_string()), ("70".to_owned(), big.to_string()));
+        for wrong in [f64::NAN, f64::INFINITY] {
+            let inside = crate::obj! {"what" => "a", "op" => "<", "bound" => 1, "value" => wrong};
+            assert!(read::<LoadExpectation>("t", &inside).is_err(), "{wrong}");
+            let deep = crate::obj! {"scaling" => crate::obj! {"until" => wrong, "efficiency" => 1}};
+            assert!(read::<TestRules>("t", &deep).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn optional_fields() {
+        let short: Expected = read("t", &j(json!({"growth": "flat", "strict": null}))).unwrap();
+        assert_eq!(serde_json::to_value(&short).unwrap(), json!({"growth": "flat", "threshold": null}));
+        let full = json!({"growth": "below-5", "threshold": 1.5, "strict": true, "tolerance": 0.0, "limit": -1.0});
+        same::<Expected>(full);
+        assert_eq!(serde_json::to_value(TestRules::default()).unwrap(), json!({}));
+    }
+
+    /// The published values never change: uploads, stored rows and other programs have them
+    #[test]
+    fn published_words() {
+        let codes = |list: &[Word]| list.iter().map(|w| w.code).collect::<Vec<_>>().join(" ");
+        assert_eq!(codes(&Verdict::ALL.map(Verdict::word)), "disproved not_valid unsure proved not_measured no_expectation");
+        assert_eq!(codes(&Check::ALL.map(Check::word)), "client environment errors volume workers connections noise own");
+        assert_eq!(codes(&Measure::ALL.map(Measure::word)), "rate latency errors open_connections failed_connections");
+        assert_eq!(codes(&Decision::ALL.map(Decision::word)), "bug expected rerun");
+        for v in Verdict::ALL {
+            assert_eq!((Verdict::of(v.letter()), serde_json::to_value(v).unwrap()), (Some(v), json!(v.word().code)));
+        }
+        assert_eq!(Verdict::of('-'), None);
+        let all: Vec<_> = Measure::ALL.iter().flat_map(|m| m.names()).collect();
+        assert!(all.iter().all(|n| Measure::of(&n.to_uppercase()).is_some_and(|m| m.names().contains(n))));
+        for op in [Op::Less, Op::AtMost, Op::More, Op::AtLeast, Op::Equal] {
+            assert_eq!(serde_json::to_value(op).unwrap(), op.text());
+        }
+    }
+}

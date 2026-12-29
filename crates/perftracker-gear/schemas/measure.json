@@ -4,35 +4,36 @@
   "title": "Measure",
   "description": "What a chart shows. The name of a test ends with it: 'Create an order, latency'",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "id": {
-      "description": "The GTS identifier",
-      "type": "string"
+      "type": "string",
+      "description": "The GTS identifier"
     },
     "code": {
-      "description": "How the uploads and the API name it",
       "type": "string",
+      "description": "How the uploads and the API name it",
       "pattern": "^[a-z][a-z_]*$"
     },
     "title": {
-      "description": "How the pages name it",
-      "type": "string"
+      "type": "string",
+      "description": "How the pages name it"
     },
     "description": {
-      "description": "What it means",
-      "type": "string"
+      "type": "string",
+      "description": "What it means"
     },
     "names": {
-      "description": "The words in the names of the tests that mean it",
       "type": "array",
-      "minItems": 1,
       "items": {
         "type": "string"
-      }
+      },
+      "description": "The words in the names of the tests that mean it",
+      "minItems": 1
     },
     "less_better": {
-      "description": "Is a lower value better?",
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Is a lower value better?"
     }
   },
   "required": [
@@ -42,6 +43,5 @@
     "description",
     "names",
     "less_better"
-  ],
-  "additionalProperties": false
+  ]
 }

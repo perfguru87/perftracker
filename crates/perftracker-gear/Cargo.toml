@@ -36,6 +36,7 @@ form_urlencoded = { workspace = true }
 futures-util = { workspace = true }
 hmac = { workspace = true }
 http = { workspace = true }
+jsonschema = { workspace = true }
 ldap3 = { workspace = true }
 mime_guess = { workspace = true }
 minijinja = { workspace = true }
@@ -45,6 +46,7 @@ regex = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }
 rpassword = { workspace = true }
 rust_xlsxwriter = { workspace = true }
+schemars = { workspace = true }
 sea-orm = { workspace = true }
 sea-orm-migration = { workspace = true }
 secrecy = { workspace = true }
@@ -63,5 +65,3 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 zip = { workspace = true }
 
-[dev-dependencies]
-jsonschema = { workspace = true }

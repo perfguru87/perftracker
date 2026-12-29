@@ -15,6 +15,7 @@ use std::sync::Arc;
 use http::{HeaderName, Method, header};
 use serde_json::{Map, Value, json};
 
+use crate::contract::{Check, Decision};
 use crate::error::Res;
 use crate::routes::{self, Args};
 use crate::security;
@@ -417,7 +418,7 @@ fn tools() -> Vec<Value> {
             &["project_id", "title"],
             json!({
                 "project_id": id("project"), "title": search("What is wrong, in one line"), "description": search("The details"),
-                "kind": {"type": "string", "enum": KINDS, "description": "bug by default"},
+                "kind": {"type": "string", "enum": Decision::ALL, "description": "bug by default"},
                 "links": {"type": "array", "items": {"type": "string"}, "description": "Addresses in the issue trackers"},
                 "tests": {"type": "array", "description": "The results that it is about", "items": {
                     "type": "object", "properties": {"job": {"type": "integer"}, "group": {"type": "string"}, "tag": {"type": "string"}},
@@ -510,8 +511,6 @@ impl Input {
     }
 }
 
-const KINDS: &[&str] = &["bug", "expected", "rerun"];
-
 type Query<'a> = Vec<(&'a str, String)>;
 
 /// A page of a table, the newest rows are the first ones
@@ -592,8 +591,7 @@ impl Api<'_> {
     }
 }
 
-/// The checks of the verdicts and their answers, in the order and with the letters of `suites.rs`
-const CHECKS: [&str; 8] = ["Load client", "Test env", "Errors", "Volume scale", "Concurrency scale", "Connections", "Noise", "Own checks"];
+const CHECKS: [Check; 8] = Check::ALL;
 
 fn word(letter: char) -> &'static str {
     match letter {
@@ -607,13 +605,13 @@ fn word(letter: char) -> &'static str {
 }
 
 fn check_name(value: &Value) -> &'static str {
-    value.as_u64().and_then(|n| CHECKS.get(usize::try_from(n).ok()?).copied()).unwrap_or("")
+    value.as_u64().and_then(|n| CHECKS.get(usize::try_from(n).ok()?)).map_or("", |c| c.word().title)
 }
 
 /// `ppdpeeee` with the names of the checks
 fn answers(value: &Value) -> Value {
     let letters = value.as_str().unwrap_or("").chars();
-    CHECKS.iter().zip(letters).map(|(name, letter)| ((*name).to_owned(), word(letter).into())).collect::<Map<_, _>>().into()
+    CHECKS.iter().zip(letters).map(|(name, letter)| (name.word().title.to_owned(), word(letter).into())).collect::<Map<_, _>>().into()
 }
 
 fn letter(value: &Value) -> char {
@@ -1061,10 +1059,5 @@ mod tests {
             let e = is_ok(name, args).unwrap_err();
             assert!(e.contains(why), "{e}");
         }
-    }
-
-    #[test]
-    fn kinds_of_problems() {
-        assert!(KINDS.iter().eq(crate::problem::KINDS.iter().map(|(name, _)| name)));
     }
 }

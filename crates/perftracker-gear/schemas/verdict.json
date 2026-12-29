@@ -4,33 +4,34 @@
   "title": "Verdict",
   "description": "What a run says about an expectation, or about a check of a job",
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "id": {
-      "description": "The GTS identifier",
-      "type": "string"
+      "type": "string",
+      "description": "The GTS identifier"
     },
     "code": {
-      "description": "How the uploads and the API name it",
       "type": "string",
+      "description": "How the uploads and the API name it",
       "pattern": "^[a-z][a-z_]*$"
     },
     "title": {
-      "description": "How the pages name it",
-      "type": "string"
+      "type": "string",
+      "description": "How the pages name it"
     },
     "description": {
-      "description": "What it means",
-      "type": "string"
+      "type": "string",
+      "description": "What it means"
     },
     "letter": {
-      "description": "How the answers of the API name it: `answers` of a test has a letter for each check",
       "type": "string",
+      "description": "How the answers of the API name it: `answers` of a test has a letter for each check",
       "pattern": "^[a-z]$"
     },
     "rank": {
-      "description": "0 is the worst one. A group of tests has the worst verdict of its tests",
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "description": "0 is the worst one. A group of tests has the worst verdict of its tests"
     }
   },
   "required": [
@@ -40,6 +41,5 @@
     "description",
     "letter",
     "rank"
-  ],
-  "additionalProperties": false
+  ]
 }

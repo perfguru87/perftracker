@@ -8,28 +8,18 @@
 //! `noise` of a test: `{"quiet": true, "wait": 0.8, "after": "Create an order", "limit": {"cpu": 0.3, "disk": 6000000},
 //! "samples": [[0, 1.5, 40000000], [0.5, 0.1, 900000]]}`. A sample is the time in seconds since the test before has ended, the
 //! CPU cores and the bytes per second of the disk. `quiet` is null if it was not measured.
-use std::collections::BTreeMap;
-
 use serde_json::Value;
 
+use crate::contract::{self, Dimension, Reasons, TestRules, Upload};
 use crate::error::{Res, suspicious};
 use crate::obj;
 use crate::py::{self, Dict, J};
 
-const MAX_VOLUMES: usize = 20;
-const MAX_SLOWER: f64 = 1_000_000.0;
 const MAX_NUMBER: f64 = 1e12;
-const MAX_BECAUSE: usize = 500;
 const MAX_SAMPLES: usize = 200;
 const MAX_TAG: usize = 512;
 /// In % of the requests, if the suite does not say it
 pub const ERRORS_ALLOWED: f64 = 0.01;
-const NAMES: [&str; 6] = ["slower", "scaling", "connections", "errors_allowed", "dimension", "because"];
-const REASONS: [&str; 4] = ["slower", "scaling", "connections", "errors_allowed"];
-pub const DATA: &str = "data";
-pub const WORKERS: &str = "workers";
-pub const CONNECTIONS: &str = "connections";
-
 /// The rules of one test, from the database
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Rules {
@@ -40,33 +30,34 @@ pub struct Rules {
     /// So many connections must be open without a failed one
     pub hold: Option<f64>,
     pub errors_allowed: Option<f64>,
-    /// What the X axis is about, if its unit does not tell it
-    pub dimension: Option<String>,
-    because: BTreeMap<String, String>,
+    pub dimension: Option<Dimension>,
+    because: Reasons,
 }
 
 impl Rules {
     pub fn of(value: Option<&Value>) -> Self {
-        let Some(value) = value else { return Self::default() };
-        let number = |v: &Value| v.as_f64().filter(|n| n.is_finite());
-        let mut slower: Vec<(f64, f64)> = value["slower"]
-            .as_object()
-            .map(|o| o.iter().filter_map(|(at, percent)| Some((at.parse().ok()?, number(percent)?))).collect())
-            .unwrap_or_default();
+        let Some(rules) = value.and_then(contract::stored::<TestRules>) else { return Self::default() };
+        let places = rules.slower.into_iter().flatten();
+        let mut slower: Vec<(f64, f64)> = places.filter_map(|(at, percent)| Some((at.parse().ok()?, percent.as_f64()?))).collect();
         slower.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let scaling = &value["scaling"];
-        let because = value["because"].as_object().into_iter().flatten();
         Rules {
             slower,
-            scaling: number(&scaling["until"]).zip(number(&scaling["efficiency"])),
-            hold: number(&value["connections"]["hold"]),
-            errors_allowed: number(&value["errors_allowed"]),
-            dimension: value["dimension"].as_str().map(str::to_owned),
-            because: because.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect(),
+            scaling: rules.scaling.map(|s| (s.until, s.efficiency)),
+            hold: rules.connections.map(|c| c.hold),
+            errors_allowed: rules.errors_allowed,
+            dimension: rules.dimension,
+            because: rules.because.unwrap_or_default(),
         }
     }
     pub fn because(&self, name: &str) -> String {
-        self.because.get(name).cloned().unwrap_or_default()
+        let because = &self.because;
+        match name {
+            "slower" => because.slower.clone(),
+            "scaling" => because.scaling.clone(),
+            "connections" => because.connections.clone(),
+            "errors_allowed" => because.errors_allowed.clone(),
+            _ => String::new(),
+        }
     }
     /// How many times better than one worker so many of them must be
     pub fn gain(&self, workers: f64) -> Option<f64> {
@@ -96,72 +87,13 @@ fn dict<'a>(tag: &str, name: &str, value: &'a J) -> Res<&'a Dict> {
     }
 }
 
-fn rule(tag: &str, name: &str, value: &J) -> Res<J> {
-    Ok(match name {
-        "slower" => {
-            let data = dict(tag, name, value)?;
-            let is_place = |k: &str| k.parse::<f64>().is_ok_and(|n| n.is_finite() && n > 0.0);
-            if data.0.is_empty()
-                || data.0.len() > MAX_VOLUMES
-                || !data.0.iter().all(|(k, v)| is_place(k) && number(v, 0.0, MAX_SLOWER).is_some())
-            {
-                return suspicious(format!(
-                    "{tag}: 'slower' must be like {{'500000': 60, '1000000': 130}}: a place on the X axis, and by how many percents a \
-                     request may be slower there than at the start"
-                ));
-            }
-            value.clone()
-        }
-        "scaling" => {
-            let data = dict(tag, name, value)?;
-            only(tag, name, data, &["until", "efficiency"])?;
-            let until = number(value.get("until"), 1.0, MAX_NUMBER);
-            let Some((until, efficiency)) = until.zip(number(value.get("efficiency"), 0.0, 1000.0).filter(|e| *e > 0.0)) else {
-                return suspicious(format!(
-                    "{tag}: 'scaling' must be like {{'until': 8, 'efficiency': 0.5}}: each of up to 8 workers gives a half of a single one"
-                ));
-            };
-            obj! {"until" => until, "efficiency" => efficiency}
-        }
-        "connections" => {
-            let data = dict(tag, name, value)?;
-            only(tag, name, data, &["hold"])?;
-            let Some(hold) = number(value.get("hold"), 1.0, MAX_NUMBER) else {
-                return suspicious(format!("{tag}: 'connections' must be like {{'hold': 50000}}: so many connections must stay open"));
-            };
-            obj! {"hold" => hold}
-        }
-        "errors_allowed" => match number(value, 0.0, 100.0) {
-            Some(percent) => percent.into(),
-            None => return suspicious(format!("{tag}: 'errors_allowed' must be a number of percents from 0 to 100")),
-        },
-        "dimension" => match value.as_str().filter(|d| [DATA, WORKERS, CONNECTIONS].contains(d)) {
-            Some(dimension) => dimension.into(),
-            None => return suspicious(format!("{tag}: 'dimension' must be one of: {DATA}, {WORKERS}, {CONNECTIONS}")),
-        },
-        _ => {
-            let data = dict(tag, name, value)?;
-            only(tag, name, data, &REASONS)?;
-            if !data.0.iter().all(|(_, v)| v.as_str().is_some_and(|t| t.chars().count() <= MAX_BECAUSE)) {
-                return suspicious(format!("{tag}: 'because' must have texts of {MAX_BECAUSE} characters or less"));
-            }
-            value.clone()
-        }
-    })
-}
-
 /// The checked `rules` of a test. None if there are no rules
 pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<J>> {
-    let data = match value {
+    let rules: TestRules = match value {
         None | Some(J::Null) => return Ok(None),
-        Some(value) => dict(tag, "rules", value)?,
+        Some(value) => contract::read(&format!("{tag}: 'rules'"), value)?,
     };
-    only(tag, "rules", data, &NAMES)?;
-    let mut ret = Dict::default();
-    for (name, value) in data.0.iter().filter(|(_, v)| !v.is_null()) {
-        ret.set(name, rule(tag, name, value)?);
-    }
-    Ok((!ret.0.is_empty()).then_some(J::Dict(ret)))
+    Ok((rules != TestRules::default()).then(|| rules.json()))
 }
 
 /// The checked `noise` of a test
