@@ -854,6 +854,8 @@ details > summary {cursor: pointer}
 .chs button.v {border: 0; cursor: pointer} .chs button.v:hover {filter: brightness(.95)}
 /* the summary of a job: a row for each test, its answers in columns with a filter at the top, and the opened row */
 .srb {gap: 8px 14px; margin: 0 0 10px}
+.srb .ic {display: grid; place-items: center; padding: 4px}
+.srb .ic[aria-expanded=true] {background: var(--sel); color: var(--ac)}
 .srw {overflow-x: auto; container-type: inline-size}
 .srt > thead tr:first-child th {padding-bottom: 4px; border-bottom: 0}
 .srt > thead tr + tr th {padding-top: 0; padding-bottom: 8px}

@@ -1535,6 +1535,9 @@ function chartPart(r, g, on, f) {
    ${loadCard(g, on, f)}`;
 }
 const bigBtn = (g, k) => `<button class="ic" data-a="full" data-x="${g.id}.${k}" aria-label="Enlarge the chart" title="Enlarge the chart">${FULL}</button>`;
+const PANEL = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M9.5 2.5v11M11.3 5.5h1.4M11.3 8h1.4"/></svg>';
+// The sidebar with all results of the test, the same one that a click on a point opens
+const detBtn = g => { const on = S.open && S.g === g.id, t = `${on ? 'Hide' : 'Show'} the details of the test`; return `<button class="ic" data-a="rdet" data-x="${g.id}" data-k="rdet" aria-expanded="${on}" aria-label="${t}" title="${t}">${PANEL}</button>`; };
 // What was measured during the tests, or between them: a small chart with the bound. The points are [name at the X axis, value, id of a test, failed]
 function proofs(f) {
   if (f.load && (f.load.points || []).length) return [{title: f.load.what, unit: f.load.unit, bound: f.load.bound, op: f.load.op, points: f.load.points, tag: f.tag}];
@@ -1573,7 +1576,7 @@ function openedRow(r) {
   const sub = (i, n1, cells) => `<tr class="why${i === n ? ' on open' : ''}" data-k="why${n1}${i}">${cells}</tr>`, fold = html => `<div class="more"><div>${html}</div></div>`;
   const line = ([q, i], no) => { const chart1 = proofPart(q, r.title); return `<tr class="${i === n ? 'on' : ''}" data-k="fact${i}" data-r="fact" data-x="${i}"><td class="mu">${no + 1}</td><td><button class="nm" data-a="fact" data-x="${i}" aria-expanded="${i === n}">${CHECKS[q.check][0]}</button></td><td class="wrap">${esc(vnum(q.what))}</td><td class="wrap">${esc(vnum(q.real))}</td><td>${vbadge(q.answer, q.check)}</td></tr>${sub(i, 't', `<td></td><td></td><td colspan="3" class="wrap mu sm">${fold(`<div class="srm1"><div>${more(q)}</div>${btn('rcode', i, 'View code', 'lnk')}</div>`)}</td>`)}${chart1 ? sub(i, 'c', `<td colspan="5">${fold(chart1)}</td>`) : ''}`; };
   return `<div class="srd"><div class="srh"><div><h3>${esc(r.title)}</h3>${g ? `<div class="mu srm">${icon(g)}${metric(g)}</div>` : ''}</div>${p ? `<span class="bar">${vdecision(p)}${Object.keys(KIND).map(k => btn('sdec', `${k}.${f1.check}`, KIND[k], 'b sml')).join('')}</span>` : ''}</div>
-   ${g ? `<div class="bar srb">${gs.length > 1 ? `<span class="seg" role="group" aria-label="What to show">${gs.map((q, x) => btn('mc', x, esc(measureOf(r, q)), 'b sml', q === g)).join('')}</span>` : ''}${many ? `<span class="seg" role="group" aria-label="Lines on the chart">${btn('split', '', `Merge ${by}`, 'b sml', !S.split)}${btn('split', '1', `Split ${by}`, 'b sml', S.split)}</span>` : ''}<span class="sp bar">${zoomOf(g) ? btn('zx', g.id, 'Reset zoom', 'lnk') : ''}${bigBtn(g, many ? 'all' : 0)}</span></div>` : ''}
+   ${g ? `<div class="bar srb">${gs.length > 1 ? `<span class="seg" role="group" aria-label="What to show">${gs.map((q, x) => btn('mc', x, esc(measureOf(r, q)), 'b sml', q === g)).join('')}</span>` : ''}${many ? `<span class="seg" role="group" aria-label="Lines on the chart">${btn('split', '', `Merge ${by}`, 'b sml', !S.split)}${btn('split', '1', `Split ${by}`, 'b sml', S.split)}</span>` : ''}<span class="sp bar">${zoomOf(g) ? btn('zx', g.id, 'Reset zoom', 'lnk') : ''}${bigBtn(g, many ? 'all' : 0)}${detBtn(g)}</span></div>` : ''}
    <div class="pn srq"><div class="srq1">${g ? chartPart(r, g, on, f) : '<p class="mu">The charts of this test are not on the page</p>'}</div>
     <div class="srq2"><h3>Expectations: ${num(ok)} of ${num(r.facts.length)} are OK</h3>${order.length ? `<div class="tw"><table class="srx sm"><thead><tr><th>#</th><th>Category</th><th>Expectation</th><th>Real data</th><th>Status</th></tr></thead><tbody>${order.map(line).join('')}</tbody></table></div>` : ''}
     ${none.length ? `<p class="mu sm srn">Not checked: ${none.map(([t, i]) => `<span${hint(NOANSWER[i])}>${t}</span>`).join(', ')}</p>` : ''}</div></div></div>`;
@@ -2271,6 +2274,7 @@ const ACT = {
   // results
   view: x => { S.view = x; S.lp = ''; memory.set('cview', x); render(); },   // the other comparisons open with it too
   l1: x => { const [g, k] = x.split('.').map(Number); if (S.g !== g || S.k !== k) { if (B.page === 'job') openG(g, k); else { S.g = g; S.k = k; } S.d = false; } S.k = k; S.open = true; render(true); },
+  rdet: x => { if (S.open && S.g === +x) return ACT.l1x(); if (S.g !== +x) openG(+x); S.open = true; S.d = false; render(); },   // the button in an opened row of the summary
   l1x: () => { S.open = false; S.d = false; render(); },
   det: x => { [S.q, S.g, S.k, S.i] = x.split('.').map(Number); S.d = true; if (B.page === 'job') S.open = true; render(); },
   dclose: () => { S.d = false; S.jt = false; S.cur = false; render(); },
