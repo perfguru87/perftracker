@@ -24,7 +24,7 @@ fn results() {
     let cells = &group["flavours"][1]["cells"];
     eq!([&cells[0][0][1], &cells[1][0][1], &cells[1][0][3]], [80, 160, 2]);
     for query in ["", "?jobs=", "?jobs=999"] {
-        eq!(t.json(&format!("/results/{query}")), {"jobs": [], "groups": []});
+        eq!(t.json(&format!("/results/{query}")), {"jobs": [], "groups": [], "profiles": null});
     }
     for query in ["", "?tests=", "?tests=999"] {
         eq!(t.json(&format!("/history/{query}")), {"jobs": [], "tags": {}});

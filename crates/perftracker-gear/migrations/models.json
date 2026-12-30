@@ -1857,6 +1857,16 @@
     "readonly": true
    },
    {
+    "name": "deployment",
+    "column": "deployment",
+    "type": "JSONField",
+    "verbose": "deployment",
+    "help": "How the tested product is laid out: {'name': 'single-node', 'components': [{'role': 'database', 'name': 'PostgreSQL', 'mode': 'single', 'instances': 1}]}",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
     "name": "volume",
     "column": "volume",
     "type": "JSONField",
@@ -2946,6 +2956,115 @@
     "readonly": false
    }
   ]
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "jobconfigmodel",
+  "object": "JobConfigModel",
+  "table": "perftracker_jobconfigmodel",
+  "verbose": "job config model",
+  "verbose_plural": "job config models",
+  "unique_together": [
+   [
+    "job",
+    "component",
+    "name"
+   ]
+  ],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "job",
+    "column": "job_id",
+    "type": "ForeignKey",
+    "verbose": "job",
+    "to": "perftracker.jobmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "component",
+    "column": "component",
+    "type": "CharField",
+    "verbose": "component",
+    "help": "The role of the component in the deployment: database",
+    "max_length": 64
+   },
+   {
+    "name": "name",
+    "column": "name",
+    "type": "CharField",
+    "verbose": "name",
+    "help": "PostgreSQL settings, server.yaml",
+    "max_length": 128
+   },
+   {
+    "name": "source",
+    "column": "source",
+    "type": "CharField",
+    "verbose": "source",
+    "help": "How the suite has read it: pg_settings, docker inspect, a file",
+    "blank": true,
+    "max_length": 256
+   },
+   {
+    "name": "node",
+    "column": "node",
+    "type": "UUIDField",
+    "verbose": "node",
+    "help": "The node of the environment that it was read from",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "file",
+    "column": "file",
+    "type": "UUIDField",
+    "verbose": "file",
+    "help": "The artifact with the whole file",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "fingerprint",
+    "column": "fingerprint",
+    "type": "CharField",
+    "verbose": "fingerprint",
+    "help": "SHA-256 of the names, values and units: the same settings have the same one",
+    "max_length": 64
+   },
+   {
+    "name": "total",
+    "column": "total",
+    "type": "IntegerField",
+    "verbose": "total",
+    "help": "The number of the settings"
+   },
+   {
+    "name": "changed",
+    "column": "changed",
+    "type": "IntegerField",
+    "verbose": "changed",
+    "help": "The settings that are known to be not the defaults of the software"
+   },
+   {
+    "name": "settings",
+    "column": "settings",
+    "type": "JSONField",
+    "verbose": "settings",
+    "help": "[{'name': 'shared_buffers', 'value': '16384', 'unit': '8kB', 'default': false}]",
+    "blank": true,
+    "default": "@list"
+   }
+  ],
+  "many": []
  },
  {
   "app": "perftracker",

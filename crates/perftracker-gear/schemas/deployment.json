@@ -1,0 +1,156 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.deployment.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Deployment",
+  "description": "How the tested product is laid out: its parts, how many of each run, and where",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "'single-node', '3 servers and a database cluster'. The runs with different deployments are not compared",
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "about": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 512,
+      "default": ""
+    },
+    "components": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "description": "A part of the tested product, or the load client",
+        "type": "object",
+        "properties": {
+          "role": {
+            "description": "What it does: 'server', 'database', 'cache', 'balancer', 'client'. A deployment has each role once",
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
+          "name": {
+            "description": "The software: 'PostgreSQL'",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "default": ""
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128,
+            "default": ""
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "description": "How the instances of a component work together",
+                "oneOf": [
+                  {
+                    "description": "One instance",
+                    "type": "string",
+                    "const": "single"
+                  },
+                  {
+                    "description": "Equal instances that do not know each other, behind a balancer",
+                    "type": "string",
+                    "const": "replicated"
+                  },
+                  {
+                    "description": "One instance takes the writes, the others copy it and can answer reads",
+                    "type": "string",
+                    "const": "primary_replica"
+                  },
+                  {
+                    "description": "The instances agree with each other, and each of them takes writes",
+                    "type": "string",
+                    "const": "cluster"
+                  },
+                  {
+                    "description": "Each instance, or each group of them, has a part of the data",
+                    "type": "string",
+                    "const": "sharded"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "single"
+          },
+          "instances": {
+            "description": "How many instances run, with the replicas and the shards",
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 1,
+            "maximum": 100000,
+            "default": 1
+          },
+          "managed": {
+            "description": "Somebody else runs it, a service of a cloud for example. The suite does not know its limits and its configuration",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": false
+          },
+          "nodes": {
+            "description": "The uuids of the nodes of the environment that it runs on",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+            },
+            "maxItems": 256,
+            "default": []
+          },
+          "uses": {
+            "description": "The roles that it sends its requests to",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "maxItems": 64,
+            "default": []
+          },
+          "about": {
+            "description": "More about it in words: 'synchronous replication, 2 availability zones'",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512,
+            "default": ""
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "maxItems": 64,
+      "default": []
+    }
+  },
+  "required": [
+    "name"
+  ]
+}

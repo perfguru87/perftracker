@@ -608,3 +608,31 @@ fn short_and_long_manifests() {
     let odd = [merge(file.clone(), json!({"kind": "virus"})), merge(file, json!({"uuid": "x"}))];
     eq!(count(merge(parts, json!({"files": odd}))), 0);
 }
+
+/// The deployment and the configurations are a part of what a job says, so they are in the file
+#[test]
+fn the_deployment_and_the_configurations_move_too() {
+    let (a, b) = (T::new(), T::new());
+    let node = uuid();
+    let deployment = json!({"name": "database with replicas", "about": "one zone", "components": [
+        {"role": "server", "name": "Shop", "uses": ["database"]},
+        {"role": "database", "name": "PostgreSQL", "version": "16.4", "mode": "primary_replica", "instances": 3, "nodes": [node]},
+    ]});
+    let settings = json!([{"name": "shared_buffers", "value": "32768", "unit": "8kB", "default": false, "origin": "configuration file"},
+                          {"name": "fsync", "value": "on", "default": true}]);
+    let job = a.job(json!({
+        "env_nodes": [{"name": "lab-1", "uuid": node, "node_type": "Host"}], "deployment": deployment,
+        "configs": [{"component": "database", "name": "PostgreSQL settings", "source": "pg_settings", "node": node, "settings": settings}],
+    }));
+    let done = import(&b, &export(&a, job, json!({})), json!({}));
+    eq!(done["state"], "done");
+    let id = done["job"].as_i64().unwrap();
+    let (was, now) = (a.json(&format!("/job/{job}")), b.json(&format!("/job/{id}")));
+    eq!(now["deployment"], was["deployment"]);
+    eq!(now["deployment"]["components"][1]["instances"], 3);
+    eq!(
+        pick(&now["configs"][0], "component name fingerprint total changed"),
+        pick(&was["configs"][0], "component name fingerprint total changed")
+    );
+    eq!(each(&b.json(&format!("/job/{id}/configs/"))[0]["settings"], "name"), ["shared_buffers", "fsync"]);
+}

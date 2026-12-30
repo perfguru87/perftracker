@@ -244,6 +244,7 @@ fn job_info(app: &App, job: &job::Model, env: &[env_node::Model]) -> J {
         "env" => env.iter().map(|e| host_name(app, e)).collect::<Vec<_>>(),
         "params" => env.iter().filter_map(|e| e.params.as_deref()).filter(|p| !p.is_empty()).map(J::from).collect::<Vec<_>>(),
         "env_profile" => jobs::env_profile(job, env), "cmdline" => text(&job.cmdline),
+        "deployment" => crate::profiles::deployment_name(job.deployment.as_ref()),
     }
 }
 
@@ -556,7 +557,9 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, jobs: &[job::Model], cmp:
     });
     let info = info.collect();
     let info = crate::server_log::add_log_errors(app, q, jobs, info).await?;
-    Ok(obj! {"jobs" => J::List(info), "groups" => groups})
+    // One job has nothing to differ from
+    let profiles = if jobs.len() > 1 { crate::profiles::compare(app, q, jobs).await? } else { J::Null };
+    Ok(obj! {"jobs" => J::List(info), "groups" => groups, "profiles" => profiles})
 }
 
 /// The scores of the tests with the same tags as these ones, in the latest jobs of the same suite and in the given jobs

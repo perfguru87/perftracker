@@ -9,7 +9,7 @@ fn ask(web: &Web, method: &str, params: Value) -> Value {
 }
 
 /// What a tool answers, or the text of its error
-fn call(web: &Web, tool: &str, args: Value) -> Result<Value, String> {
+pub fn call(web: &Web, tool: &str, args: Value) -> Result<Value, String> {
     let result = ask(web, "tools/call", json!({"name": tool, "arguments": args}))["result"].clone();
     let text = result["content"][0]["text"].as_str().unwrap().to_owned();
     if result["isError"] == true { Err(text) } else { Ok(serde_json::from_str(&text).unwrap()) }

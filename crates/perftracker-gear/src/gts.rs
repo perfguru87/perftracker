@@ -20,7 +20,8 @@ use toolkit::gts_publication::GtsPublicationInputs;
 use types_registry_sdk::GtsId;
 
 use crate::contract::{
-    self, CheckType, Contract, DecisionType, Expectation, Expected, LoadExpectation, Manifest, MeasureType, Profile, TestRules, VerdictType,
+    self, CheckType, Config, Contract, DecisionType, Deployment, Expectation, Expected, LoadExpectation, Manifest, MeasureType, Profile,
+    TestRules, VerdictType,
 };
 use crate::job_upload::{JobUpload, TestUpload};
 use crate::obj;
@@ -32,7 +33,9 @@ pub const URI: &str = "gts://";
 fn generated() -> Vec<(&'static str, Value)> {
     vec![
         ("check", schema_of::<CheckType>()),
+        ("config", schema_of::<Config>()),
         ("decision", schema_of::<DecisionType>()),
+        ("deployment", schema_of::<Deployment>()),
         ("expectation", schema_of::<Expectation>()),
         ("expectation_growth", schema_of::<Expected>()),
         ("expectation_load", schema_of::<LoadExpectation>()),
@@ -222,7 +225,7 @@ mod tests {
 
     #[test]
     fn documents() {
-        assert_eq!(DOCUMENTS.len(), 12 + 6 + 8 + 5 + 3);
+        assert_eq!(DOCUMENTS.len(), 14 + 6 + 8 + 5 + 3);
         for (id, document) in DOCUMENTS.iter() {
             assert!(GtsId::try_new(id).is_ok(), "{id}");
             if is_type(id) {

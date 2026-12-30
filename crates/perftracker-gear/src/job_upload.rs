@@ -9,7 +9,9 @@ use std::collections::BTreeSet;
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 
-use crate::contract::{self, Contract, Expected, Link, LoadExpectation, Noise, PlannedTest, Profile, Speedup, Style, TestRules, Volume};
+use crate::contract::{
+    self, Config, Contract, Deployment, Expected, Link, LoadExpectation, Noise, PlannedTest, Profile, Speedup, Style, TestRules, Volume,
+};
 use crate::dbtypes::Uuid;
 use crate::drf::Validator;
 use crate::error::{Error, Res, suspicious};
@@ -159,6 +161,37 @@ pub fn volume(value: Option<&J>) -> Res<Option<Volume>> {
     };
     ret.at = Some(py::time_iso(&at, 'T'));
     Ok(Some(ret))
+}
+
+fn deployment(j: &PtJson, key: &str) -> Res<Option<Deployment>> {
+    if !j.data.get(key).is_some_and(J::is_true) {
+        return Ok(None);
+    }
+    let found: Option<Deployment> = part(j, key)?;
+    match found.as_ref().and_then(Deployment::problem) {
+        Some(problem) => suspicious(format!("job json: 'deployment': {problem}")),
+        None => Ok(found),
+    }
+}
+
+fn configs(j: &PtJson, key: &str) -> Res<Vec<Config>> {
+    let Some(given) = j.data.get(key).filter(|c| c.is_true()) else { return Ok(vec![]) };
+    let Some(given) = given.as_list() else { return suspicious("job json: 'configs' must be a list") };
+    if given.len() > contract::MAX_CONFIGS {
+        return suspicious(format!("job json: 'configs' has more than {} configurations", contract::MAX_CONFIGS));
+    }
+    let found: Vec<Config> = given.iter().map(|c| contract::read("job json: 'configs'", c)).collect::<Res<_>>()?;
+    let mut names = BTreeSet::new();
+    for config in &found {
+        if !names.insert((&config.component, &config.name)) {
+            return suspicious(format!("job json: 'configs': '{}' of '{}' is there twice", config.name, config.component));
+        }
+        let mut settings = BTreeSet::new();
+        if let Some(twice) = config.settings.iter().find(|s| !settings.insert(&s.name)) {
+            return suspicious(format!("job json: 'configs': '{}' of '{}' has '{}' twice", config.name, config.component, twice.name));
+        }
+    }
+    Ok(found)
 }
 
 fn planned_tests(j: &PtJson, key: &str) -> Res<Vec<PlannedTest>> {
@@ -550,6 +583,11 @@ fields! {
         links: J = links,
         #[schemars(with = "Option<Link<Profile>>")]
         env_profile: Option<Option<Profile>> = given(|j: &PtJson, key: &str| if j.data.get(key).is_some_and(J::is_true) { part(j, key) } else { Ok(None) }),
+        #[schemars(with = "Option<Link<Deployment>>")]
+        deployment: Option<Option<Deployment>> = given(deployment),
+        /// The settings of the components. A list replaces all configurations that the job has
+        #[schemars(with = "Option<Vec<Link<Config>>>", length(max = contract::MAX_CONFIGS))]
+        configs: Option<Vec<Config>> = given(configs),
         /// The charts of the environment on the page of the job
         #[schemars(with = "Option<Vec<EnvChart>>")]
         env_charts: Option<Option<Vec<EnvChart>>> = given(env_charts),

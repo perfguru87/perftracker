@@ -134,6 +134,27 @@
         }
       ]
     },
+    "deployment": {
+      "anyOf": [
+        {
+          "$ref": "gts://gts.pt.perftracker.core.deployment.v0~"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "configs": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "gts://gts.pt.perftracker.core.config.v0~"
+      },
+      "description": "The settings of the components. A list replaces all configurations that the job has",
+      "maxItems": 64
+    },
     "env_charts": {
       "type": [
         "array",

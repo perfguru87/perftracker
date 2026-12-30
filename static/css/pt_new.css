@@ -203,6 +203,26 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .envc[data-r] {cursor: pointer}
 .envc[data-r]:hover {border-color: var(--lk)}
 .envc h3 {font-size: 14px}
+/* The deployment and the configurations of a job, and what differs between the jobs in their profiles */
+.depc .pfsum {min-width: 0; overflow-wrap: anywhere}
+.depm {cursor: auto; margin-top: 10px; display: grid; gap: 12px}
+.depm p {margin: 0}
+.pft {width: 100%; font-variant-numeric: tabular-nums}
+.pft th, .pft td {text-align: left; padding: 5px 14px 5px 0; vertical-align: top; overflow-wrap: anywhere; font-weight: 400; min-width: 96px}
+.pft thead th {color: var(--mu); font-size: 12.5px; font-weight: 600; white-space: nowrap}
+.pft tbody th {font-weight: 600; min-width: 110px}
+.pft tr.f > * {border-top: 1px solid var(--ln)}
+.pft .num {text-align: right}
+.pfd {display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ln)}
+.pfb .pfd {border-top: 0; padding-top: 0; margin-top: 6px}
+.pfb {margin: 0 0 14px}
+.pfs > .bar {gap: 6px 12px}
+.pfs .tg, .pfn {min-width: 132px; text-align: left; display: inline-block}
+.pfn {font-weight: 600; padding-left: 20px}
+.pfs.open > .bar .tg::before {transform: translateY(-2px) rotate(45deg)}
+.pfs .tw {margin: 6px 0 8px 20px}
+.cfgt {max-height: 60vh; overflow: auto}
+.cfgt thead th {position: sticky; top: 0; background: var(--pn)}
 .envc .links {gap: 14px}
 .envc .big {font-size: 19px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3}
 .envc small {font-size: 13px; color: var(--mu)}
@@ -415,6 +435,7 @@ pre.out {font: 12px/1.5 var(--mono); scroll-margin-bottom: 12px; background: #1d
 .cj0 .tg {flex: none; line-height: 26px}
 .cj:hover {border-color: var(--lk)}
 .cj.open .tg::before {transform: translateY(-2px) rotate(45deg)}
+.cj.open .pfs:not(.open) .tg::before {transform: rotate(-45deg)}
 .cxs {display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0}
 .cx a {display: flex; gap: 5px; min-width: 0; white-space: nowrap}
 .cx .cxt {overflow: hidden; text-overflow: ellipsis; color: var(--ink)}

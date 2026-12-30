@@ -259,8 +259,8 @@ fn tools() -> Vec<Value> {
         tool(
             "get_job",
             "Get a job",
-            "One job: its status and progress, versions, command line, links, log files and the environment \
-             where it ran. The results are in get_results.",
+            "One job: its status and progress, versions, command line, links, log files, the environment \
+             where it ran, the deployment of the product and the list of its configurations. The results are in get_results.",
             None,
             &["job_id"],
             job.clone(),
@@ -269,7 +269,8 @@ fn tools() -> Vec<Value> {
             "get_results",
             "Get or compare results",
             "The scores of the tests of a job, or of several jobs side by side. The first job is the baseline: change_percent is \
-             the difference from it, and 'worse' tells if it is in the wrong direction.",
+             the difference from it, and 'worse' tells if it is in the wrong direction. With several jobs, 'differences' tells what was \
+             not the same in their environment, deployment and configuration: it can be the reason of other scores.",
             None,
             &["job_ids"],
             json!({
@@ -547,6 +548,7 @@ fn job_row(job: &Value) -> Value {
     ret.extend(pick(status, &["percent", "message"]));
     ret.extend(pick(&job["project"], &["name"]).remove("name").map(|name| ("project".into(), name)));
     ret.extend(pick(&job["env_profile"], &["name"]).remove("name").map(|name| ("env_profile".into(), name)));
+    ret.extend(pick(&job["deployment"], &["name"]).remove("name").map(|name| ("deployment".into(), name)));
     if let Some(seconds) = job.get("duration") {
         ret.insert("duration_sec".into(), seconds.clone());
     }
@@ -795,6 +797,16 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
                 ret.insert("links".into(), parsed(&found["links"]));
                 let files = list(&found["artifacts"]).iter().map(|a| Value::Object(pick(a, &["uuid", "filename", "description", "size"])));
                 ret.insert("files".into(), files.collect());
+                // How the product was laid out, and which settings its parts had. The settings themselves are in the REST API
+                if found["deployment"].is_object() {
+                    ret.insert("deployment".into(), found["deployment"].clone());
+                }
+                let names = ["id", "component", "name", "source", "total", "changed", "knows_defaults"];
+                let configs: Vec<_> = list(&found["configs"]).iter().map(|c| Value::Object(pick(c, &names))).collect();
+                if !configs.is_empty() {
+                    ret.insert("configurations".into(), configs.into());
+                    ret.insert("configurations_api".into(), format!("/api/v1.0/0/job/{job}/configs/").into());
+                }
             }
             ret
         }
@@ -1026,7 +1038,36 @@ fn results(found: &Value, ids: &[i64], input: &Input) -> Value {
     let rows: Vec<_> = rows.into_iter().skip(at("offset", 0)).take(at("limit", 100)).collect();
     let names = ["id", "title", "suite_name", "suite_ver", "product_name", "product_ver", "end"];
     let jobs: Vec<_> = order.iter().map(|n| Value::Object(pick(&found["jobs"][*n], &names))).collect();
-    json!({"jobs": jobs, "total": total, "tests": rows})
+    let mut ret = json!({"jobs": jobs, "total": total, "tests": rows});
+    if found["profiles"].is_object() {
+        ret["differences"] = differences(found);
+    }
+    ret
+}
+
+/// What differs in how the jobs ran: the environment, the deployment and the configuration. The API has a value for each job in
+/// its own order, and here each value is at the number of its job
+fn differences(found: &Value) -> Value {
+    let ids: Vec<String> = list(&found["jobs"]).iter().map(|j| j["id"].to_string()).collect();
+    let mut ret = serde_json::Map::new();
+    for (name, part) in found["profiles"].as_object().into_iter().flatten() {
+        let silent: Vec<_> =
+            list(&part["known"]).iter().zip(list(&found["jobs"])).filter(|(known, _)| **known != true).map(|(_, j)| &j["id"]).collect();
+        let rows: Vec<_> = list(&part["rows"])
+            .iter()
+            .map(|row| {
+                let unknown = |n: usize| list(&row["unknown"]).iter().any(|u| u.as_u64() == Some(n as u64));
+                let values: serde_json::Map<String, Value> = ids
+                    .iter()
+                    .enumerate()
+                    .map(|(n, id)| (id.clone(), if unknown(n) { "not known".into() } else { row["values"][n].clone() }))
+                    .collect();
+                json!({"what": row["what"], "field": row["field"], "values": values})
+            })
+            .collect();
+        ret.insert(name.clone(), json!({"jobs_that_do_not_describe_it": silent, "differences": rows, "more": part["more"]}));
+    }
+    ret.into()
 }
 
 #[cfg(test)]

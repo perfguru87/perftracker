@@ -330,6 +330,187 @@ pub struct Profile {
 }
 upload!(Profile, "gts.pt.perftracker.core.profile.v0~", None, "{'name': 'small', 'about': '2 vCPU and 8 GB'}");
 
+/// How the instances of a component work together
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    /// One instance
+    #[default]
+    Single,
+    /// Equal instances that do not know each other, behind a balancer
+    Replicated,
+    /// One instance takes the writes, the others copy it and can answer reads
+    PrimaryReplica,
+    /// The instances agree with each other, and each of them takes writes
+    Cluster,
+    /// Each instance, or each group of them, has a part of the data
+    Sharded,
+}
+
+impl Mode {
+    pub const fn title(self) -> &'static str {
+        match self {
+            Mode::Single => "single",
+            Mode::Replicated => "replicated",
+            Mode::PrimaryReplica => "primary and replicas",
+            Mode::Cluster => "cluster",
+            Mode::Sharded => "sharded",
+        }
+    }
+}
+
+fn one() -> u32 {
+    1
+}
+
+const UUID: &str = "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$";
+
+/// A part of the tested product, or the load client
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Component {
+    /// What it does: 'server', 'database', 'cache', 'balancer', 'client'. A deployment has each role once
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 64), regex(pattern = r"\S"))]
+    pub role: String,
+    /// The software: 'PostgreSQL'
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 128))]
+    pub name: String,
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 128))]
+    pub version: String,
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Mode>")]
+    pub mode: Mode,
+    /// How many instances run, with the replicas and the shards
+    #[serde(default = "one")]
+    #[schemars(range(min = 1, max = 100_000))]
+    pub instances: u32,
+    /// Somebody else runs it, a service of a cloud for example. The suite does not know its limits and its configuration
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<bool>")]
+    pub managed: bool,
+    /// The uuids of the nodes of the environment that it runs on
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Vec<String>>", length(max = 256), inner(regex(pattern = UUID)))]
+    pub nodes: Vec<String>,
+    /// The roles that it sends its requests to
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Vec<String>>", length(max = 64), inner(length(min = 1, max = 64)))]
+    pub uses: Vec<String>,
+    /// More about it in words: 'synchronous replication, 2 availability zones'
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 512))]
+    pub about: String,
+}
+
+/// How the tested product is laid out: its parts, how many of each run, and where
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Deployment")]
+pub struct Deployment {
+    /// 'single-node', '3 servers and a database cluster'. The runs with different deployments are not compared
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 64), regex(pattern = r"\S"))]
+    pub name: String,
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 512))]
+    pub about: String,
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Vec<Component>>", length(max = 64))]
+    pub components: Vec<Component>,
+}
+upload!(
+    Deployment,
+    "gts.pt.perftracker.core.deployment.v0~",
+    None,
+    "{'name': 'single-node', 'components': [{'role': 'server', 'uses': ['database']}, {'role': 'database', 'name': 'PostgreSQL', \
+     'version': '16.4', 'mode': 'primary_replica', 'instances': 3}]}"
+);
+
+impl Deployment {
+    /// What the schema can't say
+    pub fn problem(&self) -> Option<String> {
+        let mut roles = std::collections::BTreeSet::new();
+        if let Some(twice) = self.components.iter().find(|c| !roles.insert(c.role.as_str())) {
+            return Some(format!("the role '{}' is there twice", twice.role));
+        }
+        let unknown = self.components.iter().flat_map(|c| c.uses.iter().map(move |u| (c, u))).find(|(_, u)| !roles.contains(u.as_str()));
+        unknown.map(|(c, role)| format!("'{}' uses '{role}', but there is no component with this role", c.role))
+    }
+}
+
+/// A text, a number or a flag, as a text
+fn scalar<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::String(s) => s.trim().to_owned(),
+        Value::Null => String::new(),
+        Value::Bool(b) => if b { "true" } else { "false" }.to_owned(),
+        other => other.to_string(),
+    })
+}
+
+/// A setting of a configuration
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Setting {
+    /// 'shared_buffers'. The settings of a file with sections have the names of the sections before: 'server.http.port'
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 256), regex(pattern = r"\S"))]
+    pub name: String,
+    /// A secret must not be here: the suite sends '***' instead
+    #[serde(default, deserialize_with = "scalar")]
+    #[schemars(with = "Value", extend("type" = ["string", "number", "boolean", "null"], "maxLength" = 4096))]
+    pub value: String,
+    /// 'MB', '8kB', 'ms'
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 32))]
+    pub unit: String,
+    /// true if it is the value that the software has without any configuration, false if somebody has set it
+    #[serde(default, rename = "default", skip_serializing_if = "Option::is_none")]
+    pub is_default: Option<bool>,
+    /// Where the value comes from: 'configuration file', 'command line', 'environment variable'
+    #[serde(default, deserialize_with = "text", skip_serializing_if = "String::is_empty")]
+    #[schemars(with = "Option<String>", length(max = 128))]
+    pub origin: String,
+}
+
+/// The settings that a component ran with. A component can have several: its file, its command line, its kernel
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Configuration")]
+pub struct Config {
+    /// The role of the component in the deployment: 'database'
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 64), regex(pattern = r"\S"))]
+    pub component: String,
+    /// 'PostgreSQL settings', 'server.yaml', 'Container'. A component has each name once
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 128), regex(pattern = r"\S"))]
+    pub name: String,
+    /// How the suite has read it: 'pg_settings', 'docker inspect', the path of a file
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 256))]
+    pub source: String,
+    /// The uuid of the node of the environment that it was read from
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = UUID))]
+    pub node: Option<String>,
+    /// The uuid of the artifact with the whole file
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = UUID))]
+    pub file: Option<String>,
+    #[schemars(length(max = 5000))]
+    pub settings: Vec<Setting>,
+}
+upload!(
+    Config,
+    "gts.pt.perftracker.core.config.v0~",
+    None,
+    "{'component': 'database', 'name': 'PostgreSQL settings', 'source': 'pg_settings', 'settings': [{'name': 'shared_buffers', \
+     'value': '16384', 'unit': '8kB', 'default': false}]}"
+);
+
+/// At most so many configurations in a job
+pub const MAX_CONFIGS: usize = 64;
+
 /// What a suite expects from a test. The derived types say how it is written
 #[derive(JsonSchema)]
 #[schemars(title = "Expectation")]

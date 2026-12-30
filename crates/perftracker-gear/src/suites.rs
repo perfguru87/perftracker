@@ -10,7 +10,7 @@
 //!
 //! - Where more workers give nothing more is not a problem by itself, each product has such a place. It is told next to the
 //!   verdicts, see `scaling`, also if the suite expects nothing.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::Duration;
 use sea_orm::{ColumnTrait, FromQueryResult, JsonValue, QuerySelect};
@@ -1188,6 +1188,7 @@ struct Run {
     suite_name: String,
     title: String,
     env_profile: Option<JsonValue>,
+    deployment: Option<JsonValue>,
     status: String,
     end: Option<Time>,
     tests_total: i32,
@@ -1197,6 +1198,8 @@ struct Suite {
     project: i32,
     name: String,
     profile: J,
+    /// The name of the deployment, empty if no run has described one
+    deployment: String,
     host: String,
     host_id: Option<i32>,
     /// The computer in short: '16 CPUs, 64 GB'
@@ -1222,7 +1225,7 @@ impl Suite {
         let last = self.runs.first();
         obj! {
             "id" => self.id(), "project" => projects.get(&self.project).cloned().unwrap_or_default(), "name" => &self.name,
-            "title" => last.map(|r| r.title.clone()), "profile" => self.profile.clone(), "host" => &self.host, "host_id" => self.host_id,
+            "title" => last.map(|r| r.title.clone()), "profile" => self.profile.clone(), "deployment" => &self.deployment, "host" => &self.host, "host_id" => self.host_id,
             "about" => &self.about, "runs" => self.runs.len() as i64, "main" => self.main().len() as i64,
             "last" => last.and_then(|r| r.end.as_ref()).map(time_drf), "last_job" => last.map(|r| r.id),
             "status" => last.map(|r| obj! {"name" => if jobs::ALIVE.contains(&r.status.as_str()) { jobs::STALE } else { &r.status }}),
@@ -1249,7 +1252,8 @@ async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64) -> Res<Vec<Suite
     }
     let mut runs: Vec<Run> = q
         .models::<job::Entity, _>(cond, |s| {
-            s.columns([C::Id, C::ProjectId, C::SuiteName, C::Title, C::EnvProfile, C::Status, C::End, C::TestsTotal]).into_model()
+            s.columns([C::Id, C::ProjectId, C::SuiteName, C::Title, C::EnvProfile, C::Deployment, C::Status, C::End, C::TestsTotal])
+                .into_model()
         })
         .await?;
     runs.sort_by_key(|r| std::cmp::Reverse((r.end, r.id)));
@@ -1257,16 +1261,32 @@ async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64) -> Res<Vec<Suite
     let nodes = env::of_jobs(q, &ids, true).await?;
     let known: HashMap<i32, String> = hosts::visible(q, 0).await?.into_iter().map(|h| (h.id, h.name)).collect();
     let mut ret: Vec<Suite> = vec![];
-    let mut places: HashMap<(i32, String, String, String), usize> = HashMap::new();
+    let mut places: HashMap<(i32, String, String, String, String), usize> = HashMap::new();
     let mut without: Vec<Suite> = vec![];
+    // The older runs of a suite have no deployment. They belong to the only one that its newer runs have: a suite that begins
+    // to describe its deployment keeps its history. With two deployments nobody knows, and they stay a row of their own
+    let name_of = |run: &Run| if run.suite_name.is_empty() { run.title.clone() } else { run.suite_name.clone() };
+    let mut deployments: HashMap<(i32, String), BTreeSet<String>> = HashMap::new();
+    for run in &runs {
+        let name = crate::profiles::deployment_name(run.deployment.as_ref());
+        if !name.is_empty() {
+            deployments.entry((run.project_id, name_of(run))).or_default().insert(name.to_owned());
+        }
+    }
     for run in runs {
         let own = nodes.get(&run.id).map_or(&[][..], Vec::as_slice);
         let profile = jobs::profile_of(run.env_profile.as_ref(), own);
+        let described = deployments.get(&(run.project_id, name_of(&run)));
+        let deployment = match crate::profiles::deployment_name(run.deployment.as_ref()) {
+            "" => described.filter(|names| names.len() == 1).and_then(|names| names.first().cloned()).unwrap_or_default(),
+            name => name.to_owned(),
+        };
         let host_id = own.first().and_then(|n| n.hw_node_id).filter(|id| known.contains_key(id));
         let names: Vec<String> =
             own.iter().map(|n| n.hw_node_id.and_then(|id| known.get(&id).cloned()).unwrap_or_else(|| results::host_name(app, n))).collect();
-        let name = if run.suite_name.is_empty() { run.title.clone() } else { run.suite_name.clone() };
+        let name = name_of(&run);
         let suite = Suite {
+            deployment,
             project: run.project_id,
             name,
             host: names.join(", "),
@@ -1283,8 +1303,13 @@ async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64) -> Res<Vec<Suite
             }
             continue;
         }
-        let place =
-            (suite.project, suite.name.clone(), suite.profile.get("name").as_str().unwrap_or_default().to_owned(), suite.host.clone());
+        let place = (
+            suite.project,
+            suite.name.clone(),
+            suite.profile.get("name").as_str().unwrap_or_default().to_owned(),
+            suite.deployment.clone(),
+            suite.host.clone(),
+        );
         let n = *places.entry(place).or_insert_with(|| {
             ret.push(suite);
             ret.len() - 1
@@ -1854,7 +1879,8 @@ fn job_json(job: &job::Model) -> J {
 pub async fn list_json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, page: usize, search: &str) -> Res<J> {
     let mut found = all(app, q, project).await?;
     let words = search.to_lowercase();
-    let text = |s: &Suite| format!("{} {} {}", s.name, s.profile.get("name").as_str().unwrap_or_default(), s.host).to_lowercase();
+    let text =
+        |s: &Suite| format!("{} {} {} {}", s.name, s.profile.get("name").as_str().unwrap_or_default(), s.deployment, s.host).to_lowercase();
     found.retain(|s| words.split_whitespace().all(|w| text(s).contains(w)));
     let total = found.len();
     let projects = projects::all_json(q).await?;
@@ -1891,7 +1917,7 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
     let J::Dict(mut ret) = suite.json(&projects::all_json(q).await?) else { return Err(Error::Http404) };
     let other = |s: &Suite| {
         obj! {
-            "id" => s.id(), "profile" => s.profile.clone(), "host" => &s.host, "about" => &s.about, "runs" => s.runs.len() as i64,
+            "id" => s.id(), "profile" => s.profile.clone(), "deployment" => &s.deployment, "host" => &s.host, "about" => &s.about, "runs" => s.runs.len() as i64,
             "job" => s.main().first().copied(),
         }
     };

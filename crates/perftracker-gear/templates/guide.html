@@ -127,6 +127,7 @@ compare the two numbers. They are not equal, although nothing has changed. This 
   <tr><th>Look at</th><th>What it tells you</th></tr>
   <tr><td><b>The line under the title</b></td><td>How many tests, how long it took, the version of the product, and the <a href="#profiles">profile</a></td></tr>
   <tr><td><b>Environment</b></td><td>How busy the computers were: the processor (CPU) and the memory (RAM) of the client, the server, and the database</td></tr>
+  <tr><td><b>Deployment and configuration</b></td><td>The parts of the product, and the settings of each part. Click it to open. See <a href="#where">Where a job ran</a></td></tr>
   <tr><td><b>Summary</b></td><td>One row for each test, with the answers of all checks. Start here. See <a href="#verdicts">Verdicts</a></td></tr>
   <tr><td><b>Charts</b></td><td>All results as charts. The button <code>To check</code> shows only the charts that need your attention</td></tr>
   <tr><td><b>Data view</b></td><td>The same results as a table with numbers</td></tr>
@@ -172,6 +173,8 @@ compare the two numbers. They are not equal, although nothing has changed. This 
 <h3 id="compare-rules">Before you believe the difference</h3>
 <ul>
   <li><b>The profile and the computer must be the same.</b> A bigger computer is faster, and your change did nothing.</li>
+  <li><b>The deployment and the settings must be the same too.</b> Open the list of the jobs at the top of the comparison. It shows what
+  <a href="#where-differs">differs</a> between the jobs.</li>
   <li><b>Compare at the same volume.</b> The number at 200,000 orders and the number at 1 million orders are different questions.</li>
   <li><b>The difference must be bigger than the noise.</b> If two equal runs differ by 5%, then a change of 3% means nothing.</li>
 </ul>
@@ -281,6 +284,50 @@ with open("limits.json", "w") as file:      # the limits for Docker Compose
   <li><b>All limits together are bigger than the computer.</b> Then the containers take the CPU from each other.</li>
   <li><b>The name stays, but the limits change.</b> Old and new jobs look the same, but they are not. Use a new name.</li>
 </ul>
+
+<h2 id="where">Where a job ran</h2>
+<p>A result is true only for the place where the test ran. PerfTracker keeps three things about this place. Each of them can change every result.</p>
+<div class="tw"><table>
+  <tr><th>Thing</th><th>The question</th><th>Example</th></tr>
+  <tr><td><b>Environment</b></td><td>What do the computers and the containers have?</td><td>A host with 16 CPUs. The database has a limit of 2 CPUs and 8 GB</td></tr>
+  <tr><td><b>Deployment</b></td><td>Which parts does the product have, and how many of each?</td><td>3 servers, and a database with 2 replicas</td></tr>
+  <tr><td><b>Configuration</b></td><td>Which settings does each part have?</td><td>PostgreSQL has <code>shared_buffers</code> of 2 GB</td></tr>
+</table></div>
+<p>The <a href="#profiles">profile</a> is a part of the environment: it is the name of the limits.</p>
+<h3 id="where-see">See them</h3>
+<p>On the page of a job, the card <code>Environment</code> shows the computers and the containers. The card <code>Deployment and configuration</code> is
+under it. Click it. The first table has a row for each part of the product: its software, how many instances run, and on which containers. The second table
+has the configurations. The button <code>Settings</code> opens all settings of one configuration. There you can search by name, and
+the button <code>Not default</code> shows only the settings that somebody has changed.</p>
+<h3 id="where-differs">See what differs</h3>
+<p>A comparison shows what differs between its jobs in each of the three things. If the jobs differ, the closed list of the jobs says it, for example
+<code>! Differs: configuration 2</code>. Open the list of the jobs, then click <code>Environment</code>, <code>Deployment</code> or
+<code>Configuration</code>. You see only the rows that differ.</p>
+<p>The page of a job with a baseline shows the same, under the title <code>What differs from the baseline</code>.</p>
+<p class="note"><b>"Not known" does not mean "the same".</b> If a job does not tell its deployment or its settings, PerfTracker can't know if they differ.</p>
+<p>On the page <a href="/{{ project.id }}/suite/">Suites</a>, runs with another deployment are a separate suite with its own history, like runs with another
+profile.</p>
+<h3 id="where-send">Send them from a suite</h3>
+<p class="ver">Needs perftrackerlib 0.27 or newer</p>
+<p>A <code>ptGrowthSuite</code> with profiles sends the environment and a simple deployment itself: each container is one part. For another
+deployment, describe it:</p>
+<pre data-lang="python">from perftrackerlib.deployment import ptDeployment
+
+deployment = ptDeployment("3 servers, database with replicas")
+deployment.add("server", "Shop", instances=3, mode=ptDeployment.REPLICATED, uses=["database"])
+deployment.add("database", "PostgreSQL", "16.4", instances=3, mode=ptDeployment.PRIMARY_REPLICA)
+suite.setDeployment(deployment)     # suite is a ptSuite. For a ptGrowthSuite: suite.describe(..., deployment=deployment)</pre>
+<p>Read the settings from the running product, not from the file that you wanted to use:</p>
+<pre data-lang="python">from perftrackerlib.configs import ptConfig
+
+suite.addConfig(ptConfig.fromPostgres(connection))                   # all settings of PostgreSQL
+suite.addConfig(ptConfig.fromFile("server.yaml", "server"))          # a file: JSON, YAML, TOML, INI, or name = value
+suite.addConfig(ptConfig.fromDict({"pool": {"size": 20}}, "server", "Connection pool"))
+for config in stack.configs(suite.nodes):                            # ptDockerStack: each container, and the kernel
+    suite.addConfig(config)</pre>
+<p>There are also readers for MySQL, Redis, the variables of a process, one container, and the kernel of Linux.</p>
+<p class="note"><b>Passwords stay on your computer.</b> The library sends <code>***</code> in place of the value of a setting with a name like
+<code>password</code>, <code>secret</code>, <code>token</code> or <code>key</code>. Use <code>skip=["tokens.*"]</code> to leave settings out.</p>
 
 <h2 id="expectations">Expectations</h2>
 <p>A test gives a number: 45 ms. Is this good? The number can't tell. A person who knows the product can. An <b>expectation</b> is this knowledge, written
@@ -675,6 +722,8 @@ about MCP in the README of PerfTracker. Then add it in Claude Code like this:</p
   <dt>Baseline</dt><dd>The job that you compare others with.</dd>
   <dt>Batch</dt><dd>The number of items that a filler adds in one round.</dd>
   <dt>CPU</dt><dd>The processor of a computer. It does the work.</dd>
+  <dt>Configuration</dt><dd>The settings of one part of the product, for example of the database.</dd>
+  <dt>Deployment</dt><dd>The parts of the product: how many instances of each run, and where.</dd>
   <dt>Environment</dt><dd>The computers and the containers where a test ran.</dd>
   <dt>Expectation</dt><dd>What the author of a test thinks the result should be, and why.</dd>
   <dt>Filler</dt><dd>A test that adds data.</dd>
