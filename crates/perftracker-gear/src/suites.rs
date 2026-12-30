@@ -267,7 +267,7 @@ fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
         for e in contract::stored_list::<LoadExpectation>(list) {
             let is_same = |l: &Load| {
                 let f = &l.first;
-                f.what == e.what && f.op == e.op && f.bound == e.bound && f.guard == e.guard
+                f.what == e.what && f.op == e.op && f.bound == e.bound && f.guard == e.guard && f.unsure == e.unsure
             };
             let n = ret.iter().position(is_same).unwrap_or(ret.len());
             if n == ret.len() {
@@ -302,6 +302,8 @@ fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
                     _ => (value - bound).abs(),
                 };
                 if load.worst.as_ref().is_none_or(|w| bad(value) > bad(w.0)) {
+                    // A suite can explain the value there: which container is at its limit
+                    load.first.because.clone_from(&e.because);
                     load.worst = Some((value, x.clone(), id));
                 }
             }
@@ -312,11 +314,13 @@ fn load_of(line: &[Option<results::Cell>], x: &[String]) -> Vec<J> {
         let is_exact = l.first.op == Op::Equal;
         let is_glitch = !l.first.guard && !is_exact && l.known.len() > 1 && growth::without_glitches(&l.known, &l.failed).is_empty();
         let counts = if is_glitch { (l.counts.0 + l.counts.1, 0, l.counts.2) } else { l.counts };
+        let answer = of_counts(counts);
+        let answer = if l.first.unsure && l.first.guard && answer == DISPROVED { UNSURE } else { answer };
         obj! {
             "what" => &l.first.what, "op" => l.first.op.text(), "bound" => J::from(&JsonValue::Number(l.first.bound.clone())),
-            "unit" => &l.first.unit, "because" => &l.first.because, "guard" => l.first.guard,
+            "unit" => &l.first.unit, "because" => &l.first.because, "guard" => l.first.guard, "unsure" => l.first.guard && l.first.unsure,
             "value" => l.worst.as_ref().map(|w| w.0), "test" => l.worst.as_ref().map(|w| i64::from(w.2)), "at" => l.worst.map(|w| w.1),
-            "answer" => of_counts(counts).letter().to_string(), "failed" => l.failed.len() as i64, "of" => l.known.len() as i64,
+            "answer" => answer.letter().to_string(), "failed" => l.failed.len() as i64, "of" => l.known.len() as i64,
             "near" => l.near, "points" => J::List(l.points),
         }
     };
@@ -416,18 +420,27 @@ impl<'a> Facts<'a> {
             let mut facts: Vec<(usize, Fact)> = vec![];
             for load in &own {
                 let (failed, near) = (count(load, "failed"), count(load, "near"));
+                let is_soft = load.get("unsure").is_true();
                 let answer = match load.get("answer").as_str() {
                     Some("m") => NOT_MEASURED,
+                    // The results are valid. One of them is enough, because each value is about a whole test
+                    _ if is_soft => {
+                        if failed > 0 {
+                            UNSURE
+                        } else {
+                            PROVED
+                        }
+                    }
                     _ if failed * NOT_VALID_PART >= all => NOT_VALID,
                     _ if near * NOT_VALID_PART >= all => UNSURE,
                     _ => PROVED,
                 };
-                facts.push((failed, load_fact(check, answer, load)));
+                facts.push((if is_soft { 0 } else { failed }, load_fact(check, answer, load)));
             }
             // Different guards can fail in different results
             let is_bad = |cell: &results::Cell| {
                 let mut list = contract::stored_list::<LoadExpectation>(cell.expectations.as_ref());
-                list.any(|e| e.guard && e.verdict == DISPROVED && check_of(e.guard, &e.what) == check)
+                list.any(|e| e.is_not_valid() && check_of(e.guard, &e.what) == check)
             };
             let bad = self.cells.iter().flatten().filter(|c| is_bad(c)).count();
             if bad * NOT_VALID_PART >= all
@@ -936,7 +949,7 @@ fn load_fact(check: usize, answer: Verdict, load: &J) -> Fact {
         _ => "",
     };
     let place = if op == "=" && failed.is_empty() { String::new() } else { place };
-    let near = if answer == UNSURE { ". It is too close to the bound" } else { "" };
+    let near = if answer == UNSURE && !load.get("unsure").is_true() { ". It is too close to the bound" } else { "" };
     let mut fact = Fact::new(check, answer, expected, format!("{side}{value}{place}{failed}{near}")).at(&at, f64::INFINITY);
     fact.text = format!("{what} is {value}, expected {op} {bound}");
     fact.load = load.clone();

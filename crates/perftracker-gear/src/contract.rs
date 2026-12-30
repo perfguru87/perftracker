@@ -688,6 +688,11 @@ pub struct LoadExpectation {
     #[serde(default, deserialize_with = "or_default")]
     #[schemars(with = "Option<bool>")]
     pub guard: bool,
+    /// Only for a guard: if it is disproved, the test is still valid, and the answer is unsure. For example, a container is at
+    /// its limit while the computer around it has much left
+    #[serde(default, deserialize_with = "or_default", skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(with = "Option<bool>")]
+    pub unsure: bool,
     /// What was measured, null if nothing was
     #[serde(default)]
     pub value: Option<Number>,
@@ -702,6 +707,17 @@ upload!(
     EXPECTATION,
     "{'what': 'CPU: client', 'op': '<', 'bound': 70}, op is one of < <= > >= =, and a proved or disproved one has the measured 'value'"
 );
+
+impl LoadExpectation {
+    /// A disproved guard that makes the test not valid
+    pub fn is_not_valid(&self) -> bool {
+        self.guard && !self.unsure && self.verdict == Verdict::Disproved
+    }
+    /// A disproved guard that only makes the answer unsure
+    pub fn is_doubt(&self) -> bool {
+        self.guard && self.unsure && self.verdict == Verdict::Disproved
+    }
+}
 
 fn not_measured() -> Verdict {
     Verdict::NotMeasured

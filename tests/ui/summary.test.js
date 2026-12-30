@@ -56,6 +56,12 @@ test('nothing is selected in a row where all is OK', async t => {
   await p.click('[data-a=fact][data-x="0"]'); assert.equal(p.d.querySelectorAll('.open .srp').length, 1); assert.deepEqual(p.errors, []);
 });
 
+test('a limit that is too low makes the test env unsure, and the page tells what to do', async t => {
+  const f = fact({check: 1, answer: 'u', what: 'Free while a limit is reached: CPU <= 40%', real: '75% at 2000 events', because: 'server uses 99% of its limit', load: load({what: 'Free while a limit is reached: CPU', op: '<=', bound: 40, unsure: true, answer: 'u'})});
+  const p = await open(t, {summary: {rows: [{...WRITE, answers: 'pupppeee', problems: [], facts: [f]}]}}); await row(p);
+  const why = p.text(p.d.querySelector('.srx .why.open')); assert.ok(['server uses 99% of its limit', 'Raise this limit', 'turn the check off'].every(x => why.includes(x)), why); assert.deepEqual(p.errors, []);
+});
+
 test('the table of the lines: the change, the expected range and the result', async t => {
   const zone = {growth: 'flat', threshold: 20, strict: false, low: [90, 90], high: [110, 110], out: []}, job = makeJob({id: 7, expected: {'Write, 1 worker': zone, 'Write, 8 workers': {...zone, out: [1]}}});
   job.groups[0].flavours[0].grafana = ['http://localhost/g'];
