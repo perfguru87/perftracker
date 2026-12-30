@@ -30,6 +30,7 @@ test('the verdicts by check: how many tests fail, are unsure or have no answer, 
   assert.equal(p.text(p.d.querySelector('.vsum h3')), 'Verdicts by check 2 tests'); assert.deepEqual(p.texts('.vsum thead th'), ['#', 'Expectation', 'Fails', 'Unsure', 'No answer']);
   assert.deepEqual(rows(), [['1', 'Load client', '150%', '0', '0'], ['2', 'Test env', '0', '0', '0'], ['3', 'Errors', '150%', '0', '0'], ['4', 'Volume scale', '150%', '0', '0'],
     ['5', 'Concurrency scale', '0', '0', '150%'], ['6', 'Connections', '0', '0', '2100%'], ['7', 'Noise', '150%', '0', '150%'], ['8', 'Own checks', '0', '150%', '150%']]);
+  for (const [k, cls] of [['w', 'a-d'], ['u', 'a-u'], ['e', 'a-e']]) { const all = [...p.d.querySelectorAll(`.vsum [data-x$=".${k}"]`)]; assert.ok(all.length && all.every(e => e.classList.contains(cls)), k); }   // the colors of the answers
   await p.click('.vsum [data-x="7.u"]'); assert.deepEqual(shown(p), ['Read']); assert.match(p.hash(), /cols=\.{7}u/);
   await p.click('.vsum [data-x="3.w"]'); assert.deepEqual(shown(p), ['Write']); assert.deepEqual(p.errors, []);   // only the last click counts
   await p.view('data'); await p.click('.vsum [data-x="7.u"]'); assert.deepEqual(p.texts('[data-a=tab][aria-pressed=true]'), ['Summary']); assert.deepEqual(shown(p), ['Read']);

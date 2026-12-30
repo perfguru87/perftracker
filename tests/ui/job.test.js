@@ -173,6 +173,8 @@ check('the Environment card has a line for each node, with its limits', async op
     node('perf_client', 'KVM VM', {ram_mb: 2048}), node('perf_redis', 'Component')));
   // The names are without their common beginning. A limit that is not set is 'unlim' for a node that can have limits
   assert.deepEqual(environment(p), ['VMApple M5 Pro815.6', 'ServerDocker4166,000145 MB/sec', 'DatabasePostgreSQL 18.7, Docker283,600', 'ClientVMUnlim2 cap2', 'RedisComponent']);
+  // A closed card has all nodes with their limits in one row
+  assert.deepEqual([...p.d.querySelectorAll('.envc > .elm > div')].map(e => [p.text(e.querySelector('b')), p.text(e.querySelector('span'))]), [['VM', '8 CPU, 15.6 GB'], ['Server', '4 CPU, 16 GB, IO 6,000 iops, 145 MB/sec'], ['Database', '2 CPU, 8 GB, IO 3,600 iops, unlim MB/sec'], ['Client', '2 GB'], ['Redis', 'no limits']]);
   // The bars: a container with a limit is as wide as its part of the virtual machine, the other ones share the rest
   assert.deepEqual(p.texts('.envc .gr'), ['CPU4 CPUServer2 CPUDatabaseUnlimClient75%6 of 8 given', 'RAM16 GBServer8 GBDatabase2 GBClient167%26 of 15.6 GB given']);
   assert.deepEqual([...p.d.querySelectorAll('.gr:first-child .sg')].map(e => e.style.getPropertyValue('--w')), ['50.00', '25.00', '25.00']);
@@ -275,6 +277,7 @@ check('the title and the status are on one line, the cards are below, and all ac
   assert.deepEqual(cardOf(p, 'Configuration'), ['Target: product 2', 'Suite: suite, v1', 'perftracker-lib: not known']);
   assert.deepEqual(cardOf(p, 'Tests metrics'), ['8 tests, 2 errors', '– 5xx API errors', '5 Server log errors']);
   assert.deepEqual(cardOf(p, 'Execution'), [`${p.text(p.d.querySelector('[data-live="7.duration"]'))}, last results at ${ended}`, '– DB volume', '– API requests total']);
+  assert.deepEqual(p.texts('.jtops .jbad'), ['2 errors', '5 Server log errors']);                // only errors have a red badge
   assert.equal(p.d.querySelector('.jtops [data-a=log]').dataset.x, 'a1');                       // the server errors open the server log
   assert.deepEqual(p.texts('.menu [role=menuitem]'), ['Compare with…', 'New comparison', 'Job details', 'Server log 5', 'Export…', 'Export as Excel', 'Docs ↗', 'Edit', 'Pause', 'Stop', 'Delete']);
   // The menu closes when an action is selected, and by a click beside it
@@ -368,6 +371,10 @@ check('a suite selects the charts of its jobs, and the chart of the API has the 
   assert.match(p.d.querySelector('.plot[data-ec=api]').getAttribute('aria-label'), /^API: Requests peak 400 per sec, Errors 5xx peak 2\.5 per sec, 4 errors in the server log$/);
   const tip = await p.hover('.plot[data-ec=api]');
   assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Requests100 per sec', 'Errors 5xx0 per sec', 'Errors in the server log0in 3 min 20 s']);
+  // The legend marks them too, as it does with the nodes
+  for (const [id, mark] of [['req', '.ln.k1'], ['err', '.ln.bad'], ['log', '.tk']]) {
+    await p.hover(`.envc .elg [data-n="${id}"]`); const on = [...p.d.querySelectorAll('.plot .hi')]; assert.deepEqual([on.length, on[0].matches(`[data-ec=api] ${mark}`)], [1, true]);
+  }
   // A job without the metrics has empty charts, and the log alone is enough for its marks
   const none = loaded(); none.usage = {...noUsage(), api: {log: [0, 2, 0, 0]}}; none.meta.env_charts = ['api', 'cpu'];
   const q = await open(none, {hash: '#envview=charts'});
@@ -679,7 +686,7 @@ check('the expected range is optional, and a shared link has it', async open => 
 });
 
 check('the details of the job have the volume of the data, also while the job is running', async open => {
-  const job = makeJob({status: running(CURRENT)}), panel = p => p.text(p.d.querySelector('.jinfo > div'));
+  const job = makeJob({status: running(CURRENT)}), panel = p => p.text(p.d.querySelector('.jsec'));
   const p = await open(job, {hash: '#info=1'}); assert.doesNotMatch(p.text(p.d.querySelector('.jinfo')), /Data volume/);
   job.meta.volume = {at: '2026-01-01T10:00:00+00:00', values: [{name: 'Database size', value: 1.254, unit: 'GB'}, {name: 'Tasks <all>', value: 1240000, unit: ''}, {name: 'Storage', value: 'S3', unit: ''}]};
   await p.poll(); assert.match(panel(p), /^Data volumeDatabase size1\.254 GBTasks <all>1,240,000StorageS3Measured 2026-01-01/);
@@ -992,16 +999,29 @@ const deployed = () => {
   return job;
 };
 
-check('the job shows its deployment and its configurations', async open => {
-  const p = await open(deployed()), card = () => p.d.querySelector('.depc');
+const section = (p, id) => p.d.querySelector(`.jsec:has([data-a=jsec][data-x=${id}])`), fields = b => [...b.querySelectorAll('.kv > tbody > tr')].map(r => [...r.cells].map(c => c.textContent.replace(/\s+/g, ' ').trim()));
+
+check('the job details have the deployment and the configurations, a block for each component', async open => {
+  const p = await open(deployed());
   assert.equal(cardOf(p, 'Environment')[2], 'Single <node> deployment - 1 docker container');
   assert.match(p.text(await p.hover('.jcn[href$="at=deployments"]')), /database: PostgreSQL 16\.4, 3 instances, primary and replicas/);
-  assert.equal(p.text(card()), 'Deployment and configurationsingle <node> · server, database ×3 · 2 configurations with 5 settings, 1 not default');
-  await p.click('[data-a=dep]'); assert.match(p.hash(), /deployment=1/);
-  const rows = p.texts('.depc tbody tr');
-  assert.deepEqual(rows.slice(0, 2), ['serverShopsingle1database', 'databasesynchronousPostgreSQL 16.4primary and replicas3perf_database, a node that the job does not have']);
-  assert.deepEqual(rows.slice(2), ['databasePostgreSQL settingson perf_databasepg_settings31Settings File', 'serverserver.yaml2not knownSettings']);
-  assert.equal(card().querySelector('a[download]').getAttribute('href'), '/1/artifact_content/f-1');
+  assert.equal(p.d.querySelector('.depc'), null);          // it has no card on the page
+  await p.click('.menu [data-a=jd]'); const s = section(p, 'dep'), blocks = [...s.querySelectorAll('.cmp')]; assert.ok(s.classList.contains('open'));
+  assert.equal(p.text(s.querySelector('.bar')), 'Deployment and configurationsingle <node>'); assert.deepEqual(blocks.map(b => p.text(b.querySelector('b'))), ['server', 'database']);
+  assert.deepEqual(fields(blocks[0]), [['Software', 'Shop'], ['Mode', 'single'], ['Instances', '1'], ['Uses', 'database'], ['Configuration', 'server.yaml2 settings, defaults not knownSettings']]);
+  assert.deepEqual(fields(blocks[1]), [['Software', 'PostgreSQL 16.4'], ['Mode', 'primary and replicas'], ['Instances', '3'], ['Runs on', 'perf_database, a node that the job does not have'], ['About', 'synchronous'],
+    ['Configuration', 'PostgreSQL settings3 settings, 1 not default, from pg_settings, on perf_databaseFileSettings']]);
+  assert.equal(s.querySelector('a[download]').getAttribute('href'), '/1/artifact_content/f-1');
+});
+
+check('the sections of the job details close and open, and an old link opens the deployment', async open => {
+  const p = await open(deployed(), {hash: '#info=1'}), is = id => section(p, id).classList.contains('open'), button = id => `.jsec [data-a=jsec][data-x=${id}]`;
+  assert.ok(p.d.querySelectorAll('.jsec').length > 2); assert.equal(p.d.querySelectorAll('.jsec:not(.open)').length, 0);   // all are open at first
+  await p.click(button('dep')); assert.equal(is('dep'), false); assert.equal(p.d.querySelector(button('dep')).getAttribute('aria-expanded'), 'false');
+  assert.equal(p.text(section(p, 'dep').querySelector('.bar')), 'Deployment and configurationsingle <node>'); assert.ok(is('env'));   // the title and the name stay
+  await p.click('.menu [data-a=jd]'); await p.click('.menu [data-a=jd]'); assert.equal(is('dep'), false);   // also after the panel was closed
+  await p.click(button('dep')); assert.ok(is('dep')); assert.ok(p.d.querySelector('.jsec [data-a=cfg]'));
+  const q = await open(deployed(), {hash: '#deployment=1'}); assert.ok(section(q, 'dep').classList.contains('open')); assert.match(q.hash(), /info=1/);
 });
 
 check('the cards tell all that the suite can run with, the errors of the API and the data', async open => {
@@ -1016,6 +1036,8 @@ check('the cards tell all that the suite can run with, the errors of the API and
   assert.deepEqual(cardOf(p, 'Environment'), ['lab - 8 CPU, 16 GB', 'Small infra limits - 2 CPU, 4 GB', 'Single <node> deployment - 1 docker container']);
   assert.deepEqual(cardOf(p, 'Tests metrics').slice(1), ['2 5xx API errors', '0 Server log errors']);
   assert.deepEqual(cardOf(p, 'Execution').slice(1), ['12 GB DB volume', '6,100 API requests total']);
+  assert.ok(p.texts('.jtops .jbad').includes('2 5xx API errors') && !p.texts('.jtops .jbad').includes('0 Server log errors'));
+  const bold = p.texts('.jtops b'); for (const v of ['8 tests', '0 Server log errors', '12 GB', '6,100']) assert.ok(bold.includes(v), v);
   assert.match(p.text(await p.hover('.jcn[href$="at=profiles"]')), /All infra profiles of the suite:✓ small \(default\): server 2 CPU, 4 GBlarge: as in production/);
   assert.match(p.text(await p.hover('.jcn[href$="at=deployments"]')), /All deployments of the suite:cluster: server ×3/);
   assert.match(p.text(await p.hover('.jcn[href="/1/suite/7"]')), /Tests of <i>/);
@@ -1041,8 +1063,8 @@ check('the window of a configuration has its settings, and finds the ones that a
   assert.deepEqual(p.texts('.dlg [data-a=lf]'), ['All 2']); assert.deepEqual(names(), ['port', 'workers']);
 });
 
-check('a job without a deployment and configurations has no card of them', async open => {
-  const p = await open(makeJob()); assert.equal(p.d.querySelector('.depc'), null); assert.equal(cardOf(p, 'Environment')[2], 'Deployment not described');
+check('a job without a deployment and configurations has no section of them', async open => {
+  const p = await open(makeJob(), {hash: '#info=1'}); assert.equal(section(p, 'dep'), null); assert.equal(cardOf(p, 'Environment')[2], 'Deployment not described');
   const only = makeJob(); only.meta.configs = deployed().meta.configs; const q = await open(only, {hash: '#deployment=1'});
-  assert.match(p.text(q.d.querySelector('.depc')), /2 configurations with 5 settings.*The suite has not described the deployment\./);
+  assert.match(q.text(section(q, 'dep')), /The suite has not described the deployment\..*database.*3 settings.*server.*2 settings/);
 });

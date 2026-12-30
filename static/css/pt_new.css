@@ -153,8 +153,17 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .jc.wide {grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr))}
 .jc + .tabsr {margin-top: 12px}
 .jinfo {overflow-wrap: anywhere}
-.jinfo > div + div {border-top: 1px solid var(--ln); margin-top: 12px; padding-top: 10px}
-.jinfo .t {color: var(--mu); font-size: 12.5px; display: block; font-weight: 600; margin-bottom: 3px}
+.jsec {border-top: 1px solid var(--ln)}
+.jsec > .bar {padding: 10px 0; cursor: pointer}
+.jsec > .bar .tg {text-align: left}
+.jsb {padding: 0 0 14px 18px}
+.jsec.open > .bar .tg::before {transform: translateY(-2px) rotate(45deg)}
+.jsb p {margin: 0 0 8px}
+.jinfo .cmp + .cmp, .jinfo .cmp + p {margin-top: 12px}
+.jinfo .cmp > .kv {width: 100%}
+.cnf {display: flex; justify-content: space-between; align-items: flex-start; gap: 6px 10px}
+.cnf + .cnf {margin-top: 8px}
+.cnf > :first-child {min-width: 0} .cnf > .bar {flex: none; flex-wrap: nowrap}
 .jinfo .cmdl {margin: 3px 0 0; align-items: flex-start}
 .jinfo .cmdl code {white-space: pre-wrap; max-height: 8em; overflow: auto}
 .jinfo .node + .node, .jinfo .node .kids {margin-top: 8px}
@@ -204,7 +213,8 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .jtop.wide {grid-column: span 2}
 .jtop .done {display: inline; font-size: inherit}
 .jtop .done svg {vertical-align: -3px; margin-right: 5px}
-.jtop .c-w {font-weight: 600}
+.jtop b {font-weight: 600; font-variant-numeric: tabular-nums}
+.jtop .jbad {padding: 1px 7px; border-radius: 5px; background: color-mix(in srgb, var(--wo) 12%, var(--pn)); color: var(--wo); -webkit-box-decoration-break: clone; box-decoration-break: clone}
 .m .jcn {font-weight: 600; color: var(--ink)}
 .m a.jcn:hover {color: var(--ac)}
 /* a link without decoration: only the mouse tells it */
@@ -235,10 +245,26 @@ a.b.pri, a.b.pri:hover {color: #fff}
 /* The card Environment. The bars show what each container may use of its virtual machine or host, the chart inside of a
    container is the used part of its own limit. The table under the bars opens by a click */
 .envc {padding: 14px 18px; margin: 0 0 14px; min-width: 0}
-/* The verdicts of a job are as wide as one of the four cards above, and the environment has the rest */
-.vsenv {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; align-items: start}
+/* The verdicts of a job are as wide as one of the four cards above, or a bit wider if a column does not fit. The environment has the rest */
+.vsenv {display: grid; grid-template-columns: minmax(max-content, 1fr) repeat(3, minmax(0, 1fr)); gap: 0 12px; align-items: start}
 .vsenv > .envc {grid-column: span 3}
 .vsenv > .envc:first-child {grid-column: 1 / -1}
+/* A closed environment is as high as the verdicts, and has the limits of its nodes at the bottom. The free room is shared equally by
+   the gaps between the title, the legend, the charts and the limits. .slide is the time of the animation, see slideEnv() */
+.vsenv > .envc {position: relative}
+.vsenv > .envc:not(.open, .slide) {align-self: stretch; display: flex; flex-direction: column; row-gap: 10px}
+.vsenv > .envc:not(.open, .slide) > .ecv {display: contents}
+.vsenv > .envc:not(.open, .slide) :is(.elg, .ecs, .bars, .elm) {margin-top: auto}
+.vsenv > .envc:not(.open, .slide) > .more {margin-top: -10px}
+.vsenv > .envc > .more {transition: none}
+.vsenv > .envc.slide {overflow: clip}
+.vsenv > .envc.slide > .more {grid-template-rows: 1fr; visibility: visible}
+.vsenv > .envc:is(.open, .slide) > .elm {position: absolute; left: 18px; right: 18px; bottom: 14px; opacity: 0; visibility: hidden}
+.vsenv > .envc.slide > .elm {visibility: visible}
+.elm {display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px 16px; padding-top: 11px; border-top: 1px solid var(--ln); background: var(--pn); font-size: 12.5px; line-height: 1.4; font-variant-numeric: tabular-nums}
+.elm > div {min-width: 0} .elm span {display: block; color: var(--mu); padding-left: 15px}
+.elm b {display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.elm i {display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--s)}
 .vsum {padding: 14px 16px; margin: 0 0 14px; min-width: 0; align-self: stretch}
 .vsum h3 {font-size: 14px; margin: 0 0 8px} .vsum h3 .mu {font-weight: 400; font-size: 13px}
 .vsum table {font-variant-numeric: tabular-nums}
@@ -247,17 +273,17 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .vsum thead th {color: var(--mu); font-size: 12px; font-weight: 600}
 .vsum tbody tr > * {border-top: 1px solid var(--ln)}
 .vsum .num {text-align: right} .vsum td.num {white-space: nowrap}
-.vsum small {display: inline-block; min-width: 34px; color: var(--mu); font-size: 12px}
-.vsum .c-w {font-weight: 600} .vsum .c-u {color: var(--no)} .vsum .c-e {color: var(--mu)}
-@container rt (max-width: 1300px) {.vsum small {display: block; min-width: 0}}
-@container rt (max-width: 1000px) {.vsum small {display: inline-block; min-width: 34px} .vsenv {grid-template-columns: repeat(2, minmax(0, 1fr))} .vsenv > * , .vsenv > .envc {grid-column: 1 / -1}}
+.vsum p {width: 0; min-width: 100%}
+.vsum small {display: inline-block; min-width: 38px; padding-left: 4px; color: var(--mu); font-size: 12px}
+/* The numbers have the colors of the answers in the summary, see .a-d */
+.vsum .vn {min-width: 26px; padding: 0 6px; border-radius: 5px; font-weight: 600; text-align: center}
+.vsum .vn:hover {text-decoration: none; filter: brightness(.95)}
+.vsum .vn.a-e {background: color-mix(in srgb, var(--mu) 12%, var(--pn)); box-shadow: none}
+@container rt (max-width: 1000px) {.vsenv {grid-template-columns: repeat(2, minmax(0, 1fr))} .vsenv > * , .vsenv > .envc {grid-column: 1 / -1}}
 .envc[data-r] {cursor: pointer}
 .envc[data-r]:hover {border-color: var(--lk)}
 .envc h3 {font-size: 14px}
-/* The deployment and the configurations of a job, and what differs between the jobs in their profiles */
-.depc .pfsum {min-width: 0; overflow-wrap: anywhere}
-.depm {cursor: auto; margin-top: 10px; display: grid; gap: 12px}
-.depm p {margin: 0}
+/* What differs between the jobs in their profiles */
 .pft {width: 100%; font-variant-numeric: tabular-nums}
 .pft th, .pft td {text-align: left; padding: 5px 14px 5px 0; vertical-align: top; overflow-wrap: anywhere; font-weight: 400; min-width: 96px}
 .pft thead th {color: var(--mu); font-size: 12.5px; font-weight: 600; white-space: nowrap}
@@ -285,6 +311,7 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .open > .bar .tg::before {transform: translateY(-2px) rotate(45deg)}
 .more {display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .2s, visibility .2s}
 .more > div {overflow: hidden; min-height: 0}
+.jsec .more > div {overflow: clip; overflow-clip-margin: 0}
 .open > .more {grid-template-rows: 1fr; visibility: visible}
 .bars {margin-top: 12px; font-variant-numeric: tabular-nums}
 .gr {display: grid; grid-template-columns: 44px minmax(0, 1fr) 196px; gap: 14px; align-items: center}
@@ -349,10 +376,11 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .plot svg {position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none}
 .plot .ln {fill: none; stroke: var(--l); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; transition: opacity .1s}
 .plot .ln.hst {stroke-dasharray: 5 4}
-.plot .tk {fill: none; stroke: #c9871a; stroke-width: 2; vector-effect: non-scaling-stroke}
+.plot .tk {fill: none; stroke: #c9871a; stroke-width: 2; vector-effect: non-scaling-stroke; transition: opacity .1s}
 .plot .cur {position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--mu); pointer-events: none}
 .plot .no {position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--mu)}
-.ecv:has(.ln.hi) .ln[data-n]:not(.hi) {opacity: .2}
+.ecv:has(.hi) :is(.ln, .tk)[data-n]:not(.hi) {opacity: .2}
+.ecv:has(.hi) .elg > span[data-n]:not(.hi) {opacity: .45}
 #tp.ect {width: auto; min-width: 240px}
 #tp.ect .rw span {display: inline-flex; align-items: center; gap: 7px}
 #tp.ect .rw small {display: block; font-weight: 400; color: var(--mu); font-size: 12px}
@@ -857,11 +885,20 @@ details > summary {cursor: pointer}
 .srb .ic {display: grid; place-items: center; padding: 4px}
 .srb .ic[aria-expanded=true] {background: var(--sel); color: var(--ac)}
 .srw {overflow-x: auto; container-type: inline-size}
+/* The names of the checks and their filters stay on the screen while the rows scroll under them. A box that scrolls to the side
+   would take them along, so only a page that is too narrow for all columns has one, and then the rows scroll inside of it */
+.srt > thead {position: sticky; top: var(--bt, -18px); z-index: 3; background: var(--pn); box-shadow: 0 1px 0 var(--lk), 0 5px 8px -6px #1b263240}
+.srt > thead th {background: var(--pn)}
+.page:has(.srt), .shr:has(.srt) {scroll-padding-top: 90px}
+@container rt (min-width: 1000px) {.srw {overflow: visible}}
+.srt > thead input {min-width: 200px} .m .srt > thead select {min-width: 98px}
+@container rt (max-width: 1250px) {.m .srt > thead th, .srr > td {padding-left: 6px; padding-right: 6px} .srt > thead input {min-width: 160px} .m .srt > thead select {min-width: 84px}}
+@container rt (max-width: 999.9px) {.srw {overflow: auto; max-height: calc(100vh - 80px)} .srt > thead {top: 0}}
 .srt > thead tr:first-child th {padding-bottom: 4px; border-bottom: 0}
 .srt > thead tr + tr th {padding-top: 0; padding-bottom: 8px}
 .srt > thead th:not(:first-child), .srr > td:not(:first-child) {text-align: center; white-space: nowrap}
-.srt > thead input {width: 100%; min-width: 200px; font-weight: 400}
-.m .srt > thead select {width: 100%; min-width: 98px; font-weight: 400}   /* the padding on the right is for the arrow */
+.srt > thead input {width: 100%; font-weight: 400}
+.m .srt > thead select {width: 100%; font-weight: 400}   /* the padding on the right is for the arrow */
 .m .srt > thead select.set {border-color: var(--ac); background-color: var(--sel); font-weight: 600}
 .srg > th {padding: 5px 12px; font-size: 12.5px; text-align: left; background: color-mix(in srgb, var(--mu) 8%, var(--pn))}
 .srr {cursor: pointer} .srr:hover > td, .srr.on > td {background: var(--sel)}
