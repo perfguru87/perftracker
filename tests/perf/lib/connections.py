@@ -24,7 +24,16 @@ from .stack import FOLDER, PROJECT, WORK, container
 IMAGE = "perftracker-perf-clients:latest"
 # The limits of the clients, they are not what we test
 CPUS, MEMORY = 2, "1g"
-HOLD = ptConnections(500, because="when 1 of 20 tenants has an open page or a running suite, 10,000 tenants have 500 connections")
+# How long the clients repeat a request that suites and pages send again and again. A shorter load measures nothing
+REPEAT = 5
+
+
+def hold(options, percent: float) -> ptConnections:
+    """The connections at the target of the run. A run with less data can't open the 500 of the full one."""
+    tenants = world.tenants_at(options.target)
+    return ptConnections(min(500, max(round(tenants * percent / 100), 1)), because=(
+        f"when {percent:g}% of all tenants have an open page or a running suite, {tenants:,} tenants have so many connections"))
+
 
 # The last digits differ too: the server locks a new job by them
 JOB = "/api/v1.0/{project}/job/{hex}-0008-4000-8000-0000{hex}"
@@ -45,18 +54,19 @@ def _results(size: int) -> dict:
     } for place, tag in enumerate(("Create an order", "Search orders"))]}
 
 
-# (name of the test, what one client does, method, path, body). The first one opens the connections
+# (name of the test, what one client does, for how many seconds, method, path, body). 0 is one request of each client: nobody
+# connects or starts its job again and again. The first one opens the connections
 CONNECT = "connect a tenant"
 STAGES = [
-    (CONNECT, "connects, and loads the HTML of a page", "GET", "/0/job/", None),
-    ("start a job", "starts its suite: the first heartbeat creates the job", "POST", f"{JOB}/heartbeat",
+    (CONNECT, "connects, and loads the HTML of a page", 0, "GET", "/0/job/", None),
+    ("start a job", "starts its suite: the first heartbeat creates the job", 0, "POST", f"{JOB}/heartbeat",
      lambda size: _heartbeat(size, "RUNNING")),
-    ("send a heartbeat", "reports the progress of its job", "POST", f"{JOB}/heartbeat",
+    ("send a heartbeat", "reports the progress of its job", REPEAT, "POST", f"{JOB}/heartbeat",
      lambda size: _heartbeat(size, "RUNNING", progress_done=1, progress_total=2, eta=60)),
-    ("send the first results", "sends 2 results of its job", "PATCH", JOB, _results),
-    ("poll the menu", "asks for the running jobs, as the menu of every open page does each 15 seconds", "GET",
-     "/api/v1.0/0/job/status/", None),
-    ("end a job", "ends its suite", "POST", f"{JOB}/heartbeat", lambda size: _heartbeat(size, "COMPLETED")),
+    ("send results", "sends 2 results of its job", REPEAT, "PATCH", JOB, _results),
+    ("poll the menu", "asks for the running jobs, as the menu of every open page does each 15 seconds", REPEAT,
+     "GET", "/api/v1.0/0/job/status/", None),
+    ("end a job", "ends its suite", 0, "POST", f"{JOB}/heartbeat", lambda size: _heartbeat(size, "COMPLETED")),
 ]
 
 
@@ -93,8 +103,8 @@ class Clients:
         except OSError:
             pass  # it has stopped, and the answer will say so
 
-    def run(self, name: str, timeout: float, method: str, path: str, body: dict = None) -> dict:
-        parts = [name, f"{timeout:g}", method, path] + ([json.dumps(body)] if body else [])
+    def run(self, name: str, timeout: float, seconds: float, method: str, path: str, body: dict = None) -> dict:
+        parts = [name, f"{timeout:g}", f"{seconds:g}", method, path] + ([json.dumps(body)] if body else [])
         now = time.time()
         self._send("\t".join(parts))
         line = self._process.stdout.readline()
@@ -132,13 +142,20 @@ class Connections(Probe):
     def probe(self, options, size, load):
         for test, does, *request in STAGES:
             is_first = test == CONNECT
-            measures = ("open connections", "failed connections", "latency") if is_first else ("rate", "latency")
+            # One request of each client takes some hundredths of a second: too short for a rate
+            measures = ("open connections", "failed connections", "latency") if is_first else \
+                ("rate", "latency") if request[0] else ("latency",)
             charts = [self.chart(load, test, measure) for measure in measures]
             yield ptStep(self.stepName(load, test), partial(self.measure, size, load.clients, test, request, charts, does),
                          charts,
-                         description=f"Each one {does}.", pause=None if is_first else options.short_pause, errors_allowed=0,
+                         description=f"Each one {does}{self._how_long(request)}.",
+                         pause=None if is_first else options.short_pause, errors_allowed=0,
                          because="a connected tenant must not lose its connection or an answer",
-                         connections=HOLD if is_first else None)
+                         connections=hold(options, load.percent) if is_first else None)
+
+    @staticmethod
+    def _how_long(request) -> str:
+        return f", again and again for {request[0]} seconds" if request[0] else ""
 
     def measure(self, size, count, test, request, charts, does):
         suite = self.suite
@@ -146,10 +163,10 @@ class Connections(Probe):
             self.stop()
             step = world.tenants_at(size) // count
             self._clients = Clients(suite.database.projects_of([place * step for place in range(count)]))
-        method, path, body = request
+        seconds, method, path, body = request
         seen = Clients.log.stat().st_size
         suite.meter.start()
-        found = self._clients.run(test, suite.options.stage_timeout, method, path, body and body(size))
+        found = self._clients.run(test, suite.options.stage_timeout, seconds, method, path, body and body(size))
         done, failed = len(found["whole_us"]), sum(found["errors"].values())
         cost, queries = suite.meter.stop(done)
         suite.addLog(queries, "server", "The queries of the database during the test, the slowest in total first")
@@ -161,11 +178,13 @@ class Connections(Probe):
         begin, end = (datetime.fromtimestamp(found[key] / 1e6, timezone.utc).astimezone() for key in ("begin_us", "end_us"))
         details = {"connections": found["connected"], "request_p95_ms": p95(found["request_us"]),
                    **{f"error_{kind}": number for kind, number in found["errors"].items()}}
-        common = {"errors": failed, "loops": count, "begin": begin, "end": end, "attribs": details}
-        description = f"Each one {does}. {cost}"
+        common = {"errors": failed, "loops": done + failed, "begin": begin, "end": end, "attribs": details}
+        description = f"Each one {does}{self._how_long(request)}. {cost}"
+        begin = "when the client is ready to send it" if seconds else "at the common start"
+        about = (f"The result is the time until a client has its answer, it begins {begin}. Most of it is the wait for the "
+                 "others. `request_p95_ms` begins when the request is sent.")
         latency = {"score": p95(found["whole_us"]), "metrics": "ms, p95", "less_better": True, **common,
-                   "description": f"{description} The result is the time from the common start until the client has its answer. "
-                                  "Most of it is the wait for the others. `request_p95_ms` begins when the request is sent."}
+                   "description": f"{description} {about}"}
         if test == CONNECT:
             opened, failures, chart = charts
             # A part of all tenants, so the line is exact when nobody fails
@@ -175,11 +194,11 @@ class Connections(Probe):
                            description=description, **common)
             yield ptResult(*chart, **latency, **GROWING_LATENCY)
             return
-        rate, chart = charts
-        seconds = max((found["end_us"] - found["begin_us"]) / 1e6, 0.001)
-        yield ptResult(*rate, done / seconds, "actions/sec", expected="flat", threshold=30,
-                       description=description, **common)
-        yield ptResult(*chart, **latency, **GROWING_LATENCY)
+        if seconds:
+            took = max((found["end_us"] - found["begin_us"]) / 1e6, 0.001)
+            yield ptResult(*charts[0], done / took, "actions/sec", expected="flat", threshold=30,
+                           description=description, **common)
+        yield ptResult(*charts[-1], **latency, **GROWING_LATENCY)
 
     def stop(self) -> None:
         if self._clients:

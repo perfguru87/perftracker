@@ -13,6 +13,9 @@ from .load import SCALING, Filler
 class Items(Filler):
     about = "Filler: this test adds data with the REST API. The jobs belong to all tenants: large, medium, and small ones."
     operation = what = unit = because = ""
+    # {workers: its part of the items}. By default the parts are in proportion to the workers, and then the step of one worker is
+    # too short if there are few items: a load of less than 3 seconds measures nothing
+    shares = {}
 
     def grows(self, options) -> int:
         return 0
@@ -37,7 +40,10 @@ class Items(Filler):
         if count < sum(workers):
             workers = [1] if count else []
         parts, first = {}, self.first(options, size)
-        for number, part in splitBatch(count, workers).items() if workers else ():
+        shares = [self.shares.get(number) for number in workers]
+        if None in shares:
+            shares = workers
+        for number, part in zip(workers, splitBatch(count, shares).values()) if workers else ():
             parts[number] = first, part
             first += part
         return parts
@@ -74,6 +80,8 @@ class Items(Filler):
 class Jobs(Items):
     operation, what, unit = "upload a job", "jobs", "jobs"
     because = "a job is stored with its own rows, and the other jobs do not matter for it"
+    # In proportion, one worker would have 1,370 of 100,000 jobs, and that is hardly 3 seconds
+    shares = {1: 3, 8: 12, 64: 85}
 
     def grows(self, options):
         return options.batch
@@ -91,6 +99,12 @@ class Jobs(Items):
 class Comparisons(Items):
     operation, what, unit = "create a comparison", "comparisons", "comparisons"
     because = "it reads its jobs by their ids, and adds a row for each of them"
+    # 8 workers create about 1.5 times more of them in a second than one
+    shares = {1: 4, 8: 6}
+
+    def workers(self, options):
+        # The items of a batch are enough for two steps, and 64 users do not create comparisons at the same time
+        return [number for number in options.workers if number <= 8] or options.workers[:1]
 
     def count(self, options, size):
         return world.comparisons_at(size) - self.first(options, size)
@@ -107,7 +121,8 @@ class Problems(Items):
     because = "it adds one row, and one for each of its tests"
 
     def workers(self, options):
-        return [number for number in options.workers if number <= 8]
+        # One step, so that it is long enough
+        return [min(options.workers)]
 
     def count(self, options, size):
         return size // PROBLEMS_PER_JOBS - self.first(options, size)

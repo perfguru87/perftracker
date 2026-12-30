@@ -4,9 +4,10 @@
 from perftrackerlib.load.kinds import ptFiller, ptProbe
 from perftrackerlib.rules import ptScaling
 
-# The server has one CPU in the default profile, so more workers can't give much more. But they must not disturb each other
-SCALING = ptScaling(until=2, efficiency=0.5, because="the server has one CPU, so many workers together do not get more than "
-                    "one, but they must not get less")
+# The server has one CPU in the default profile, so more workers can't give much more. But they must not disturb each other.
+# 10% less is the difference between equal runs: with exactly 1.0 the answer would be a chance
+SCALING = ptScaling(until=1, efficiency=0.9, because="the server has one CPU, so many workers together do not get more than "
+                    "one, but they must not get much less")
 
 
 class Filler(ptFiller):
