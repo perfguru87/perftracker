@@ -1938,7 +1938,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_user_seconds_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval]))",
+          "expr": "sum(rate(container_cpu_user_seconds_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval]))",
           "legendFormat": "user"
         },
         {
@@ -1947,7 +1947,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_system_seconds_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval]))",
+          "expr": "sum(rate(container_cpu_system_seconds_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval]))",
           "legendFormat": "system"
         },
         {
@@ -1956,7 +1956,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_cpu_usage_seconds_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) / (max(last_over_time(perf_limit{run=\"$run\",node=~\"perftracker_.+\",resource=\"cpu\"}[60d] offset -30d)) or count(count(node_cpu_seconds_total{run=\"$run\"}) by (cpu)))",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) / (max(last_over_time(perf_limit{run=\"$run\",node=~\"perftracker_.+\",node!~\"(.+_)?perf_.+\",resource=\"cpu\"}[60d] offset -30d)) or count(count(node_cpu_seconds_total{run=\"$run\"}) by (cpu)))",
           "legendFormat": "% of the limit"
         }
       ],
@@ -2043,7 +2043,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"perftracker_.+\"})",
+          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"})",
           "legendFormat": "used"
         },
         {
@@ -2052,7 +2052,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_cache{run=\"$run\",name=~\"perftracker_.+\"})",
+          "expr": "sum(container_memory_cache{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"})",
           "legendFormat": "file cache"
         },
         {
@@ -2061,7 +2061,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"perftracker_.+\"}) / (max(last_over_time(perf_limit{run=\"$run\",node=~\"perftracker_.+\",resource=\"memory\"}[60d] offset -30d)) or (sum(container_spec_memory_limit_bytes{run=\"$run\",name=~\"perftracker_.+\"}) > 0) or sum(node_memory_MemTotal_bytes{run=\"$run\"}))",
+          "expr": "sum(container_memory_working_set_bytes{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}) / (max(last_over_time(perf_limit{run=\"$run\",node=~\"perftracker_.+\",node!~\"(.+_)?perf_.+\",resource=\"memory\"}[60d] offset -30d)) or (sum(container_spec_memory_limit_bytes{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}) > 0) or sum(node_memory_MemTotal_bytes{run=\"$run\"}))",
           "legendFormat": "% of the limit"
         }
       ],
@@ -2148,7 +2148,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_reads_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_reads_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0))",
           "legendFormat": "reads"
         },
         {
@@ -2157,7 +2157,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_writes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_writes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0))",
           "legendFormat": "writes"
         },
         {
@@ -2166,7 +2166,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(((sum(rate(container_fs_reads_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0)) >= (sum(rate(container_fs_writes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0))) or (sum(rate(container_fs_writes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0))) / max(last_over_time(perf_limit{run=\"$run\",node=~\"perftracker_.+\",resource=\"disk_iops\"}[60d] offset -30d))",
+          "expr": "(((sum(rate(container_fs_reads_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0)) >= (sum(rate(container_fs_writes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0))) or (sum(rate(container_fs_writes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0))) / max(last_over_time(perf_limit{run=\"$run\",node=~\"perftracker_.+\",node!~\"(.+_)?perf_.+\",resource=\"disk_iops\"}[60d] offset -30d))",
           "legendFormat": "% of the limit"
         },
         {
@@ -2175,7 +2175,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_pressure_io_waiting_seconds_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval]))",
+          "expr": "sum(rate(container_pressure_io_waiting_seconds_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval]))",
           "legendFormat": "time waiting for the disk"
         }
       ],
@@ -2288,7 +2288,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0))",
           "legendFormat": "read"
         },
         {
@@ -2297,7 +2297,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0))",
+          "expr": "(sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0))",
           "legendFormat": "written"
         },
         {
@@ -2306,7 +2306,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "(((sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0)) >= (sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0))) or (sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval])) or vector(0))) / max(last_over_time(perf_limit{run=\"$run\",node=~\"perftracker_.+\",resource=\"disk_bps\"}[60d] offset -30d))",
+          "expr": "(((sum(rate(container_fs_reads_bytes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0)) >= (sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0))) or (sum(rate(container_fs_writes_bytes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval])) or vector(0))) / max(last_over_time(perf_limit{run=\"$run\",node=~\"perftracker_.+\",node!~\"(.+_)?perf_.+\",resource=\"disk_bps\"}[60d] offset -30d))",
           "legendFormat": "% of the limit"
         }
       ],
@@ -2392,7 +2392,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_receive_bytes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval]))",
+          "expr": "sum(rate(container_network_receive_bytes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval]))",
           "legendFormat": "received"
         },
         {
@@ -2401,7 +2401,7 @@
             "type": "prometheus",
             "uid": "victoriametrics"
           },
-          "expr": "sum(rate(container_network_transmit_bytes_total{run=\"$run\",name=~\"perftracker_.+\"}[$__interval]))",
+          "expr": "sum(rate(container_network_transmit_bytes_total{run=\"$run\",name=~\"perftracker_.+\",name!~\"(.+_)?perf_.+\"}[$__interval]))",
           "legendFormat": "sent"
         }
       ],
@@ -2829,6 +2829,73 @@
         "uid": "victoriametrics"
       },
       "type": "timeseries",
+      "title": "Pressure of the Docker host",
+      "interval": "2s",
+      "description": "Share of the time when some process waited for the resource. With a high one, the containers disturb each other, and the results depend on the computer.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum(rate(node_pressure_cpu_waiting_seconds_total{run=\"$run\"}[$__interval]))",
+          "legendFormat": "CPU"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum(rate(node_pressure_io_waiting_seconds_total{run=\"$run\"}[$__interval]))",
+          "legendFormat": "disk"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum(rate(node_pressure_memory_waiting_seconds_total{run=\"$run\"}[$__interval]))",
+          "legendFormat": "memory"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "showPoints": "never",
+            "spanNulls": 15000
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 36,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "timeseries",
       "title": "CPU of the Docker host, cores",
       "interval": "2s",
       "targets": [
@@ -2864,14 +2931,14 @@
         }
       },
       "gridPos": {
-        "x": 0,
+        "x": 6,
         "y": 54,
         "w": 12,
         "h": 7
       }
     },
     {
-      "id": 36,
+      "id": 37,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2921,27 +2988,27 @@
         }
       },
       "gridPos": {
-        "x": 12,
-        "y": 54,
+        "x": 0,
+        "y": 61,
         "w": 12,
         "h": 7
       }
     },
     {
-      "id": 37,
+      "id": 38,
       "type": "row",
       "title": "PostgreSQL",
       "collapsed": false,
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 61,
+        "y": 68,
         "w": 24,
         "h": 1
       }
     },
     {
-      "id": 38,
+      "id": 39,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -2993,13 +3060,13 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 62,
+        "y": 69,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 39,
+      "id": 40,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3060,13 +3127,13 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 62,
+        "y": 69,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 40,
+      "id": 41,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3118,13 +3185,13 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 62,
+        "y": 69,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 41,
+      "id": 42,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3203,13 +3270,13 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 62,
+        "y": 69,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 42,
+      "id": 43,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3252,13 +3319,13 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 76,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 43,
+      "id": 44,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3301,13 +3368,13 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 69,
+        "y": 76,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 44,
+      "id": 45,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3368,13 +3435,13 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 69,
+        "y": 76,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 45,
+      "id": 46,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3453,13 +3520,13 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 69,
+        "y": 76,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 46,
+      "id": 47,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3502,13 +3569,13 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 76,
+        "y": 83,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 47,
+      "id": 48,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3551,13 +3618,13 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 76,
+        "y": 83,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 48,
+      "id": 49,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3609,13 +3676,13 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 76,
+        "y": 83,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 49,
+      "id": 50,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3623,7 +3690,7 @@
       "type": "timeseries",
       "title": "Disk queue of the Docker host",
       "interval": "2s",
-      "description": "Average number of requests that wait or run. All containers share one disk.",
+      "description": "Queue: average number of requests that wait or run. Busy: share of the time when the busiest disk had requests. All containers share one disk.",
       "targets": [
         {
           "refId": "A",
@@ -3633,6 +3700,15 @@
           },
           "expr": "sum(rate(node_disk_io_time_weighted_seconds_total{run=\"$run\",device=~\"[sv]d[a-z]+|nvme[0-9]+n[0-9]+\"}[$__interval]))",
           "legendFormat": "queue"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "max(rate(node_disk_io_time_seconds_total{run=\"$run\",device=~\"[sv]d[a-z]+|nvme[0-9]+n[0-9]+\"}[$__interval]))",
+          "legendFormat": "busy"
         }
       ],
       "fieldConfig": {
@@ -3644,7 +3720,34 @@
             "spanNulls": 15000
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "busy"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "tooltip": {
@@ -3658,13 +3761,13 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 76,
+        "y": 83,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 50,
+      "id": 51,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -3707,7 +3810,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 83,
+        "y": 90,
         "w": 24,
         "h": 7
       }

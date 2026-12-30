@@ -500,7 +500,7 @@
       },
       "type": "xychart",
       "title": "CPU: server, cores",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Throttled: share of the periods when the CPU limit of the container stopped it. Time waiting: share of the time when some process waited for a CPU. If one of them is not 0 for the client, then the client limits the load, and the result is not the limit of the server",
       "targets": [
         {
           "refId": "A",
@@ -579,6 +579,58 @@
             "matcher": {
               "id": "byName",
               "options": "% of all CPUs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "throttled"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time waiting"
             },
             "properties": [
               {
@@ -1007,7 +1059,7 @@
       },
       "type": "xychart",
       "title": "CPU: database, cores",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Throttled: share of the periods when the CPU limit of the container stopped it. Time waiting: share of the time when some process waited for a CPU. If one of them is not 0 for the client, then the client limits the load, and the result is not the limit of the server",
       "targets": [
         {
           "refId": "A",
@@ -1086,6 +1138,58 @@
             "matcher": {
               "id": "byName",
               "options": "% of all CPUs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "throttled"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time waiting"
             },
             "properties": [
               {
@@ -1514,7 +1618,7 @@
       },
       "type": "xychart",
       "title": "CPU: client, cores",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Throttled: share of the periods when the CPU limit of the container stopped it. Time waiting: share of the time when some process waited for a CPU. If one of them is not 0 for the client, then the client limits the load, and the result is not the limit of the server",
       "targets": [
         {
           "refId": "A",
@@ -1593,6 +1697,58 @@
             "matcher": {
               "id": "byName",
               "options": "% of all CPUs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "throttled"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time waiting"
             },
             "properties": [
               {
@@ -2021,7 +2177,7 @@
       },
       "type": "xychart",
       "title": "CPU: PerfTracker, all containers, cores",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test.",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Throttled: share of the periods when the CPU limit of the container stopped it. Time waiting: share of the time when some process waited for a CPU. If one of them is not 0 for the client, then the client limits the load, and the result is not the limit of the server",
       "targets": [
         {
           "refId": "A",
@@ -2100,6 +2256,58 @@
             "matcher": {
               "id": "byName",
               "options": "% of all CPUs"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "throttled"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "time waiting"
             },
             "properties": [
               {
@@ -4257,7 +4465,7 @@
       },
       "type": "xychart",
       "title": "Disk queue of the Docker host",
-      "description": "Each dot is the 95th percentile of all samples during the load of one test. Average number of requests that wait or run. All containers share one disk.",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Queue: average number of requests that wait or run. Busy: share of the time when the busiest disk had requests. All containers share one disk.",
       "targets": [
         {
           "refId": "A",
@@ -4331,6 +4539,32 @@
                 "value": "size of the data"
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "busy"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              }
+            ]
           }
         ]
       },
@@ -4356,7 +4590,7 @@
     {
       "id": 42,
       "type": "row",
-      "title": "Disk requests of the containers",
+      "title": "Host",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -4368,6 +4602,123 @@
     },
     {
       "id": 43,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "type": "xychart",
+      "title": "Pressure of the Docker host",
+      "description": "Each dot is the 95th percentile of all samples during the load of one test. Share of the time when some process waited for the resource. With a high one, the containers disturb each other, and the results depend on the computer.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "last_over_time(perf_usage{run=\"$run\",step=\"$step\",size=~\"$size\",panel=\"Pressure of the Docker host\"}[60d] offset -30d)",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "size",
+            "columnField": "series",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "size\\series",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "size\\series"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "show": "points+lines",
+            "lineWidth": 2,
+            "pointSize": {
+              "fixed": 5
+            },
+            "axisLabel": " "
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "size\\series"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "displayName",
+                "value": "size of the data"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "mapping": "auto",
+        "series": [],
+        "tooltip": {
+          "mode": "single"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 6,
+        "h": 7
+      }
+    },
+    {
+      "id": 44,
+      "type": "row",
+      "title": "Disk requests of the containers",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 78,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 45,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -4491,13 +4842,13 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 71,
+        "y": 79,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 44,
+      "id": 46,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -4621,13 +4972,13 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 71,
+        "y": 79,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 45,
+      "id": 47,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -4751,13 +5102,13 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 71,
+        "y": 79,
         "w": 6,
         "h": 7
       }
     },
     {
-      "id": 46,
+      "id": 48,
       "datasource": {
         "type": "prometheus",
         "uid": "victoriametrics"
@@ -4881,7 +5232,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 71,
+        "y": 79,
         "w": 6,
         "h": 7
       }

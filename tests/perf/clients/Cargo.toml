@@ -1,0 +1,17 @@
+# The clients of the test of connections. It is not a member of the workspace: it has one dependency and its own lock file.
+[package]
+name = "pt-clients"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "io-util", "sync", "macros"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

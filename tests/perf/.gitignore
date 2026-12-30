@@ -1,0 +1,4 @@
+/.venv/
+/.work/
+/k6/pt.js
+__pycache__/
