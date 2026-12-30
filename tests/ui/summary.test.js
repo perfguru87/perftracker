@@ -60,6 +60,16 @@ test('an opened row has the worst problem, the chart and all expectations', asyn
   await row(p); assert.equal(p.d.querySelector('.srd'), null);
 });
 
+test('a button next to the enlarging one shows and hides the details of the test', async t => {
+  const p = await open(t), b = () => p.d.querySelector('.srb [data-a=rdet]'), side = () => p.d.querySelector('aside.side[data-w=a]'); await row(p);
+  assert.equal(p.d.querySelector('.srb [data-a=full]').nextElementSibling, b()); assert.deepEqual([b().getAttribute('aria-expanded'), b().title, side()], ['false', 'Show the details of the test', null]);
+  await p.click('.srb [data-a=rdet]'); assert.match(p.text(side().querySelector('h3')), /Write/); assert.deepEqual([b().getAttribute('aria-expanded'), b().title], ['true', 'Hide the details of the test']);
+  assert.ok(p.d.querySelector('.srd'));                    // the row stays open
+  await p.click('.srb [data-a=rdet]'); assert.equal(side(), null); assert.equal(b().getAttribute('aria-expanded'), 'false');
+  await p.click('[data-a=rdet]'); await row(p, 'Read group|Read'); assert.equal(b().getAttribute('aria-expanded'), 'false');   // the sidebar has the other test
+  await p.click('.srb [data-a=rdet]'); assert.match(p.text(side().querySelector('h3')), /Read/); await p.click('aside [data-a=l1x]'); assert.equal(side(), null); assert.deepEqual(p.errors, []);
+});
+
 test('nothing is selected in a row where all is OK', async t => {
   const p = await open(t, {summary: {rows: [{...WRITE, answers: 'pppppeee', problems: [], facts: WRITE.facts.map(f => ({...f, answer: 'p'}))}]}}); await row(p);
   assert.equal(p.d.querySelector('.srx tr.on'), null); assert.equal(p.d.querySelector('.open .srp'), null); assert.equal(p.d.querySelector('.srh button'), null);
