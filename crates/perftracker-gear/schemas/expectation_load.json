@@ -62,7 +62,7 @@
             "boolean",
             "null"
           ],
-          "description": "Only for a guard: if it is disproved, the test is still valid, and the answer is unsure. For example, a container is at its limit while the computer around it has much left"
+          "description": "Only for a guard: if it is disproved, the test is still valid, and the answer is unsure. For example, a container is at\nits limit while the computer around it has much left"
         },
         "value": {
           "type": [
