@@ -255,12 +255,13 @@ warning is only for the load client, the test env and the noise: the result can 
 Without a rule of the suite the answer is unsure if a request is more than 20% slower than at the start, or if 8 workers give less than 2 times
 the rate of one. It is unsure too if a result is close to its bound, or if the suite expects something that the run has not measured. A
 group of tests has the worst verdict of its charts, and a job has the worst one of its groups. A problem waits for a decision until
-somebody marks the test as a bug, as expected or for a rerun. An open problem covers the next runs of the same test too.
+somebody marks the test as a bug, accepts the result, or asks for a rerun. The API names an accepted one `expected`. An open problem
+covers the next runs of the same test too.
 
 **The page of a job** opens with the tab `Summary`: a table with a row for each test, all its charts and numbers of workers together, and a
 column for each check. Each column has a filter at its top, for example all tests with a fail in `Volume scale`. A row opens under itself:
 
-- at its top the name of the test, the buttons `Bug`, `Expected` and `Rerun` if it has a problem, the rate or the latency, and one chart or
+- at its top the name of the test, the buttons `Bug`, `Accept` and `Rerun` if it has a problem, the rate or the latency, and one chart or
   a chart for each number of workers;
 - on the left a table of the lines (show or hide it, the first and the last result, Grafana, its expected range, the result), the chart, and
   `Saturation`: the load of the client, the server and the database during each of these tests. It opens as the card `Environment` does;
@@ -481,7 +482,7 @@ A color or a transparency of the shading turns the shading on. perftrackerlib se
 
 The gear to the right of the filter has the settings of the charts: the shading, the line and the transparency of the background,
 separately for the charts where higher and lower is better, `Group by workers`, `Show expected range`, the number of charts in a
-row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Bug`, `Expected` and `Rerun`, and the height of its
+row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Bug`, `Accept` and `Rerun`, and the height of its
 chart in pixels, from 40 to 600. A chart of 120 pixels or higher has the numbers on its axes. The page shows a change at once, and then asks where to keep it: for the user, for this job, or for everyone. The first of these
 that has a setting decides, then the style of the test, and then the default. `Auto` is the style of the test or the default. Any
 user who is signed in can change the settings of a job and of everyone. Without a login, the own settings stay in the browser.
@@ -496,7 +497,7 @@ The scope is `user`, `job` or `all`, and `null` removes a setting.
 The tab `Charts` of the page of a job has a small card for each chart, five in a row, and fewer on a narrow screen: the last
 result, the chart, how it changed, and its problems. `Group by workers` makes one card of a family of charts, for example of 1, 8 and
 64 workers. A click on the icon next to `Grafana` enlarges a chart: there is a table of what is expected from each line, with its zone and
-its result, a switch that shows the zone of one line or of all, and the buttons `Bug`, `Expected` and `Rerun`.
+its result, a switch that shows the zone of one line or of all, and the buttons `Bug`, `Accept` and `Rerun`.
 
 The arrow of a chart tells which results are better: up is higher, down is lower. It explains itself under the mouse.
 
@@ -576,6 +577,32 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 
 `PATCH` and `POST` of this table take a JSON object with the `Content-Type: application/json`, and `deleted: false` restores
 a deleted job or comparison.
+
+#### Types of the uploads
+
+The formats of the uploads and the words of PerfTracker are types of the [Global Type System](https://github.com/GlobalTypeSystem/gts-spec):
+
+| Address | What |
+|---|---|
+| `GET /api/v1.0/schema/` | All types, and the values of the fixed lists |
+| `GET /api/v1.0/schema/gts.pt.perftracker.core.job.v0~` | The JSON Schema of a type |
+| `GET /api/v1.0/schema/gts.pt.perftracker.core.job.v0~?bundle=1` | The same with all types that it needs, so any validator of JSON Schema can check an upload before it is sent |
+
+- `job.v0~` is the upload of a job, `test.v0~` a test in it. They have `profile.v0~` and the types of `expectation.v0~`: the expected shape or
+  level of a chart, the load, and the rules in numbers. `job_export.v0~` is `manifest.json` of an exported job.
+- `verdict.v1~`, `check.v1~`, `measure.v1~` and `decision.v1~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
+
+The version 0 means that a format can still change. The types are types of Rust, a field is written only there: a job, its nodes and its tests in
+`crates/perftracker-gear/src/job_upload.rs`, the others in `contract.rs` next to it. The server reads an upload into the type, stores it and
+returns it. An import checks `manifest.json` in the same way. After a change there, `UPDATE_SCHEMAS=1 cargo test -p perftracker-gear --lib gts`
+writes the files in `crates/perftracker-gear/schemas` for other languages.
+
+The outer fields of a job, a node and a test can also be as the old suites send them, for example a number in a text. The schemas do not describe
+that. `crates/perftracker-server/tests/e2e/uploads.json` has all such forms and what the server does with them. After a change that is meant to
+change it, `UPDATE_UPLOADS=1 cargo test -p perftracker-server uploads` writes the file.
+
+The vendor of these types is `pt`. `registration_policy` in `config/perftracker.yaml` allows it: a server with an own copy of this file needs it too.
+A `v1~` type can only accept more than before: the server does not start with a stricter one, so then make `v2~`.
 
 ### MCP, for AI assistants
 

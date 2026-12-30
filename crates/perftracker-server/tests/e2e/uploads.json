@@ -1,0 +1,2190 @@
+{
+  "job: \"title\": \"\"": {
+    "status": 400,
+    "error": "job json: key 'title' is not found"
+  },
+  "job: \"title\": null": {
+    "status": 400,
+    "error": "job json: key 'title' is not found"
+  },
+  "job: \"title\": \"None\"": {
+    "status": 400,
+    "error": "job json: key 'title' is not found"
+  },
+  "job: \"title\": 5": {
+    "title": "5"
+  },
+  "job: \"title\": 1.0": {
+    "title": "1.0"
+  },
+  "job: \"title\": true": {
+    "title": "True"
+  },
+  "job: \"title\": [\"a\"]": {
+    "title": "['a']"
+  },
+  "job: \"title\": \" T \"": {
+    "title": " T "
+  },
+  "job: \"job_title\": \"J\"": {
+    "title": "J"
+  },
+  "job: \"job_title\": null": {},
+  "job: \"job_title\": \"null\"": {},
+  "job: \"job_title\": 7, \"title\": null": {
+    "title": "7"
+  },
+  "job: \"title\": \"a\\u0000b\"": {
+    "status": 400,
+    "error": "wrong value in the job json: a text can't have NUL characters and halves of surrogate pairs"
+  },
+  "job: \"project_name\": 5": {
+    "status": 400,
+    "error": "Project '5' doesn't exist. Use: 'Test project'"
+  },
+  "job: \"project_name\": \"None\"": {
+    "status": 400,
+    "error": "job json: key 'project_name' is not found"
+  },
+  "job: \"project_name\": \"Nothing\"": {
+    "status": 400,
+    "error": "Project 'Nothing' doesn't exist. Use: 'Test project'"
+  },
+  "job: \"uuid\": \"0B7A2C54-0D6F-11EF-9C2A-0242AC120002\"": {},
+  "job: \"uuid\": \"0b7a2c540d6f11ef9c2a0242ac120002\"": {
+    "status": 400,
+    "error": "job 'uuid' value '0b7a2c540d6f11ef9c2a0242ac120002' is not valid"
+  },
+  "job: \"uuid\": \"x\"": {
+    "status": 400,
+    "error": "job 'uuid' value 'x' is not valid"
+  },
+  "job: \"uuid\": 5": {
+    "status": 400,
+    "error": "job 'uuid' value '5' is not valid"
+  },
+  "job: \"cmdline\": 5, \"suite_name\": null, \"suite_ver\": 1.10, \"author\": false, \"product_name\": {\"a\": 1}, \"product_ver\": \"null\"": {
+    "cmdline": "5",
+    "suite_ver": "1.1",
+    "author": "False",
+    "product_name": "{'a': 1}"
+  },
+  "job: \"cmdline\": \"a\", \"suite_name\": \"b\", \"suite_ver\": \"c\", \"author\": \"d\", \"product_name\": \"e\", \"product_ver\": \"f\"": {
+    "cmdline": "a",
+    "suite_name": "b",
+    "suite_ver": "c",
+    "author": "d",
+    "product_name": "e",
+    "product_ver": "f"
+  },
+  "job: \"begin\": \"2024-04-30 10:00:00+02:00\", \"end\": \"2024-04-30T10:00:00Z\"": {
+    "begin": "2024-04-30T08:00:00Z",
+    "end": "2024-04-30T10:00:00Z",
+    "duration": 7200
+  },
+  "job: \"begin\": \"2024-04-30T10:00:00\"": {
+    "status": 400,
+    "error": "job json: 'begin' datetime object must include timezone: 2024-04-30 10:00:00"
+  },
+  "job: \"begin\": \"2024-04-30\"": {
+    "status": 400,
+    "error": "job json: 'begin' datetime object must include timezone: 2024-04-30 00:00:00"
+  },
+  "job: \"begin\": \"2024-13-30T10:00:00+00:00\"": {
+    "status": 400,
+    "error": "job json: fetching 'begin' key of type 'datetime', got unexpected: 2024-13-30T10:00:00+00:00 (of type '<class 'str'>')"
+  },
+  "job: \"begin\": 5": {
+    "status": 400,
+    "error": "job json: key 'begin' type must be 'datetime', got '<class 'int'>'"
+  },
+  "job: \"begin\": null": {
+    "status": 400,
+    "error": "job json: 'begin' and 'end' must be datetimes like 2024-04-30T10:00:00+00:00"
+  },
+  "job: \"end\": \"None\"": {
+    "status": 400,
+    "error": "job json: 'begin' and 'end' must be datetimes like 2024-04-30T10:00:00+00:00"
+  },
+  "job: \"end\": \"\"": {
+    "status": 400,
+    "error": "job json: 'begin' and 'end' must be datetimes like 2024-04-30T10:00:00+00:00"
+  },
+  "job: \"append\": 1": {},
+  "job: \"append\": \"yes\", \"is_edited\": \"no\"": {},
+  "job: \"append\": 0.0, \"is_edited\": 1.0": {
+    "author": null
+  },
+  "job: \"append\": {}, \"is_edited\": []": {},
+  "job: \"links\": \"\"": {},
+  "job: \"links\": \"http://a/1\"": {
+    "links": "{\"http://a/1\": \"http://a/1\"}"
+  },
+  "job: \"links\": \"{\\\"a\\\": \\\"b\\\"}\"": {
+    "links": "{\"a\": \"b\"}"
+  },
+  "job: \"links\": \"{broken\"": {
+    "status": 400,
+    "error": "job json: fetching 'links' key of type 'json', got unexpected: {broken (of type '<class 'str'>')"
+  },
+  "job: \"links\": {\"a\": 1, \"b\": null}": {
+    "links": "{\"a\": 1, \"b\": null}"
+  },
+  "job: \"links\": 5": {
+    "status": 400,
+    "error": "job json: 'links' must be an object: {'link name': 'link url'}"
+  },
+  "job: \"links\": \"None\"": {
+    "links": "{\"None\": \"None\"}"
+  },
+  "job: \"links\": false": {
+    "status": 400,
+    "error": "job json: 'links' must be an object: {'link name': 'link url'}"
+  },
+  "job: \"regression_tag\": null": {
+    "regression_original": null
+  },
+  "job: \"regression_tag\": \"\"": {},
+  "job: \"regression_tag\": \"None\"": {
+    "regression_original": "None"
+  },
+  "job: \"regression_tag\": 5": {
+    "regression_original": "5"
+  },
+  "job: \"regression_tag\": \"nightly\"": {
+    "regression_original": "nightly"
+  },
+  "job: \"env_charts\": []": {},
+  "job: \"env_charts\": \"\"": {},
+  "job: \"env_charts\": \"None\"": {
+    "status": 400,
+    "error": "job json: 'env_charts' must be a list like ['cpu', 'ram', 'disk', 'api']"
+  },
+  "job: \"env_charts\": {}": {},
+  "job: \"env_charts\": 0": {},
+  "job: \"env_charts\": [\" CPU\", \"api \", \"cpu\"]": {
+    "env_charts": [
+      "cpu",
+      "api"
+    ]
+  },
+  "job: \"env_charts\": [\"cpu\", null]": {
+    "status": 400,
+    "error": "job json: 'env_charts' must be a list like ['cpu', 'ram', 'disk', 'api']"
+  },
+  "job: \"env_charts\": [\"gpu\", \"tpu\"]": {
+    "status": 400,
+    "error": "job json: unknown 'env_charts': gpu, tpu. The server has: cpu, ram, disk, net, api"
+  },
+  "job: \"env_profile\": {}": {},
+  "job: \"env_profile\": \"\"": {},
+  "job: \"env_profile\": \"None\"": {
+    "status": 400,
+    "error": "job json: 'env_profile': \"None\" is not of type \"object\". It must be like {'name': 'small', 'about': '2 vCPU and 8 GB'}"
+  },
+  "job: \"env_profile\": {\"name\": \" small \", \"about\": null}": {
+    "env_profile": {
+      "name": "small",
+      "about": ""
+    }
+  },
+  "job: \"env_profile\": {\"name\": \"a\\u0000b\"}": {
+    "status": 400,
+    "error": "job json: 'env_profile': it has characters that can't be stored. It must be like {'name': 'small', 'about': '2 vCPU and 8 GB'}"
+  },
+  "job: \"dashboards\": []": {},
+  "job: \"dashboards\": \"\"": {},
+  "job: \"dashboards\": [\"b\", \"a\", \"b\"]": {
+    "dashboards": [
+      "b",
+      "a"
+    ]
+  },
+  "job: \"dashboards\": [\"a b\"]": {
+    "status": 400,
+    "error": "job json: 'dashboards' must be a list of up to 20 uids of dashboards: ['my-product']"
+  },
+  "job: \"dashboards\": [5]": {
+    "status": 400,
+    "error": "job json: 'dashboards' must be a list of up to 20 uids of dashboards: ['my-product']"
+  },
+  "job: \"dashboards\": \"a\"": {
+    "status": 400,
+    "error": "job json: 'dashboards' must be a list of up to 20 uids of dashboards: ['my-product']"
+  },
+  "job: \"dashboards\": {\"a\": 1}": {
+    "status": 400,
+    "error": "job json: 'dashboards' must be a list of up to 20 uids of dashboards: ['my-product']"
+  },
+  "job: \"dashboards\": [\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\",\"12\",\"13\",\"14\",\"15\",\"16\",\"17\",\"18\",\"19\",\"20\",\"21\"]": {
+    "status": 400,
+    "error": "job json: 'dashboards' must be a list of up to 20 uids of dashboards: ['my-product']"
+  },
+  "job: \"volume\": {}": {},
+  "job: \"volume\": []": {},
+  "job: \"volume\": \"x\"": {
+    "status": 400,
+    "error": "'volume': \"x\" is not of type \"object\". It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": 5}], \"at\": \"2024-04-30T10:00:00+02:00\"}": {
+    "volume": {
+      "at": "2024-04-30T08:00:00+00:00",
+      "values": [
+        {
+          "name": "Tasks",
+          "value": 5,
+          "unit": ""
+        }
+      ]
+    }
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \" Tasks \", \"value\": \" 5 \", \"unit\": \" x \"}], \"at\": \"2024-04-30 10:00:00Z\", \"new\": 1}": {
+    "volume": {
+      "at": "2024-04-30T10:00:00+00:00",
+      "values": [
+        {
+          "name": "Tasks",
+          "value": "5",
+          "unit": "x"
+        }
+      ]
+    }
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": 5.0, \"unit\": null, \"new\": 1}], \"at\": \"2024-04-30T10:00:00.5Z\"}": {
+    "volume": {
+      "at": "2024-04-30T10:00:00.500000+00:00",
+      "values": [
+        {
+          "name": "Tasks",
+          "value": 5.0,
+          "unit": ""
+        }
+      ]
+    }
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": 12345678901234567890}], \"at\": \"2024-04-30T10:00:00Z\"}": {
+    "volume": {
+      "at": "2024-04-30T10:00:00+00:00",
+      "values": [
+        {
+          "name": "Tasks",
+          "value": 1.2345678901234567e+19,
+          "unit": ""
+        }
+      ]
+    }
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": NaN}]}": {
+    "status": 400,
+    "error": "'volume': infinity and NaN are not allowed. It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": true}]}": {
+    "status": 400,
+    "error": "'volume': 'values/0/value': true is not valid under any of the schemas listed in the 'anyOf' keyword. It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": \" \"}]}": {
+    "status": 400,
+    "error": "'volume': 'values/0/value': \" \" is not valid under any of the schemas listed in the 'anyOf' keyword. It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \" \", \"value\": 1}]}": {
+    "status": 400,
+    "error": "'volume': 'values/0/name': \" \" does not match \"\\S\". It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"volume\": {\"values\": [{\"name\": 5, \"value\": 1}]}": {
+    "status": 400,
+    "error": "'volume': 'values/0/name': 5 is not of type \"string\". It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": 1, \"unit\": 5}]}": {
+    "status": 400,
+    "error": "'volume': 'values/0/unit': 5 is not of types \"null\", \"string\". It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": 1}], \"at\": \"2024-04-30T10:00:00\"}": {
+    "status": 400,
+    "error": "'at' datetime object must include timezone: 2024-04-30 10:00:00"
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": 1}], \"at\": \"now\"}": {
+    "volume": {
+      "at": "now",
+      "values": [
+        {
+          "name": "Tasks",
+          "value": 1,
+          "unit": ""
+        }
+      ]
+    }
+  },
+  "job: \"volume\": {\"values\": [{\"name\": \"Tasks\", \"value\": 1}], \"at\": 5}": {
+    "status": 400,
+    "error": "'volume': 'at': 5 is not of types \"null\", \"string\". It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"volume\": {\"values\": {\"name\": \"Tasks\", \"value\": 1}}": {
+    "status": 400,
+    "error": "'volume': 'values': {\"name\":\"Tasks\",\"value\":1} is not of type \"array\". It must be like {'at': '2026-01-31T10:00:00+00:00', 'values': [{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}]}, with at most 32 values"
+  },
+  "job: \"planned_tests\": \"\"": {},
+  "job: \"planned_tests\": {}": {},
+  "job: \"planned_tests\": [{\"tag\": \"a\", \"group\": null, \"categories\": []}, {\"tag\": \"b\", \"group\": \"g\", \"categories\": [\"\", \"1\"], \"new\": 1}]": {
+    "planned_tests": [
+      {
+        "tag": "a",
+        "group": "",
+        "categories": []
+      },
+      {
+        "tag": "b",
+        "group": "g",
+        "categories": [
+          "",
+          "1"
+        ]
+      }
+    ]
+  },
+  "job: \"planned_tests\": [{\"tag\": \"\", \"categories\": []}]": {
+    "status": 400,
+    "error": "job json: 'planned_tests': 'tag': \"\" is shorter than 1 character. It must be like {'tag': 'Create an order, latency', 'group': 'orders', 'categories': ['1', '8']}"
+  },
+  "job: \"planned_tests\": [{\"tag\": \"a\", \"group\": 0, \"categories\": []}]": {
+    "planned_tests": [
+      {
+        "tag": "a",
+        "group": "",
+        "categories": []
+      }
+    ]
+  },
+  "job: \"planned_tests\": [{\"tag\": \"a\", \"categories\": null}]": {
+    "status": 400,
+    "error": "job json: 'planned_tests': 'categories': null is not of type \"array\". It must be like {'tag': 'Create an order, latency', 'group': 'orders', 'categories': ['1', '8']}"
+  },
+  "job: \"planned_tests\": [{\"tag\": 5, \"categories\": []}]": {
+    "status": 400,
+    "error": "job json: 'planned_tests': 'tag': 5 is not of type \"string\". It must be like {'tag': 'Create an order, latency', 'group': 'orders', 'categories': ['1', '8']}"
+  },
+  "job: \"planned_tests\": [{\"tag\": \" a \", \"group\": \" \", \"categories\": [\" 1 \"]}]": {
+    "planned_tests": [
+      {
+        "tag": " a ",
+        "group": " ",
+        "categories": [
+          " 1 "
+        ]
+      }
+    ]
+  },
+  "job: \"tests\": null": {
+    "tests": [],
+    "tests_total": 0,
+    "tests_completed": 0,
+    "testcases_total": 0
+  },
+  "job: \"tests\": \"\"": {
+    "status": 400,
+    "error": "job json: fetching 'tests' key of type 'json', got unexpected:  (of type '<class 'str'>')"
+  },
+  "job: \"tests\": \"None\"": {
+    "tests": [],
+    "tests_total": 0,
+    "tests_completed": 0,
+    "testcases_total": 0
+  },
+  "job: \"tests\": \"[]\"": {
+    "tests": [],
+    "tests_total": 0,
+    "tests_completed": 0,
+    "testcases_total": 0
+  },
+  "job: \"tests\": \"[{\\\"tag\\\": \\\"t\\\", \\\"score\\\": 1}]\"": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "min_plusmin": 0.0,
+        "tag": "t",
+        "scores": "[1.0]",
+        "deviations": "[0]",
+        "samples": 1,
+        "avg_score": 1.0,
+        "max_score": 1.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ]
+  },
+  "job: \"tests\": [{}]": {
+    "tests": [],
+    "tests_total": 0,
+    "tests_completed": 0,
+    "testcases_total": 0
+  },
+  "job: \"tests\": {}": {
+    "status": 400,
+    "error": "job json: key 'tests' type must be 'json', got '<class 'dict'>'"
+  },
+  "job: \"env_nodes\": null": {
+    "env_nodes": []
+  },
+  "job: \"env_nodes\": \"None\"": {
+    "env_nodes": []
+  },
+  "job: \"env_nodes\": \"[]\"": {
+    "env_nodes": []
+  },
+  "job: \"env_nodes\": {}": {
+    "status": 400,
+    "error": "job json: key 'env_nodes' type must be 'json', got '<class 'dict'>'"
+  },
+  "test: \"tag\": null": {
+    "status": 400,
+    "error": "test json: key 'tag' is not found"
+  },
+  "test: \"tag\": \"\"": {
+    "status": 400,
+    "error": "test json: key 'tag' is not found"
+  },
+  "test: \"tag\": \"None\"": {
+    "status": 400,
+    "error": "test json: key 'tag' is not found"
+  },
+  "test: \"tag\": 5": {
+    "tests": [
+      {
+        "tag": "5"
+      }
+    ]
+  },
+  "test: \"tag\": \" a \"": {
+    "tests": [
+      {
+        "tag": " a "
+      }
+    ]
+  },
+  "test: \"uuid\": null": {
+    "status": 400,
+    "error": "[\"Invalid test uuid: 'None'\"]"
+  },
+  "test: \"uuid\": \"\"": {
+    "status": 400,
+    "error": "[\"Invalid test uuid: ''\"]"
+  },
+  "test: \"uuid\": \"x\"": {
+    "status": 400,
+    "error": "[\"Invalid test uuid: 'x'\"]"
+  },
+  "test: \"uuid\": 5": {
+    "status": 400,
+    "error": "[\"Invalid test uuid: '5'\"]"
+  },
+  "test: \"seq_num\": 7": {
+    "tests": [
+      {
+        "seq_num": 7
+      }
+    ]
+  },
+  "test: \"seq_num\": \"7\"": {
+    "tests": [
+      {
+        "seq_num": 7
+      }
+    ]
+  },
+  "test: \"seq_num\": \" 7 \"": {
+    "tests": [
+      {
+        "seq_num": 7
+      }
+    ]
+  },
+  "test: \"seq_num\": 7.9": {
+    "tests": [
+      {
+        "seq_num": 7
+      }
+    ]
+  },
+  "test: \"seq_num\": true": {},
+  "test: \"seq_num\": null": {
+    "tests": [
+      {
+        "seq_num": 0
+      }
+    ]
+  },
+  "test: \"seq_num\": \"\"": {
+    "tests": [
+      {
+        "seq_num": 0
+      }
+    ]
+  },
+  "test: \"seq_num\": \"None\"": {
+    "status": 400,
+    "error": "wrong value in the job json: Field 'seq_num' expected a number but got 'None'."
+  },
+  "test: \"seq_num\": [1]": {
+    "status": 400,
+    "error": "wrong value in the job json: Field 'seq_num' expected a number but got [1]."
+  },
+  "test: \"seq_num\": -1": {
+    "tests": [
+      {
+        "seq_num": -1
+      }
+    ]
+  },
+  "test: \"seq_num\": 2147483648": {
+    "status": 400,
+    "error": "integer out of range"
+  },
+  "test: \"group\": 5, \"category\": 8, \"description\": false, \"binary\": 1.5, \"cmdline\": [\"a\"], \"metrics\": 5": {
+    "tests": [
+      {
+        "binary": "1.5",
+        "cmdline": "['a']",
+        "group": "5",
+        "description": "False",
+        "category": "8",
+        "metrics": "5"
+      }
+    ]
+  },
+  "test: \"group\": null, \"category\": null, \"description\": null, \"binary\": null, \"cmdline\": null, \"metrics\": null": {},
+  "test: \"group\": \"None\", \"category\": \"null\", \"metrics\": \"None\"": {},
+  "test: \"metrics\": \"\"": {
+    "tests": [
+      {
+        "metrics": ""
+      }
+    ]
+  },
+  "test: \"status\": null": {},
+  "test: \"status\": \"\"": {
+    "status": 400,
+    "error": "invalid 'status' value '', must be one of: ['NOTTESTED', 'SKIPPED', 'INPROGRESS', 'SUCCESS', 'FAILED']"
+  },
+  "test: \"status\": \"None\"": {},
+  "test: \"status\": \"failed\"": {
+    "status": 400,
+    "error": "invalid 'status' value 'failed', must be one of: ['NOTTESTED', 'SKIPPED', 'INPROGRESS', 'SUCCESS', 'FAILED']"
+  },
+  "test: \"status\": \"SKIPPED\"": {
+    "tests": [
+      {
+        "status": "SKIPPED"
+      }
+    ],
+    "tests_completed": 0
+  },
+  "test: \"status\": 5": {
+    "status": 400,
+    "error": "invalid 'status' value '5', must be one of: ['NOTTESTED', 'SKIPPED', 'INPROGRESS', 'SUCCESS', 'FAILED']"
+  },
+  "test: \"score\": 5": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "min_plusmin": 0.0,
+        "scores": "[5.0]",
+        "deviations": "[0]",
+        "samples": 1,
+        "avg_score": 5.0,
+        "min_score": 5.0,
+        "max_score": 5.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ]
+  },
+  "test: \"score\": \"5.5\"": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "min_plusmin": 0.0,
+        "scores": "[5.5]",
+        "deviations": "[0]",
+        "samples": 1,
+        "avg_score": 5.5,
+        "min_score": 5.5,
+        "max_score": 5.5,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ]
+  },
+  "test: \"score\": true": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "min_plusmin": 0.0,
+        "scores": "[1.0]",
+        "deviations": "[0]",
+        "samples": 1,
+        "avg_score": 1.0,
+        "max_score": 1.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ]
+  },
+  "test: \"score\": \"x\"": {
+    "status": 400,
+    "error": "read: fetching 'score' key of type 'float', got unexpected: x (of type '<class 'str'>')"
+  },
+  "test: \"score\": [1]": {
+    "status": 400,
+    "error": "read: key 'score' type must be 'float', got '<class 'list'>'"
+  },
+  "test: \"score\": \"None\"": {},
+  "test: \"score\": 1e101": {
+    "status": 400,
+    "error": "read: 'score' must be a number"
+  },
+  "test: \"score\": NaN": {
+    "status": 400,
+    "error": "read: 'score' must be a number"
+  },
+  "test: \"score\": \"NaN\"": {
+    "status": 400,
+    "error": "read: 'score' must be a number"
+  },
+  "test: \"scores\": null": {
+    "status": 400,
+    "error": "read: key 'scores' is not found"
+  },
+  "test: \"scores\": []": {
+    "status": 400,
+    "error": "read: key 'scores' is not found"
+  },
+  "test: \"scores\": \"[1, 2]\"": {
+    "tests": [
+      {
+        "max_plusmin": 25.0,
+        "min_plusmin": 50.0,
+        "scores": "[1, 2]",
+        "avg_score": 1.5,
+        "max_score": 2.0,
+        "avg_dev": 0.5,
+        "min_dev": 0.5,
+        "max_dev": 0.5,
+        "avg_plusmin": 33.0
+      }
+    ]
+  },
+  "test: \"scores\": \"None\"": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "min_plusmin": 0.0,
+        "scores": "[]",
+        "deviations": "[]",
+        "samples": 0,
+        "avg_score": 0.0,
+        "min_score": 0.0,
+        "max_score": 0.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ]
+  },
+  "test: \"scores\": \"x\"": {
+    "status": 400,
+    "error": "read: fetching 'scores' key of type 'json', got unexpected: x (of type '<class 'str'>')"
+  },
+  "test: \"scores\": 5": {
+    "status": 400,
+    "error": "read: key 'scores' type must be 'json', got '<class 'int'>'"
+  },
+  "test: \"scores\": {\"a\": 1}": {
+    "status": 400,
+    "error": "read: key 'scores' type must be 'json', got '<class 'dict'>'"
+  },
+  "test: \"scores\": [\"1\"]": {
+    "status": 400,
+    "error": "read: 'scores' must be a list of numbers"
+  },
+  "test: \"scores\": [true]": {
+    "status": 400,
+    "error": "read: 'scores' must be a list of numbers"
+  },
+  "test: \"scores\": [1e101]": {
+    "status": 400,
+    "error": "read: 'scores' must be a list of numbers"
+  },
+  "test: \"scores\": [Infinity]": {
+    "status": 400,
+    "error": "read: 'scores' must be a list of numbers"
+  },
+  "test: \"scores\": [0, -1.0, 1e-300]": {
+    "tests": [
+      {
+        "max_plusmin": 4.714045207910317e+301,
+        "min_plusmin": 47.0,
+        "scores": "[0, -1.0, 1e-300]",
+        "deviations": "[0, 0, 0]",
+        "samples": 3,
+        "avg_score": -0.3333333333333333,
+        "min_score": -1.0,
+        "max_score": 1e-300,
+        "avg_dev": 0.4714045207910317,
+        "min_dev": 0.4714045207910317,
+        "max_dev": 0.4714045207910317,
+        "avg_plusmin": 141.0
+      }
+    ]
+  },
+  "test: \"status\": \"FAILED\", \"scores\": null": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "min_plusmin": 0.0,
+        "scores": "[]",
+        "deviations": "[]",
+        "samples": 0,
+        "status": "FAILED",
+        "avg_score": 0.0,
+        "min_score": 0.0,
+        "max_score": 0.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ],
+    "tests_failed": 1,
+    "tests_errors": 1,
+    "testcases_errors": 1
+  },
+  "test: \"status\": \"FAILED\", \"scores\": []": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "min_plusmin": 0.0,
+        "scores": "[]",
+        "deviations": "[]",
+        "samples": 0,
+        "status": "FAILED",
+        "avg_score": 0.0,
+        "min_score": 0.0,
+        "max_score": 0.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ],
+    "tests_failed": 1,
+    "tests_errors": 1,
+    "testcases_errors": 1
+  },
+  "test: \"status\": \"FAILED\", \"score\": \"x\"": {
+    "tests": [
+      {
+        "status": "FAILED"
+      }
+    ],
+    "tests_failed": 1,
+    "tests_errors": 1,
+    "testcases_errors": 1
+  },
+  "test: \"status\": \"FAILED\", \"score\": 5": {
+    "tests": [
+      {
+        "status": "FAILED"
+      }
+    ],
+    "tests_failed": 1,
+    "tests_errors": 1,
+    "testcases_errors": 1
+  },
+  "test: \"status\": \"FAILED\", \"score\": 5, \"scores\": [\"x\"]": {
+    "status": 400,
+    "error": "read: 'scores' must be a list of numbers"
+  },
+  "test: \"deviations\": null": {},
+  "test: \"deviations\": []": {},
+  "test: \"deviations\": [0.5]": {
+    "tests": [
+      {
+        "max_plusmin": 20.0,
+        "min_plusmin": 50.0,
+        "deviations": "[0.5]",
+        "avg_dev": 0.5,
+        "min_dev": 0.5,
+        "max_dev": 0.5,
+        "avg_plusmin": 29.0
+      }
+    ]
+  },
+  "test: \"deviations\": [1, 2, 3]": {
+    "tests": [
+      {
+        "max_plusmin": 120.0,
+        "min_plusmin": 100.0,
+        "deviations": "[1, 2, 3]",
+        "avg_dev": 2.0,
+        "min_dev": 1.0,
+        "max_dev": 3.0,
+        "avg_plusmin": 114.0
+      }
+    ]
+  },
+  "test: \"deviations\": \"[1]\"": {
+    "tests": [
+      {
+        "max_plusmin": 40.0,
+        "min_plusmin": 100.0,
+        "deviations": "[1]",
+        "avg_dev": 1.0,
+        "min_dev": 1.0,
+        "max_dev": 1.0,
+        "avg_plusmin": 57.0
+      }
+    ]
+  },
+  "test: \"deviations\": [\"x\"]": {
+    "status": 400,
+    "error": "read: 'deviations' must be a list of numbers"
+  },
+  "test: \"deviations\": 5": {
+    "status": 400,
+    "error": "read: key 'deviations' type must be 'json', got '<class 'int'>'"
+  },
+  "test: \"links\": null, \"attribs\": null": {},
+  "test: \"links\": {\"a\": 1}, \"attribs\": {\"a\": [1, null]}": {
+    "tests": [
+      {
+        "links": "{\"a\": 1}",
+        "attribs": "{\"a\": [1, null]}"
+      }
+    ]
+  },
+  "test: \"links\": \"{\\\"a\\\": 1}\", \"attribs\": \"None\"": {
+    "tests": [
+      {
+        "links": "{\"a\": 1}"
+      }
+    ]
+  },
+  "test: \"links\": \"http://a\"": {
+    "status": 400,
+    "error": "read: fetching 'links' key of type 'json', got unexpected: http://a (of type '<class 'str'>')"
+  },
+  "test: \"links\": []": {
+    "status": 400,
+    "error": "read: key 'links' type must be 'json', got '<class 'list'>'"
+  },
+  "test: \"attribs\": \"\"": {
+    "status": 400,
+    "error": "read: fetching 'attribs' key of type 'json', got unexpected:  (of type '<class 'str'>')"
+  },
+  "test: \"attribs\": \"[1]\"": {
+    "tests": [
+      {
+        "attribs": "[1]"
+      }
+    ]
+  },
+  "test: \"less_better\": 1": {
+    "tests": [
+      {
+        "less_better": true
+      }
+    ]
+  },
+  "test: \"less_better\": \"true\"": {
+    "tests": [
+      {
+        "less_better": true
+      }
+    ]
+  },
+  "test: \"less_better\": \"TRUE\"": {},
+  "test: \"less_better\": \"None\"": {},
+  "test: \"less_better\": [1]": {},
+  "test: \"begin\": \"2024-04-30T10:00:00Z\", \"end\": \"2024-04-30T10:00:05Z\"": {
+    "tests": [
+      {
+        "begin": "2024-04-30T10:00:00Z",
+        "end": "2024-04-30T10:00:05Z",
+        "duration": "00:00:05"
+      }
+    ]
+  },
+  "test: \"begin\": \"2024-04-30T10:00:00Z\"": {
+    "tests": [
+      {
+        "begin": "2024-04-30T10:00:00Z"
+      }
+    ]
+  },
+  "test: \"begin\": \"2024-04-30T10:00:00\"": {
+    "status": 400,
+    "error": "read: 'begin' datetime object must include timezone: 2024-04-30 10:00:00"
+  },
+  "test: \"begin\": \"x\"": {},
+  "test: \"begin\": 5": {
+    "status": 400,
+    "error": "read: key 'begin' type must be 'datetime', got '<class 'int'>'"
+  },
+  "test: \"begin\": null, \"end\": \"None\"": {},
+  "test: \"loops\": 5.9": {
+    "tests": [
+      {
+        "loops": 5
+      }
+    ]
+  },
+  "test: \"loops\": \"5\"": {
+    "tests": [
+      {
+        "loops": 5
+      }
+    ]
+  },
+  "test: \"loops\": \"5.9\"": {
+    "status": 400,
+    "error": "read: fetching 'loops' key of type 'integer', got unexpected: 5.9 (of type '<class 'str'>')"
+  },
+  "test: \"loops\": -5": {
+    "tests": [
+      {
+        "loops": -5
+      }
+    ]
+  },
+  "test: \"loops\": null": {},
+  "test: \"loops\": 1e30": {
+    "status": 400,
+    "error": "integer out of range"
+  },
+  "test: \"loops\": NaN": {
+    "status": 400,
+    "error": "read: fetching 'loops' key of type 'integer', got unexpected: nan (of type '<class 'float'>')"
+  },
+  "test: \"loops\": [1]": {
+    "status": 400,
+    "error": "read: key 'loops' type must be 'integer', got '<class 'list'>'"
+  },
+  "test: \"samples\": 0": {
+    "tests": [
+      {
+        "samples": 0
+      }
+    ]
+  },
+  "test: \"samples\": \"9\"": {
+    "tests": [
+      {
+        "samples": 9
+      }
+    ]
+  },
+  "test: \"samples\": null": {},
+  "test: \"samples\": false": {
+    "tests": [
+      {
+        "samples": 0
+      }
+    ]
+  },
+  "test: \"samples\": 99999999999": {
+    "status": 400,
+    "error": "integer out of range"
+  },
+  "test: \"errors\": 5, \"warnings\": -5": {
+    "tests": [
+      {
+        "errors": 5,
+        "warnings": -5
+      }
+    ],
+    "tests_errors": 1,
+    "tests_warnings": 1,
+    "testcases_errors": 1
+  },
+  "test: \"errors\": [\"a\", \"b\"], \"warnings\": {\"a\": 1}": {
+    "status": 400,
+    "error": "read: key 'warnings' type must be 'json', got '<class 'dict'>'"
+  },
+  "test: \"errors\": \"[1, 2, 3]\", \"warnings\": \"{\\\"a\\\": 1}\"": {
+    "tests": [
+      {
+        "errors": 3,
+        "warnings": 1
+      }
+    ],
+    "tests_errors": 1,
+    "tests_warnings": 1,
+    "testcases_errors": 1
+  },
+  "test: \"errors\": null, \"warnings\": \"None\"": {},
+  "test: \"errors\": \"\\\"abc\\\"\"": {
+    "tests": [
+      {
+        "errors": 3
+      }
+    ],
+    "tests_errors": 1,
+    "testcases_errors": 1
+  },
+  "test: \"errors\": \"abc\"": {
+    "status": 400,
+    "error": "read: fetching 'errors' key of type 'json', got unexpected: abc (of type '<class 'str'>')"
+  },
+  "test: \"errors\": 1.5": {
+    "status": 400,
+    "error": "read: key 'errors' type must be 'json', got '<class 'float'>'"
+  },
+  "test: \"errors\": true": {
+    "status": 400,
+    "error": "read: key 'errors' type must be 'json', got '<class 'bool'>'"
+  },
+  "test: \"errors\": 99999999999": {
+    "status": 400,
+    "error": "integer out of range"
+  },
+  "test: \"duration_sec\": 5.9": {
+    "tests": [
+      {
+        "duration": "00:00:05"
+      }
+    ]
+  },
+  "test: \"duration_sec\": \"5\"": {
+    "tests": [
+      {
+        "duration": "00:00:05"
+      }
+    ]
+  },
+  "test: \"duration_sec\": 0, \"begin\": \"2024-04-30T10:00:00Z\", \"end\": \"2024-04-30T10:00:05Z\"": {
+    "tests": [
+      {
+        "begin": "2024-04-30T10:00:00Z",
+        "end": "2024-04-30T10:00:05Z",
+        "duration": "00:00:05"
+      }
+    ]
+  },
+  "test: \"duration_sec\": -5": {
+    "tests": [
+      {
+        "duration": "-1 23:59:55"
+      }
+    ]
+  },
+  "test: \"duration_sec\": \"x\"": {
+    "status": 400,
+    "error": "read: fetching 'duration_sec' key of type 'float', got unexpected: x (of type '<class 'str'>')"
+  },
+  "test: \"duration_sec\": NaN": {
+    "status": 400,
+    "error": "wrong value in the job json: cannot convert nan to a duration"
+  },
+  "test: \"duration_sec\": 1e20": {
+    "status": 400,
+    "error": "wrong value in the job json: cannot convert 1e+20 to a duration"
+  },
+  "test: \"duration_sec\": null": {},
+  "test: \"expected\": {\"growth\": \"flat\"}": {
+    "tests": [
+      {
+        "expected": {
+          "growth": "flat",
+          "threshold": null
+        }
+      }
+    ]
+  },
+  "test: \"expected\": {}": {},
+  "test: \"expected\": \"flat\"": {
+    "status": 400,
+    "error": "read: 'expected': \"flat\" is not of type \"object\". It must be like {'growth': 'flat', 'threshold': 20}, where the growth is flat, linear-growing, linear-stick, zero, below-X or above-X"
+  },
+  "test: \"expected\": \"None\"": {
+    "status": 400,
+    "error": "read: 'expected': \"None\" is not of type \"object\". It must be like {'growth': 'flat', 'threshold': 20}, where the growth is flat, linear-growing, linear-stick, zero, below-X or above-X"
+  },
+  "test: \"expectations\": []": {},
+  "test: \"expectations\": \"None\"": {
+    "status": 400,
+    "error": "read: 'expectations' must be a list"
+  },
+  "test: \"rules\": {}": {},
+  "test: \"rules\": \"None\"": {
+    "status": 400,
+    "error": "read: 'rules': \"None\" is not of type \"object\". It must be like {'slower': {'500000': 60, '1000000': 130}, 'scaling': {'until': 8, 'efficiency': 0.5}, 'connections': {'hold': 50000}, 'errors_allowed': 0.01, 'dimension': 'workers', 'because': {'slower': 'the index gets deeper'}}, all of them are optional"
+  },
+  "test: \"speedup\": {}": {},
+  "test: \"speedup\": null": {},
+  "test: \"speedup\": {\"8\": 4, \"2\": 1.5}": {
+    "tests": [
+      {
+        "speedup": {
+          "2": 1.5,
+          "8": 4
+        }
+      }
+    ]
+  },
+  "test: \"speedup\": {\"08\": 4}": {
+    "status": 400,
+    "error": "read: 'speedup': \"08\" does not match \"^([2-9]|[1-9][0-9]{1,8})$\". It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"speedup\": {\"1\": 4}": {
+    "status": 400,
+    "error": "read: 'speedup': \"1\" does not match \"^([2-9]|[1-9][0-9]{1,8})$\". It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"speedup\": {\"8\": 0}": {
+    "status": 400,
+    "error": "read: 'speedup': '8': 0 is less than or equal to the minimum of 0. It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"speedup\": {\"8\": \"4\"}": {
+    "status": 400,
+    "error": "read: 'speedup': '8': \"4\" is not of type \"number\". It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"speedup\": {\"8\": NaN}": {
+    "status": 400,
+    "error": "read: 'speedup': infinity and NaN are not allowed. It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"speedup\": {\"8\": 1000001}": {
+    "status": 400,
+    "error": "read: 'speedup': '8': 1000001 is greater than the maximum of 1000000. It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"speedup\": {\"1234567890\": 1}": {
+    "status": 400,
+    "error": "read: 'speedup': \"1234567890\" does not match \"^([2-9]|[1-9][0-9]{1,8})$\". It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"speedup\": {\"999999999\": 1000000}": {
+    "tests": [
+      {
+        "speedup": {
+          "999999999": 1000000
+        }
+      }
+    ]
+  },
+  "test: \"speedup\": []": {
+    "status": 400,
+    "error": "read: 'speedup': [] is not of type \"object\". It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"speedup\": \"None\"": {
+    "status": 400,
+    "error": "read: 'speedup': \"None\" is not of type \"object\". It must be like {'8': 4, '64': 12}: numbers of workers from 2, and how many times better than one worker"
+  },
+  "test: \"style\": {}": {},
+  "test: \"style\": null": {},
+  "test: \"style\": {\"line\": null}": {},
+  "test: \"style\": {\"line\": \"dashed\", \"shading\": false, \"shading_color\": \"#1767AB\", \"shading_transparency\": 0, \"background\": \"#000000\", \"background_transparency\": 100, \"new\": 1}": {
+    "tests": [
+      {
+        "style": {
+          "line": "dashed",
+          "shading": false,
+          "shading_color": "#1767AB",
+          "shading_transparency": 0,
+          "background": "#000000",
+          "background_transparency": 100
+        }
+      }
+    ]
+  },
+  "test: \"style\": {\"background\": \"#000000\", \"line\": \"solid\"}": {
+    "tests": [
+      {
+        "style": {
+          "line": "solid",
+          "background": "#000000"
+        }
+      }
+    ]
+  },
+  "test: \"style\": {\"line\": \"Dashed\"}": {
+    "status": 400,
+    "error": "read: 'style': 'line': \"Dashed\" is not one of \"solid\", \"dashed\" or 2 other candidates. It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+  },
+  "test: \"style\": {\"shading\": 1}": {
+    "status": 400,
+    "error": "read: 'style': 'shading': 1 is not of types \"null\", \"boolean\". It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+  },
+  "test: \"style\": {\"shading_color\": \"red\"}": {
+    "status": 400,
+    "error": "read: 'style': 'shading_color': \"red\" does not match \"^#[0-9a-fA-F]{6}$\". It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+  },
+  "test: \"style\": {\"shading_color\": \"#1767ab\\n\"}": {
+    "status": 400,
+    "error": "read: 'style': 'shading_color': \"#1767ab\\n\" does not match \"^#[0-9a-fA-F]{6}$\". It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+  },
+  "test: \"style\": {\"shading_transparency\": 50.0}": {
+    "tests": [
+      {
+        "style": {
+          "shading_transparency": 50
+        }
+      }
+    ]
+  },
+  "test: \"style\": {\"shading_transparency\": 101}": {
+    "status": 400,
+    "error": "read: 'style': 'shading_transparency': 101 is greater than the maximum of 100. It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+  },
+  "test: \"style\": {\"shading_transparency\": \"5\"}": {
+    "status": 400,
+    "error": "read: 'style': 'shading_transparency': \"5\" is not of types \"null\", \"integer\". It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+  },
+  "test: \"style\": []": {
+    "status": 400,
+    "error": "read: 'style': [] is not of type \"object\". It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+  },
+  "test: \"style\": \"None\"": {
+    "status": 400,
+    "error": "read: 'style': \"None\" is not of type \"object\". It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
+  },
+  "test: \"noise\": {}": {
+    "tests": [
+      {
+        "noise": {
+          "quiet": null,
+          "wait": null,
+          "after": "",
+          "limit": null,
+          "samples": []
+        }
+      }
+    ]
+  },
+  "test: \"noise\": null": {},
+  "test: \"noise\": {\"quiet\": null, \"wait\": null, \"after\": null, \"limit\": null, \"samples\": null}": {
+    "tests": [
+      {
+        "noise": {
+          "quiet": null,
+          "wait": null,
+          "after": "",
+          "limit": null,
+          "samples": []
+        }
+      }
+    ]
+  },
+  "test: \"noise\": {\"quiet\": true, \"wait\": 5, \"after\": \" a \", \"limit\": {\"cpu\": 1, \"disk\": 2.5, \"new\": 1}, \"samples\": [[0, 1, 2.5], []]}": {
+    "status": 400,
+    "error": "read: 'noise': 'samples/1': [] has less than 3 items. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"quiet\": true, \"wait\": 5, \"after\": \" a \", \"limit\": {\"cpu\": 1, \"disk\": 2.5, \"new\": 1}, \"samples\": [[0, 1, 2.5], [1, 2, 3]]}": {
+    "tests": [
+      {
+        "noise": {
+          "quiet": true,
+          "wait": 5.0,
+          "after": " a ",
+          "limit": {
+            "cpu": 1.0,
+            "disk": 2.5
+          },
+          "samples": [
+            [
+              0,
+              1,
+              2.5
+            ],
+            [
+              1,
+              2,
+              3
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "test: \"noise\": {\"quiet\": 0}": {
+    "status": 400,
+    "error": "read: 'noise': 'quiet': 0 is not of types \"null\", \"boolean\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"wait\": -0.1}": {
+    "status": 400,
+    "error": "read: 'noise': 'wait': -0.1 is less than the minimum of 0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"wait\": 1e13}": {
+    "status": 400,
+    "error": "read: 'noise': 'wait': 10000000000000.0 is greater than the maximum of 1000000000000.0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"wait\": \"5\"}": {
+    "status": 400,
+    "error": "read: 'noise': 'wait': \"5\" is not of types \"null\", \"number\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"limit\": {}}": {
+    "status": 400,
+    "error": "read: 'noise': 'limit': \"cpu\" is a required property. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"limit\": {\"cpu\": 1, \"disk\": null}}": {
+    "status": 400,
+    "error": "read: 'noise': 'limit/disk': null is not of type \"number\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"limit\": {\"cpu\": 1, \"disk\": Infinity}}": {
+    "status": 400,
+    "error": "read: 'noise': infinity and NaN are not allowed. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"samples\": [[1, 2, 3, 4]]}": {
+    "status": 400,
+    "error": "read: 'noise': 'samples/0': [1,2,3,4] has more than 3 items. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"samples\": [[1, 2, -3]]}": {
+    "status": 400,
+    "error": "read: 'noise': 'samples/0/2': -3 is less than the minimum of 0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"samples\": [[1, 2, NaN]]}": {
+    "status": 400,
+    "error": "read: 'noise': infinity and NaN are not allowed. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": {\"new\": 1}": {
+    "status": 400,
+    "error": "read: 'noise': Additional properties are not allowed ('new' was unexpected). It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": []": {
+    "status": 400,
+    "error": "read: 'noise': [] is not of type \"object\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"noise\": \"None\"": {
+    "status": 400,
+    "error": "read: 'noise': \"None\" is not of type \"object\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+  },
+  "test: \"new\": 1": {},
+  "node: \"new\": 1": {},
+  "node: \"uuid\": \"4C7A2C54-0D6F-11EF-9C2A-0242AC120002\"": {},
+  "node: \"uuid\": \"x\"": {
+    "status": 400,
+    "error": "{'uuid': [ErrorDetail(string='Must be a valid UUID.', code='invalid')]}, original json: {'uuid': 'x', 'name': 'mac'}"
+  },
+  "node: \"uuid\": null": {
+    "status": 400,
+    "error": "{'uuid': [ErrorDetail(string='This field may not be null.', code='null')]}, original json: {'uuid': None, 'name': 'mac'}"
+  },
+  "node: \"name\": null": {
+    "status": 400,
+    "error": "{'name': [ErrorDetail(string='This field may not be null.', code='null')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': None}"
+  },
+  "node: \"name\": \"\"": {
+    "status": 400,
+    "error": "{'name': [ErrorDetail(string='This field may not be blank.', code='blank')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': ''}"
+  },
+  "node: \"name\": \" mac \"": {},
+  "node: \"name\": 5": {
+    "env_nodes": [
+      {
+        "name": "5"
+      }
+    ]
+  },
+  "node: \"name\": true": {
+    "status": 400,
+    "error": "{'name': [ErrorDetail(string='Not a valid string.', code='invalid')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': True}"
+  },
+  "node: \"name\": \"None\"": {
+    "env_nodes": [
+      {
+        "name": "None"
+      }
+    ]
+  },
+  "node: \"name\": \"a\\u0000b\"": {
+    "status": 400,
+    "error": "{'name': [ErrorDetail(string='Null characters are not allowed.', code='null_characters_not_allowed')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'a\\x00b'}"
+  },
+  "node: \"version\": 5, \"ip\": 1.5, \"hostname\": \" h \", \"params\": \"p\", \"cpus_topology\": \"t\", \"links\": \"l\"": {
+    "env_nodes": [
+      {
+        "version": "5",
+        "ip": "1.5",
+        "hostname": "h",
+        "params": "p",
+        "cpus_topology": "t",
+        "links": "l"
+      }
+    ]
+  },
+  "node: \"version\": \"\", \"ip\": \"\", \"hostname\": \"\", \"params\": \"\", \"cpus_topology\": \"\", \"links\": \"\"": {
+    "env_nodes": [
+      {
+        "params": "",
+        "cpus_topology": ""
+      }
+    ]
+  },
+  "node: \"version\": null": {
+    "status": 400,
+    "error": "{'version': [ErrorDetail(string='This field may not be null.', code='null')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'version': None}"
+  },
+  "node: \"params\": null, \"cpus_topology\": null, \"cpus\": null, \"node_type\": null, \"hw_uuid\": null": {},
+  "node: \"links\": {\"a\": 1}": {
+    "status": 400,
+    "error": "{'links': [ErrorDetail(string='Not a valid string.', code='invalid')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'links': {'a': 1}}"
+  },
+  "node: \"ip\": \"123456789012345678901234567890123\"": {
+    "status": 400,
+    "error": "{'ip': [ErrorDetail(string='Ensure this field has no more than 32 characters.', code='max_length')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'ip': '123456789012345678901234567890123'}"
+  },
+  "node: \"cpus\": \"8\", \"ram_mb\": 8.0, \"disk_gb\": \" 8 \", \"disk_iops\": -8, \"disk_mbps\": \"8.00\"": {
+    "env_nodes": [
+      {
+        "cpus": 8,
+        "ram_mb": 8,
+        "disk_gb": 8,
+        "disk_iops": -8,
+        "disk_mbps": 8
+      }
+    ]
+  },
+  "node: \"cpus\": 8.5": {
+    "status": 400,
+    "error": "{'cpus': [ErrorDetail(string='A valid integer is required.', code='invalid')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'cpus': 8.5}"
+  },
+  "node: \"cpus\": \"\"": {
+    "status": 400,
+    "error": "{'cpus': [ErrorDetail(string='A valid integer is required.', code='invalid')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'cpus': ''}"
+  },
+  "node: \"cpus\": true": {
+    "status": 400,
+    "error": "{'cpus': [ErrorDetail(string='A valid integer is required.', code='invalid')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'cpus': True}"
+  },
+  "node: \"cpus\": 2147483648": {
+    "status": 400,
+    "error": "{'cpus': [ErrorDetail(string='Ensure this value is less than or equal to 2147483647.', code='max_value')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'cpus': 2147483648}"
+  },
+  "node: \"cpus\": -2147483649, \"name\": null": {
+    "status": 400,
+    "error": "{'name': [ErrorDetail(string='This field may not be null.', code='null')], 'cpus': [ErrorDetail(string='Ensure this value is greater than or equal to -2147483648.', code='min_value')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': None, 'cpus': -2147483649}"
+  },
+  "node: \"node_type\": \"Host\"": {
+    "env_nodes": [
+      {
+        "node_type": 1
+      }
+    ]
+  },
+  "node: \"node_type\": 5": {
+    "env_nodes": [
+      {
+        "node_type": 2
+      }
+    ]
+  },
+  "node: \"node_type\": \"\"": {
+    "env_nodes": [
+      {
+        "node_type": 3
+      }
+    ]
+  },
+  "node: \"node_type\": [\"a\"]": {
+    "env_nodes": [
+      {
+        "node_type": 4
+      }
+    ]
+  },
+  "node: \"hw_uuid\": \"x\"": {},
+  "node: \"hw_uuid\": 5": {},
+  "node: \"software\": null": {
+    "status": 400,
+    "error": "{'software': [ErrorDetail(string='This field may not be null.', code='null')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'software': None}"
+  },
+  "node: \"software\": {}": {},
+  "node: \"software\": {\"a\": \" 1 \", \"b\": 1, \"c\": 1.5}": {
+    "env_nodes": [
+      {
+        "software": {
+          "a": "1",
+          "b": "1",
+          "c": "1.5"
+        }
+      }
+    ]
+  },
+  "node: \"software\": {\"a\": null}": {
+    "status": 400,
+    "error": "{'software': [ErrorDetail(string='a version must be a string of at most 128 characters', code='invalid')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'software': {'a': None}}"
+  },
+  "node: \"software\": {\"a\": true}": {
+    "status": 400,
+    "error": "{'software': [ErrorDetail(string='a version must be a string of at most 128 characters', code='invalid')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'software': {'a': True}}"
+  },
+  "node: \"software\": []": {
+    "status": 400,
+    "error": "{'software': [ErrorDetail(string='Expected a dictionary of items.', code='not_a_dict')]}, original json: {'uuid': '4c7a2c54-0d6f-11ef-9c2a-0242ac120002', 'name': 'mac', 'software': []}"
+  },
+  "node: \"children\": null": {
+    "status": 400,
+    "error": "wrong value in the job json: 'children' of a node must be a list"
+  },
+  "node: \"children\": []": {},
+  "node: \"children\": {}": {
+    "status": 400,
+    "error": "wrong value in the job json: 'children' of a node must be a list"
+  },
+  "node: \"children\": [5]": {
+    "status": 400,
+    "error": "wrong value in the job json: a child of a node must be an object"
+  },
+  "node: \"children\": [{\"name\": \"a\"}]": {
+    "status": 400,
+    "error": "'uuid' is not set in: {'name': 'a'}"
+  },
+  "node: \"children\": [{\"uuid\": \"5c7a2c54-0d6f-11ef-9c2a-0242ac120002\", \"name\": \"vm\", \"cpus\": \"2\", \"children\": [{\"uuid\": \"6c7a2c54-0d6f-11ef-9c2a-0242ac120002\", \"name\": \"container\"}]}]": {
+    "env_nodes": [
+      {
+        "hw_chassis": null,
+        "name": "mac",
+        "uuid": "4c7a2c54-0d6f-11ef-9c2a-0242ac120002",
+        "version": "",
+        "ip": "",
+        "hostname": "",
+        "params": null,
+        "cpus": null,
+        "cpus_topology": null,
+        "ram_mb": null,
+        "disk_gb": null,
+        "disk_iops": null,
+        "disk_mbps": null,
+        "links": "",
+        "software": {},
+        "node_type": null,
+        "hw_node": null
+      },
+      {
+        "hw_chassis": null,
+        "name": "vm",
+        "uuid": "5c7a2c54-0d6f-11ef-9c2a-0242ac120002",
+        "version": "",
+        "ip": "",
+        "hostname": "",
+        "params": null,
+        "cpus": 2,
+        "cpus_topology": null,
+        "ram_mb": null,
+        "disk_gb": null,
+        "disk_iops": null,
+        "disk_mbps": null,
+        "links": "",
+        "software": {},
+        "node_type": null,
+        "hw_node": null
+      },
+      {
+        "hw_chassis": null,
+        "name": "container",
+        "uuid": "6c7a2c54-0d6f-11ef-9c2a-0242ac120002",
+        "version": "",
+        "ip": "",
+        "hostname": "",
+        "params": null,
+        "cpus": null,
+        "cpus_topology": null,
+        "ram_mb": null,
+        "disk_gb": null,
+        "disk_iops": null,
+        "disk_mbps": null,
+        "links": "",
+        "software": {},
+        "node_type": null,
+        "hw_node": null
+      }
+    ]
+  },
+  "node: \"children\": [{\"uuid\": \"5c7a2c54-0d6f-11ef-9c2a-0242ac120002\"}]": {
+    "status": 400,
+    "error": "{'name': [ErrorDetail(string='This field is required.', code='required')]}, original json: {'uuid': '5c7a2c54-0d6f-11ef-9c2a-0242ac120002'}"
+  },
+  "second: \"new\": 1": {
+    "tests": [
+      {
+        "seq_num": 2,
+        "tag": "write",
+        "scores": "[1.0]",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0
+      }
+    ],
+    "planned_tests": [],
+    "author": "",
+    "dashboards": null,
+    "env_profile": null,
+    "regression_original": "",
+    "env_charts": null,
+    "volume": null
+  },
+  "second: \"append\": true": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 1,
+        "min_plusmin": 0.0,
+        "tag": "read",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[5.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 5.0,
+        "min_score": 5.0,
+        "max_score": 5.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      },
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 2,
+        "min_plusmin": 0.0,
+        "tag": "write",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[1.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ],
+    "author": "",
+    "tests_total": 2,
+    "tests_completed": 2
+  },
+  "second: \"is_edited\": true": {
+    "tests": [
+      {
+        "seq_num": 2,
+        "tag": "write",
+        "scores": "[1.0]",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0
+      }
+    ],
+    "planned_tests": []
+  },
+  "second: \"append\": true, \"is_edited\": true": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 1,
+        "min_plusmin": 0.0,
+        "tag": "read",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[5.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 5.0,
+        "min_score": 5.0,
+        "max_score": 5.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      },
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 2,
+        "min_plusmin": 0.0,
+        "tag": "write",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[1.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ],
+    "tests_total": 2,
+    "tests_completed": 2
+  },
+  "second: \"append\": true, \"env_charts\": null, \"env_profile\": null, \"volume\": null, \"dashboards\": null, \"planned_tests\": null, \"author\": null": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 1,
+        "min_plusmin": 0.0,
+        "tag": "read",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[5.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 5.0,
+        "min_score": 5.0,
+        "max_score": 5.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      },
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 2,
+        "min_plusmin": 0.0,
+        "tag": "write",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[1.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ],
+    "planned_tests": [],
+    "author": "",
+    "dashboards": null,
+    "tests_total": 2,
+    "tests_completed": 2,
+    "env_profile": null,
+    "env_charts": null,
+    "volume": null
+  },
+  "second: \"is_edited\": true, \"env_charts\": null, \"env_profile\": null, \"volume\": null, \"dashboards\": null, \"planned_tests\": null, \"author\": null": {
+    "tests": [
+      {
+        "seq_num": 2,
+        "tag": "write",
+        "scores": "[1.0]",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0
+      }
+    ],
+    "planned_tests": [],
+    "author": "",
+    "dashboards": null,
+    "env_profile": null,
+    "env_charts": null,
+    "volume": null
+  },
+  "second: \"append\": true, \"regression_tag\": \"second\"": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 1,
+        "min_plusmin": 0.0,
+        "tag": "read",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[5.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 5.0,
+        "min_score": 5.0,
+        "max_score": 5.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      },
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 2,
+        "min_plusmin": 0.0,
+        "tag": "write",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[1.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ],
+    "author": "",
+    "tests_total": 2,
+    "tests_completed": 2,
+    "regression_original": "second"
+  },
+  "second: \"append\": true, \"regression_tag\": null": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 1,
+        "min_plusmin": 0.0,
+        "tag": "read",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[5.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 5.0,
+        "min_score": 5.0,
+        "max_score": 5.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      },
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 2,
+        "min_plusmin": 0.0,
+        "tag": "write",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[1.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ],
+    "author": "",
+    "tests_total": 2,
+    "tests_completed": 2
+  },
+  "second: \"append\": true, \"author\": \"you\", \"env_nodes\": [], \"end\": \"2024-04-30T12:00:00+00:00\"": {
+    "tests": [
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 1,
+        "min_plusmin": 0.0,
+        "tag": "read",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[5.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 5.0,
+        "min_score": 5.0,
+        "max_score": 5.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      },
+      {
+        "max_plusmin": 0.0,
+        "seq_num": 2,
+        "min_plusmin": 0.0,
+        "tag": "write",
+        "binary": "",
+        "cmdline": "",
+        "group": "",
+        "description": "",
+        "scores": "[1.0]",
+        "scores_rejected": 0,
+        "deviations": "[0]",
+        "deviations_rejected": 0,
+        "samples": 1,
+        "category": "",
+        "metrics": "loops/sec",
+        "links": "{}",
+        "attribs": "{}",
+        "less_better": false,
+        "expected": null,
+        "style": null,
+        "speedup": null,
+        "expectations": null,
+        "rules": null,
+        "noise": null,
+        "errors": 0,
+        "warnings": 0,
+        "begin": null,
+        "end": null,
+        "loops": 0,
+        "duration": "00:00:00",
+        "status": "SUCCESS",
+        "avg_score": 1.0,
+        "min_score": 1.0,
+        "max_score": 1.0,
+        "avg_dev": 0.0,
+        "min_dev": 0.0,
+        "max_dev": 0.0,
+        "avg_plusmin": 0.0
+      }
+    ],
+    "author": "you",
+    "end": "2024-04-30T12:00:00Z",
+    "duration": 7200,
+    "tests_total": 2,
+    "tests_completed": 2
+  }
+}

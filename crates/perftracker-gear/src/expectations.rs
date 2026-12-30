@@ -6,84 +6,15 @@
 //!
 //! A guard is about the test itself: the client, the environment. A test with a disproved guard is not valid: its result says
 //! nothing about the product.
+use crate::contract::{self, LoadExpectation, Verdict};
 use crate::error::{Res, suspicious};
 use crate::obj;
-use crate::py::{Dict, J};
+use crate::py::J;
 
-const MAX: usize = 50;
-const MAX_WHAT: usize = 200;
-const MAX_UNIT: usize = 40;
-const MAX_BECAUSE: usize = 500;
-const OPS: [&str; 5] = ["<", "<=", ">", ">=", "="];
-pub const PROVED: &str = "proved";
-pub const DISPROVED: &str = "disproved";
-pub const NOT_MEASURED: &str = "not_measured";
-
-fn finite(value: Option<&J>) -> Option<J> {
-    match value? {
-        J::Int(i) => Some(J::Int(*i)),
-        J::Float(f) if f.is_finite() => Some(J::Float(*f)),
-        _ => None,
-    }
-}
-
-fn text(tag: &str, item: &Dict, key: &str, max: usize) -> Res<String> {
-    match item.get(key) {
-        None | Some(J::Null) => Ok(String::new()),
-        Some(J::Str(s)) if s.chars().count() <= max => Ok(s.trim().to_owned()),
-        Some(_) => suspicious(format!("{tag}: '{key}' of an expectation must be a text of {max} characters or less")),
-    }
-}
-
-fn one(tag: &str, item: &J) -> Res<J> {
-    let J::Dict(item) = item else {
-        return suspicious(format!("{tag}: an expectation must be an object like {{'what': 'CPU: client', 'op': '<', 'bound': 70}}"));
-    };
-    let what = text(tag, item, "what", MAX_WHAT)?;
-    if what.is_empty() {
-        return suspicious(format!("{tag}: an expectation must say 'what' it is about"));
-    }
-    let op = match item.get("op") {
-        Some(J::Str(op)) if OPS.contains(&op.as_str()) => op.clone(),
-        _ => return suspicious(format!("{tag}: 'op' of the expectation '{what}' must be one of: < <= > >= =")),
-    };
-    let Some(bound) = finite(item.get("bound")) else {
-        return suspicious(format!("{tag}: 'bound' of the expectation '{what}' must be a number"));
-    };
-    let value = match item.get("value") {
-        None | Some(J::Null) => J::Null,
-        value => match finite(value) {
-            Some(value) => value,
-            None => return suspicious(format!("{tag}: 'value' of the expectation '{what}' must be a number or null")),
-        },
-    };
-    let guard = match item.get("guard") {
-        None | Some(J::Null) => false,
-        Some(J::Bool(guard)) => *guard,
-        Some(_) => return suspicious(format!("{tag}: 'guard' of the expectation '{what}' must be true or false")),
-    };
-    let verdict = match item.get("verdict") {
-        None | Some(J::Null) => NOT_MEASURED,
-        Some(J::Str(v)) if v == PROVED => PROVED,
-        Some(J::Str(v)) if v == DISPROVED => DISPROVED,
-        Some(J::Str(v)) if v == NOT_MEASURED => NOT_MEASURED,
-        Some(_) => {
-            return suspicious(format!(
-                "{tag}: 'verdict' of the expectation '{what}' must be one of: {PROVED}, {DISPROVED}, {NOT_MEASURED}"
-            ));
-        }
-    };
-    if verdict != NOT_MEASURED && value.is_null() {
-        return suspicious(format!("{tag}: the expectation '{what}' is {verdict}, so it must have the measured 'value'"));
-    }
-    Ok(obj! {
-        "what" => what, "op" => op, "bound" => bound, "unit" => text(tag, item, "unit", MAX_UNIT)?,
-        "because" => text(tag, item, "because", MAX_BECAUSE)?, "guard" => guard, "value" => value, "verdict" => verdict,
-    })
-}
+pub const MAX: usize = 50;
 
 /// The checked `expectations` of a test, with all fields. None if the suite expects nothing
-pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<J>> {
+pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<Vec<LoadExpectation>>> {
     let list = match value {
         None | Some(J::Null) => return Ok(None),
         Some(J::List(list)) => list,
@@ -92,8 +23,9 @@ pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<J>> {
     if list.len() > MAX {
         return suspicious(format!("{tag}: 'expectations' can have {MAX} items or less"));
     }
-    let checked = list.iter().map(|item| one(tag, item)).collect::<Res<Vec<_>>>()?;
-    Ok((!checked.is_empty()).then_some(J::List(checked)))
+    let name = format!("{tag}: 'expectations'");
+    let checked = list.iter().map(|item| contract::read(&name, item)).collect::<Res<Vec<_>>>()?;
+    Ok((!checked.is_empty()).then_some(checked))
 }
 
 /// What the expectations of some tests say together
@@ -112,22 +44,17 @@ impl Counts {
     /// Of the stored `expectations` of one test
     pub fn of(expectations: Option<&serde_json::Value>) -> Self {
         let mut c = Counts::default();
-        let items: Vec<(bool, &str)> = expectations
-            .and_then(|e| e.as_array())
-            .map(|list| {
-                list.iter().map(|e| (e["guard"].as_bool().unwrap_or(false), e["verdict"].as_str().unwrap_or(NOT_MEASURED))).collect()
-            })
-            .unwrap_or_default();
-        if items.iter().any(|(guard, verdict)| *guard && *verdict == DISPROVED) {
+        let items: Vec<LoadExpectation> = contract::stored_list(expectations).collect();
+        if items.iter().any(|e| e.guard && e.verdict == Verdict::Disproved) {
             // Its result says nothing about the product, so its other expectations are not counted
             c.not_valid = 1;
             return c;
         }
-        for (guard, verdict) in items {
-            match verdict {
-                PROVED if !guard => c.proved += 1,
-                DISPROVED => c.disproved += 1,
-                PROVED => {}
+        for e in items {
+            match e.verdict {
+                Verdict::Proved if !e.guard => c.proved += 1,
+                Verdict::Disproved => c.disproved += 1,
+                Verdict::Proved => {}
                 _ => c.not_measured += 1,
             }
         }
@@ -152,15 +79,12 @@ impl Counts {
 
 /// The guards that a test has failed, as a text for a person: 'CPU: client 93 %, expected < 70 %'
 pub fn failed_guards(expectations: Option<&serde_json::Value>) -> Vec<String> {
-    let Some(list) = expectations.and_then(|e| e.as_array()) else {
-        return vec![];
-    };
-    let failed = list.iter().filter(|e| e["guard"].as_bool() == Some(true) && e["verdict"].as_str() == Some(DISPROVED));
+    let failed = contract::stored_list::<LoadExpectation>(expectations).filter(|e| e.guard && e.verdict == Verdict::Disproved);
     failed
         .map(|e| {
-            let unit = e["unit"].as_str().filter(|u| !u.is_empty()).map(|u| format!(" {u}")).unwrap_or_default();
-            let what = e["what"].as_str().unwrap_or_default();
-            format!("{what} {}{unit}, expected {} {}{unit}", e["value"], e["op"].as_str().unwrap_or_default(), e["bound"])
+            let unit = if e.unit.is_empty() { String::new() } else { format!(" {}", e.unit) };
+            let value = e.value.map(|v| v.to_string()).unwrap_or_default();
+            format!("{} {value}{unit}, expected {} {}{unit}", e.what, e.op.text(), e.bound)
         })
         .collect()
 }
@@ -168,6 +92,14 @@ pub fn failed_guards(expectations: Option<&serde_json::Value>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn json(list: &[LoadExpectation]) -> J {
+        J::from(&serde_json::to_value(list).unwrap())
+    }
+
+    const PROVED: &str = Verdict::Proved.word().code;
+    const DISPROVED: &str = Verdict::Disproved.word().code;
+    const NOT_MEASURED: &str = Verdict::NotMeasured.word().code;
 
     fn j(text: &str) -> J {
         J::from(&serde_json::from_str::<serde_json::Value>(text).unwrap())
@@ -181,9 +113,9 @@ mod tests {
         // The fields that are not given get their defaults
         let short = parse("t", Some(&j(r#"[{"what": " CPU: client ", "op": "<", "bound": 70}]"#))).unwrap().unwrap();
         let all = r#"[{"what": "CPU: client", "op": "<", "bound": 70, "unit": "", "because": "", "guard": false, "value": null, "verdict": "not_measured"}]"#;
-        assert_eq!(short, j(all));
+        assert_eq!(json(&short), j(all));
         let full = r#"[{"what": "Cache: cache hits", "op": ">=", "bound": 99.5, "unit": "%", "because": "it fits the memory", "guard": true, "value": 99, "verdict": "disproved"}]"#;
-        assert_eq!(parse("t", Some(&j(full))).unwrap().unwrap(), j(full));
+        assert_eq!(json(&parse("t", Some(&j(full))).unwrap().unwrap()), j(full));
     }
 
     #[test]
@@ -205,7 +137,7 @@ mod tests {
         for text in wrong {
             assert!(parse("t", Some(&j(text))).is_err(), "{text}");
         }
-        let long = format!(r#"[{{"what": "{}", "op": "<", "bound": 1}}]"#, "a".repeat(MAX_WHAT + 1));
+        let long = format!(r#"[{{"what": "{}", "op": "<", "bound": 1}}]"#, "a".repeat(201));
         assert!(parse("t", Some(&j(&long))).is_err());
         let many = format!("[{}]", vec![r#"{"what": "a", "op": "<", "bound": 1}"#; MAX + 1].join(","));
         assert!(parse("t", Some(&j(&many))).is_err());

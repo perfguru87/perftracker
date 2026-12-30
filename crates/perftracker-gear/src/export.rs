@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! manifest.json          what is inside, and the descriptions of the files
-//! job.json               the results, the same as ?as_json=1 of the page of a job
+//! job.json               the results as a suite uploads them, see `job_upload.rs`, and some facts about the job
 //! logs/client/*          the logs of the load tool
 //! logs/server/*          the logs of the tested server
 //! output.jsonl           what the suite has printed: [number, stream, time, text] in each line
@@ -23,13 +23,14 @@ use toolkit_db::secure::{AccessScope, DBRunner};
 use zip::write::SimpleFileOptions;
 
 use crate::app::App;
+use crate::contract::{ExportedFile, ExportedRun, Manifest, Upload};
 use crate::db::{Q, all_of};
 use crate::dbtypes::Uuid;
 use crate::entity::artifact::{Column, Model as Artifact};
 use crate::entity::job::{Entity, Model};
 use crate::error::{Error, Res};
 use crate::limits::heavy;
-use crate::py::{self, J};
+use crate::py::{self, Dict, J};
 use crate::transfers::{Phase, Transfer};
 use crate::{artifact, dashboards, env_node, job, obj, output, test, usage, vm};
 
@@ -96,14 +97,28 @@ pub fn run_of(job: &Model) -> Option<vm::Run> {
     Some(vm::Run { name: usage::run_of(job)?, begin, end: end.max(begin + 1) })
 }
 
+/// The database has a list and an object as a text
+fn untext(from: &mut Dict, keys: &[&str]) {
+    for key in keys {
+        if let Some(value) = from.get(key).and_then(J::as_str).and_then(|text| py::loads(text.as_bytes()).ok()) {
+            from.set(key, value);
+        }
+    }
+}
+
 /// The results as any `PerfTracker` can import them
 async fn json_text<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<String> {
     let mut json = job::detailed_json(q, job).await?;
     if let Some(json) = json.as_dict_mut() {
         let nodes = env_node::of_jobs(q, &[job.id], false).await?.remove(&job.id).unwrap_or_default();
         json.set("env_nodes", env_node::upload_json(q, &nodes).await?);
+        untext(json, &["links"]);
+        if let Some(name) = json.get("project").map(|p| p.get("name").clone()) {
+            json.set("project_name", name);
+        }
         if let Some(J::List(mut tests)) = json.remove("tests") {
             for test in tests.iter_mut().filter_map(J::as_dict_mut) {
+                untext(test, &["scores", "deviations", "links", "attribs"]);
                 // A suite can send its own duration, in whole seconds. Any other one is the time between the begin and the end
                 let duration = test.get("duration").and_then(J::as_str).map(|d| py::seconds(&py::parse_interval(d)));
                 if let Some(seconds) = duration.filter(|d| *d > 0.0 && d.fract() == 0.0) {
@@ -265,9 +280,18 @@ async fn feed(cx: &Worker, t: &Arc<Transfer>, id: i32, out: Feed) -> Res<()> {
         t.begin(part, list.iter().map(|f| size(&f.a)).sum());
         for (n, File { a, links, .. }) in list.into_iter().enumerate() {
             let name = format!("{folder}/{:04}-{}", n + 1, safe_filename(&a.filename));
-            described.push(obj! {
-                "path" => &name, "part" => part, "uuid" => a.uuid, "filename" => &a.filename, "description" => &a.description, "mime" => &a.mime,
-                "kind" => &a.kind, "inline" => a.inline, "compression" => a.compression, "ttl_days" => a.ttl_days, "links" => links.clone(),
+            described.push(ExportedFile {
+                path: name.clone(),
+                part: part.to_owned(),
+                uuid: a.uuid.to_string(),
+                filename: a.filename.clone(),
+                description: a.description.clone(),
+                mime: a.mime.clone(),
+                kind: a.kind.clone(),
+                inline: a.inline,
+                compression: a.compression,
+                ttl_days: Some(a.ttl_days.into()),
+                links: links.iter().map(ToString::to_string).collect(),
             });
             let path = artifact::path(app, a.uuid)?;
             out.send(Msg::Stored { name, path, compression: a.compression, part, size: size(a) }).await?;
@@ -309,13 +333,22 @@ async fn feed(cx: &Worker, t: &Arc<Transfer>, id: i32, out: Feed) -> Res<()> {
         }
         out.send(Msg::End("metrics")).await?;
     }
-    let manifest = obj! {
-        "format" => FORMAT, "version" => VERSION, "server" => env!("CARGO_PKG_VERSION"), "exported" => py::time_drf(&py::now()),
-        "job" => job.id, "uuid" => job.uuid, "title" => &job.title, "status" => job::status(&job).name, "parts" => selected.clone(), "output" => has("output"),
-        "metrics" => run.filter(|_| has_metrics).map(|r| obj! {"run" => r.name, "begin" => r.begin, "end" => r.end}),
-        "dashboards" => boards, "files" => J::List(described),
+    let manifest = Manifest {
+        format: FORMAT.to_owned(),
+        version: VERSION,
+        server: env!("CARGO_PKG_VERSION").to_owned(),
+        exported: py::time_drf(&py::now()).as_str().map(str::to_owned),
+        job: job.id.into(),
+        uuid: job.uuid.to_string(),
+        title: job.title.clone(),
+        status: job::status(&job).name.to_string(),
+        parts: selected.iter().map(ToString::to_string).collect(),
+        output: has("output"),
+        metrics: run.filter(|_| has_metrics).map(|r| ExportedRun { run: r.name, begin: r.begin, end: r.end }),
+        dashboards: boards,
+        files: described,
     };
-    out.file("manifest.json", manifest.dumps_pretty()).await
+    out.file("manifest.json", manifest.json().dumps_pretty()).await
 }
 
 /// Returns false if there are none. The export goes on without them: the results are worth more

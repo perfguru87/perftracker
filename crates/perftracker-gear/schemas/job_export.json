@@ -1,0 +1,188 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.job_export.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Export of a job",
+  "description": "manifest.json of an exported job: what the file has",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "perftracker-job"
+    },
+    "version": {
+      "type": "integer",
+      "description": "An older server refuses a newer version",
+      "minimum": 1
+    },
+    "server": {
+      "type": "string",
+      "description": "The version of the server that has made it",
+      "default": ""
+    },
+    "exported": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "job": {
+      "type": "integer",
+      "description": "The number of the job there",
+      "default": 0
+    },
+    "uuid": {
+      "type": "string",
+      "default": ""
+    },
+    "title": {
+      "type": "string",
+      "default": ""
+    },
+    "status": {
+      "type": "string",
+      "default": ""
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "results",
+          "client_logs",
+          "server_logs",
+          "output",
+          "files",
+          "metrics"
+        ]
+      },
+      "default": []
+    },
+    "output": {
+      "type": "boolean",
+      "description": "Is there output.jsonl?",
+      "default": false
+    },
+    "metrics": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "run": {
+          "type": "string",
+          "description": "The name of the run"
+        },
+        "begin": {
+          "type": "integer",
+          "description": "Unix time"
+        },
+        "end": {
+          "type": "integer",
+          "description": "Unix time"
+        }
+      },
+      "required": [
+        "run",
+        "begin",
+        "end"
+      ],
+      "description": "metrics.native. Null if there are none",
+      "default": null
+    },
+    "dashboards": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The files of the dashboards",
+      "default": []
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "description": "A log or another file",
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "In the zip file",
+            "type": "string"
+          },
+          "part": {
+            "type": "string",
+            "enum": [
+              "client_logs",
+              "server_logs",
+              "files"
+            ]
+          },
+          "uuid": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": ""
+          },
+          "mime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": ""
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": ""
+          },
+          "inline": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": false
+          },
+          "compression": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": false
+          },
+          "ttl_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "default": null
+          },
+          "links": {
+            "description": "The uuids of the job, the tests and the nodes that have it",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "part",
+          "uuid",
+          "filename",
+          "links"
+        ]
+      },
+      "description": "The logs and the other files",
+      "default": []
+    }
+  },
+  "required": [
+    "format",
+    "version"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.profile.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Profile",
+  "description": "The limits that the tests ran with. Each suite has its own profiles",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The runs with different profiles are not compared",
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "about": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The limits in words: '2 vCPU and 8 GB'",
+      "maxLength": 512,
+      "default": ""
+    }
+  },
+  "required": [
+    "name"
+  ]
+}

@@ -45,7 +45,7 @@ type Answer = Pin<Box<dyn Future<Output = Res<Resp>> + Send>>;
 
 struct Route {
     /// {v} is a version of the API, {p} a project, {n} a number, {u} a uuid, {a} something like a uuid,
-    /// {d} a uid of a dashboard
+    /// {d} a uid of a dashboard, {t} an identifier of the Global Type System
     path: &'static str,
     /// The operations of the API: (method, summary). A view answers to the other methods on its own
     methods: &'static [(&'static str, &'static str)],
@@ -72,6 +72,9 @@ static ROUTES: &[Route] = routes! {
     "/favicon.ico" views::favicon as "favicon" [GET "The icon of the site"]
 
     "/api/v{v}/auth" views::auth as "pt_auth" [GET "Who is signed in", POST "Sign in or sign out"]
+    "/api/v{v}/schema/{t}" views::gts_type as "pt_schema_id_json"
+        [GET "A type of the uploads or a value of a fixed list. ?bundle=1: with all types that it needs, for any validator of JSON Schema"]
+    "/api/v{v}/schema/" views::gts_types as "pt_schema_all_json" [GET "The types of the Global Type System: the uploads, the verdicts, the checks"]
     "/api/v{v}/{p}/project/" views::projects as "pt_project_json" [GET "Projects"]
     "/api/v{v}/{p}/home/" views::home as "pt_home_json" [GET "Nothing, for the old clients"]
     "/api/v{v}/{p}/home/summary/" views::home_summary as "pt_home_summary_json" [GET "What the home page shows"]
@@ -236,6 +239,10 @@ fn is_uuid_like(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
+fn is_gts(text: &str) -> bool {
+    text.starts_with("gts.") && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._~".contains(&b))
+}
+
 /// The same as `v\d+.\d+`
 fn is_version(text: &str) -> bool {
     let rest = text.trim_start_matches(|c: char| c.is_ascii_digit());
@@ -258,6 +265,7 @@ fn find(path: &str) -> Option<(&'static Route, Args)> {
                 (Some("{s}"), Some(part)) if is_name(part) => args.ids.push(part.into()),
                 (Some("{u}"), Some(part)) if part.len() == 36 && is_uuid_like(part) => args.ids.push(part.into()),
                 (Some("{a}"), Some(part)) if is_uuid_like(part) => args.ids.push(part.into()),
+                (Some("{t}"), Some(part)) if is_gts(part) => args.ids.push(part.into()),
                 (Some("{d}"), Some(part)) if dashboards::is_uid(part) => args.ids.push(part.into()),
                 (Some(a), Some(b)) if a == b && !a.contains('{') => {}
                 _ => return None,
@@ -658,6 +666,7 @@ mod tests {
                 .split('/')
                 .map(|part| match part {
                     "{artifact_id}" | "{artifact_content_id}" | "{transfer_id}" => "5cc0b364-c095-11ee-8dd4-0242ac120002",
+                    "{schema_id}" => "gts.pt.perftracker.core.job.v0~",
                     _ if part.starts_with('{') => "1",
                     _ => part,
                 })

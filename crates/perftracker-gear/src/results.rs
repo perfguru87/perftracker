@@ -13,11 +13,12 @@ use sea_orm::{ColumnTrait, Condition, FromQueryResult, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
+use crate::contract::Expected;
 use crate::db::{Q, all_of, in_select, int4};
 use crate::entity::{env_node, job, test};
 use crate::error::Res;
 use crate::expectations::{self, Counts};
-use crate::growth::{self, Expected};
+use crate::growth;
 use crate::job::{self as jobs, Planned};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J, Time, time_json};
@@ -278,11 +279,11 @@ pub struct Flavour {
     grafana: Vec<String>,
     /// What the latest test of each job expects
     pub expected: Vec<Expected>,
-    /// How to draw the chart, see `charts::style`: of the latest test that says it
+    /// How to draw the chart, see `contract::Style`: of the latest test that says it
     style: Option<sea_orm::JsonValue>,
     /// The number of workers, threads, etc. of this line
     pub number: i64,
-    /// What the latest test of each job expects from the lines with more workers, see `growth::parse_speedup`
+    /// What the latest test of each job expects from the lines with more workers, see `contract::Speedup`
     speedup: Vec<Option<sea_orm::JsonValue>>,
     /// The numbers that the suite expects from this line in each job
     pub rules: Vec<Rules>,

@@ -7,15 +7,17 @@ use sea_orm::{ColumnTrait, IntoActiveModel, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
+use crate::contract::{Profile, Upload, column};
 use crate::db::{NotSet, Q, Set, all_of, int4};
 use crate::dbtypes::Uuid;
 use crate::entity::job::{ActiveModel, Column, Entity, Model};
 use crate::entity::{env_node, project, regression, test as test_entity};
-use crate::error::{Error, Res, suspicious};
+use crate::error::{Res, suspicious};
+use crate::job_upload::{self, JobUpload, TestUpload};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J, Parsed, PtJson, Time, time_drf};
 use crate::test::{self, Counters, Unique};
-use crate::{artifact, dashboards, env_node as env, obj, project as projects, regression as regr};
+use crate::{artifact, env_node as env, obj, project as projects, regression as regr};
 
 /// A running client reports every 5 seconds. A job without reports for this time is stale: killed, frozen or disconnected
 pub const STALE_SEC: i64 = 15;
@@ -195,81 +197,6 @@ pub async fn patch<R: DBRunner>(q: Q<'_, R>, job: &Model, data: &Dict) -> Res<()
     }
 }
 
-/// The charts of the load of the environment that a suite can select for the page of its job, see `env_charts` of a job
-pub const ENV_CHARTS: [&str; 5] = ["cpu", "ram", "disk", "net", "api"];
-
-/// `['CPU', 'ram', 'api']` -> `['cpu', 'ram', 'api']`, None if the suite has not selected the charts
-fn parse_env_charts(charts: Option<&J>) -> Res<Option<J>> {
-    let Some(charts) = charts.filter(|c| c.is_true()) else { return Ok(None) };
-    let names = charts.as_list().and_then(|l| l.iter().map(|c| c.as_str().map(|c| c.trim().to_lowercase())).collect::<Option<Vec<_>>>());
-    let Some(names) = names else {
-        return suspicious("job json: 'env_charts' must be a list like ['cpu', 'ram', 'disk', 'api']");
-    };
-    let mut ret: Vec<String> = vec![];
-    for name in names {
-        if !ret.contains(&name) {
-            ret.push(name);
-        }
-    }
-    let unknown: Vec<&str> = ret.iter().map(String::as_str).filter(|c| !ENV_CHARTS.contains(c)).collect();
-    if !unknown.is_empty() {
-        return suspicious(format!("job json: unknown 'env_charts': {}. The server has: {}", unknown.join(", "), ENV_CHARTS.join(", ")));
-    }
-    Ok(Some(J::from(ret)))
-}
-
-/// The limits that the tests ran with, see `env_profile` of a job: `{"name": "small", "about": "2 vCPU and 8 GB"}`. The text
-/// `about` is optional
-fn parse_env_profile(profile: Option<&J>) -> Res<Option<J>> {
-    let Some(profile) = profile.filter(|p| p.is_true()) else { return Ok(None) };
-    let text = |key: &str, max: usize| match profile.get(key) {
-        J::Null => Some(String::new()),
-        value => value.as_str().map(|s| s.trim().to_owned()).filter(|s| py::len(s) <= max && py::is_storable(s)),
-    };
-    match (profile, text("name", 64), text("about", 512)) {
-        (J::Dict(_), Some(name), Some(about)) if !name.is_empty() => Ok(Some(obj! {"name" => name, "about" => about})),
-        _ => suspicious(
-            "job json: 'env_profile' must be an object like {'name': 'small', 'about': '2 vCPU and 8 GB'}, with at most 64 and 512 characters",
-        ),
-    }
-}
-
-/// The size of the data in the tested product, as the suite has measured it: `{"at": "<time>", "values": [{"name": "Tasks",
-/// "value": 1000, "unit": ""}]}`. The suite decides what to measure. A value is a number or a short text
-fn parse_volume(volume: Option<&J>) -> Res<Option<J>> {
-    const MAX: usize = 32;
-    let Some(volume) = volume.filter(|v| v.is_true()) else { return Ok(None) };
-    let error = || {
-        Error::Suspicious(format!(
-            "'volume' must be an object like {{'at': '2026-01-31T10:00:00+00:00', 'values': [{{'name': 'Database size', 'value': 1.5, 'unit': 'GB'}}]}}, with at most {MAX} values"
-        ))
-    };
-    let text = |from: &J, key: &str| match from.get(key) {
-        J::Null => Some(String::new()),
-        value => value.as_str().map(|s| s.trim().to_owned()).filter(|s| py::len(s) <= 64 && py::is_storable(s)),
-    };
-    let data = volume.as_dict().ok_or_else(error)?;
-    let list = volume.get("values").as_list().filter(|l| !l.is_empty() && l.len() <= MAX).ok_or_else(error)?;
-    let mut values = vec![];
-    for from in list {
-        let name = text(from, "name").filter(|s| !s.is_empty()).ok_or_else(error)?;
-        let unit = text(from, "unit").ok_or_else(error)?;
-        let value = match from.get("value") {
-            J::Int(_) => from.get("value").clone(),
-            J::Float(v) if v.is_finite() => J::Float(*v),
-            J::Str(_) => J::Str(text(from, "value").filter(|s| !s.is_empty()).ok_or_else(error)?),
-            _ => return Err(error()),
-        };
-        values.push(obj! {"name" => name, "value" => value, "unit" => unit});
-    }
-    let at = match PtJson::new(data, "volume json").datetime("at")? {
-        None => py::now(),
-        Some(Parsed::Aware(t)) => t.into(),
-        Some(Parsed::Naive(t)) => return suspicious(format!("'at' datetime object must include timezone: {t}")),
-    };
-    Ok(Some(obj! {"at" => py::time_iso(&at, 'T'), "values" => values}))
-}
-
 /// The profile of the job. An older suite sends only its name, as the first parameter of its first node: "profile=small, ..."
 pub fn env_profile(job: &Model, nodes: &[env_node::Model]) -> J {
     profile_of(job.env_profile.as_ref(), nodes)
@@ -281,28 +208,7 @@ pub fn profile_of(profile: Option<&sea_orm::JsonValue>, nodes: &[env_node::Model
     }
     let params = nodes.iter().filter(|n| n.parent_id.is_none()).filter_map(|n| n.params.as_deref()).next();
     let name = params.and_then(|p| p.strip_prefix("profile=")).and_then(|p| p.split(',').next()).map_or("", str::trim);
-    if name.is_empty() {
-        J::Null
-    } else {
-        obj! {"name" => name, "about" => ""}
-    }
-}
-
-fn parse_planned_tests(planned: Option<&J>) -> Res<J> {
-    let error = || {
-        Error::Suspicious(
-            "job json: 'planned_tests' must be a list like [{'tag': '...', 'group': '...', 'categories': ['...', ...]}, ...]".into(),
-        )
-    };
-    let Some(planned) = planned.filter(|p| p.is_true()) else { return Ok(J::List(vec![])) };
-    let mut ret = vec![];
-    for p in planned.as_list().ok_or_else(error)? {
-        let tag = p.get("tag").as_str().filter(|t| !t.is_empty()).ok_or_else(error)?;
-        let group = if p.get("group").is_true() { p.get("group").as_str().ok_or_else(error)? } else { "" };
-        let categories = p.get("categories").as_list().filter(|l| l.iter().all(|c| c.as_str().is_some())).ok_or_else(error)?;
-        ret.push(obj! {"tag" => tag, "group" => group, "categories" => categories.to_vec()});
-    }
-    Ok(J::List(ret))
+    if name.is_empty() { J::Null } else { Profile { name: name.to_owned(), about: String::new() }.json() }
 }
 
 fn set_counters(job: &mut Model, c: &Counters) {
@@ -317,38 +223,32 @@ fn set_counters(job: &mut Model, c: &Counters) {
 
 /// Writes the uploaded results to the job. A job with id = 0 is new. Returns its id
 pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Res<i32> {
-    let j = PtJson::new(data, "job json");
-    let project_name = j.required_str("project_name")?;
-    job.uuid = j.uuid("uuid")?.unwrap_or_else(test::new_uuid);
-    job.title = j.str("job_title");
-    if job.title.is_empty() {
-        job.title = j.required_str("title")?;
-    }
-    job.cmdline = Some(j.str("cmdline"));
-    let project = projects::by_name(q, &project_name).await?;
+    let new = heavy(|| JobUpload::of(data))?;
+    job.uuid = new.uuid.unwrap_or_else(test::new_uuid);
+    job.title = if new.job_title.is_empty() { new.title } else { new.job_title };
+    job.cmdline = Some(new.cmdline);
+    let project = projects::by_name(q, &new.project_name).await?;
     job.project_id = project.id;
 
-    let append = j.bool("append").unwrap_or(false);
-    let is_edited = j.bool("is_edited").unwrap_or(false);
+    let (append, is_edited) = (new.append, new.is_edited);
+    let keeps = append || is_edited; // what the upload does not have
     let now = py::now();
-    if data.has("planned_tests") || !append {
-        job.planned_tests = (&parse_planned_tests(data.get("planned_tests"))?).into();
+    if new.planned_tests.is_some() || !append {
+        job.planned_tests = column(&Some(new.planned_tests.unwrap_or_default()))?.unwrap_or_default();
     }
-    if data.has("env_charts") || !(append || is_edited) {
-        job.env_charts = parse_env_charts(data.get("env_charts"))?.as_ref().map(Into::into);
+    if new.env_charts.is_some() || !keeps {
+        job.env_charts = column(&new.env_charts.flatten())?;
     }
-    if data.has("env_profile") || !(append || is_edited) {
-        job.env_profile = parse_env_profile(data.get("env_profile"))?.as_ref().map(Into::into);
+    if new.env_profile.is_some() || !keeps {
+        job.env_profile = column(&new.env_profile.flatten())?;
     }
-    if data.has("volume") || !(append || is_edited) {
-        job.volume = parse_volume(data.get("volume"))?.as_ref().map(Into::into);
+    if new.volume.is_some() || !keeps {
+        job.volume = column(&new.volume.flatten())?;
     }
-    if data.has("dashboards") || !(append || is_edited) {
-        job.dashboards = dashboards::parse_uids(data.get("dashboards"))?.as_ref().map(Into::into);
+    if new.dashboards.is_some() || !keeps {
+        job.dashboards = column(&new.dashboards.flatten())?;
     }
-    let env_nodes = j.objects("env_nodes")?;
-    let tests_json = heavy(|| j.objects("tests"))?;
-    test::create_groups(q, test::group_tags(tests_json.iter())).await?;
+    test::create_groups(q, job_upload::groups(&new.tests)).await?;
 
     // `tests` are the ones to keep, `saved` are the same tests as they are in the database
     let mut saved: Vec<Option<test_entity::Model>> = vec![];
@@ -377,14 +277,11 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
             }
         }
     }
-    let mut given = vec![];
-    for t in tests_json.iter().filter(|t| !t.0.is_empty()) {
-        given.push((test::get_uuid(t)?, t));
-    }
-    let new: Vec<Uuid> = given.iter().map(|(u, _)| *u).filter(|u| !index.contains_key(u) && !to_delete.contains_key(u)).collect();
-    let others = test::known_uuids(q, &new).await?;
+    let added: Vec<Uuid> = new.tests.iter().map(|t| t.uuid).filter(|u| !index.contains_key(u) && !to_delete.contains_key(u)).collect();
+    let others = test::known_uuids(q, &added).await?;
     heavy(|| {
-        for (uuid, t) in given {
+        for t in &new.tests {
+            let uuid = t.uuid;
             let n = match index.get(&uuid) {
                 Some(&n) => n,
                 None => {
@@ -409,24 +306,14 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
         Ok(())
     })?;
 
-    job.suite_name = j.str("suite_name");
-    job.suite_ver = j.str("suite_ver");
-    if data.has("author") || !is_edited {
-        job.author = Some(j.str("author")); // the edit dialog does not know the author
+    (job.suite_name, job.suite_ver) = (new.suite_name, new.suite_ver);
+    if new.author.is_some() || !is_edited {
+        job.author = Some(new.author.unwrap_or_default()); // the edit dialog does not know the author
     }
-    job.product_name = Some(j.str("product_name"));
-    job.product_ver = Some(j.str("product_ver"));
-    job.links = Some(match data.get("links") {
-        None | Some(J::Null) => "{}".into(),
-        Some(J::Str(s)) if s.is_empty() => "{}".into(),
-        Some(J::Str(s)) if !s.starts_with('{') => J::Dict(Dict(vec![(s.clone(), J::from(s))])).dumps(),
-        Some(J::Str(_) | J::Dict(_)) => j.dict("links")?.dumps(),
-        Some(_) => return suspicious("job json: 'links' must be an object: {'link name': 'link url'}"),
-    });
+    (job.product_name, job.product_ver) = (Some(new.product_name), Some(new.product_ver));
+    job.links = Some(new.links.dumps());
     job.upload = now;
-    let (Some(begin), Some(end)) = (j.datetime_tz("begin")?, j.datetime_tz("end")?) else {
-        return suspicious("job json: 'begin' and 'end' must be datetimes like 2024-04-30T10:00:00+00:00");
-    };
+    let (begin, end) = (new.begin, new.end);
     if !append || is_edited {
         job.deleted = false; // new results of a running job do not restore it
     }
@@ -448,7 +335,7 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     }
     // An existing job is saved only in the end: its locked row would block the heartbeats until then
 
-    env::replace(q, job.id, env_nodes).await?;
+    env::replace(q, job.id, new.env_nodes).await?;
 
     set_counters(&mut job, &test::count(tests.iter()));
     test::delete(q, &extra).await?;
@@ -461,13 +348,9 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
         None => None,
     };
     // Without a tag, new results and an edited title do not move the job to another regression
-    let kept = old.as_ref().filter(|_| append || is_edited);
-    if data.has("regression_tag") || kept.is_none_or(|r| r.project_id != job.project_id) {
-        let tag = match data.get("regression_tag") {
-            Some(J::Null) => None,
-            Some(tag) => Some(tag.to_text()),
-            None => Some(kept.map(|r| r.tag.clone()).unwrap_or_default()),
-        };
+    let kept = old.as_ref().filter(|_| keeps);
+    if new.regression_tag.is_some() || kept.is_none_or(|r| r.project_id != job.project_id) {
+        let tag = new.regression_tag.unwrap_or_else(|| Some(kept.map(|r| r.tag.clone()).unwrap_or_default()));
         if let Some(tag) = tag {
             let id = regr::find_or_create(q, &project, &tag).await?;
             job.regression_original_id = Some(id);
@@ -496,24 +379,21 @@ pub async fn patch_tests<R: DBRunner>(q: Q<'_, R>, project: i64, uuid: Uuid, dat
 
     q.lock_job_uuid(uuid, true).await?;
     let Some(job) = by_uuid(q, uuid).await?.filter(|j| i64::from(j.project_id) == project) else { return Ok(None) };
-    test::create_groups(q, test::group_tags(given.iter().copied())).await?;
+    let given = heavy(|| given.into_iter().map(TestUpload::of).collect::<Res<Vec<_>>>())?;
+    test::create_groups(q, job_upload::groups(&given)).await?;
 
     let mut tests = test::light(q, job.id).await?;
     let mut index: HashMap<Uuid, usize> = tests.iter().enumerate().map(|(n, t)| (t.uuid, n)).collect();
-    let mut uuids = vec![];
-    for t in &given {
-        uuids.push(test::get_uuid(t)?);
-    }
-    let new: Vec<Uuid> = uuids.iter().filter(|u| !index.contains_key(u)).copied().collect();
+    let (known, new): (Vec<Uuid>, Vec<Uuid>) = given.iter().map(|t| t.uuid).partition(|u| index.contains_key(u));
     let others = test::known_uuids(q, &new).await?;
-    let known: Vec<Uuid> = uuids.iter().filter(|u| index.contains_key(u)).copied().collect();
     let mut changed: BTreeMap<usize, test_entity::Model> = BTreeMap::new();
     for t in test::by_uuids(q, job.id, &known).await? {
         changed.insert(index[&t.uuid], t);
     }
     heavy(|| {
         let mut last = tests.iter().map(|t| t.seq_num).max().unwrap_or(0);
-        for (uuid, t) in uuids.into_iter().zip(given) {
+        for t in &given {
+            let uuid = t.uuid;
             let n = match index.get(&uuid) {
                 Some(&n) => n,
                 None => {
@@ -618,9 +498,9 @@ pub fn parse_heartbeat(data: &Dict) -> Res<Report> {
     let current = if is_running { get_current_test(data.get("current_test"))? } else { None };
     let now = py::now();
     // A client without it, or with nothing measured yet, leaves the one that the job has
-    let volume = parse_volume(data.get("volume"))?;
+    let volume = job_upload::volume(data.get("volume"))?;
     let am = ActiveModel {
-        volume: volume.map_or(NotSet, |v| Set(Some((&v).into()))),
+        volume: if volume.is_some() { Set(column(&volume)?) } else { NotSet },
         status: Set(status),
         status_msg: Set(text(&j, "status_msg", 256)),
         heartbeat: Set(Some(now)),

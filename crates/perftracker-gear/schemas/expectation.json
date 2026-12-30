@@ -1,0 +1,7 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.expectation.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Expectation",
+  "description": "What a suite expects from a test. The derived types say how it is written",
+  "type": "object"
+}

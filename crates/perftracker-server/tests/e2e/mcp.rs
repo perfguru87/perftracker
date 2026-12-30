@@ -39,6 +39,8 @@ fn protocol() {
         let changes = ["change_api", "create_problem", "pause_job", "resume_job", "stop_job"].contains(&tool["name"].as_str().unwrap());
         eq!(tool["annotations"]["readOnlyHint"], !changes);
     }
+    let create = tools.as_array().unwrap().iter().find(|t| t["name"] == "create_problem").unwrap();
+    eq!(create["inputSchema"]["properties"]["kind"]["enum"], ["bug", "expected", "rerun"]);
     // A notification has no answer
     let r = t.post("!/mcp", json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is(202);
     eq!(r.text(), "");

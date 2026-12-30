@@ -4,15 +4,16 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use sea_orm::{ColumnTrait, FromQueryResult, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
+use crate::contract::{Expected, Upload, column};
 use crate::db::{NotSet, Q, Set, all_of};
 use crate::dbtypes::Uuid;
 use crate::entity::test::{ActiveModel, Column, Entity, Model};
 use crate::entity::test_group;
-use crate::error::{Error, Res, suspicious};
-use crate::py::{self, Dict, J, PtJson, number, time_drf};
-use crate::{charts, growth, obj, stats};
+use crate::error::{Error, Res};
+use crate::job_upload::TestUpload;
+use crate::py::{self, Dict, J, number, time_drf};
+use crate::{obj, stats};
 
-const STATUSES: [&str; 5] = ["NOTTESTED", "SKIPPED", "INPROGRESS", "SUCCESS", "FAILED"];
 /// PostgreSQL takes up to 65535 parameters in a query
 const BATCH: usize = 1000;
 const INSERT_BATCH: usize = 500;
@@ -138,13 +139,6 @@ impl Unique {
     }
 }
 
-pub fn get_uuid(data: &Dict) -> Res<Uuid> {
-    match data.get("uuid") {
-        None => Ok(new_uuid()),
-        Some(u) => u.as_str().and_then(py::valid_uuid).ok_or_else(|| Error::Validation(format!("Invalid test uuid: '{}'", u.to_text()))),
-    }
-}
-
 /// `uuid.uuid1()`
 pub fn new_uuid() -> Uuid {
     use rand::Rng;
@@ -215,80 +209,32 @@ fn percent(dev: f64, score: f64) -> Res<f64> {
     if ret.is_finite() { Ok(ret.round_ties_even()) } else { Err(Error::Value("cannot convert float infinity to integer".into())) }
 }
 
-/// A number, or a list of messages
-fn count_of(j: &PtJson, key: &str) -> Res<i32> {
-    match j.data.get(key) {
-        None => Ok(0),
-        Some(J::Int(n)) => int32(i64::try_from(*n).unwrap_or(i64::MAX)),
-        Some(_) => Ok(j.list(key)?.map_or(0, |l| match l {
-            J::List(l) => l.len(),
-            J::Dict(d) => d.0.len(),
-            J::Str(s) => py::len(&s),
-            _ => 0,
-        }) as i32),
+/// Writes the uploaded fields to the test
+pub fn update(t: &mut Model, new: &TestUpload) -> Res<()> {
+    if let Some(n) = new.seq_num {
+        t.seq_num = n;
     }
-}
-
-/// Writes the fields of the JSON to the test
-pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
-    let mut j = PtJson::new(data, "test json");
-    match data.get("seq_num") {
-        None => {}
-        Some(v) if !v.is_true() => t.seq_num = 0,
-        Some(v) => {
-            let n = match v {
-                J::Str(s) => py::parse_int(s),
-                J::Int(_) | J::Bool(_) | J::Float(_) => j.int("seq_num")?,
-                _ => None,
-            };
-            t.seq_num = int32(n.ok_or_else(|| Error::Value(format!("Field 'seq_num' expected a number but got {}.", v.repr())))?)?;
-        }
-    }
-    t.tag = j.required_str("tag")?;
-    j.name = t.tag.clone();
-    t.binary = j.str("binary");
-    t.cmdline = j.str("cmdline");
-    t.description = j.str("description");
-    t.status = j.str_or("status", "SUCCESS");
-
-    let scores = if t.status == "FAILED" {
-        j.numbers("scores", false)?
-    } else {
-        match j.float("score")? {
-            None => j.numbers("scores", true)?,
-            Some(score) if score.abs() <= 1e100 => vec![J::Float(score)],
-            Some(_) => return suspicious(format!("{}: 'score' must be a number", t.tag)),
-        }
-    };
-    let deviations = j.numbers("deviations", false)?;
+    let scores = new.results();
+    let deviations = &new.deviations;
     let zeros = || J::List(vec![J::Int(0); scores.len()]);
     t.scores = J::List(scores.clone()).repr();
     t.deviations = if deviations.is_empty() { zeros() } else { J::List(deviations.clone()) }.repr();
-
-    t.category = j.str("category");
-    t.metrics = j.str_or("metrics", "loops/sec");
-    t.links = j.dict("links")?.dumps();
-    t.attribs = j.dict("attribs")?.dumps();
-    t.less_better = j.bool("less_better").unwrap_or(false);
-    let expected = growth::parse(&t.tag, data.get("expected"))?;
+    (t.tag, t.group, t.category) = (new.tag.clone(), new.group.clone(), new.category.clone());
+    (t.binary, t.cmdline, t.description) = (new.binary.clone(), new.cmdline.clone(), new.description.clone());
+    (t.metrics, t.less_better) = (new.metrics.clone(), new.less_better);
+    t.status = new.status.code().into();
+    (t.links, t.attribs) = (new.links.dumps(), new.attribs.dumps());
+    let expected = &new.expected;
     (t.threshold, t.strict, t.tolerance, t.score_limit) = (expected.threshold, expected.strict, expected.tolerance, expected.limit);
-    t.expected = expected.growth;
-    t.style = charts::style(&t.tag, data.get("style"))?.as_ref().map(Into::into);
-    t.speedup = growth::parse_speedup(&t.tag, data.get("speedup"))?.as_ref().map(Into::into);
-    t.expectations = crate::expectations::parse(&t.tag, data.get("expectations"))?.as_ref().map(Into::into);
-    t.rules = crate::rules::parse(&t.tag, data.get("rules"))?.as_ref().map(Into::into);
-    t.noise = crate::rules::parse_noise(&t.tag, data.get("noise"))?.as_ref().map(Into::into);
-    t.begin = j.datetime_tz("begin")?;
-    t.end = j.datetime_tz("end")?;
-    t.loops = Some(int32(j.int("loops")?.unwrap_or(0))?);
-    if !STATUSES.contains(&t.status.as_str()) {
-        let known = J::from(STATUSES.to_vec()).repr();
-        return suspicious(format!("invalid 'status' value '{}', must be one of: {known}", t.status));
-    }
-    t.errors = count_of(&j, "errors")?;
-    t.warnings = count_of(&j, "warnings")?;
-
-    let secs = j.float("duration_sec")?.unwrap_or(0.0);
+    t.expected = expected.growth.clone();
+    t.expectations = column(&new.expectations)?;
+    t.rules = column(&new.rules)?;
+    t.speedup = column(&new.speedup)?;
+    t.noise = column(&new.noise)?;
+    t.style = column(&new.style)?;
+    (t.begin, t.end, t.loops) = (new.begin, new.end, Some(new.loops));
+    (t.errors, t.warnings) = (new.errors, new.warnings);
+    let secs = new.duration_sec.unwrap_or(0.0);
     t.duration = py::interval(&if secs != 0.0 {
         if secs.is_nan() || secs.abs() >= 86400.0 * 999_999_999.0 {
             return Err(Error::Value(format!("cannot convert {} to a duration", py::float_repr(secs))));
@@ -299,8 +245,7 @@ pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
     } else {
         chrono::Duration::zero()
     });
-    t.group = j.str("group");
-    t.samples = int32(j.int("samples")?.unwrap_or(scores.len() as i64))?;
+    t.samples = new.samples.map_or_else(|| int32(scores.len() as i64), Ok)?;
 
     let scores: Vec<f64> = scores.iter().map(number).collect();
     let deviations: Vec<f64> = deviations.iter().map(number).collect();
@@ -320,6 +265,12 @@ pub fn update(t: &mut Model, data: &Dict) -> Res<()> {
     t.min_plusmin = Some(percent(min_dev, min)?);
     t.max_plusmin = Some(percent(max_dev, max)?);
     Ok(())
+}
+
+/// What the suite expects from the values of the test
+fn expected(t: &Model) -> Option<Expected> {
+    let growth = Some(t.expected.clone()).filter(|g| !g.is_empty())?;
+    Some(Expected { growth, threshold: t.threshold, strict: t.strict, tolerance: t.tolerance, limit: t.score_limit })
 }
 
 /// The database returns an interval in another form than it gets
@@ -415,10 +366,6 @@ pub async fn create_groups<R: DBRunner>(q: Q<'_, R>, tags: BTreeSet<String>) -> 
     Ok(())
 }
 
-pub fn group_tags<'a>(tests: impl Iterator<Item = &'a Dict>) -> BTreeSet<String> {
-    tests.filter(|t| !t.0.is_empty()).map(|t| PtJson { data: t, name: String::new(), strict: false }.str("group")).collect()
-}
-
 /// The groups of the tests of a job
 pub async fn groups_of_jobs<R: DBRunner>(q: Q<'_, R>, jobs: &[i32]) -> Res<Vec<J>> {
     let mut ret = vec![];
@@ -469,7 +416,7 @@ fn all_fields(t: &Model, nested: bool) -> Dict {
         "group" => &t.group, "description" => &t.description, "scores" => &t.scores, "scores_rejected" => t.scores_rejected,
         "deviations" => &t.deviations, "deviations_rejected" => t.deviations_rejected, "samples" => t.samples, "category" => &t.category,
         "metrics" => &t.metrics, "links" => &t.links, "attribs" => &t.attribs, "less_better" => t.less_better,
-        "expected" => growth::json(&t.expected, t.threshold, t.strict, t.tolerance, t.score_limit),
+        "expected" => expected(t).map(|e| e.json()),
         "style" => t.style.as_ref().map(J::from), "speedup" => t.speedup.as_ref().map(J::from),
         "expectations" => t.expectations.as_ref().map(J::from), "rules" => t.rules.as_ref().map(J::from),
         "noise" => t.noise.as_ref().map(J::from), "errors" => t.errors,
@@ -514,7 +461,7 @@ mod tests {
     fn parse(json: &str) -> Res<Model> {
         let J::Dict(d) = py::loads(json.as_bytes())? else { panic!("not an object") };
         let mut t = new(Uuid::nil(), 1, 1);
-        update(&mut t, &d).map(|()| t)
+        update(&mut t, &TestUpload::of(&d)?).map(|()| t)
     }
 
     #[test]

@@ -75,6 +75,7 @@ gears:
     config:
       # The registry takes only the types of the vendor "cf" by default, and the types of PerfTracker have the vendor "pt"
       registration_policy:
+        "gts.pt.perftracker.*": { allowed_vendors: ["pt"] }
         "gts.cf.core.events.topic.v1~pt.perftracker.*": { allowed_vendors: ["pt"] }
         "gts.cf.core.events.event.v1~pt.perftracker.*": { allowed_vendors: ["pt"] }
         "gts.cf.toolkit.plugins.plugin.v1~cf.core.authn_resolver.plugin.v1~pt.perftracker.*": { allowed_vendors: ["pt"] }

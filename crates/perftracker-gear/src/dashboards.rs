@@ -34,7 +34,9 @@ const OWN: [&str; 5] = ["perftracker", "perf-run", "perf-chart", "perf-results",
 const MAX_SIZE: usize = 1024 * 1024;
 const MAX_COUNT: u64 = 200;
 const MAX_TITLE: usize = 200;
-const MAX_PER_JOB: usize = 20;
+/// What `is_uid()` accepts, for the schema
+pub const UID: &str = "^[A-Za-z0-9_-]{1,40}$";
+pub const MAX_PER_JOB: usize = 20;
 /// The length of the version in the uid of an imported dashboard
 const PINNED: usize = 8;
 
@@ -280,20 +282,20 @@ pub async fn save<R: DBRunner>(q: Q<'_, R>, new: New) -> Res<(Model, bool)> {
 }
 
 /// `dashboards` of a job: `["my-product"]`, None if it has none. A dashboard can be uploaded later than its job
-pub fn parse_uids(uids: Option<&J>) -> Res<Option<J>> {
+pub fn parse_uids(uids: Option<&J>) -> Res<Option<Vec<String>>> {
     let Some(uids) = uids.filter(|u| u.is_true()) else { return Ok(None) };
     let list = uids.as_list().filter(|l| l.len() <= MAX_PER_JOB);
     let list = list.and_then(|l| l.iter().map(|u| u.as_str().filter(|u| is_uid(u))).collect::<Option<Vec<_>>>());
     let Some(list) = list else {
         return suspicious(format!("job json: 'dashboards' must be a list of up to {MAX_PER_JOB} uids of dashboards: ['my-product']"));
     };
-    let mut ret: Vec<&str> = vec![];
+    let mut ret: Vec<String> = vec![];
     for uid in list {
-        if !ret.contains(&uid) {
-            ret.push(uid);
+        if !ret.iter().any(|u| u == uid) {
+            ret.push(uid.to_owned());
         }
     }
-    Ok(Some(J::from(ret)))
+    Ok(Some(ret))
 }
 
 // Links ###

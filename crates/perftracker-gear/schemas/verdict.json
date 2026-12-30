@@ -1,0 +1,45 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.verdict.v1~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Verdict",
+  "description": "What a run says about an expectation, or about a check of a job",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The GTS identifier"
+    },
+    "code": {
+      "type": "string",
+      "description": "How the uploads and the API name it",
+      "pattern": "^[a-z][a-z_]*$"
+    },
+    "title": {
+      "type": "string",
+      "description": "How the pages name it"
+    },
+    "description": {
+      "type": "string",
+      "description": "What it means"
+    },
+    "letter": {
+      "type": "string",
+      "description": "How the answers of the API name it: `answers` of a test has a letter for each check",
+      "pattern": "^[a-z]$"
+    },
+    "rank": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0 is the worst one. A group of tests has the worst verdict of its tests"
+    }
+  },
+  "required": [
+    "id",
+    "code",
+    "title",
+    "description",
+    "letter",
+    "rank"
+  ]
+}

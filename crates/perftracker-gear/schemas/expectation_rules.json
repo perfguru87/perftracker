@@ -1,0 +1,128 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.rules.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Expectations in numbers",
+  "description": "What the suite expects in numbers that do not depend on the points of the chart",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "gts://gts.pt.perftracker.core.expectation.v0~"
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slower": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "description": "By how many % a request may be slower than at the start, by the place on the X axis: {\"1000000\": 130}",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": {
+            "pattern": "^([0-9]*[1-9][0-9]*(\\.[0-9]*)?|[0-9]*\\.[0-9]*[1-9][0-9]*)([eE][+-]?[0-9]{1,2})?$"
+          }
+        },
+        "scaling": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "until": {
+              "type": "number",
+              "description": "The number of workers",
+              "minimum": 1,
+              "maximum": 1000000000000.0
+            },
+            "efficiency": {
+              "type": "number",
+              "description": "0.5 is a half of a single worker",
+              "maximum": 1000,
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": [
+            "until",
+            "efficiency"
+          ],
+          "description": "Each of up to `until` workers gives at least this part of a single one"
+        },
+        "connections": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "hold": {
+              "type": "number",
+              "description": "The number of connections",
+              "minimum": 1,
+              "maximum": 1000000000000.0
+            }
+          },
+          "required": [
+            "hold"
+          ],
+          "description": "So many connections must stay open without a failed one"
+        },
+        "errors_allowed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "In % of the requests",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "dimension": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "data",
+            "workers",
+            "connections",
+            null
+          ],
+          "description": "What the X axis is about, if its unit does not tell it"
+        },
+        "because": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "slower": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "scaling": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "connections": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "errors_allowed": {
+              "type": "string",
+              "maxLength": 500
+            }
+          },
+          "description": "The reasons, by the name of the rule"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.measure.v1~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Measure",
+  "description": "What a chart shows. The name of a test ends with it: 'Create an order, latency'",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The GTS identifier"
+    },
+    "code": {
+      "type": "string",
+      "description": "How the uploads and the API name it",
+      "pattern": "^[a-z][a-z_]*$"
+    },
+    "title": {
+      "type": "string",
+      "description": "How the pages name it"
+    },
+    "description": {
+      "type": "string",
+      "description": "What it means"
+    },
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The words in the names of the tests that mean it",
+      "minItems": 1
+    },
+    "less_better": {
+      "type": "boolean",
+      "description": "Is a lower value better?"
+    }
+  },
+  "required": [
+    "id",
+    "code",
+    "title",
+    "description",
+    "names",
+    "less_better"
+  ]
+}

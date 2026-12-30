@@ -39,6 +39,17 @@ fn create_and_change() {
     );
 }
 
+/// The button is `Accept`, but the scripts and the stored problems have the old word
+#[test]
+fn an_accepted_result_is_still_expected_in_the_api() {
+    let t = new();
+    let job = job(&t);
+    let id = problem(&t, json!({"kind": "expected", "tests": [test(job, 1)]})).ok().json()["id"].clone();
+    eq!(t.json(&format!("/problem/{id}"))["kind"], "expected");
+    eq!(t.get("/problem/?kind=expected").ok().json()["problems"][0]["id"], id);
+    t.post("/problem/", json!({"title": "Slow disk", "kind": "accept"})).is(400);
+}
+
 #[test]
 fn two_projects() {
     let t = new();

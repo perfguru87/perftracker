@@ -289,6 +289,7 @@ fn a_job_moves_to_another_server() {
         ]
     );
     assert!(vm_a.asked("/api/v1/export/native")[0].contains("run-1"));
+    crate::gts::check(&crate::gts::validator(&a, "job_export.v0~"), &serde_json::from_str(&entry(&file, "manifest.json")).unwrap());
 
     let done = import(&b, &file, json!({}));
     eq!(pick(&done, "state message"), ["done", ""]);
@@ -494,6 +495,8 @@ fn wrong_files() {
         (other, "is not an export of PerfTracker"),
         (change(&good, "manifest.json", |m| merge(m, json!({"version": 99}))), "newer PerfTracker"),
         (change(&good, "manifest.json", |m| merge(m, json!({"format": "x"}))), "is not an export of PerfTracker"),
+        (change(&good, "manifest.json", |m| merge(m, json!({"output": "yes"}))), "manifest.json: 'output'"),
+        (change(&good, "manifest.json", |m| merge(m, json!({"files": [{"path": "files/1"}]}))), "manifest.json: 'files/0'"),
         (change(&good, "job.json", |j| merge(j, json!({"tests": [{"uuid": uuid()}]}))), "'tag'"),
     ] {
         let failed = import(&b, &file, json!({}));
@@ -548,4 +551,60 @@ fn cancel_and_too_many() {
     t.get(&path).is(404);
     t.get(&format!("/transfer/{}", uuid())).is(404);
     t.post("/import/", json!({"size": 5})).ok();
+}
+
+/// The file is from 1.0.0-alpha.21, the last version before the types of `contract.rs`. The JSON has what it said about the job
+#[test]
+fn a_file_of_an_older_version() {
+    let old: Value = serde_json::from_str(include_str!("export_alpha21.json")).unwrap();
+    let file = include_bytes!("export_alpha21.zip").as_slice();
+    let t = T::new();
+    let done = import(&t, file, json!({"project": t.project}));
+    eq!(pick(&done, "state message"), ["done", ""]);
+    eq!(part_of(&done, "client_logs")["note"], "");
+    eq!(t.count("artifactmetamodel"), 1);
+    let job = done["job"].as_i64().unwrap();
+    let sent: Value = serde_json::from_str(&entry(file, "job.json")).unwrap();
+    let schema = crate::gts::validator(&t, "job.v0~");
+    let exported = export(&t, job, json!({}));
+    crate::gts::check(&schema, &serde_json::from_str(&entry(&exported, "job.json")).unwrap());
+    let now = t.json(&format!("~/job/{job}?as_json=1"));
+    eq!(now["env_profile"], sent["env_profile"]);
+    for (now, sent) in now["tests"].as_array().unwrap().iter().zip(sent["tests"].as_array().unwrap()) {
+        eq!(pick(now, "tag expected expectations rules"), pick(sent, "tag expected expectations rules"));
+    }
+    // The ids are not the same here, and `rule` is newer than the file
+    fn clean(v: &Value) -> Value {
+        match v {
+            Value::Object(o) => {
+                o.iter().filter(|(k, _)| !["test", "job", "id", "rule"].contains(&k.as_str())).map(|(k, v)| (k.clone(), clean(v))).collect()
+            }
+            // A point: the place, the value, the id of the test, is it out of the bound?
+            Value::Array(a) if a.len() == 4 && a[0].is_string() && a[2].is_i64() => json!([a[0], a[1], a[3]]),
+            Value::Array(a) => a.iter().map(clean).collect(),
+            v => v.clone(),
+        }
+    }
+    eq!(clean(&t.json(&format!("/verdicts/{job}/summary/"))), clean(&old["summary"]));
+    eq!(clean(&t.json(&format!("/verdicts/?jobs={job}"))[job.to_string()]), clean(&old["verdicts"]));
+}
+
+/// Only the format and the version are required, and a later version may add fields
+#[test]
+fn short_and_long_manifests() {
+    let good = include_bytes!("export_alpha21.zip").as_slice();
+    let count = |manifest: Value| {
+        let t = T::new();
+        let done = import(&t, &change(good, "manifest.json", |_| manifest.clone()), json!({"project": t.project}));
+        eq!(done["state"], "done");
+        t.count("artifactmetamodel")
+    };
+    eq!(count(json!({"format": "perftracker-job", "version": 1})), 0);
+    let file = json!({"path": "logs/client/0001-k6.log", "part": "client_logs", "uuid": uuid(), "filename": "k6.log", "links": []});
+    let nulls = json!({"description": null, "mime": null, "kind": null, "inline": null, "compression": null, "ttl_days": null, "new": 1});
+    let parts = json!({"format": "perftracker-job", "version": 1, "parts": ["results", "client_logs"], "metrics": null, "new": {"a": 1}});
+    eq!(count(merge(parts.clone(), json!({"files": [merge(file.clone(), nulls)]}))), 1);
+    // A file of an unknown kind, or without a valid uuid, is left out
+    let odd = [merge(file.clone(), json!({"kind": "virus"})), merge(file, json!({"uuid": "x"}))];
+    eq!(count(merge(parts, json!({"files": odd}))), 0);
 }
