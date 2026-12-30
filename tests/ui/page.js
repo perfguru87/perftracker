@@ -16,9 +16,9 @@ export const running = current_test => ({...IDLE, name: 'RUNNING', heartbeat_age
 export const noUsage = () => ({begin: 0, end: 600, step: 200, nodes: {}, vm: {}, host: {}, message: 'The job has no metrics'});
 // expected: {tag: {growth, threshold, low, high, out}}, titles: [[title, names of the flavours, metrics, less is better]] are other groups
 // What the server says about `expectations` of a test: the counts, and the failed checks of the test itself
-const guards = t => (t.expectations || []).filter(e => e.guard && e.verdict === 'disproved').map(e => `${e.what} ${e.value}, expected ${e.op} ${e.bound}`);
+const guards = t => (t.expectations || []).filter(e => e.guard && !e.unsure && e.verdict === 'disproved').map(e => `${e.what} ${e.value}, expected ${e.op} ${e.bound}`);
 const verdicts = t => { const e = t.expectations || [], c = {proved: 0, disproved: 0, not_measured: 0, not_valid: 0}; if (!e.length) return null; if (guards(t).length) return {...c, not_valid: 1};
-  for (const x of e) { if (x.verdict === 'not_measured') c.not_measured++; else if (x.verdict === 'disproved') c.disproved++; else if (!x.guard) c.proved++; } return c; };
+  for (const x of e) { if (x.guard && x.unsure && x.verdict === 'disproved') continue; if (x.verdict === 'not_measured') c.not_measured++; else if (x.verdict === 'disproved') c.disproved++; else if (!x.guard) c.proved++; } return c; };
 const sum = l => l.reduce((a, c) => { for (const k in a) a[k] += c ? c[k] : 0; return a; }, {proved: 0, disproved: 0, not_measured: 0, not_valid: 0});
 export function makeJob({id = 7, change = {}, logErrors = 0, status = IDLE, logs = {}, output = [], expected = {}, titles} = {}) {
   const x = ['1000 events', '2000 events'], tests = [], groups = [];

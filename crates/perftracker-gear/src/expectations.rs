@@ -45,12 +45,12 @@ impl Counts {
     pub fn of(expectations: Option<&serde_json::Value>) -> Self {
         let mut c = Counts::default();
         let items: Vec<LoadExpectation> = contract::stored_list(expectations).collect();
-        if items.iter().any(|e| e.guard && e.verdict == Verdict::Disproved) {
+        if items.iter().any(LoadExpectation::is_not_valid) {
             // Its result says nothing about the product, so its other expectations are not counted
             c.not_valid = 1;
             return c;
         }
-        for e in items {
+        for e in items.iter().filter(|e| !e.is_doubt()) {
             match e.verdict {
                 Verdict::Proved if !e.guard => c.proved += 1,
                 Verdict::Disproved => c.disproved += 1,
@@ -79,7 +79,7 @@ impl Counts {
 
 /// The guards that a test has failed, as a text for a person: 'CPU: client 93 %, expected < 70 %'
 pub fn failed_guards(expectations: Option<&serde_json::Value>) -> Vec<String> {
-    let failed = contract::stored_list::<LoadExpectation>(expectations).filter(|e| e.guard && e.verdict == Verdict::Disproved);
+    let failed = contract::stored_list::<LoadExpectation>(expectations).filter(LoadExpectation::is_not_valid);
     failed
         .map(|e| {
             let unit = if e.unit.is_empty() { String::new() } else { format!(" {}", e.unit) };
@@ -169,5 +169,10 @@ mod tests {
         assert_eq!(sum.json(), j(r#"{"proved": 1, "disproved": 1, "not_measured": 2, "not_valid": 1}"#));
         assert_eq!(failed_guards(Some(&serde_json::from_str(&not_valid).unwrap())), ["a 2 %, expected < 1 %"]);
         assert!(failed_guards(None).is_empty());
+        // A guard that only makes the answer unsure: the test is valid, and its other expectations count
+        let doubt = item(true, DISPROVED).replace("\"guard\"", "\"unsure\": true, \"guard\"");
+        let doubtful = list(&[item(false, PROVED), item(false, DISPROVED), doubt]);
+        assert_eq!(of(&doubtful), Counts { proved: 1, disproved: 1, not_measured: 0, not_valid: 0 });
+        assert!(failed_guards(Some(&serde_json::from_str(&doubtful).unwrap())).is_empty());
     }
 }

@@ -434,6 +434,35 @@ fn load(values: &[f64], is_guard: bool, op: &str) -> Value {
     json!({"tests": tests.collect::<Vec<_>>()})
 }
 
+/// A container is at its limit while the computer around it has much left: the results are valid, and the answer is unsure
+#[test]
+fn a_limit_that_holds_the_product_back() {
+    let s = S::new();
+    let job = |ver: &str, values: [i64; 4]| {
+        let tests = values.iter().enumerate().map(|(n, v)| {
+            let item = json!({"what": "Free while a limit is reached: CPU", "op": "<=", "bound": 40, "unit": "%", "guard": true, "unsure": true,
+                              "because": format!("server, {v}% free"), "value": v, "verdict": if *v > 40 { "disproved" } else { "proved" }});
+            json!({"tag": "Read", "group": "Read group", "category": format!("{} events", 1000 * (n + 1)), "scores": [100], "expectations": [item]})
+        });
+        let id = s.run(ver, FLAT, json!({"tests": tests.collect::<Vec<_>>()}));
+        (id, s.t.json(&format!("/verdicts/{id}/summary/"))["rows"][0].clone())
+    };
+    let (id, row) = job("1", [0, 75, 0, 60]);
+    eq!(row["answers"].as_str().unwrap().chars().nth(1), Some('u'));
+    let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 1 && f["answer"] == "u").unwrap().clone();
+    eq!(
+        pick(&fact, "what real because"),
+        ["Free while a limit is reached: CPU <= 40%", "75% at 2000 events. Out of the bound in 2 of 4 results", "server, 75% free"]
+    );
+    // It is no failed check of the load, and no result is left out
+    eq!(s.verdict(id)["causes"], []);
+    let cells = s.t.json(&format!("/results/?jobs={id}"));
+    assert!(!cells.to_string().contains("expected <= 40"), "{cells}");
+    // 38% is close to 40%, but this rule has no gray zone
+    let (_, row) = job("2", [0, 38, 38, 38]);
+    assert!(row["facts"].as_array().unwrap().iter().all(|f| f["check"] != 1 || f["load"].is_null() || f["answer"] == "p"), "{row}");
+}
+
 #[test]
 fn one_cause_of_many_problems_with_its_evidence() {
     let s = S::new();

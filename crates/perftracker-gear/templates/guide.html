@@ -412,6 +412,17 @@ Fix the test and run it again.</p>
 <pre data-lang="python">suite.run(tests, guards=[
     ptExpect("CPU: client", "throttled", "&lt;", 1, because="a client at its limit sends too little"),
 ])</pre>
+<h3 id="low-limits">A limit that holds the product back</h3>
+<p>The server may use 1 CPU, and it uses all of it. But 80% of the 16 CPUs around it are free. Then you have measured the limit, and the product can probably do more.
+Every suite checks this by itself, for the CPU, the memory and the disk:</p>
+<ul>
+  <li>a container uses more than <b>80%</b> of its limit,</li>
+  <li>and more than <b>40%</b> of the same resource is free on the computer around it.</li>
+</ul>
+<p>Then <code>Test env</code> is <b>unsure</b>, and it tells which limit to raise. The result stays valid. If you want to test exactly this limit, turn the check off:</p>
+<pre data-lang="python">from perftrackerlib.guards import GUARDS, LIMITS
+
+suite.run(tests, guards=[g for g in GUARDS if g not in LIMITS])</pre>
 <h3 id="good-expectations">How to choose the numbers</h3>
 <ul>
   <li><b>Good:</b> from a requirement ("the page must open in 200 ms"), or from how the product works ("it uses an index").</li>

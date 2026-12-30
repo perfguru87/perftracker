@@ -313,6 +313,8 @@ mod tests {
             &[
                 item(json!({})),
                 item(json!({"unit": "%", "because": "it has room", "guard": true, "value": 12.5, "verdict": "proved"})),
+                item(json!({"guard": true, "unsure": true, "value": 75, "verdict": "disproved"})),
+                item(json!({"unsure": null})),
                 item(json!({"unit": null, "because": null, "guard": null, "value": null, "verdict": null})),
                 item(json!({"op": ">=", "value": 3, "verdict": "disproved", "something": "new"})),
                 item(json!({"what": long(200), "unit": long(40), "because": long(500)})),
@@ -329,6 +331,7 @@ mod tests {
                 item(json!({"bound": "1"})),
                 item(json!({"value": "1"})),
                 item(json!({"guard": 1})),
+                item(json!({"unsure": 1})),
                 item(json!({"verdict": "unsure"})),
                 item(json!({"verdict": "proved"})),
                 item(json!({"verdict": "disproved", "value": null})),

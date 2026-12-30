@@ -933,7 +933,7 @@ check('how many times more the lines with more workers give, and how much the su
 check('the job says what the expectations of the suite about the load of the tests are: proved, disproved, not valid', async open => {
   const e = (what, verdict, value, guard = false) => ({what, op: '<', bound: 70, unit: '%', because: guard ? '' : 'it is read from the cache', guard, value, verdict});
   // Test 1 is as expected, test 3 is not, the client of test 5 was at its limit, nothing is measured for test 7
-  const change = {1: {expectations: [e('Disk reads', 'proved', 5), e('CPU: client', 'proved', 40, true)]}, 3: {expectations: [e('Disk reads', 'disproved', 90)]},
+  const change = {1: {expectations: [e('Disk reads', 'proved', 5), e('CPU: client', 'proved', 40, true), {...e('Free', 'disproved', 90, true), unsure: true}]}, 3: {expectations: [e('Disk reads', 'disproved', 90)]},
     5: {expectations: [e('Disk reads', 'proved', 5), e('CPU: client', 'disproved', 93, true)]}, 7: {expectations: [e('Disk reads', 'not_measured', null)]}};
   const p = await open(makeJob({change})); layout(p); await p.view('data'); await p.view('charts');
   assert.deepEqual(p.filters(), ['All 4', 'To check 0', 'Load out of bounds 2']);
@@ -944,7 +944,7 @@ check('the job says what the expectations of the suite about the load of the tes
   await p.click('[data-a=jf][data-x=all]');
   await p.click('.pc .nm'); await p.click('tr[data-r=det]');                      // test 1
   assert.deepEqual(p.texts('.abt h4').filter(t => /^(Expect|Checks)/.test(t)), ['Expectations', 'Checks of the test itself']);
-  assert.deepEqual(p.texts('.evt tbody tr'), ['Disk reads5% measured, it must be under 70%It is read from the cacheOK', 'CPU: client40% measured, it must be under 70%OK']);
+  assert.deepEqual(p.texts('.evt tbody tr'), ['Disk reads5% measured, it must be under 70%It is read from the cacheOK', 'Free90% measured, it must be under 70%Unsure', 'CPU: client40% measured, it must be under 70%OK']);
 });
 
 check('the lines can be hidden in all charts, and in one enlarged chart', async open => {

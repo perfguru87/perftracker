@@ -573,12 +573,14 @@ fn a_file_of_an_older_version() {
     for (now, sent) in now["tests"].as_array().unwrap().iter().zip(sent["tests"].as_array().unwrap()) {
         eq!(pick(now, "tag expected expectations rules"), pick(sent, "tag expected expectations rules"));
     }
-    // The ids are not the same here, and `rule` is newer than the file
+    // The ids are not the same here, and `rule` and `unsure` are newer than the file
     fn clean(v: &Value) -> Value {
         match v {
-            Value::Object(o) => {
-                o.iter().filter(|(k, _)| !["test", "job", "id", "rule"].contains(&k.as_str())).map(|(k, v)| (k.clone(), clean(v))).collect()
-            }
+            Value::Object(o) => o
+                .iter()
+                .filter(|(k, _)| !["test", "job", "id", "rule", "unsure"].contains(&k.as_str()))
+                .map(|(k, v)| (k.clone(), clean(v)))
+                .collect(),
             // A point: the place, the value, the id of the test, is it out of the bound?
             Value::Array(a) if a.len() == 4 && a[0].is_string() && a[2].is_i64() => json!([a[0], a[1], a[3]]),
             Value::Array(a) => a.iter().map(clean).collect(),
