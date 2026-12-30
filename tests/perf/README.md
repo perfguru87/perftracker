@@ -11,7 +11,7 @@ The results go to a PerfTracker, by default to the one at `http://localhost:8033
 
 ## Run it
 
-It needs Docker with 7 CPUs and 8 GB, about 15 GB of free disk there, and Python 3.10 or newer.
+It needs Docker with 14 CPUs and 16 GB, about 15 GB of free disk there, and Python 3.10 or newer.
 
 ```bash
 cd tests/perf
@@ -42,8 +42,8 @@ the server gives, fill the database once, then compare two short runs with `--ex
 `perftracker-perf`, all names begin with `perftracker_perf_`, the ports are free ones of `127.0.0.1`, and the data is in the
 volume `perftracker-perf_database`. So a PerfTracker on the same computer is not touched. There is no nginx.
 
-The server has the limits of `docker-compose.yml`, 1 CPU and 2 GB, and PostgreSQL has its default settings, because an
-installation has them too. The database is limited to 2 CPUs and 4 GB.
+The server is limited to 4 CPUs and 4 GB, the database to 4 CPUs and 8 GB. PostgreSQL has its default settings, because an
+installation has them too. `--profile small` has the limits of `docker-compose.yml`, 1 CPU and 2 GB for the server.
 
 The tenants are the tokens in the configuration of the server, and rows that the suite adds with SQL: there is no API for them.
 Everything else comes through the REST API.
@@ -90,7 +90,7 @@ Nothing is random: everything follows from the number of a job, see `lib/world.p
 
 ## The tests
 
-The **fillers** upload the jobs with 1, 8, and 64 workers, create the comparisons with 1 and 8, and report the problems with 1.
+The **fillers** upload the jobs with 1, 8, and 64 workers, and create the comparisons and report the problems with 1.
 A load of less than 3 seconds measures nothing, so the small batches have fewer steps.
 
 The **probes** are in `ACTIONS` of `lib/probes.py`, and their requests in `OPS` of `k6/probe.js`. One action is all that a page
@@ -125,7 +125,8 @@ The expectations are what a user needs, not what the server does today. So a fai
 - **Whole answers** have all data of the tenant: Home, comparisons, a regression. Their time may grow in proportion
   to the data.
 - **Small tenants** always have the same data, so nothing may get slower for them.
-- **More workers** together must get at least 0.9 times the rate of one. They do not get much more, because the server has one CPU.
+- **More workers** together must get at least half of what the CPUs allow: with 4 CPUs it is 2 times the rate of one worker from 4
+  workers on. With one CPU (`--profile small`) it is 0.9 times.
 - **No request may fail.** An answer without rows, where there must be some, is a failed one too.
 - **500 connected tenants** must keep their connections. With a smaller `--target` it is 5% of its tenants.
 - **The load client and the computer have room, the containers are quiet before each test, and no log has an error.** perftrackerlib
@@ -139,5 +140,5 @@ Each result says in its description what one action needed: the CPU of the serve
 pages that they read. The slowest queries of each test are in its server logs, in `queries.txt`. They come from `pg_stat_statements`
 and from the control groups, so they need no metrics.
 
-With a limit of 1 CPU, Docker stops a busy server until the next period of 100 ms. So with 8 or 64 workers many fast requests have a
-95th percentile of 60 to 100 ms. Use the rate or the latency with 1 worker to compare them.
+With a limit of the CPUs, Docker stops a busy server until the next period of 100 ms. So with `--profile small` and 8 or 64 workers
+many fast requests have a 95th percentile of 60 to 100 ms. Use the rate or the latency with 1 worker to compare them.

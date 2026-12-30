@@ -12,7 +12,7 @@ from functools import partial
 from perftrackerlib.growth import ptResult, ptStep
 from perftrackerlib.load.kinds import GROWING_LATENCY, STEADY_LATENCY, STEADY_RATE
 
-from .load import SCALING, Probe
+from .load import Probe, scaling
 
 ALL = ("large", "medium", "small")
 LARGE = ("large",)
@@ -124,7 +124,7 @@ class Page(Probe):
         yield ptStep(
             self.stepName(load, name),
             partial(self.measure, load.clients, charts, self._in_proportion(options) if whole else None), charts,
-            scaling=SCALING, errors_allowed=0, because=because,
+            scaling=scaling(self.suite), errors_allowed=0, because=because,
             pause=None if action.writes else options.short_pause, **({} if whole else {"slower": {options.target: 50}}))
 
     @staticmethod

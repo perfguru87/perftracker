@@ -11,17 +11,22 @@ common:
 
 profiles:
   default:
+    about: 4 CPUs for the server and for the database
+    server: { cpus: 4, memory_gb: 4 }
+    database: { cpus: 4, memory_gb: 8 }
+
+  small:
     about: the server has the limits of docker-compose.yml, the database is a small VM
     server: { cpus: 1, memory_gb: 2 }
     database: { cpus: 2, memory_gb: 4 }
 
   small-disk:
-    about: the same with the disk of a small cloud VM (AWS m6i.large)
+    about: small, with the disk of a small cloud VM (AWS m6i.large)
     server: { cpus: 1, memory_gb: 2 }
     database: { cpus: 2, memory_gb: 4, disk_iops: 3600, disk_mbps: 80 }
 
   medium:
-    about: twice the CPUs and the memory
+    about: the default with a half of the CPUs for the server
     server: { cpus: 2, memory_gb: 4 }
     database: { cpus: 4, memory_gb: 8 }
 

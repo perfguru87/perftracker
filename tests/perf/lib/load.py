@@ -4,10 +4,18 @@
 from perftrackerlib.load.kinds import ptFiller, ptProbe
 from perftrackerlib.rules import ptScaling
 
-# The server has one CPU in the default profile, so more workers can't give much more. But they must not disturb each other.
-# 10% less is the difference between equal runs: with exactly 1.0 the answer would be a chance
-SCALING = ptScaling(until=1, efficiency=0.9, because="the server has one CPU, so many workers together do not get more than "
-                    "one, but they must not get much less")
+
+def scaling(suite) -> ptScaling:
+    """What more workers must give. It follows the CPUs of the profile: the slower one of the server and the database decides."""
+    limits = suite.profile.containers
+    # Without a limit it is the whole Docker host, and we ask for no more than from the default profile
+    cpus = min(limits[role].cpus or 4 for role in ("server", "database"))
+    if cpus <= 1:
+        # 10% less is the difference between equal runs: with exactly 1.0 the answer would be a chance
+        return ptScaling(until=1, efficiency=0.9, because="with one CPU many workers together do not get more than one, but they "
+                                                          "must not get much less")
+    return ptScaling(until=cpus, efficiency=0.5, because=f"with {cpus:g} CPUs so many workers must get at least a half of what "
+                                                         "they would get without disturbing each other")
 
 
 class Filler(ptFiller):

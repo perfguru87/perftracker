@@ -7,7 +7,7 @@ from perftrackerlib.load.kinds import STEADY_LATENCY, STEADY_RATE, ptFixedLoad
 
 from . import world
 from .database import PROBLEMS_PER_JOBS
-from .load import SCALING, Filler
+from .load import Filler, scaling
 
 
 class Items(Filler):
@@ -56,7 +56,7 @@ class Items(Filler):
         charts = [self.chart(load, self.operation, measure) for measure in ("rate", "latency")]
         yield ptStep(self.stepName(load, self.operation),
                      partial(self.measure, load.clients, *self._parts(options, size)[load.clients], charts), charts,
-                     scaling=SCALING, errors_allowed=0, slower={options.target: 50}, because=self.because)
+                     scaling=scaling(self.suite), errors_allowed=0, slower={options.target: 50}, because=self.because)
 
     def measure(self, workers, first, count, charts):
         suite, items = self.suite, self.items(first, count)
@@ -99,12 +99,10 @@ class Jobs(Items):
 class Comparisons(Items):
     operation, what, unit = "create a comparison", "comparisons", "comparisons"
     because = "it reads its jobs by their ids, and adds a row for each of them"
-    # 8 workers create about 1.5 times more of them in a second than one
-    shares = {1: 4, 8: 6}
 
     def workers(self, options):
-        # The items of a batch are enough for two steps, and 64 users do not create comparisons at the same time
-        return [number for number in options.workers if number <= 8] or options.workers[:1]
+        # The items of a batch are enough only for one step of 3 seconds or more
+        return [min(options.workers)]
 
     def count(self, options, size):
         return world.comparisons_at(size) - self.first(options, size)
@@ -121,7 +119,7 @@ class Problems(Items):
     because = "it adds one row, and one for each of its tests"
 
     def workers(self, options):
-        # One step, so that it is long enough
+        # The same
         return [min(options.workers)]
 
     def count(self, options, size):
