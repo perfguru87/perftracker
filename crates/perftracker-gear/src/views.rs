@@ -872,6 +872,30 @@ pub async fn job_usage(cx: Arc<Cx>, args: Args) -> Answer {
     Ok(Resp::json(usage::job_usage(&cx.app, q, &job).await?))
 }
 
+pub async fn job_configs(cx: Arc<Cx>, args: Args) -> Answer {
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let Some(job) = jobs_db::by_ids(q, args.project, &[args.id(0)]).await?.pop() else {
+        return Ok(Resp::message(404, format!("job {} doesn't exist", args.text(0))));
+    };
+    Ok(Resp::json(crate::profiles::configs_json(q, job.id).await?))
+}
+
+/// ?jobs=1,2,3: what differs between these jobs in their three profiles
+pub async fn profiles(cx: Arc<Cx>, args: Args) -> Answer {
+    const MAX_JOBS: usize = 20;
+    let Ok(ids) = cx.req.ids("jobs", MAX_JOBS) else {
+        return Ok(Resp::message(400, format!("'jobs' must be a list of at most {MAX_JOBS} numbers")));
+    };
+    let conn = cx.conn()?;
+    let q = cx.q(&conn);
+    let jobs = jobs_db::by_ids(q, args.project, &ids).await?;
+    if jobs.len() != ids.len() || jobs.len() < 2 {
+        return Ok(Resp::message(404, "give at least two jobs of this project"));
+    }
+    Ok(Resp::json(crate::profiles::compare(&cx.app, q, &jobs).await?))
+}
+
 /// What a page needs to read the ends of the jobs from the event broker. `browser` is a random UUID that the browser keeps: the
 /// broker must tell the visitors without a login from each other
 pub async fn event_token(cx: Arc<Cx>, _: Args) -> Answer {

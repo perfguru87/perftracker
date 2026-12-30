@@ -37,10 +37,10 @@ check('a click opens the table of the jobs: a column for each job, and only the 
   const head = ['Job', '⠿A Job 7 #7', '⠿B Job 8 #8'].map(t => t.replace(/ (?=Job)/, '')), diff = [['Status', 'Completed', 'Cancelled'], ['Test errors', '0', '1'], ['Better in', '0% 0 of 4 charts', '25% 1 of 4 charts']];
   assert.deepEqual(table(p), [head, ...diff]);
   assert.equal(p.d.querySelector('.cjt a.c-w').getAttribute('href'), '/1/job/8#tab=log&f=x');
-  assert.equal(p.text(p.d.querySelector('.cja [data-a=pk]')), ''); assert.equal(p.text(p.d.querySelector('.cjb > .cjf:first-child')), 'Show differences only5 rows are the same in all jobs');
+  assert.equal(p.text(p.d.querySelector('.cja [data-a=pk]')), ''); assert.equal(p.text(p.d.querySelector('.cjb > .cjf:first-child')), 'Show differences only6 rows are the same in all jobs');
   await all(p);
   assert.equal(p.hash(), '#jl=1&diff=0'); assert.equal(p.text(p.d.querySelector('.cjf')), 'Show differences only');
-  assert.deepEqual(table(p), [head, diff[0], ['Tests', '8', '8'], diff[1], ['Server errors', 'not known', 'not known'], ['Product', 'product 2', 'product 2'], ['Suite', 'suite, version 1', 'suite, version 1'], ['Profile', '–', '–'], diff[2]]);
+  assert.deepEqual(table(p), [head, diff[0], ['Tests', '8', '8'], diff[1], ['Server errors', 'not known', 'not known'], ['Product', 'product 2', 'product 2'], ['Suite', 'suite, version 1', 'suite, version 1'], ['Profile', '–', '–'], ['Deployment', '–', '–'], diff[2]]);
   await all(p); assert.equal(p.hash(), '#jl=1');
   assert.deepEqual(p.texts('.cjt [data-a=drop]').length, 2);
   await p.click('.cj [data-a=cj]'); assert.equal(p.hash(), ''); assert.equal(p.d.querySelector('.cjt'), null);
@@ -55,7 +55,7 @@ test('the table of the jobs compares the product, the suite, the profile and the
 
 test('one job has nothing to compare with, so the table has all rows and no filter', async t => {
   const p = await openJob(t, jobs()[0], {comparison: {id: 5, title: 'x', jobs: []}, hash: '#jl=1'});
-  assert.equal(p.d.querySelector('.cjf'), null); assert.equal(table(p).length, 9); assert.deepEqual(p.errors, []);
+  assert.equal(p.d.querySelector('.cjf'), null); assert.equal(table(p).length, 10); assert.deepEqual(p.errors, []);
 });
 
 check('a job is removed and moved in the table, and the header says that it is not saved', async p => {
@@ -136,4 +136,51 @@ check('the letter of a job looks the same everywhere', async p => {
   await p.click('.cj [data-a=cj]');
   const letters = [...p.d.querySelectorAll('.cjn i, .j i, .win i')]; assert.ok(letters.length > 4); assert.ok(letters.every(e => e.className === 'jb'));
   assert.ok([...p.d.querySelectorAll('.stp > *')].filter(e => /^[AB]$/.test(e.textContent)).every(e => e.classList.contains('jb')));
+});
+
+/* ---- What differs between the jobs in their environment, deployment and configuration ---- */
+const PROFILES = {
+  environment: {known: [true, true], more: 0, rows: [{what: 'Host / cache', field: '', values: [null, 'yes'], unknown: []}, {what: 'Host / <db>', field: 'RAM', values: ['4 GB', '8 GB'], unknown: []}, {what: 'Host / <db>', field: 'CPUs', values: ['2', null], unknown: []}]},
+  deployment: {known: [true, true], more: 0, rows: []},
+  configuration: {known: [true, false], more: 0, rows: []},
+};
+const differs = async (t, profiles, hash = '#jl=1') => { const [a, b] = jobs(); a.profiles = profiles; a.row.deployment = 'single-node'; b.row.deployment = 'cluster';
+  return openJob(t, a, {comparison: {id: 5, title: 'Seven and eight', jobs: [b]}, hash}); };
+
+test('the closed list of the jobs says that the jobs did not run the same way', async t => {
+  const p = await differs(t, PROFILES, ''), note = () => p.d.querySelector('.cj0 .v.n');
+  assert.equal(p.text(note()), '! Differs: environment 3'); assert.match(p.hint('.cj0 .v.n'), /^Differences\nThe jobs did not run the same way/);
+  await p.click('[data-a=cj]'); assert.equal(note(), null); assert.equal(p.d.querySelectorAll('.pfs').length, 3);
+  // Nothing differs, or nobody knows: no note
+  const same = {known: [true, true], more: 0, rows: []}, q = await differs(t, {environment: same, deployment: same, configuration: {...PROFILES.environment, known: [true, false]}}, '');
+  assert.equal(q.d.querySelector('.cj0 .v.n'), null);
+});
+
+test('the comparison tells what differs in the three profiles of its jobs', async t => {
+  const p = await differs(t, PROFILES), sections = () => p.texts('.pfs > .bar');
+  assert.deepEqual(table(p).find(r => r[0] === 'Deployment'), ['Deployment', 'single-node', 'cluster']);
+  assert.deepEqual(sections(), ['Environment! 3 differences', 'Deployment✓ the same', 'Configurationonly one job describes it, so nobody knows if it differs']);
+  // Only a profile with differences can be opened
+  assert.deepEqual([...p.d.querySelectorAll('.pfs .tg')].map(e => e.dataset.x), ['environment']); assert.equal(p.d.querySelector('.pft'), null);
+  assert.match(p.hint('.pfs .tg'), /^Environment\nThe hosts, the virtual machines and the containers/);
+  await p.click('[data-a=pf]'); assert.match(p.hash(), /differs=environment/);
+  assert.deepEqual(p.texts('.pft thead th').slice(2), ['AJob 7', 'BJob 8']);
+  assert.deepEqual(p.texts('.pft tbody tr'), ['Host / cacheis there–yes', 'Host / <db>RAM4 GB8 GB', 'CPUs2–']);
+  await p.click('[data-a=pf]'); assert.equal(p.d.querySelector('.pft'), null);
+  assert.deepEqual(p.errors, []);
+});
+
+test('a job that does not describe a profile is not different, it is not known', async t => {
+  const rows = [{what: 'database: settings', field: 'work_mem', values: ['4 MB', '64 MB', null], unknown: [2]}];
+  const three = {environment: {known: [true, true, false], more: 0, rows: []}, deployment: {known: [false, false, false], more: 0, rows: []}, configuration: {known: [true, true, true], more: 7, rows}};
+  const [a, b] = jobs(), c = makeJob({id: 9}); a.profiles = three;
+  const p = await openJob(t, a, {comparison: {id: 5, title: 'Three', jobs: [b, c]}, hash: '#jl=1&differs=configuration'});
+  assert.deepEqual(p.texts('.pfs > .bar'), ['Environment✓ the same#9 does not describe it', 'Deploymentthe jobs do not describe it', 'Configuration! 8 differences']);
+  assert.deepEqual(p.texts('.pft tbody tr'), ['database: settingswork_mem4 MB64 MBnot known']);
+  assert.match(p.text(p.d.querySelector('.pfs.open')), /7 more differences not shown here/);
+  assert.deepEqual(p.errors, []);
+});
+
+test('a comparison of an older server, and one job, have no such section', async t => {
+  const p = await differs(t, undefined); assert.equal(p.d.querySelector('.pfd'), null); assert.deepEqual(p.errors, []);
 });

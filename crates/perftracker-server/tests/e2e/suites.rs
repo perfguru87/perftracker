@@ -237,6 +237,22 @@ fn the_page_of_a_suite() {
     }
 }
 
+/// Another deployment is another suite. The runs from before the suite described its deployment stay with it
+#[test]
+fn a_deployment_is_a_part_of_a_suite() {
+    let s = S::new();
+    let old = s.run("1", FLAT, json!({}));
+    let single = s.run("2", FLAT, json!({"deployment": {"name": "single-node"}}));
+    let d = s.t.json(&format!("/suite/{old}"));
+    eq!(pick(&d, "id deployment runs last_job"), [old, "single-node", 2, single]);
+    eq!(d["others"], []);
+    let cluster = s.run("3", FLAT, json!({"deployment": {"name": "cluster"}}));
+    let d = s.t.json(&format!("/suite/{single}"));
+    eq!(pick(&d, "deployment runs last_job"), ["single-node", 1, single]);
+    eq!(each(&d["others"], "deployment"), ["cluster", ""]);
+    eq!(pick(&s.t.json(&format!("/suite/{cluster}")), "deployment runs"), ["cluster", 1]);
+}
+
 /// Lines of three points, one after another as the suite runs them. `bad` says which results have errors, by the point and the line
 fn grid(lines: usize, bad: impl Fn(usize, usize) -> bool) -> Value {
     let one = |x: usize, n: usize| {

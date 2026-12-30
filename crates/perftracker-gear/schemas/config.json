@@ -1,0 +1,105 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.config.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Configuration",
+  "description": "The settings that a component ran with. A component can have several: its file, its command line, its kernel",
+  "type": "object",
+  "properties": {
+    "component": {
+      "type": "string",
+      "description": "The role of the component in the deployment: 'database'",
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "name": {
+      "type": "string",
+      "description": "'PostgreSQL settings', 'server.yaml', 'Container'. A component has each name once",
+      "maxLength": 128,
+      "pattern": "\\S"
+    },
+    "source": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "How the suite has read it: 'pg_settings', 'docker inspect', the path of a file",
+      "maxLength": 256,
+      "default": ""
+    },
+    "node": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The uuid of the node of the environment that it was read from",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+    },
+    "file": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The uuid of the artifact with the whole file",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "description": "A setting of a configuration",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "'shared_buffers'. The settings of a file with sections have the names of the sections before: 'server.http.port'",
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "\\S"
+          },
+          "value": {
+            "description": "A secret must not be here: the suite sends '***' instead",
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "default": "",
+            "maxLength": 4096
+          },
+          "unit": {
+            "description": "'MB', '8kB', 'ms'",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "default": ""
+          },
+          "default": {
+            "description": "true if it is the value that the software has without any configuration, false if somebody has set it",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "origin": {
+            "description": "Where the value comes from: 'configuration file', 'command line', 'environment variable'",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "maxItems": 5000
+    }
+  },
+  "required": [
+    "component",
+    "name",
+    "settings"
+  ]
+}

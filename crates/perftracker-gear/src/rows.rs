@@ -44,7 +44,7 @@ tables! {
     "perftracker_envnodetypemodel" env_node_type, "perftracker_hwchassismodel" hw_chassis, "perftracker_hwfarmnodelockmodel" lock,
     "perftracker_hwfarmnodelockmodel_hw_nodes" lock_host, "perftracker_hwfarmnodelocktypemodel" lock_type,
     "perftracker_hwfarmnodemodel" host, "perftracker_hwfarmnodemodel_projects" host_project, "perftracker_jobmodel" job,
-    "perftracker_joboutputmodel" job_output, "perftracker_problemmodel" problem, "perftracker_problemtestmodel" problem_test,
+    "perftracker_jobconfigmodel" job_config, "perftracker_joboutputmodel" job_output, "perftracker_problemmodel" problem, "perftracker_problemtestmodel" problem_test,
     "perftracker_projectmodel" project, "perftracker_regressionmodel" regression, "perftracker_runlockmodel" run_lock, "perftracker_testgroupmodel" test_group,
     "perftracker_testmodel" test, "perftracker_traindatamodel" train_data, "perftracker_tenant" tenant,
 }

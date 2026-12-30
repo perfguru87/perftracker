@@ -19,6 +19,7 @@ mod notifications;
 mod output;
 mod pages;
 mod problems;
+mod profiles;
 mod regressions;
 mod results;
 mod run_locks;

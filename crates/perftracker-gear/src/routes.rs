@@ -111,6 +111,8 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/job/{n}/resume" views::job_resume as "pt_job_resume_json" [POST "Resumes a paused job"]
     "/api/v{v}/{p}/job/{u}/output" views::job_output_append as "pt_job_output_append_json" [POST "Adds to the output of a running job"]
     "/api/v{v}/{p}/job/{n}/output/" views::job_output as "pt_job_output_json" [GET "The output of a job"]
+    "/api/v{v}/{p}/job/{n}/configs/" views::job_configs as "pt_job_configs_json" [GET "The configurations of the components of a job, with all their settings"]
+    "/api/v{v}/{p}/profiles/" views::profiles as "pt_profiles_json" [GET "?jobs=1,2: what differs between the jobs in the environment, the deployment and the configuration"]
     "/api/v{v}/{p}/job/{n}/usage/" views::job_usage as "pt_job_usage_json" [GET "The load of the environment of a job, from the metrics. ?tests=1,2,3: during these tests, a value for each"]
     "/api/v{v}/{p}/job/{n}/export/" views::job_export as "pt_job_export_json"
         [GET "The sizes of the parts of a job for an export", POST "Begins an export of a job with its logs and metrics"]
@@ -634,6 +636,8 @@ mod tests {
             ("/api/v1.0/1/job/5cc0b364-c095-11ee-8dd4-0242ac120002/output", "pt_job_output_append_json"),
             ("/api/v1.0/1/job/12/output/", "pt_job_output_json"),
             ("/api/v1.0/1/job/12/usage/", "pt_job_usage_json"),
+            ("/api/v1.0/1/job/12/configs/", "pt_job_configs_json"),
+            ("/api/v1.0/1/profiles/", "pt_profiles_json"),
             ("/api/v1.0/1/job/status/", "pt_job_status_json"),
             ("/api/v1.0/1/event/token/", "pt_event_token"),
             ("/api/v1.0/1/job/12/output", ""),

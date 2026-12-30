@@ -55,6 +55,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, ho
     const file = path.match(/^\/1\/artifact_content\/(.+)$/); if (file && file[1] in job.files) return {raw: job.files[file[1]]};
     if (path === `/job/${job.meta.id}/log/`) return {tests: [...job.tests].reverse()};
     if (path === `/job/${job.meta.id}/usage/`) return job.usage;
+    if (path === `/job/${job.meta.id}/configs/` && job.configs) return job.configs;   // all settings, the page of the job has only their numbers
     const out = path.match(/^\/job\/(\d+)\/output\/\?(tail|after)=(-?\d+)$/);
     if (out && +out[1] === job.meta.id) { const chunks = job.output.filter(c => out[2] === 'tail' || c[0] > +out[3]); asked.push(path);
       return {chunks, next: chunks.length ? chunks[chunks.length - 1][0] : +out[3], more: false, skipped: false, size: job.output.reduce((a, c) => a + c[3].length, 0), full: false}; }
@@ -64,7 +65,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, ho
     if (comparison && path === `/comparison/${comparison.id}`) return {id: comparison.id, title: comparison.title, updated: at(700), project: {id: 1, name: 'Project'}, jobs: [job, ...comparison.jobs].map(j => j.meta), baseline: null, deleted: false};
     if (path.startsWith('/results/')) jobs = shown(path);
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
-      ...f, grafana: jobs.map(() => f.grafana[0]), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards})};
+      ...f, grafana: jobs.map(() => f.grafana[0]), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards}), ...(job.profiles && jobs.length > 1 && {profiles: job.profiles})};
     if (path.startsWith('/problem/')) return {problems: []};
     if (home && path === '/home/summary/') return home;
     if (/^\/verdicts\/\d+\/summary\/$/.test(path)) { asked.push(path); if (summary === 500) return null; return summary || {rows: [], broken: null, to_decide: 0, moments: [], runs: []}; }

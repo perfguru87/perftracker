@@ -607,6 +607,7 @@ pub mod job {
         pub current_test: Option<Json>,
         pub env_charts: Option<Json>,
         pub env_profile: Option<Json>,
+        pub deployment: Option<Json>,
         pub volume: Option<Json>,
         pub can_stop: bool,
         pub stop_request: Option<Json>,
@@ -639,6 +640,35 @@ pub mod dashboard {
         pub pushed: String,
         pub error: String,
         pub updated: crate::dbtypes::Time,
+        pub tenant_id: Uuid,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub mod job_config {
+    use sea_orm::entity::prelude::*;
+    use toolkit_db::secure::Scopable;
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Scopable)]
+    #[sea_orm(table_name = "perftracker_jobconfigmodel")]
+    #[secure(tenant_col = "tenant_id", no_resource, no_owner, no_type)]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i32,
+        pub component: String,
+        pub name: String,
+        pub source: String,
+        pub node: Option<crate::dbtypes::Uuid>,
+        pub file: Option<crate::dbtypes::Uuid>,
+        pub fingerprint: String,
+        pub total: i32,
+        pub changed: i32,
+        pub settings: Json,
+        pub job_id: i32,
         pub tenant_id: Uuid,
     }
 

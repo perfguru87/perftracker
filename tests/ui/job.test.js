@@ -971,3 +971,50 @@ check('the number of a card is the last result without errors', async open => {
   assert.match(p.text(card.querySelector('.sco')), /at 1,000 events/); assert.match(p.text(card.querySelector('.chs')), /1 result with errors/); assert.doesNotMatch(p.text(card), /−100%/);
   cells[0] = [...cells[0]]; cells[0][3] = 1; const all = await open(job); assert.equal(all.text(all.d.querySelector('.sc .big')), '0.00');  // all have errors: the last one
 });
+
+/* ---- The deployment and the configurations ---- */
+const SETTINGS = [{name: 'shared_buffers', value: '16384', unit: '8kB', default: false, origin: 'configuration file'}, {name: 'fsync', value: 'on', unit: '', default: true}, {name: 'work_mem', value: '<4096>', unit: 'kB', default: true}];
+const deployed = () => {
+  const job = makeJob(), db = {id: 2, name: 'perf_database', display_name: 'perf_database', uuid: 'u-db', node_type: {name: 'Docker container'}, children: []};
+  job.meta.env_node = [{id: 1, name: 'lab', display_name: 'lab', uuid: 'u-host', node_type: {name: 'Host'}, cpus: 8, ram_mb: 16384, children: [db]}];
+  job.meta.deployment = {name: 'single <node>', about: 'All on one computer', components: [
+    {role: 'server', name: 'Shop', version: '', mode: 'single', instances: 1, managed: false, nodes: [], uses: ['database'], about: ''},
+    {role: 'database', name: 'PostgreSQL', version: '16.4', mode: 'primary_replica', instances: 3, managed: false, nodes: ['u-db', 'u-gone'], uses: [], about: 'synchronous'}]};
+  const config = {id: 5, component: 'database', name: 'PostgreSQL settings', source: 'pg_settings', node: 'u-db', file: 'f-1', fingerprint: 'abcdef0123456789', total: 3, changed: 1, knows_defaults: true};
+  job.meta.configs = [config, {id: 6, component: 'server', name: 'server.yaml', source: '', node: null, file: null, fingerprint: 'ff', total: 2, changed: 0, knows_defaults: false}];
+  job.configs = [{...config, settings: SETTINGS}, {...job.meta.configs[1], settings: [{name: 'port', value: '80', unit: ''}, {name: 'workers', value: '8', unit: ''}]}];
+  return job;
+};
+
+check('the job shows its deployment and its configurations', async open => {
+  const p = await open(deployed()), card = () => p.d.querySelector('.depc');
+  assert.match(p.text(p.d.querySelector('.jf')), /Deployment: single <node>/);
+  assert.match([...p.d.querySelectorAll('.jf > span')].pop().title, /database: PostgreSQL 16\.4, 3 instances, primary and replicas/);
+  assert.equal(p.text(card()), 'Deployment and configurationsingle <node> · server, database ×3 · 2 configurations with 5 settings, 1 not default');
+  await p.click('[data-a=dep]'); assert.match(p.hash(), /deployment=1/);
+  const rows = p.texts('.depc tbody tr');
+  assert.deepEqual(rows.slice(0, 2), ['serverShopsingle1database', 'databasesynchronousPostgreSQL 16.4primary and replicas3perf_database, a node that the job does not have']);
+  assert.deepEqual(rows.slice(2), ['databasePostgreSQL settingson perf_databasepg_settings31Settings File', 'serverserver.yaml2not knownSettings']);
+  assert.equal(card().querySelector('a[download]').getAttribute('href'), '/1/artifact_content/f-1');
+});
+
+check('the window of a configuration has its settings, and finds the ones that are not default', async open => {
+  const p = await open(deployed(), {hash: '#deployment=1'}), names = () => p.texts('.cfgt tbody tr td:first-child');
+  await p.click('[data-a=cfg][data-x="5"]');
+  assert.match(p.text(p.d.querySelector('.dlg .ph')), /PostgreSQL settingsdatabase, read from pg_settings/);
+  assert.deepEqual(p.texts('.dlg [data-a=lf]'), ['All 3', 'Not default 1']);
+  assert.deepEqual(p.texts('.cfgt tbody tr'), ['shared_buffers16384 8kBconfiguration file', 'fsyncondefault', 'work_mem<4096> kBdefault']);
+  await p.click('.dlg [data-a=lf][data-x=set]'); assert.deepEqual(names(), ['shared_buffers']);
+  await p.click('.dlg [data-a=lf][data-x=all]'); await p.type('[data-f="dlg.q"]', 'MEM'); assert.deepEqual(names(), ['work_mem']);
+  await p.type('[data-f="dlg.q"]', 'nothing'); assert.match(p.text(p.d.querySelector('.dlg')), /No settings match/);
+  assert.match(p.text(p.d.querySelector('.dlg')), /Fingerprint abcdef012345\./);
+  // A suite that does not know the defaults has no such filter
+  await p.click('.dlg [data-a=cancel]'); await p.click('[data-a=cfg][data-x="6"]');
+  assert.deepEqual(p.texts('.dlg [data-a=lf]'), ['All 2']); assert.deepEqual(names(), ['port', 'workers']);
+});
+
+check('a job without a deployment and configurations has no card of them', async open => {
+  const p = await open(makeJob()); assert.equal(p.d.querySelector('.depc'), null); assert.doesNotMatch(p.text(p.d.querySelector('.jf')), /Deployment/);
+  const only = makeJob(); only.meta.configs = deployed().meta.configs; const q = await open(only, {hash: '#deployment=1'});
+  assert.match(p.text(q.d.querySelector('.depc')), /2 configurations with 5 settings.*The suite has not described the deployment\./);
+});

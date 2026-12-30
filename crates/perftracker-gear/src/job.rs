@@ -17,7 +17,7 @@ use crate::job_upload::{self, JobUpload, TestUpload};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J, Parsed, PtJson, Time, time_drf};
 use crate::test::{self, Counters, Unique};
-use crate::{artifact, env_node as env, obj, project as projects, regression as regr};
+use crate::{artifact, env_node as env, obj, profiles, project as projects, regression as regr};
 
 /// A running client reports every 5 seconds. A job without reports for this time is stale: killed, frozen or disconnected
 pub const STALE_SEC: i64 = 15;
@@ -95,6 +95,7 @@ fn blank(uuid: Uuid) -> Model {
         current_test: None,
         env_charts: None,
         env_profile: None,
+        deployment: None,
         volume: None,
         can_stop: false,
         stop_request: None,
@@ -242,6 +243,9 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     if new.env_profile.is_some() || !keeps {
         job.env_profile = column(&new.env_profile.flatten())?;
     }
+    if new.deployment.is_some() || !keeps {
+        job.deployment = column(&new.deployment.flatten())?;
+    }
     if new.volume.is_some() || !keeps {
         job.volume = column(&new.volume.flatten())?;
     }
@@ -336,6 +340,12 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     // An existing job is saved only in the end: its locked row would block the heartbeats until then
 
     env::replace(q, job.id, new.env_nodes).await?;
+    // As the nodes: an upload without them keeps the ones of the job, a list replaces them
+    match new.configs {
+        Some(configs) if !configs.is_empty() || !keeps => profiles::replace(q, job.id, configs).await?,
+        None if !keeps => profiles::replace(q, job.id, vec![]).await?,
+        _ => {}
+    }
 
     set_counters(&mut job, &test::count(tests.iter()));
     test::delete(q, &extra).await?;
@@ -826,7 +836,8 @@ pub fn simple_json(app: &App, job: &Model, related: &Related) -> J {
     let env: Vec<J> = related.env(job.id).iter().map(|n| env::simple_json(app, n)).collect();
     obj! {
         "id" => job.id, "status" => status_json(job), "title" => &job.title, "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver,
-        "env_node" => env, "env_profile" => env_profile(job, related.env(job.id)), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job), "upload" => time_drf(&job.upload),
+        "env_node" => env, "env_profile" => env_profile(job, related.env(job.id)),
+        "deployment" => job.deployment.as_ref().map(|d| obj! {"name" => crate::profiles::deployment_name(Some(d))}), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job), "upload" => time_drf(&job.upload),
         "tests_total" => job.tests_total, "tests_completed" => job.tests_completed, "tests_failed" => job.tests_failed,
         "tests_errors" => job.tests_errors, "tests_warnings" => job.tests_warnings, "project" => related.project(job.project_id),
         "product_name" => job.product_name.clone(), "product_ver" => job.product_ver.clone(),
@@ -849,6 +860,7 @@ pub async fn nested_json<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model) -> Re
     let nodes = env::of_jobs(q, &[job.id], true).await?.remove(&job.id).unwrap_or_default();
     Ok(obj! {
         "env_profile" => env_profile(job, &nodes), "volume" => job.volume.as_ref().map(J::from),
+        "deployment" => job.deployment.as_ref().map(J::from), "configs" => profiles::summary_json(q, job.id).await?,
         "id" => job.id, "status" => status_json(job), "title" => &job.title, "cmdline" => job.cmdline.clone(), "uuid" => job.uuid,
         "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "product_name" => job.product_name.clone(),
         "product_ver" => job.product_ver.clone(), "links" => job.links.clone(), "env_node" => env::tree_json(app, q, job.id).await?,
@@ -896,6 +908,7 @@ pub async fn detailed_json<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<J> {
         "eta" => job.eta, "current_test" => job.current_test.as_ref().map(J::from), "planned_tests" => J::from(&job.planned_tests),
         "env_charts" => job.env_charts.as_ref().map(J::from), "env_profile" => job.env_profile.as_ref().map(J::from),
         "volume" => job.volume.as_ref().map(J::from), "dashboards" => job.dashboards.as_ref().map(J::from),
+        "deployment" => job.deployment.as_ref().map(J::from), "configs" => profiles::upload_json(q, job.id).await?,
         "tests" => tests.iter().map(test::nested_json).collect::<Vec<_>>(),
     })
 }
