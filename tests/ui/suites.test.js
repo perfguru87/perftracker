@@ -103,14 +103,39 @@ const described = more => ({...suite(), jobs: 6, others: [], lines: [], history:
 test('the page of a suite tells what it is, and what it can run with', async t => {
   const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described()}), body = p.text(p.d.querySelector('.page'));
   assert.equal(p.text(p.d.querySelector('.sud')), 'Tests of <b>orders</b>');
-  assert.deepEqual([...p.d.querySelectorAll('.jtops > section')].map(s => p.text(s)), ['SuiteVersion: v3perftracker-lib: v0.28.0Source code ↗', 'Jobs6 jobs executedIn 1 environment', p.text(p.d.querySelector('.jtop.wide'))]);
+  assert.equal(p.text(p.d.querySelector('.jtops > section')), 'SuiteVersion: v3perftracker-lib: v0.28.0Source code ↗');
   assert.equal(p.d.querySelector('.jtops a[href*="#type="]').getAttribute('href'), '/1/job/#type=orders%20%3Ci%3E');
-  assert.deepEqual([...p.d.querySelectorAll('.jtop.wide a')].map(a => a.getAttribute('href')), ['/1/job/9', '/1/job/7']); assert.ok(p.text(p.d.querySelector('.jtop.wide')).includes('2 errors small, cluster'));
-  const [profiles, deployments] = [...p.d.querySelectorAll('.sbs')].map(s => [...s.children].map(p.text));
-  assert.deepEqual(profiles, ['smalldefaultA small VMserver2 CPU, 4 GBclientnot run by the suiteno limits5 jobs, the last is #9', 'oldfrom a job1 job, the last is #3', 'largeNo jobs yet']);
-  assert.deepEqual(deployments, ['clusterserverShop 2, 3 instances, clusteruses database6 jobs, the last is #9']);
+  const jobs = p.d.querySelectorAll('.jtops > section')[1]; assert.ok(p.text(jobs).startsWith('Jobs6 jobs executed in 1 environment'), p.text(jobs));
+  assert.deepEqual([...jobs.querySelectorAll('.ljt a')].map(a => a.getAttribute('href')), ['/1/job/9', '/1/job/7']); assert.deepEqual(p.texts('.ljt .jbad'), ['2 errors']);
+  // The longer list goes down: three profiles with two containers are rows, one deployment is a column
+  const table = id => [...p.d.querySelectorAll(`#${id} tr`)].map(r => [...r.cells].map(p.text));
+  assert.deepEqual(table('profiles'), [['Name', 'server', 'client', 'Jobs'], ['small defaultA small VM', '2 CPU, 4 GB', 'no limitsnot run by the suite', '5, last #9'], ['old from a job', '–', '–', '1, last #3'], ['large', '–', '–', 'none yet']]);
+  assert.deepEqual(table('deployments'), [['Name', 'server', 'Jobs'], ['cluster', 'Shop 2, 3 instances, clusteruses database', '6, last #9']]);
+  assert.equal(p.d.querySelector('.opcs').classList.contains('one'), false);
   assert.deepEqual([...p.d.querySelectorAll('.optd tbody tr')].map(r => [...r.cells].map(p.text)), [['--batch N', '100', 'Rows <i>'], ['--quick', '–', 'A short run'], ['--profile', '–', 'One of: small, large']]);
   assert.ok(!body.includes('undefined') && !body.includes('null'), body); assert.deepEqual(p.errors, []);
+});
+
+test('the profiles and the deployments are laid out by how many there are', async t => {
+  const comps = n => Array.from({length: n}, (_, i) => ({role: `part ${i}`, name: 'x', instances: 1})), at = async more => { const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({suite: {...about, ...more}})}); assert.deepEqual(p.errors, []); return p; };
+  const few = await at({deployments: [{name: 'cluster', components: comps(3), jobs: 1, last_job: 9}]});       // the parts go down
+  assert.deepEqual([...few.d.querySelectorAll('#deployments tbody tr')].map(r => few.text(r.cells[0])), ['part 0', 'part 1', 'part 2', 'Jobs']);
+  const many = await at({deployments: Array.from({length: 9}, (_, i) => ({name: `d${i}`, components: comps(9), jobs: 0}))}); assert.ok(many.d.querySelector('.opcs.one'));
+  const none = await at({profiles: [], deployments: []}); assert.ok(none.text(none.d.querySelector('#profiles')).includes('has not told its infra profiles yet'));
+});
+
+test('the trends count the answers of the tests in the last jobs', async t => {
+  const jobs = (...a) => a.map(([id, answers]) => ({id, end: ago(20 - id), product_ver: `v${id}`, errors: 0, answers})), row = (title, ...a) => ({...described().tests[0], title, jobs: jobs(...a)});
+  // The job 5 has one test of four, which says too little
+  const tests = [row('A', [9, 'upppppee'], [8, 'pppdppee'], [5, 'dddddddd']), row('B', [9, 'uppdppee'], [8, 'pppdppee']), row('C', [9, 'pppdpppe'], [8, 'mppnpppe']), row('D', [9, 'pppppppe'], [8, null])];
+  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({tests})}), says = p.d.querySelectorAll('.vtr .trb');
+  assert.equal(p.text(p.d.querySelector('.vtr h3')), 'Verdict trends 2 last jobs, #8 to #9'); assert.equal(says.length, 24);
+  const label = (i, k) => says[i * 3 + k].getAttribute('aria-label');
+  assert.equal(label(3, 0), 'Volume scale, Fails: #8 3 of 3, #9 2 of 4'); assert.equal(label(0, 1), 'Load client, Unsure: #8 1 of 3, #9 2 of 4');
+  assert.deepEqual([...says[9].querySelectorAll('i')].map(e => e.style.height), ['100%', '50%']);
+  assert.deepEqual([...p.d.querySelectorAll('.vtr .vn')].map(e => [p.text(e), e.className, e.getAttribute('href')]).slice(0, 2), [['2', 'vn a-u', '/1/job/9#cols=u.......'], ['2', 'vn a-d', '/1/job/9#cols=...w....']]);
+  assert.match(p.text(await p.hover('.vtr .trb .t-w')), /^#8: Volume scale, fails3 of 3 tests, 100%v8, \d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/);
+  const none = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({tests: []})}); assert.equal(none.d.querySelector('.vtr'), null); assert.deepEqual([...p.errors, ...none.errors], []);
 });
 
 test('a test of a suite opens under its row, with its command lines, expectations and last jobs', async t => {

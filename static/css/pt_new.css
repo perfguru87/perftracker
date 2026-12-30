@@ -224,12 +224,28 @@ a.b.pri, a.b.pri:hover {color: #fff}
 
 /* The page of a suite: its profiles and its deployments are next to each other, a test opens under its row */
 .sud {max-width: 900px; margin: 6px 0 0; white-space: pre-line}
-.sbs {display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px}
-.sbs > section {display: flex; flex-direction: column; min-width: 0}
-.sbs h3 {font-size: 14px}
-.sbs p {margin: 4px 0 0}
-.sbs .kv {width: 100%; margin: 6px 0}
-.sbs .sbj {margin-top: auto; padding-top: 6px}
+/* On the left what the suite is and its jobs, on the right the trends of the verdicts, both of the same height */
+.sut {display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; margin: 12px 0}
+.sut > .jtops {grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; margin: 0}
+.sut.no {grid-template-columns: minmax(0, 1fr)} .sut.no > .jtops {grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto}
+.ljt {width: 100%; margin-top: 4px} .ljt td {padding: 3px 12px 3px 0; border-top: 1px solid var(--ln); vertical-align: middle; line-height: 1.5} .ljt td:last-child {padding-right: 0; text-align: right}
+.sut > .vtr {margin: 0}
+.vtr table {width: 100%} .vsum.vtr :is(th, td) {vertical-align: middle} .vsum.vtr :is(th, td):nth-child(n+3) {padding-left: 16px} .vtr tbody th {white-space: nowrap}
+.trc {display: flex; align-items: center; gap: 8px}
+.trb {flex: 1; display: flex; gap: 2px; height: 22px; min-width: 40px; max-width: 190px; border-bottom: 1px solid var(--ln)}
+.trb a {flex: 1; min-width: 2px; max-width: 34px; display: flex; align-items: flex-end; border-radius: 2px 2px 0 0} .trb a:hover {background: color-mix(in srgb, var(--mu) 14%, var(--pn))}
+.trb i {width: 100%; border-radius: 2px 2px 0 0} .trb [class] i {min-height: 2px}
+.trb .t-w i {background: var(--wo)} .trb .t-u i {background: #e3b23c} .trb .t-e i {background: color-mix(in srgb, var(--mu) 45%, var(--pn))}
+.trc .vn {display: inline-block; flex: none}
+.m .vtr .vn.a-d {color: var(--wo)} .m .vtr .vn.a-u {color: #6b4700} .m .vtr .vn.a-e {color: var(--mu)}
+.trc .vn, .trc .vz {min-width: 30px} .trc .vz {text-align: center}
+/* The profiles and the deployments: optCards() tells how wide each table is */
+.opcs {display: grid; grid-template-columns: minmax(0, var(--a)) minmax(0, var(--b)); gap: 12px; margin: 0 0 14px}
+.opcs.one {grid-template-columns: minmax(0, 1fr)}
+.opc {min-width: 0} .opc h2 {margin: 0 0 6px; font-size: 14px} .opc h2 .mu {font-weight: 400; font-size: 13px} .opc p {margin: 0}
+.opc .pft td {font-variant-numeric: tabular-nums} .opc .pft thead td {vertical-align: bottom; border-top: 0} .opc .pft :is(th, td):last-child {padding-right: 0}
+@container rt (max-width: 1000px) {.sut, .opcs {grid-template-columns: minmax(0, 1fr)}}
+@container rt (max-width: 560px) {.sut.no > .jtops {grid-template-columns: minmax(0, 1fr)} .vtr .trb {display: none}}
 .optd {margin: 18px 0}
 .optd > summary {font-size: 15px; font-weight: 600; cursor: pointer}
 .opts {margin-top: 10px; padding: 8px 16px}
