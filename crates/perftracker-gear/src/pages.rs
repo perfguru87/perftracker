@@ -71,7 +71,8 @@ async fn render<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64, name: &str, tem
     all.set("pt_version", PT_VERSION);
     all.set("project", get_project(q, project).await?);
     all.set("api_ver", API_VER);
-    all.set("user", cx.user.as_ref().map(|u| &u.name));
+    all.set("users", cx.app.has_users());
+    all.set("user", cx.user.as_ref().filter(|_| cx.app.has_users()).map(|u| &u.name));
     all.set("screens", J::List(screens.to_vec()));
     Ok(Resp::text(200, cx.app.templates.render(template, &J::Dict(all))?).with(header::VARY, "Cookie"))
 }
@@ -98,7 +99,9 @@ async fn page(cx: &Cx, project: i64, kind: &str, name: &str, obj: Option<(i32, &
 }
 
 pub fn not_found(app: &App) -> Resp {
-    let html = app.templates.render("404.html", &obj! {"verb" => "home", "api_ver" => API_VER, "pt_version" => PT_VERSION});
+    let html = app
+        .templates
+        .render("404.html", &obj! {"verb" => "home", "api_ver" => API_VER, "pt_version" => PT_VERSION, "users" => app.has_users()});
     Resp::text(404, html.unwrap_or_else(|_| "Not found".into()))
 }
 

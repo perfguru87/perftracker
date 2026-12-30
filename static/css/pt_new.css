@@ -197,6 +197,41 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .m .menu .mdj > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
 .menu hr {border: 0; border-top: 1px solid var(--ln); margin: 4px 0}
 
+/* The cards at the top of a job and of a suite: four next to each other, two, or one */
+.jtops {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0 14px}
+.jtop {padding: 12px 16px; line-height: 1.65; overflow-wrap: anywhere}
+.jtop h2 {margin: 0 0 4px; color: var(--mu); font-size: 13px; font-weight: 600}
+.jtop.wide {grid-column: span 2}
+.jtop .done {display: inline; font-size: inherit}
+.jtop .done svg {vertical-align: -3px; margin-right: 5px}
+.jtop .c-w {font-weight: 600}
+.m .jcn {font-weight: 600; color: var(--ink)}
+.m a.jcn:hover {color: var(--ac)}
+/* a link without decoration: only the mouse tells it */
+.m .jcl, .m .jcl:hover {color: inherit; text-decoration: none; cursor: pointer}
+@container rt (max-width: 1000px) {.jtops {grid-template-columns: repeat(2, minmax(0, 1fr))}}
+@container rt (max-width: 560px) {.jtops {grid-template-columns: minmax(0, 1fr)} .jtop.wide {grid-column: auto}}
+
+/* The page of a suite: its profiles and its deployments are next to each other, a test opens under its row */
+.sud {max-width: 900px; margin: 6px 0 0; white-space: pre-line}
+.sbs {display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px}
+.sbs > section {display: flex; flex-direction: column; min-width: 0}
+.sbs h3 {font-size: 14px}
+.sbs p {margin: 4px 0 0}
+.sbs .kv {width: 100%; margin: 6px 0}
+.sbs .sbj {margin-top: auto; padding-top: 6px}
+.optd {margin: 18px 0}
+.optd > summary {font-size: 15px; font-weight: 600; cursor: pointer}
+.opts {margin-top: 10px; padding: 8px 16px}
+.tgs {display: inline-flex; flex-wrap: wrap; gap: 4px}
+.stt .stg {margin-left: 20px}
+.stt td.bar {display: table-cell}
+.stt tr.open .tg::before {transform: translateY(-2px) rotate(45deg)}
+.stt .tg {text-align: left}
+.stm {display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 6px 8px 12px 20px; white-space: normal}
+.stm h4 {margin: 0 0 4px; color: var(--mu); font-size: 12.5px; font-weight: 600}
+.stm p {margin: 0}
+
 /* The card Environment. The bars show what each container may use of its virtual machine or host, the chart inside of a
    container is the used part of its own limit. The table under the bars opens by a click */
 .envc {padding: 14px 18px; margin: 0 0 14px; min-width: 0}

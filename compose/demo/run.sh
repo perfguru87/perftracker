@@ -25,7 +25,8 @@ if [ ! -e "$data/admin_created" ]; then
     DJANGO_SUPERUSER_PASSWORD=$password perftracker-server createsuperuser --noinput \
         --username admin --email admin@perftracker.org
     touch "$data/admin_created"
-    [ -n "$PERFTRACKER_ADMIN_PASSWORD" ] || echo "Admin panel: /admin/, user 'admin', password '$password'"
+    # Without users the admin panel needs no password
+    [ "$USERS" != true ] || [ -n "$PERFTRACKER_ADMIN_PASSWORD" ] || echo "Admin panel: /admin/, user 'admin', password '$password'"
 fi
 
 echo "PerfTracker demo is ready on the port you published, e.g. http://localhost:8033/"

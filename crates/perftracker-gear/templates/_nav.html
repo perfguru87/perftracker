@@ -14,7 +14,7 @@
       </div>
     </details>
     {% endif %}
-    {% if user %}
+    {% if not users %}{% elif user %}
     <details class="ptn-dd">
       <summary>{{ user }}</summary>
       <div><a href="#" id="ptn_logout">Sign out</a></div>

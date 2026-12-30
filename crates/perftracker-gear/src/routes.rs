@@ -311,6 +311,12 @@ pub fn api_methods(path: &str) -> Vec<&'static str> {
     ROUTES.iter().filter(|r| axum_path(r.path) == same).flat_map(|r| r.methods.iter().map(|m| m.0)).collect()
 }
 
+/// The addresses of the login and of the users, which a server without users does not have
+fn is_for_users(path: &str) -> bool {
+    path.starts_with("/api/") && path.ends_with("/auth")
+        || ["/admin/login/", "/admin/logout/", "/admin/password_change/", "/admin/auth/"].iter().any(|p| path.starts_with(p))
+}
+
 /// These work without a user when the anonymous access is off
 fn is_open(path: &str) -> bool {
     ["/metrics", "/admin/", "/mcp/server-card", "/.well-known/"].iter().any(|p| path.starts_with(p))
@@ -320,7 +326,11 @@ pub fn register(mut router: Router, openapi: &dyn OpenApiRegistry, app: Arc<App>
     let mut paths: BTreeMap<String, Vec<(&str, &str, &str)>> = BTreeMap::new();
     for route in all_routes() {
         let path = axum_path(route.path);
-        paths.entry(path.clone()).or_default().extend(route.methods.iter().map(|(m, s)| (*m, *s, route.name)));
+        let methods = paths.entry(path.clone()).or_default();
+        if is_for_users(route.path) && !app.has_users() {
+            continue; // the page 404, and nothing in the list of the operations
+        }
+        methods.extend(route.methods.iter().map(|(m, s)| (*m, *s, route.name)));
         if let Some(short) = path.strip_suffix('/').filter(|p| !p.is_empty()) {
             paths.entry(short.to_owned()).or_default(); // a redirect to the path with the slash
         }
@@ -424,6 +434,7 @@ async fn handle(app: Arc<App>, request: Request) -> Response {
                 (String::new(), Err(Error::Http404))
             }
         }
+        Some(_) if is_for_users(&path) && !app.has_users() => (String::new(), Err(Error::Http404)),
         Some((route, args)) => {
             let query = form_urlencoded::parse(raw_query.as_bytes()).into_owned().collect();
             // The body of an answer to HEAD is dropped by the server
@@ -496,7 +507,7 @@ pub async fn call(
 ) -> Res<(u16, serde_json::Value)> {
     let Some((route, args)) = find(path) else { return Err(Error::Internal(anyhow::anyhow!("no such address: {path}"))) };
     let mut headers = http::HeaderMap::new();
-    for name in [header::AUTHORIZATION, header::COOKIE, header::HOST] {
+    for name in [header::AUTHORIZATION, header::COOKIE, header::HOST, header::ORIGIN] {
         for value in cx.req.headers.get_all(&name) {
             headers.append(name.clone(), value.clone());
         }
@@ -625,6 +636,23 @@ mod tests {
 
     fn name(path: &str) -> &'static str {
         find(path).map_or("", |(r, _)| r.name.rsplit('.').next().unwrap())
+    }
+
+    #[test]
+    fn addresses_of_the_users() {
+        for path in [
+            "/api/v1.0/auth",
+            "/admin/login/",
+            "/admin/logout/",
+            "/admin/password_change/done/",
+            "/admin/auth/",
+            "/admin/auth/user/1/change/",
+        ] {
+            assert!(is_for_users(path) && find(path).is_some(), "{path}");
+        }
+        for path in ["/admin/", "/admin/perftracker/projectmodel/", "/api/v1.0/1/job/", "/1/job/"] {
+            assert!(!is_for_users(path), "{path}");
+        }
     }
 
     #[test]

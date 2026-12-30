@@ -238,7 +238,7 @@ fn job_info(app: &App, job: &job::Model, env: &[env_node::Model]) -> J {
     let text = |t: &Option<String>| t.clone().unwrap_or_default();
     obj! {
         "id" => job.id, "title" => &job.title, "project" => job.project_id, "status" => jobs::status_json(job),
-        "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "product_name" => text(&job.product_name),
+        "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "lib_ver" => &job.lib_ver, "product_name" => text(&job.product_name),
         "product_ver" => text(&job.product_ver), "end" => job.end.as_ref().map(time_json), "upload" => time_json(&job.upload),
         "duration" => jobs::duration(job), "tests_total" => job.tests_total, "tests_errors" => job.tests_errors,
         "env" => env.iter().map(|e| host_name(app, e)).collect::<Vec<_>>(),

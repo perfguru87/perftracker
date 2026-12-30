@@ -439,6 +439,112 @@ impl Deployment {
     }
 }
 
+/// The limits of a container in one of the profiles of a suite. No limit: the container can use everything
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ContainerLimits {
+    /// 'server', 'database'
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 64), regex(pattern = r"\S"))]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0))]
+    pub cpus: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0))]
+    pub memory_gb: Option<f64>,
+    /// For the reads and for the writes each
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0))]
+    pub disk_iops: Option<f64>,
+    /// 10^6 bytes per second, for the reads and for the writes each
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 0.0))]
+    pub disk_mbps: Option<f64>,
+    /// Somebody else starts it, not the suite
+    #[serde(default, deserialize_with = "or_default", skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(with = "Option<bool>")]
+    pub external: bool,
+}
+
+/// A profile of the limits that a suite can run with
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct KnownProfile {
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 64), regex(pattern = r"\S"))]
+    pub name: String,
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 512))]
+    pub about: String,
+    /// The suite runs with it if nobody selects another one
+    #[serde(default, rename = "default", deserialize_with = "or_default")]
+    #[schemars(with = "Option<bool>")]
+    pub is_default: bool,
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Vec<ContainerLimits>>", length(max = 64))]
+    pub containers: Vec<ContainerLimits>,
+}
+
+/// An option of the command line of a suite
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CommandOption {
+    /// '-n, --number'
+    #[serde(deserialize_with = "text")]
+    #[schemars(length(max = 128), regex(pattern = r"\S"))]
+    pub flags: String,
+    /// The name of its value: 'NUMBER'. A flag has no value
+    #[serde(default, deserialize_with = "text", skip_serializing_if = "String::is_empty")]
+    #[schemars(with = "Option<String>", length(max = 64))]
+    pub value: String,
+    /// The value without the option. A secret must not be here: the suite sends '***' instead
+    #[serde(default, rename = "default", deserialize_with = "text", skip_serializing_if = "String::is_empty")]
+    #[schemars(with = "Option<String>", length(max = 512))]
+    pub default_value: String,
+    /// All values that it can have, if the suite has a list of them
+    #[serde(default, deserialize_with = "or_default", skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Option<Vec<String>>", length(max = 100), inner(length(max = 512)))]
+    pub choices: Vec<String>,
+    #[serde(default, deserialize_with = "text", skip_serializing_if = "String::is_empty")]
+    #[schemars(with = "Option<String>", length(max = 2048))]
+    pub help: String,
+    /// The part of the help that it is in: 'PerfTracker options'
+    #[serde(default, deserialize_with = "text", skip_serializing_if = "String::is_empty")]
+    #[schemars(with = "Option<String>", length(max = 64))]
+    pub group: String,
+}
+
+/// What a suite is, and everything that it can run with. A job has the one of its suite at the time of the run
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Suite")]
+pub struct SuiteInfo {
+    /// What the suite tests, in words
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 4096))]
+    pub description: String,
+    /// The page with the source code of the suite
+    #[serde(default, deserialize_with = "text")]
+    #[schemars(with = "Option<String>", length(max = 1024), regex(pattern = r"^(https?://\S+)?$"))]
+    pub source_url: String,
+    /// The options of its command line
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Vec<CommandOption>>", length(max = 300))]
+    pub options: Vec<CommandOption>,
+    /// All profiles of the limits that it has. A job has the name of the one that it ran with
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Vec<KnownProfile>>", length(max = 64))]
+    pub profiles: Vec<KnownProfile>,
+    /// All deployments of the product that it can test
+    #[serde(default, deserialize_with = "or_default")]
+    #[schemars(with = "Option<Vec<Deployment>>", length(max = 64))]
+    pub deployments: Vec<Deployment>,
+}
+upload!(
+    SuiteInfo,
+    "gts.pt.perftracker.core.suite.v0~",
+    None,
+    "{'description': 'Tests of the shop', 'source_url': 'https://git.example.com/shop', 'options': [{'flags': '--batch', 'default': '100'}], \
+     'profiles': [{'name': 'small', 'containers': [{'name': 'server', 'cpus': 2}]}], 'deployments': [{'name': 'single-node'}]}"
+);
+
 /// A text, a number or a flag, as a text
 fn scalar<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     Ok(match Value::deserialize(d)? {

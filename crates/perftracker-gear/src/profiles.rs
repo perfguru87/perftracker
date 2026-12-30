@@ -355,6 +355,16 @@ fn config_facts(configs: &[Model], same: &HashSet<(String, String)>) -> Facts {
     facts
 }
 
+/// The library measures and checks, so another version of it can change the numbers. A job of an old one does not tell it
+fn versions(list: &[job::Model]) -> Option<Value> {
+    let known: HashSet<&str> = list.iter().map(|j| j.lib_ver.as_str()).filter(|v| !v.is_empty()).collect();
+    (known.len() > 1).then(|| {
+        let values: Vec<Value> = list.iter().map(|j| if j.lib_ver.is_empty() { Value::Null } else { j.lib_ver.as_str().into() }).collect();
+        let unknown: Vec<usize> = list.iter().enumerate().filter(|(_, j)| j.lib_ver.is_empty()).map(|(n, _)| n).collect();
+        json!({"what": "perftracker-lib", "field": "Version", "values": values, "unknown": unknown})
+    })
+}
+
 /// What differs between the jobs in each of the three profiles. `values` of a row has a value for each job, null where the
 /// job does not have it. `unknown` are the numbers of the jobs that say nothing about it
 pub async fn compare<R: DBRunner>(app: &App, q: Q<'_, R>, list: &[job::Model]) -> Res<J> {
@@ -377,8 +387,12 @@ pub async fn compare<R: DBRunner>(app: &App, q: Q<'_, R>, list: &[job::Model]) -
         deployment.push(deployment_facts(job, own, &tree.names()));
         configuration.push(config_facts(configs.get(&job.id).map_or(&[][..], Vec::as_slice), &same));
     }
+    let mut environment = differences(&environment, true);
+    if let (Some(row), Some(rows)) = (versions(list), environment["rows"].as_array_mut()) {
+        rows.insert(0, row);
+    }
     Ok(J::from(&json!({
-        "environment": differences(&environment, true),
+        "environment": environment,
         "deployment": differences(&deployment, true),
         "configuration": differences(&configuration, false),
     })))

@@ -32,12 +32,13 @@ const ago = h => new Date(Date.now() - h * 3600e3).toISOString();
 const suite = more => ({id: 4, project: {id: 1, name: 'Project'}, name: 'orders <i>', title: 'T', profile: {name: 'small'}, host: 'lab-1', host_id: 2, about: '8 CPUs, 16 GB', runs: 6, main: 4, last: ago(1), last_job: 9, status: {name: 'ABORTED'}, job: {id: 7, end: ago(30)}, report: report(), ...more});
 
 test('all suites: the checks, the latest and the typical problem', async t => {
-  const typical = problem({kind: 'typical', check: 1, history: 'dddp', since: {job: 5, ver: ''}, open: false}), empty = suite({id: 5, name: 'new', profile: null, host: '', host_id: null, about: '', job: undefined, report: undefined, status: IDLE});
-  const p = await openJob(t, makeJob(), {boot: {page: 'suites'}, suites: {suites: [suite({report: report({problems: [problem(), typical]})}), empty], total: 2, per_page: 50}});
-  assert.deepEqual(p.texts('.sus th'), ['#', 'Suite', 'Env profile', 'Verdicts', 'Latest problem', 'Typical problem', 'Charts to decide', 'Lines with expectations', 'Verdicts from']);
+  const typical = problem({kind: 'typical', check: 1, history: 'dddp', since: {job: 5, ver: ''}, open: false}), empty = suite({id: 5, name: 'new', profile: null, host: '', host_id: null, about: '', job: undefined, report: undefined, status: IDLE, jobs: 2});
+  const p = await openJob(t, makeJob(), {boot: {page: 'suites'}, suites: {suites: [suite({suite_ver: '2', description: 'Tests of orders', profiles: ['small', 'large'], deployments: [], jobs: 6, report: report({problems: [problem(), typical]})}), empty], total: 2, per_page: 50}});
+  assert.deepEqual(p.texts('.sus th'), ['Suite', 'Infra profiles', 'Deployments', 'Verdicts', 'Problem', 'To decide', 'Jobs', 'Last job']);
   const [a, b] = p.rows();
-  assert.deepEqual(a, ['1', 'orders <i>6 runs, 4 main', 'smalllab-1, 8 CPUs, 16 GB', 'CTEVWNQOThe last run, #9, ended early', 'Write group: Volume scalesince #7', 'Write group: Test env3 of 4 runs', '1', '50%', '#71 day ago']);
-  assert.deepEqual(b.slice(1, 4), ['new6 runs, 4 main', 'No profileHost not known', 'No results yet']);
+  assert.deepEqual(a, ['orders <i> v2Tests of orders', 'smalllarge', '–', 'CTEVWNQOThe last run, #9, ended early', 'Write group: Volume scalesince #7', '1', '6', '#91 h ago']);
+  assert.deepEqual(b, ['new', '–', '–', 'No results yet', '–', '', '2', '#91 h ago']);
+  assert.equal(p.d.querySelector('.sus a[href*="#type="]').getAttribute('href'), '/1/job/#type=orders%20%3Ci%3E');
   assert.equal(p.d.querySelector('.sus tbody a[href*="check="]').getAttribute('href'), '/1/job/7#check=3.Write%20group'); assert.deepEqual(p.errors, []);
 });
 
@@ -47,8 +48,8 @@ test('the page of a suite: problems with their history, charts, coverage and run
   const lines = [line(), line({tag: 'Read', group: 'Read group', answers: 'epeeeeee', expects: false, expected: '', load: [], ratio: 1, noise: null, texts: ['', '', '', '', '', '', '', '']})];
   const run = (id, more) => ({id, title: `Run ${id}`, product_ver: 'v2', end: ago(40), duration: 60, tests_total: 5, tests_errors: 0, status: IDLE, main: true, ...more});
   const data = {...suite(), others: [{id: 12, profile: {name: 'large'}, host: 'lab-2', about: '', runs: 1, job: 11}], lines, history: [run(7, {strip: 'pppdemee', noise: {jobs: [6], typical: .013}}), run(6, {strip: 'ppppemee', noise: {jobs: [], typical: null}}), run(5, {main: false})]};
-  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: data}), body = () => p.text(p.d.querySelector('.page'));
-  assert.deepEqual(p.texts('.tabsr button'), ['Problems, 1 chart to decide', 'Charts 2', 'Coverage', 'Runs 6']);
+  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: data, hash: '#tab=sum'}), body = () => p.text(p.d.querySelector('.page'));
+  assert.deepEqual(p.texts('.tabsr button'), ['Tests 0', 'Problems, 1 chart to decide', 'Charts 2', 'Coverage', 'Runs 6']);
   assert.ok(body().includes('Decide in job #7') && body().includes('Compare job #7 with #11')); assert.equal(p.text(p.d.querySelector('td .vds')), '✓✓✓✕');   // the newest is on the right
   await p.click('[data-a=tab][data-x=charts]'); assert.ok(body().includes('+33%') && body().includes('CPU < 50 %: OK, 31 %'), body());
   await p.click('[data-a=sf][data-x=e]'); assert.deepEqual(p.texts('.sul .nm'), ['Read']);
@@ -60,7 +61,7 @@ test('the page of a suite: problems with their history, charts, coverage and run
 test('the page of a suite tells one reason once too, and leads to its evidence', async t => {
   const problems = ['Write group', 'Read group'].map(group => problem({group, check: 7, text: 'x'}));
   const data = {...suite({report: report({strip: 'npppeeed', problems: [problem(), problem({kind: 'fixed', answer: 'p', open: false}), ...problems], causes: [cause(), guard]})}), others: [], lines: [], history: []};
-  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: data}), rows = [...p.d.querySelectorAll('.page table tbody tr')].slice(0, 3).map(x => [...x.cells].map(c => p.text(c)));
+  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: data, hash: '#tab=sum'}), rows = [...p.d.querySelectorAll('.page table tbody tr')].slice(0, 3).map(x => [...x.cells].map(c => p.text(c)));
   assert.deepEqual(rows.map(x => x[2]), ['Newsince #7 v2', 'Out of its bound', 'Warning']); assert.ok(rows[1][0].includes('In 2 charts. The worst result is 27.0 MB per second'), rows[1][0]);
   assert.deepEqual([...p.d.querySelectorAll('tbody a[href*="check="]')].map(a => a.getAttribute('href').split('#')[1]), ['check=3.Write%20group', 'check=7.*', 'check=0.*']);
   assert.equal(p.d.querySelector('.vcard a').getAttribute('href'), '/1/job/7#check=0.*'); assert.deepEqual(p.errors, []);
@@ -69,7 +70,7 @@ test('the page of a suite tells one reason once too, and leads to its evidence',
 const stop = more => ({group: 'G', title: 'Create <i>, rate', tag: 'Create, 64 workers', from: 8, to: 64, gain: 1.137, latency: 6.45, unit: 'worker', ...more});
 const scaling = {tests: 34, usual: {from: 8, to: 64, unit: 'worker', tests: 28, gain: 1.1, latency: 6.7}, stops: [stop(), ...Array(28).fill(stop({gain: .95, latency: null}))]};
 
-const suitePageWith = (t, more) => openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: {...suite({report: report(more)}), others: [], lines: [], history: []}});
+const suitePageWith = (t, more) => openJob(t, makeJob(), {hash: '#tab=sum', boot: {page: 'suite', id: 4}, suite: {...suite({report: report(more)}), others: [], lines: [], history: []}});
 
 test('the page of a suite says where more workers stop to help, also without a problem', async t => {
   const none = {strip: 'epeeeeee', problems: [], to_decide: 0, scaling}, p = await suitePageWith(t, none), said = p.text(p.d.querySelector('.vscale'));
@@ -88,4 +89,45 @@ test('the page of a suite says if the charts have no limits', async t => {
   const said = async more => { const p = await suitePageWith(t, more); return p.text(p.d.querySelector('.vcard')); };
   assert.ok((await said({limits: 0})).includes('The suite sets no limits: OK in Volume scale means only that the shape is as expected'));
   assert.ok((await said({limits: 1})).includes('3 of 4 charts have no limit')); assert.ok(!(await said({limits: 4})).includes('no limit'));
+});
+
+const fact = more => ({check: 2, what: 'At most 1% of requests fail', real: '0% failed', answer: 'p', own: true, rule: 'errors_allowed', because: 'A client repeats them', group: 'Write group', tag: 'Write, 8 workers', ...more});
+const about = {description: 'Tests of <b>orders</b>', source_url: 'https://git.example.com/orders', suite_ver: '3', lib_ver: '0.28.0', code_job: null, described_by: 9,
+  options: [{flags: '--batch', value: 'N', default: '100', help: 'Rows <i>', group: 'Load'}, {flags: '--quick', help: 'A short run', group: 'Load'}, {flags: '--profile', choices: ['small', 'large']}],
+  profiles: [{name: 'small', about: 'A small VM', default: true, containers: [{name: 'server', cpus: 2, memory_gb: 4}, {name: 'client', external: true}], jobs: 5, last_job: 9}, {name: 'old', told: false, jobs: 1, last_job: 3}, {name: 'large', containers: [], jobs: 0, last_job: null}],
+  deployments: [{name: 'cluster', about: '', components: [{role: 'server', name: 'Shop', version: '2', mode: 'cluster', instances: 3, uses: ['database']}], jobs: 6, last_job: 9}]};
+const described = more => ({...suite(), jobs: 6, others: [], lines: [], history: [], suite: about, last_jobs: [9, 7].map(id => ({id, title: `Run ${id}`, end: ago(id), status: IDLE, tests_errors: id === 7 ? 2 : 0, profile: 'small', deployment: 'cluster'})),
+  tests: [{group: 'Write', title: 'Write <i>', about: 'Writes orders', commands: ['k6 run write.js', 'k6 run write.js -e N=2'], commands_total: 3, charts: 2, facts: [fact(), fact({own: false, because: '', what: 'No jumps', real: 'a jump at 2000 events', answer: 'd', check: 3})],
+    jobs: [{id: 9, end: ago(9), product_ver: 'v3', errors: 0, answers: 'pppdemee'}, {id: 7, end: ago(30), product_ver: 'v2', errors: 2, answers: null}]}, {group: 'Read', title: 'Read', about: '', commands: [], commands_total: 0, charts: 1, facts: [], jobs: []}], ...more});
+
+test('the page of a suite tells what it is, and what it can run with', async t => {
+  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described()}), body = p.text(p.d.querySelector('.page'));
+  assert.equal(p.text(p.d.querySelector('.sud')), 'Tests of <b>orders</b>');
+  assert.deepEqual([...p.d.querySelectorAll('.jtops > section')].map(s => p.text(s)), ['SuiteVersion: v3perftracker-lib: v0.28.0Source code ↗', 'Jobs6 jobs executedIn 1 environment', p.text(p.d.querySelector('.jtop.wide'))]);
+  assert.equal(p.d.querySelector('.jtops a[href*="#type="]').getAttribute('href'), '/1/job/#type=orders%20%3Ci%3E');
+  assert.deepEqual([...p.d.querySelectorAll('.jtop.wide a')].map(a => a.getAttribute('href')), ['/1/job/9', '/1/job/7']); assert.ok(p.text(p.d.querySelector('.jtop.wide')).includes('2 errors small, cluster'));
+  const [profiles, deployments] = [...p.d.querySelectorAll('.sbs')].map(s => [...s.children].map(p.text));
+  assert.deepEqual(profiles, ['smalldefaultA small VMserver2 CPU, 4 GBclientnot run by the suiteno limits5 jobs, the last is #9', 'oldfrom a job1 job, the last is #3', 'largeNo jobs yet']);
+  assert.deepEqual(deployments, ['clusterserverShop 2, 3 instances, clusteruses database6 jobs, the last is #9']);
+  assert.deepEqual([...p.d.querySelectorAll('.optd tbody tr')].map(r => [...r.cells].map(p.text)), [['--batch N', '100', 'Rows <i>'], ['--quick', '–', 'A short run'], ['--profile', '–', 'One of: small, large']]);
+  assert.ok(!body.includes('undefined') && !body.includes('null'), body); assert.deepEqual(p.errors, []);
+});
+
+test('a test of a suite opens under its row, with its command lines, expectations and last jobs', async t => {
+  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described()}), rows = () => [...p.d.querySelectorAll('.stt > tbody > tr:not(.stx)')].map(r => [...r.cells].map(p.text));
+  assert.deepEqual(rows(), [['Write <i>Write', 'Writes orders', '2 expectations1 own, 1 standard', 'CTEVWNQO#9 9 h ago'], ['Read', '', '0 expectations0 own, 0 standard', '']]);
+  assert.equal(p.d.querySelector('.stx'), null); await p.click('button[data-a=stest][data-x="0"]');
+  const x = p.d.querySelector('.stx'); assert.equal(p.d.querySelector('.stt .tg').getAttribute('aria-expanded'), 'true'); assert.match(p.hash(), /test=/);
+  assert.deepEqual([...x.querySelectorAll('.cmdl code')].map(p.text), ['k6 run write.js', 'k6 run write.js -e N=2']); assert.ok(p.text(x).includes('and 1 more'));
+  assert.deepEqual([...x.querySelectorAll('table')[0].tBodies[0].rows].map(r => [...r.cells].map(p.text)), [['Errors', 'At most 1% of requests failBecause a client repeats them', 'Own', '✓ 0% failed'], ['Volume scale', 'No jumps', 'Standard', '✕ fail a jump at 2,000 events']]);
+  assert.deepEqual([...x.querySelectorAll('table')[1].tBodies[0].rows].map(r => p.text(r)), ['#9CTEVWNQOv39 h ago', '#7 2 errorsv21 day ago']);
+  await p.click('button[data-a=stest][data-x="0"]'); assert.equal(p.d.querySelector('.stx'), null);
+  await p.type('[data-f=stq]', 'read'); assert.deepEqual(rows().map(r => r[0]), ['Read']); assert.deepEqual(p.errors, []);
+});
+
+test('a suite of an older library says what is missing', async t => {
+  const empty = {description: '', source_url: '', suite_ver: '', lib_ver: '', code_job: null, options: [], profiles: [], deployments: []};
+  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({suite: empty, tests: [], last_jobs: [], report: undefined, job: undefined})}), body = p.text(p.d.querySelector('.page'));
+  for (const s of ['The suite has no description', 'perftracker-lib: not known', 'Source code not known', 'has not told its infra profiles yet', 'has not told its deployments yet', 'has not told its options yet']) assert.ok(body.includes(s), s);
+  assert.deepEqual(p.errors, []);
 });

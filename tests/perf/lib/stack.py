@@ -82,6 +82,7 @@ class Stack(ptDockerStack):
         """The configuration of the image, and the tokens. The server reads `${...}` of it from its environment."""
         config = yaml.safe_load((REPO / "config/perftracker.yaml").read_text())
         config["gears"]["api-gateway"]["config"]["bind_addr"] = "0.0.0.0:8000"
+        config["gears"]["perftracker"]["config"]["users"] = "true"  # the tokens belong to several tenants
         config["gears"]["static-authn-plugin"]["config"]["tokens"] = world.tokens(tenants)
         SERVER_CONFIG.write_text(yaml.dump(config, Dumper=getattr(yaml, "CSafeDumper", yaml.SafeDumper)))
 

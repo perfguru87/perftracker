@@ -95,6 +95,14 @@ pub fn is_own_origin(app: &App, req: &Req) -> bool {
     origin.is_empty() || origin == own || is_trusted(&app.trusted_origins, &origin)
 }
 
+/// The same for a server without a login, where the origin is the only protection from the pages of other sites. A proxy can hide
+/// that the browser uses HTTPS, so only the host counts
+pub fn is_own_host(app: &App, req: &Req) -> bool {
+    let origin = req.header(header::ORIGIN).to_lowercase();
+    let host = req.header(header::HOST).to_lowercase();
+    is_own_origin(app, req) || origin.split_once("://").is_some_and(|(_, o)| o == host)
+}
+
 /// An error is for the user
 pub fn check_csrf(app: &App, req: &Req, form_token: &str) -> Result<(), &'static str> {
     if matches!(req.method, Method::GET | Method::HEAD | Method::OPTIONS) {

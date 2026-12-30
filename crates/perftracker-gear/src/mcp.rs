@@ -308,7 +308,7 @@ fn tools() -> Vec<Value> {
         tool(
             "list_suites",
             "Find suites",
-            "The test suites with the verdicts of their latest main runs.",
+            "The test suites: what they test, their versions, the profiles and the deployments they ran with, and the verdicts of their latest main runs.",
             None,
             &[],
             json!({"search": search("All these words must be in the name of the suite"), "project_id": project,
@@ -316,8 +316,8 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "get_suite",
-            "Get the history of a suite",
-            "What the runs of a suite say together: the problems with their history, and the runs.",
+            "Get a suite and its history",
+            "What a suite is: its description, source code, command line options, profiles, deployments and tests. And what its runs say together: the problems with their history, and the runs.",
             None,
             &["job_id"],
             json!({"job_id": id("job, any of the suite")}),
@@ -541,7 +541,19 @@ fn parsed(value: &Value) -> Value {
 fn job_row(job: &Value) -> Value {
     let mut ret = pick(
         job,
-        &["id", "title", "suite_name", "suite_ver", "product_name", "product_ver", "end", "tests_total", "tests_failed", "tests_errors"],
+        &[
+            "id",
+            "title",
+            "suite_name",
+            "suite_ver",
+            "lib_ver",
+            "product_name",
+            "product_ver",
+            "end",
+            "tests_total",
+            "tests_failed",
+            "tests_errors",
+        ],
     );
     let status = &job["status"];
     ret.insert("status".into(), status["name"].clone());
@@ -655,6 +667,8 @@ fn verdict(from: &Value, most: usize) -> Value {
 fn suite_row(from: &Value) -> Map<String, Value> {
     let mut ret = pick(from, &["name", "host", "about", "runs", "last", "last_job", "project"]);
     ret.extend(pick(&from["profile"], &["name"]).remove("name").map(|name| ("profile".into(), name)));
+    // Only a row of the list has them
+    ret.extend(pick(from, &["description", "suite_ver", "lib_ver", "profiles", "deployments", "jobs"]));
     ret
 }
 
@@ -879,6 +893,16 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
             let found = ok!(api.get(format!("0/suite/{job}"), vec![]));
             let mut ret = suite_row(&found);
             ret.insert("verdicts".into(), verdict(&found["report"], 40));
+            let about = pick(&found["suite"], &["description", "source_url", "suite_ver", "lib_ver", "options", "profiles", "deployments"]);
+            ret.insert("suite".into(), about.into());
+            // get_job_summary has the expectations with their answers
+            let tests = list(&found["tests"]).iter().map(|test| {
+                let mut row = pick(test, &["group", "title", "about"]);
+                row.insert("expectations".into(), list(&test["facts"]).len().into());
+                row.insert("last_job".into(), test["jobs"][0]["id"].clone());
+                Value::Object(row)
+            });
+            ret.insert("tests".into(), tests.collect());
             let runs = list(&found["history"]).iter().map(|run| {
                 let mut row = pick(run, &["id", "title", "product_ver", "end", "tests_total", "tests_errors", "main"]);
                 row.insert("status".into(), run["status"]["name"].clone());
@@ -1036,7 +1060,7 @@ fn results(found: &Value, ids: &[i64], input: &Input) -> Value {
     let at = |name, default| usize::try_from(input.int(name, default)).unwrap_or(0);
     let total = rows.len();
     let rows: Vec<_> = rows.into_iter().skip(at("offset", 0)).take(at("limit", 100)).collect();
-    let names = ["id", "title", "suite_name", "suite_ver", "product_name", "product_ver", "end"];
+    let names = ["id", "title", "suite_name", "suite_ver", "lib_ver", "product_name", "product_ver", "end"];
     let jobs: Vec<_> = order.iter().map(|n| Value::Object(pick(&found["jobs"][*n], &names))).collect();
     let mut ret = json!({"jobs": jobs, "total": total, "tests": rows});
     if found["profiles"].is_object() {

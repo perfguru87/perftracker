@@ -27,6 +27,9 @@ impl Gear for PerfTracker {
             anyhow::bail!("{problem}");
         }
         anyhow::ensure!(config.host_booking().is_some(), "'host_booking' must be true or false, and not '{}'", config.host_booking);
+        if let Some(problem) = config.users_problem() {
+            anyhow::bail!("{problem}");
+        }
         py::set_time_zone(&config.time_zone)?;
         let display_name_re = match &config.env_node_display_name_re {
             Some((re, replacement)) => Some((regex::Regex::new(re)?, replacement.clone())),

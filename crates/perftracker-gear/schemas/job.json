@@ -61,6 +61,25 @@
       "description": "The version of the suite",
       "maxLength": 128
     },
+    "lib_ver": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The version of the library that has sent the job: perftracker-lib, or your own client",
+      "maxLength": 64
+    },
+    "suite_info": {
+      "anyOf": [
+        {
+          "$ref": "gts://gts.pt.perftracker.core.suite.v0~"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the suite is, and everything that it can run with"
+    },
     "author": {
       "type": [
         "string",

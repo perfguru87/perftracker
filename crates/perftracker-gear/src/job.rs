@@ -65,6 +65,8 @@ fn blank(uuid: Uuid) -> Model {
         uuid,
         suite_name: String::new(),
         suite_ver: String::new(),
+        lib_ver: String::new(),
+        suite_info: None,
         author: None,
         product_name: None,
         product_ver: None,
@@ -242,6 +244,12 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
     }
     if new.env_profile.is_some() || !keeps {
         job.env_profile = column(&new.env_profile.flatten())?;
+    }
+    if new.lib_ver.is_some() || !keeps {
+        job.lib_ver = new.lib_ver.unwrap_or_default();
+    }
+    if new.suite_info.is_some() || !keeps {
+        job.suite_info = column(&new.suite_info.flatten())?;
     }
     if new.deployment.is_some() || !keeps {
         job.deployment = column(&new.deployment.flatten())?;
@@ -652,6 +660,7 @@ pub async fn create_by_heartbeat<R: DBRunner>(
         cmdline: Set(Some(text(&j, "cmdline", 1024))),
         suite_name: Set(text(&j, "suite_name", 128)),
         suite_ver: Set(text(&j, "suite_ver", 128)),
+        lib_ver: Set(text(&j, "lib_ver", 64)),
         product_name: Set(Some(text(&j, "product_name", 128))),
         product_ver: Set(Some(text(&j, "product_ver", 128))),
         begin: Set(Some(begin)),
@@ -835,7 +844,7 @@ impl Related {
 pub fn simple_json(app: &App, job: &Model, related: &Related) -> J {
     let env: Vec<J> = related.env(job.id).iter().map(|n| env::simple_json(app, n)).collect();
     obj! {
-        "id" => job.id, "status" => status_json(job), "title" => &job.title, "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver,
+        "id" => job.id, "status" => status_json(job), "title" => &job.title, "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "lib_ver" => &job.lib_ver,
         "env_node" => env, "env_profile" => env_profile(job, related.env(job.id)),
         "deployment" => job.deployment.as_ref().map(|d| obj! {"name" => crate::profiles::deployment_name(Some(d))}), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job), "upload" => time_drf(&job.upload),
         "tests_total" => job.tests_total, "tests_completed" => job.tests_completed, "tests_failed" => job.tests_failed,
@@ -862,7 +871,8 @@ pub async fn nested_json<R: DBRunner>(app: &App, q: Q<'_, R>, job: &Model) -> Re
         "env_profile" => env_profile(job, &nodes), "volume" => job.volume.as_ref().map(J::from),
         "deployment" => job.deployment.as_ref().map(J::from), "configs" => profiles::summary_json(q, job.id).await?,
         "id" => job.id, "status" => status_json(job), "title" => &job.title, "cmdline" => job.cmdline.clone(), "uuid" => job.uuid,
-        "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "product_name" => job.product_name.clone(),
+        "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver, "lib_ver" => &job.lib_ver,
+        "suite_info" => job.suite_info.as_ref().map(J::from), "product_name" => job.product_name.clone(),
         "product_ver" => job.product_ver.clone(), "links" => job.links.clone(), "env_node" => env::tree_json(app, q, job.id).await?,
         "env_charts" => job.env_charts.as_ref().map(J::from), "begin" => job.begin.as_ref().map(time_drf), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job),
         "upload" => time_drf(&job.upload), "tests_total" => job.tests_total, "tests_completed" => job.tests_completed,
@@ -894,6 +904,7 @@ pub async fn detailed_json<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<J> {
     Ok(obj! {
         "env_nodes" => nodes.iter().map(env::flat_json).collect::<Vec<_>>(), "id" => job.id, "title" => &job.title,
         "cmdline" => job.cmdline.clone(), "uuid" => job.uuid, "suite_name" => &job.suite_name, "suite_ver" => &job.suite_ver,
+        "lib_ver" => &job.lib_ver, "suite_info" => job.suite_info.as_ref().map(J::from),
         "author" => job.author.clone(), "product_name" => job.product_name.clone(), "product_ver" => job.product_ver.clone(),
         "begin" => job.begin.as_ref().map(time_drf), "end" => job.end.as_ref().map(time_drf), "duration" => duration(job),
         "upload" => time_drf(&job.upload), "links" => job.links.clone(), "tests_total" => job.tests_total,

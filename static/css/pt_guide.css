@@ -4,8 +4,11 @@ html:has(.gd) {height: auto; scroll-padding-top: 16px}
 .gd-m {display: grid; grid-template-columns: 270px minmax(0, 1fr); align-items: start; container: none}
 
 /* the contents */
+/* the version is at the bottom, also when the contents are short */
 .gd-toc {position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 14px 10px 24px 14px; border-right: 1px solid var(--ln); background: var(--pn)}
 .gd-toc > summary {display: none}
+.gd-toc nav {min-height: calc(100vh - 72px)}
+.gd-ver {margin: 12px 8px 0; color: var(--mu); font-size: 12px}
 .gd-toc b {display: block; margin: 14px 8px 4px; color: var(--mu); font-size: 12px; font-weight: 600}
 .gd-toc b:first-child {margin-top: 0}
 .gd-toc a {display: block; padding: 4px 8px; border-radius: var(--r); color: var(--ink)}
@@ -101,7 +104,8 @@ html:has(.gd) {height: auto; scroll-padding-top: 16px}
   .gd-m {grid-template-columns: minmax(0, 1fr)}
   .gd-toc {position: static; height: auto; padding: 0 16px; border: 0; border-bottom: 1px solid var(--ln)}
   .gd-toc > summary {display: list-item; padding: 12px 0; font-weight: 600; cursor: pointer}
-  .gd-toc nav {padding-bottom: 14px}
+  .gd-toc nav {min-height: 0}
+  .gd-ver {margin: 8px 8px 14px}
   .gd-text {padding: 20px 16px 80px}
   .gd-text h1 {font-size: 27px}
   .three, .flow {grid-template-columns: repeat(2, minmax(0, 1fr))}

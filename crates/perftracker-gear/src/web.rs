@@ -101,6 +101,13 @@ pub struct User {
     pub is_superuser: bool,
 }
 
+impl User {
+    /// The only user of a server without users
+    pub fn local() -> Self {
+        User { name: "local user".into(), id: None, is_staff: true, is_superuser: true }
+    }
+}
+
 pub struct Req {
     pub method: Method,
     pub path: String,

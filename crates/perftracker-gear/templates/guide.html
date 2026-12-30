@@ -14,6 +14,7 @@
 <details class="gd-toc" open>
   <summary>Contents</summary>
   <nav id="toc" aria-label="Contents of the guide"></nav>
+  <p class="gd-ver">PerfTracker {{ pt_version }}</p>
 </details>
 <main class="gd-text" id="text">
 <h1>How PerfTracker works</h1>
@@ -125,7 +126,9 @@ compare the two numbers. They are not equal, although nothing has changed. This 
 <p>Go from top to bottom. The page answers these questions in this order:</p>
 <div class="tw"><table>
   <tr><th>Look at</th><th>What it tells you</th></tr>
-  <tr><td><b>The line under the title</b></td><td>How many tests, how long it took, the version of the product, and the <a href="#profiles">profile</a></td></tr>
+  <tr><td><b>The four cards under the title</b></td><td><code>Configuration</code>: the product, the suite and perftracker-lib, with their versions. <code>Environment</code>: the
+    computer, the <a href="#profiles">profile</a> and the deployment. <code>Tests metrics</code>: the tests and the errors. <code>Execution</code>: the time, the size of the database and
+    the number of requests. Put the mouse on a bold name to see more, for example all profiles that the suite has</td></tr>
   <tr><td><b>Environment</b></td><td>How busy the computers were: the processor (CPU) and the memory (RAM) of the client, the server, and the database</td></tr>
   <tr><td><b>Deployment and configuration</b></td><td>The parts of the product, and the settings of each part. Click it to open. See <a href="#where">Where a job ran</a></td></tr>
   <tr><td><b>Summary</b></td><td>One row for each test, with the answers of all checks. Start here. See <a href="#verdicts">Verdicts</a></td></tr>
@@ -246,7 +249,7 @@ example, the profile <code>small</code> can mean:</p>
 </ul>
 <figure data-chart="profiles"></figure>
 <p class="note"><b>Compare only jobs with the same profile and the same computer,</b> unless the profile itself is your question. PerfTracker also does this: on the
-page <a href="/{{ project.id }}/suite/">Suites</a>, runs with another profile or on another computer are a separate suite with its own history.</p>
+page <a href="/{{ project.id }}/suite/">Suites</a>, runs with another profile or on another computer have their own history and their own verdicts.</p>
 <h3 id="use-profiles">Use profiles in a suite</h3>
 <p>Give the list of profiles to the suite. Then it has the option <code>--profile</code>, and the page of the job shows the profile:</p>
 <pre data-lang="python">import json
@@ -305,8 +308,13 @@ the button <code>Not default</code> shows only the settings that somebody has ch
 <code>Configuration</code>. You see only the rows that differ.</p>
 <p>The page of a job with a baseline shows the same, under the title <code>What differs from the baseline</code>.</p>
 <p class="note"><b>"Not known" does not mean "the same".</b> If a job does not tell its deployment or its settings, PerfTracker can't know if they differ.</p>
-<p>On the page <a href="/{{ project.id }}/suite/">Suites</a>, runs with another deployment are a separate suite with its own history, like runs with another
+<p>On the page <a href="/{{ project.id }}/suite/">Suites</a>, runs with another deployment have their own history, like runs with another
 profile.</p>
+<h3 id="suite-page">See what a suite can do</h3>
+<p>The page <a href="/{{ project.id }}/suite/">Suites</a> has one row for each suite. Click a suite. You see its description, its version, its source code, its last jobs, all its
+profiles and deployments next to each other, and the options of its command line. Under them is a table of its tests. Click a test to see its command line, everything that is
+expected from it, and its last jobs. An expectation is <code>Own</code> if the author of the suite has written it, and <code>Standard</code> if it is a rule of PerfTracker.</p>
+<p class="note"><b>The suite tells all this itself,</b> with perftracker-lib 0.28.0 or newer. For an older suite you see only what its jobs had.</p>
 <h3 id="where-send">Send them from a suite</h3>
 <p class="ver">Needs perftrackerlib 0.27 or newer</p>
 <p>A <code>ptGrowthSuite</code> with profiles sends the environment and a simple deployment itself: each container is one part. For another
@@ -448,7 +456,7 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
 </table></div>
 <p>The checks of the load client and of the computer need <a href="#grafana">metrics</a>. Without metrics, these columns can't answer.</p>
 <h3 id="new-typical">New, typical, or noise?</h3>
-<p>On the page <a href="/{{ project.id }}/suite/">Suites</a>, PerfTracker looks at the last big runs of a suite together. Each problem has a label:</p>
+<p>On the page of a suite, the tab <code>Problems</code> looks at its last big runs together. Each problem has a label:</p>
 <div class="tw"><table>
   <tr><th>Label</th><th>What it means</th></tr>
   <tr><td><span class="v w">New</span></td><td>It was fine in an earlier run. Look at it first: something has changed</td></tr>
@@ -652,9 +660,11 @@ there for a resource that is full.</p>
 <p>The verdicts of the job 42:</p>
 <pre data-lang="bash">curl "{{ site }}/api/v1.0/0/verdicts/42/summary/"</pre>
 <h3 id="rest-login">Who can use it</h3>
-<p>Usually, reading and sending results needs no login, but editing jobs and deleting comparisons does. Your administrator can also ask for a login for
+{% if users %}<p>Usually, reading and sending results needs no login, but editing jobs and deleting comparisons does. Your administrator can also ask for a login for
 everything. A program that needs a login sends a token: <code>Authorization: Bearer &lt;token&gt;</code>. The administrator makes tokens, see the README
 of PerfTracker.</p>
+{% else %}<p>Everybody who can open this site can also use the REST API. There is no login here: this PerfTracker works for one user. Your administrator
+can turn on users, see the part "Users" in the README of PerfTracker.</p>{% endif %}
 
 <h2 id="mcp">MCP, for AI assistants</h2>
 <p><b>MCP</b> (Model Context Protocol) is a standard way to connect AI assistants to other programs. Connect your assistant to PerfTracker, and ask it
@@ -690,14 +700,16 @@ url = "{{ mcp }}"</pre>
 <p>The assistant chooses the tools itself. The three tools with <code>api</code> in their names can use every address of the REST API.</p>
 <div class="tw"><table id="mcp-table">
   <tr><th>Tool</th><th>What it does</th><th>Changes something</th></tr>
-  {% for t in tools %}<tr><td><code>{{ t.name }}</code></td><td>{{ t.about }}</td><td>{% if t.changes %}<b>Yes</b>, needs a token{% else %}No{% endif %}</td></tr>
+  {% for t in tools %}<tr><td><code>{{ t.name }}</code></td><td>{{ t.about }}</td><td>{% if t.changes %}<b>Yes</b>{% if users %}, needs a token{% endif %}{% else %}No{% endif %}</td></tr>
   {% endfor %}
 </table></div>
 <h3 id="mcp-token">Tools that change something</h3>
-<p>These tools need a token, so that an assistant can't delete a job without the permission of a person. Your administrator makes the token, see the part
+{% if users %}<p>These tools need a token, so that an assistant can't delete a job without the permission of a person. Your administrator makes the token, see the part
 about MCP in the README of PerfTracker. Then add it in Claude Code like this:</p>
 <pre data-lang="bash">claude mcp add --transport http perftracker {{ mcp }} --header "Authorization: Bearer YOUR_TOKEN"</pre>
 <p class="note"><b>A token is like a password.</b> Do not save it in a repository.</p>
+{% else %}<p>There is no login on this site, so an assistant can use these tools at once. It can also delete a job. Read what your assistant wants to do
+before you allow it.</p>{% endif %}
 <h3 id="mcp-find">How programs find it</h3>
 <p>Programs that search for MCP servers read <a href="/.well-known/ai-catalog.json">/.well-known/ai-catalog.json</a>. It leads to the
 <a href="/mcp/server-card">card of this server</a>.</p>

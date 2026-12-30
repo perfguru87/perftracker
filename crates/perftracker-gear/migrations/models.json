@@ -1590,6 +1590,26 @@
     "max_length": 128
    },
    {
+    "name": "lib_ver",
+    "column": "lib_ver",
+    "type": "CharField",
+    "verbose": "lib ver",
+    "help": "The version of the library that has sent the job, perftracker-lib",
+    "blank": true,
+    "default": "",
+    "max_length": 64
+   },
+   {
+    "name": "suite_info",
+    "column": "suite_info",
+    "type": "JSONField",
+    "verbose": "suite info",
+    "help": "What the suite is: {'description': '...', 'source_url': '...', 'options': [...], 'profiles': [...], 'deployments': [...]}",
+    "null": true,
+    "blank": true,
+    "readonly": true
+   },
+   {
     "name": "author",
     "column": "author",
     "type": "CharField",

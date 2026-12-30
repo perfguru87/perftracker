@@ -34,13 +34,14 @@ const all = async p => { const box = p.d.querySelector('[data-set=jdf]'); box.ch
 check('a click opens the table of the jobs: a column for each job, and only the rows that are different', async p => {
   await p.click('.cj [data-a=cj]');
   assert.equal(p.hash(), '#jl=1'); assert.equal(p.d.querySelector('.cj .cx'), null);
-  const head = ['Job', '⠿A Job 7 #7', '⠿B Job 8 #8'].map(t => t.replace(/ (?=Job)/, '')), diff = [['Status', 'Completed', 'Cancelled'], ['Test errors', '0', '1'], ['Better in', '0% 0 of 4 charts', '25% 1 of 4 charts']];
+  const LIB = ['perftracker-lib', 'not known', 'not known'];   // it is there also when it is the same
+  const head = ['Job', '⠿A Job 7 #7', '⠿B Job 8 #8'].map(t => t.replace(/ (?=Job)/, '')), diff = [['Status', 'Completed', 'Cancelled'], ['Test errors', '0', '1'], LIB, ['Better in', '0% 0 of 4 charts', '25% 1 of 4 charts']];
   assert.deepEqual(table(p), [head, ...diff]);
   assert.equal(p.d.querySelector('.cjt a.c-w').getAttribute('href'), '/1/job/8#tab=log&f=x');
   assert.equal(p.text(p.d.querySelector('.cja [data-a=pk]')), ''); assert.equal(p.text(p.d.querySelector('.cjb > .cjf:first-child')), 'Show differences only6 rows are the same in all jobs');
   await all(p);
   assert.equal(p.hash(), '#jl=1&diff=0'); assert.equal(p.text(p.d.querySelector('.cjf')), 'Show differences only');
-  assert.deepEqual(table(p), [head, diff[0], ['Tests', '8', '8'], diff[1], ['Server errors', 'not known', 'not known'], ['Product', 'product 2', 'product 2'], ['Suite', 'suite, version 1', 'suite, version 1'], ['Profile', '–', '–'], ['Deployment', '–', '–'], diff[2]]);
+  assert.deepEqual(table(p), [head, diff[0], ['Tests', '8', '8'], diff[1], ['Server errors', 'not known', 'not known'], ['Product', 'product 2', 'product 2'], ['Suite', 'suite, version 1', 'suite, version 1'], LIB, ['Profile', '–', '–'], ['Deployment', '–', '–'], diff[3]]);
   await all(p); assert.equal(p.hash(), '#jl=1');
   assert.deepEqual(p.texts('.cjt [data-a=drop]').length, 2);
   await p.click('.cj [data-a=cj]'); assert.equal(p.hash(), ''); assert.equal(p.d.querySelector('.cjt'), null);
@@ -55,7 +56,15 @@ test('the table of the jobs compares the product, the suite, the profile and the
 
 test('one job has nothing to compare with, so the table has all rows and no filter', async t => {
   const p = await openJob(t, jobs()[0], {comparison: {id: 5, title: 'x', jobs: []}, hash: '#jl=1'});
-  assert.equal(p.d.querySelector('.cjf'), null); assert.equal(table(p).length, 10); assert.deepEqual(p.errors, []);
+  assert.equal(p.d.querySelector('.cjf'), null); assert.equal(table(p).length, 11); assert.deepEqual(p.errors, []);
+});
+
+test('a comparison always tells the versions of the library, and warns if they differ', async t => {
+  const [a, b] = jobs(), open = async (x, y) => { a.row.lib_ver = x; b.row.lib_ver = y; const p = await openJob(t, a, {comparison: {id: 5, title: 'x', jobs: [b]}, hash: '#jl=1'}); assert.deepEqual(p.errors, []);
+    return [p.texts('.top .jf > span').find(s => s.includes('perftracker-lib')), table(p).find(r => r[0] === 'perftracker-lib').slice(1)]; };
+  assert.deepEqual(await open('0.28.0', '0.28.0'), ['perftracker-lib v0.28.0', ['v0.28.0', 'v0.28.0']]);
+  assert.deepEqual(await open('0.28.0', '0.29.0'), ['! perftracker-lib: v0.28.0, v0.29.0', ['v0.28.0', 'v0.29.0']]);
+  assert.deepEqual(await open('0.28.0', ''), ['! perftracker-lib: v0.28.0, not known', ['v0.28.0', 'not known']]);
 });
 
 check('a job is removed and moved in the table, and the header says that it is not saved', async p => {
@@ -93,7 +102,7 @@ test('jobs with the same title have the names of their profiles', async t => {
 check('the closed panel shows a tooltip of a job at once', async p => {
   const {PointerEvent = p.d.defaultView.MouseEvent} = p.d.defaultView, tip = p.d.getElementById('tip'), over = q => p.d.querySelector(q).dispatchEvent(new PointerEvent('pointermove', {bubbles: true}));
   over('.cx[data-job="8"] a'); assert.equal(tip.hidden, false);
-  assert.equal(p.text(tip.querySelector('p')), 'BJob 8'); assert.deepEqual([...tip.querySelectorAll('div')].slice(0, 3).map(p.text), ['Job#8', 'Productproduct 2', 'Suitesuite']);
+  assert.equal(p.text(tip.querySelector('p')), 'BJob 8'); assert.deepEqual([...tip.querySelectorAll('div')].slice(0, 4).map(p.text), ['Job#8', 'Productproduct 2', 'Suitesuite, v1', 'perftracker-libnot known']);
   over('.cx[data-job="7"] a'); assert.equal(p.text(tip.querySelector('p')), 'AJob 7');
   over('.top h1'); assert.equal(tip.hidden, true);
   assert.deepEqual([...p.d.querySelectorAll('.cx, .cx [title]')].filter(e => e.title), []);   // no second one from the browser
