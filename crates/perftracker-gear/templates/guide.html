@@ -130,7 +130,8 @@ compare the two numbers. They are not equal, although nothing has changed. This 
     computer, the <a href="#profiles">profile</a> and the deployment. <code>Tests metrics</code>: the tests and the errors. <code>Execution</code>: the time, the size of the database and
     the number of requests. Put the mouse on a bold name to see more, for example all profiles that the suite has</td></tr>
   <tr><td><b>Environment</b></td><td>How busy the computers were: the processor (CPU) and the memory (RAM) of the client, the server, and the database</td></tr>
-  <tr><td><b>Deployment and configuration</b></td><td>The parts of the product, and the settings of each part. Click it to open. See <a href="#where">Where a job ran</a></td></tr>
+  <tr><td><b>Actions, Job details</b></td><td>A panel on the right: the deployment, the settings of each part of the product, the computers, the files and the command line. A click
+    on a title closes or opens a section. See <a href="#where">Where a job ran</a></td></tr>
   <tr><td><b>Summary</b></td><td>One row for each test, with the answers of all checks. Start here. See <a href="#verdicts">Verdicts</a></td></tr>
   <tr><td><b>Charts</b></td><td>All results as charts. The button <code>To check</code> shows only the charts that need your attention</td></tr>
   <tr><td><b>Data view</b></td><td>The same results as a table with numbers</td></tr>
@@ -298,9 +299,9 @@ with open("limits.json", "w") as file:      # the limits for Docker Compose
 </table></div>
 <p>The <a href="#profiles">profile</a> is a part of the environment: it is the name of the limits.</p>
 <h3 id="where-see">See them</h3>
-<p>On the page of a job, the card <code>Environment</code> shows the computers and the containers. The card <code>Deployment and configuration</code> is
-under it. Click it. The first table has a row for each part of the product: its software, how many instances run, and on which containers. The second table
-has the configurations. The button <code>Settings</code> opens all settings of one configuration. There you can search by name, and
+<p>On the page of a job, the card <code>Environment</code> shows the computers and the containers. To see the
+deployment, click <code>Actions</code> and then <code>Job details</code>. The section <code>Deployment and configuration</code> has a block for each part of the
+product: its software, how many instances run, on which containers, and its configurations. The button <code>Settings</code> opens all settings of one configuration. There you can search by name, and
 the button <code>Not default</code> shows only the settings that somebody has changed.</p>
 <h3 id="where-differs">See what differs</h3>
 <p>A comparison shows what differs between its jobs in each of the three things. If the jobs differ, the closed list of the jobs says it, for example

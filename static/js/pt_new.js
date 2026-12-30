@@ -669,7 +669,9 @@ const dbVolume = j => { const all = ((j.volume && j.volume.values) || []).filter
 // The version of perftracker-lib that has sent the job. It is as important as the version of the suite: the library makes the numbers
 const verText = v => /^\d/.test(v) ? `v${v}` : v, NO_LIB = 'The library tells its version since perftracker-lib 0.28.0. This job is from an older one.';
 const libText = v => v ? esc(verText(v)) : `<span class="mu"${hint(NO_LIB, 'perftracker-lib')}>not known</span>`;
-const LIVE = {volume: j => volumeInfo(j.volume), status: j => jobSt(j.status, B.page === 'job'), tests: j => num(j.tests_total), errors: j => j.tests_errors ? `<b class="c-w">${num(j.tests_errors)}</b>` : B.page === 'job' ? '0' : '<span class="mu">0</span>', log: j => logN(j.log_errors), now: j => nowPanel(j), failed: j => `<span class="${j.tests_errors ? 'c-w' : ''}">${plural(j.tests_errors, 'error')}</span>`, dbvol: j => { const v = dbVolume(j); return v ? esc(volumeText(v)) : '–'; }, srverr: j => isNum(j.log_errors) ? `<span class="${j.log_errors ? 'c-w' : ''}">${plural(j.log_errors, 'Server log error')}</span>` : `<span class="mu">Server log errors not known${isLive(j.status) ? ' yet' : ''}</span>`, duration: j => j.status.name === 'RUNNING' && j.begin && B.page === 'job' ? ticking(j.begin) : span(j.duration), end: j => time(j.end), fin: j => timeShort(j.end)};
+// A number of errors in the cards at the top of a job: a red badge if there are any
+const errorsOf = (n, text) => `<b${n ? ' class="jbad"' : ''}>${text}</b>`;
+const LIVE = {volume: j => volumeInfo(j.volume), status: j => jobSt(j.status, B.page === 'job'), tests: j => num(j.tests_total), errors: j => j.tests_errors ? `<b class="c-w">${num(j.tests_errors)}</b>` : B.page === 'job' ? '0' : '<span class="mu">0</span>', log: j => logN(j.log_errors), now: j => nowPanel(j), failed: j => errorsOf(j.tests_errors, plural(j.tests_errors, 'error')), dbvol: j => { const v = dbVolume(j); return v ? esc(volumeText(v)) : '–'; }, srverr: j => isNum(j.log_errors) ? errorsOf(j.log_errors, plural(j.log_errors, 'Server log error')) : `<span class="mu">Server log errors not known${isLive(j.status) ? ' yet' : ''}</span>`, duration: j => j.status.name === 'RUNNING' && j.begin && B.page === 'job' ? ticking(j.begin) : span(j.duration), end: j => time(j.end), fin: j => timeShort(j.end)};
 const logTh = (what, cls = '') => `<th class="num wr ${cls}" title="Lines with errors in the server log, from the begin to the end of ${what}">Server errors</th>`;
 // Two numbers in one cell: the errors of the tests, and the errors in the server log while they ran
 const ERR_TH = `<th class="num"><span class="hlp" title="Test errors / server errors.\nThe first number is the errors that the test has reported, a failed test is at least one.\nThe second is the lines with errors in the server log while the test ran, – when the job has no server log">Errors</span></th>`;
@@ -682,7 +684,7 @@ const live = (j, k, tag = 'span') => `<${tag} data-live="${j.id}.${k}">${LIVE[k]
 const pager = (page, pages, total, what) => `<div class="bar pager"><span class="mu">${total ? `Page ${page} of ${pages}, ${plural(total, what)}` : ''}</span>${pages > 1 ? `<button class="b" data-a="page" data-x="1" ${page <= 1 ? 'disabled' : ''}>First</button><button class="b" data-a="page" data-x="${page - 1}" ${page <= 1 ? 'disabled' : ''}>Previous</button><button class="b" data-a="page" data-x="${page + 1}" ${page >= pages ? 'disabled' : ''}>Next</button><button class="b" data-a="page" data-x="${pages}" ${page >= pages ? 'disabled' : ''}>Last</button>` : ''}</div>`;
 const sorted = (key, t, cls = '') => { const cur = S.sort.replace('-', '') === key, d = S.sort[0] === '-'; return `<th class="${cls}" ${cur ? `aria-sort="${d ? 'descending' : 'ascending'}"` : ''}>${btn('sort', key, `${t}${cur ? (d ? ' ↓' : ' ↑') : ''}`, '')}</th>`; };
 const wait = () => error ? `<div class="page"><div class="warn">${esc(error)} ${btn('again', '', 'Try again', 'lnk')}</div></div>` : '<div class="page mu">Loading…</div>';
-const SIDE = {j: ['--w', 360], l: ['--w', 300], a: ['--w', 430], t: ['--w', 420]};
+const SIDE = {j: ['--w', 450], l: ['--w', 300], a: ['--w', 430], t: ['--w', 420]};
 const width = k => +memory.get('w' + k, SIDE[k][1]) || SIDE[k][1];
 const handle = (k, t) => `<div class="hd" data-h="${k}" data-k="h${k}" role="separator" aria-orientation="vertical" aria-label="${t}" aria-valuenow="${width(k)}" tabindex="0" title="Drag to resize"></div>`;
 const aside = (k, html, more) => handle(k, 'Resize the sidebar') + `<aside class="side ${more ? 'two' : ''}" data-w="${k}" data-k="s${k}" style="--w:${width(k)}px" aria-label="Details">${html}</aside>`;
@@ -1136,7 +1138,7 @@ function limOf(r, u) { for (let q = r; q; q = ENV.find(p => (p.e.children || [])
 // The lines of a chart: of every node that has this metric, from the host to the containers. v is what the chart draws
 function envLines(c) {
   if (!USE) return [];
-  if (c === 'api') { const a = USE.api || {}; return [['Requests', a.req, 'k1'], ['Errors 5xx', a.err, 'bad']].filter(l => stat(l[1])).map(([name, v, cls]) => ({name, v, cls})); }
+  if (c === 'api') { const a = USE.api || {}; return [['Requests', a.req, 'k1', 'req'], ['Errors 5xx', a.err, 'bad', 'err']].filter(l => stat(l[1])).map(([name, v, cls, id]) => ({name, v, cls, id})); }
   const C = ECH[c];
   return ENV.map((r, n) => { const s = useOf(r), cls = `k${tint(n)}${r.kind === 'Host' ? ' hst' : ''}`, name = rowName(r); if (!s) return null;
     if (!C.pc) { const v = C.ser(s); return stat(v) ? {n, name, cls, v} : null; }
@@ -1151,14 +1153,14 @@ function envChart(c) {
   const n = Math.max(1, ((lines[0] || {}).v || log || [0, 0]).length - 1), ax = x => C.pc ? x : C.ax(x), end = USE ? USE.end - USE.begin : 0;
   const key = `<span>${C.sub}</span>`;
   const label = `${C.t}: ${lines.map(l => `${l.name} peak ${C.pc ? pc0(stat(l.v).max) : C.amt(stat(l.v).max)}`).join(', ') || 'no metrics'}${log ? `, ${plural(logN, 'error')} in the server log` : ''}`;
-  const body = lines.length || logN ? `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${log ? `<path class="tk" d="${log.map((x, i) => x ? `M${i} 100v-14` : '').join('')}"/>` : ''}${lines.map(l => `<path class="ln ${l.cls}" ${isSet(l.n) ? `data-n="${l.n}"` : ''} d="${linePath(l.v, top)}"/>`).join('')}</svg><i class="cur" hidden></i>`
+  const body = lines.length || logN ? `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${log ? `<path class="tk" data-n="log" d="${log.map((x, i) => x ? `M${i} 100v-14` : '').join('')}"/>` : ''}${lines.map(l => `<path class="ln ${l.cls}" data-n="${isSet(l.n) ? l.n : l.id}" d="${linePath(l.v, top)}"/>`).join('')}</svg><i class="cur" hidden></i>`
     : `<span class="no">${!USE ? 'Loading…' : c === 'api' ? 'No requests of a load tool in the metrics' : 'No load metrics'}</span>`;
   return `<div class="ec"><div class="et"><b>${C.t}</b>${key}</div><div class="eg"><div class="ya"><span>${ax(top)}${C.pc ? '%' : ''}</span><span>${ax(top / 2)}</span><span>0</span></div><div class="plot" data-ec="${c}" data-pts="${n + 1}" role="img" aria-label="${esc(label)}">${body}</div><div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div></div>`;
 }
 function envCharts(j) {
   const list = envChartList(j), seen = new Map(); list.forEach(c => envLines(c).forEach(l => { if (isSet(l.n)) seen.set(l.n, l); }));
   const legend = [...seen.values()].sort((a, b) => a.n - b.n).map(l => `<span class="${l.cls}" data-n="${l.n}"><i></i>${esc(l.name)}</span>`).join('');
-  const api = list.includes('api') ? `<span class="k1 sep" title="The requests of the tests to the API, per second"><i></i>Requests</span><span class="bad" title="The requests with an answer 5xx, per second"><i></i>Errors 5xx</span>${USE && USE.at ? '' : '<span class="tkk" title="The moments with errors in the server log"><i></i>Errors in the server log</span>'}` : '';
+  const api = list.includes('api') ? `<span class="k1 sep" data-n="req" title="The requests of the tests to the API, per second"><i></i>Requests</span><span class="bad" data-n="err" title="The requests with an answer 5xx, per second"><i></i>Errors 5xx</span>${USE && USE.at ? '' : '<span class="tkk" data-n="log" title="The moments with errors in the server log"><i></i>Errors in the server log</span>'}` : '';
   return `<div class="ecv">${legend || api ? `<div class="elg">${legend}${api}</div>` : ''}<div class="ecs" style="--c:${Math.min(4, list.length)}">${list.map(envChart).join('')}</div></div>`;
 }
 // The moment under the mouse: the value of every line of the chart
@@ -1172,11 +1174,27 @@ function envChartTip(c, i) {
 }
 const SW = {bars: ['Limits: what each node may use, and the used part of it', '<path d="M2 3.5h12v3.5H2zM2 9h7v3.5H2z"/>'], charts: ['Charts: the load of all nodes over the time of the job', '<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2 12l3.5-5 3 3L14 3.5"/>']};
 const envSwitch = mode => `<span class="esw" role="group" aria-label="View of the environment">${Object.entries(SW).map(([m, [t, d]]) => `<button data-a="ev" data-x="${m}" aria-pressed="${mode === m}" aria-label="${t.split(':')[0]}" title="${t}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">${d}</svg></button>`).join('')}</span>`;
+// A closed card has the limits of all nodes in one row at its bottom. The table of an open card has them already
+const envLimits = () => `<div class="elm">${ENV.map((r, n) => { const e = r.e, text = limitsOf({cpus: +e.cpus || null, memory_gb: e.ram_mb ? +(e.ram_mb / 1024).toFixed(1) : null, disk_iops: e.disk_iops, disk_mbps: e.disk_mbps}), about = [e.display_name || e.name, ...Object.entries(object(e.software)).map(q => q.join(' ').trim())].filter(Boolean).join('\n'); return `<div class="k${tint(n)}" data-n="${n}" title="${esc(about)}"><b><i></i>${esc(rowName(r))}</b><span>${text}</span></div>`; }).join('')}</div>`;
+// Opens or closes the card of the job smoothly: its height changes, the legend and the charts move to their new places, the table and
+// the row of the limits replace each other. Meanwhile the card has the layout of an open one, so that nothing jumps
+function slideEnv(change) {
+  const card = () => app.querySelector('.vsenv > .envc'), parts = e => [...e.querySelectorAll('.elg, .ecs, .bars')];
+  const shot = e => { (e._slide || []).forEach(a => a.cancel()); e.classList.remove('slide'); return {h: e.getBoundingClientRect().height, y: parts(e).map(q => q.getBoundingClientRect().top - e.getBoundingClientRect().top)}; };
+  let e = card(); const from = e && shot(e); change(); e = card();
+  if (!from || !e || !e.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = shot(e), opens = e.classList.contains('open'), closed = opens ? from : to, open = opens ? to : from, o = {duration: 280, easing: 'cubic-bezier(.3, 0, .15, 1)', fill: 'both'};
+  if (closed.y.length !== open.y.length) return; const way = (a, b) => opens ? [a, b] : [b, a];
+  e.classList.add('slide');
+  const all1 = [e.animate(way({height: `${closed.h}px`}, {height: `${open.h}px`}), o), e.querySelector(':scope > .more').animate(way({opacity: 0}, {opacity: 1}), o),
+    ...parts(e).map((q, i) => q.animate(way({transform: `translateY(${closed.y[i] - open.y[i]}px)`}, {transform: 'none'}), o)), ...[...e.querySelectorAll(':scope > .elm')].map(q => q.animate(way({opacity: 1}, {opacity: 0}), {...o, duration: opens ? 140 : 280}))];
+  e._slide = all1; Promise.all(all1.map(a => a.finished)).then(() => { if (e._slide === all1) shot(e); }, () => {});
+}
 // o: the same card for the tests of the opened row, see loadCard()
 function envCard(j, rows, o) {
   const c = o || {title: 'Environment', act: 'env', open: S.env, id: 'envm', about: 'Where the tests ran: the hosts, the virtual machines on them and the containers in them, with their CPU, memory and disk limits and their load during the job', pick: ''};
   ENV = rows; if (!rows.length) return ''; const mode = envMode(), bars = mode === 'charts' ? envCharts(j) : envBars(), open = c.open || !bars, none = USE && !Object.keys(USE.nodes).length && !USE.vm.cpu && !USE.host.cpu && !USE.host.ram;
-  return `<div class="pn envc${open ? ' open' : ''}" data-k="${c.act}" ${bars ? `data-r="${c.act}" data-x=""` : ''}><div class="bar"><h3>${bars ? `<button class="tg" data-a="${c.act}" data-x="" data-k="${c.act}b" aria-expanded="${open}" aria-controls="${c.id}" title="${esc(c.about)}">${c.title}</button>` : c.title}</h3>${none ? `<span class="mu sm" title="${esc(USE.message || 'The test suite did not send the metrics of this run')}">limits only, no load metrics</span>` : ''}<span class="sp bar links">${c.pick}${o ? '' : envGfLink(j, '', 'gfl')}${envSwitch(mode)}</span></div>${bars}<div class="more" id="${c.id}"><div>${envTable()}</div></div></div>`;
+  return `<div class="pn envc${open ? ' open' : ''}" data-k="${c.act}" ${bars ? `data-r="${c.act}" data-x=""` : ''}><div class="bar"><h3>${bars ? `<button class="tg" data-a="${c.act}" data-x="" data-k="${c.act}b" aria-expanded="${open}" aria-controls="${c.id}" title="${esc(c.about)}">${c.title}</button>` : c.title}</h3>${none ? `<span class="mu sm" title="${esc(USE.message || 'The test suite did not send the metrics of this run')}">limits only, no load metrics</span>` : ''}<span class="sp bar links">${c.pick}${o ? '' : envGfLink(j, '', 'gfl')}${envSwitch(mode)}</span></div>${bars}${o || !bars ? '' : envLimits()}<div class="more" id="${c.id}"><div>${envTable()}</div></div></div>`;
 }
 // What is under the mouse: a container in the bars, or a resource of a node in the table
 const when = i => USE.at ? `at ${esc(USE.at[i] || '')}` : `${span(Math.round(i * USE.step))} after the start`;
@@ -1244,16 +1262,25 @@ function profNote() {
   const parts = PROFS.map(([k, t]) => { const s = P[k], n = s.rows.length + s.more; return s.known.filter(Boolean).length > 1 && n ? `${t.toLowerCase()} ${num(n)}` : ''; }).filter(Boolean);
   return parts.length ? `<span class="v n"${hint('The jobs did not run the same way, and it can be the reason of other results.\nOpen the jobs to see what differs.', 'Differences')}>! Differs: ${parts.join(', ')}</span>` : '';
 }
-// The deployment and the configurations of a job, under its environment
+/* ---- The sections of the job details. The browser remembers the closed ones ---- */
+const shut = new Set(memory.get('jshut', '').split(',').filter(Boolean));
+// note: what the reader sees also when the section is closed
+function infoSec(id, title, html, note = '') {
+  if (!html) return ''; const open = !shut.has(id);
+  return `<section class="jsec${open ? ' open' : ''}" data-k="js${id}"><div class="bar" data-r="jsec" data-x="${id}"><button class="tg" data-a="jsec" data-x="${id}" data-k="jsb${id}" aria-expanded="${open}">${title}</button>${note ? `<span class="mu sm">${note}</span>` : ''}</div><div class="more"><div><div class="jsb">${html}</div></div></div></section>`;
+}
+// The deployment and the configurations of a job: a block for each component, with its settings
 const CONFS = {};
-function depCard(j) {
+function depInfo(j) {
   const d = depOf(j), cs = j.configs || []; if (!d && !cs.length) return '';
   const nodes = new Map(), walk = e => { nodes.set(e.uuid, e); (e.children || []).forEach(walk); }; (j.env_node || []).forEach(walk);
-  const node = u => { const e = nodes.get(u); return e ? esc(e.display_name || e.name) : '<span class="mu">a node that the job does not have</span>'; }, open = S.dep, set = sumOf(cs.map(c => c.changed));
-  const short = [d ? `<b>${esc(d.name)}</b>` : '', compsOf(d).map(c => `${esc(c.role)}${c.instances > 1 ? ` ×${num(c.instances)}` : ''}`).join(', '), cs.length ? `${plural(cs.length, 'configuration')} with ${plural(sumOf(cs.map(c => c.total)), 'setting')}${set ? `, ${num(set)} not default` : ''}` : 'no configurations'].filter(Boolean).join('<span class="mu"> · </span>');
-  const comps = compsOf(d).length ? `<div class="tw"><table class="pft"><thead><tr><th>Component</th><th>Software</th><th>Mode</th><th class="num">Instances</th><th>Runs on</th><th>Uses</th></tr></thead><tbody>${compsOf(d).map(c => `<tr class="f"><th scope="row">${esc(c.role)}${c.about ? `<div class="mu sm">${esc(c.about)}</div>` : ''}</th><td>${esc([c.name, c.version].filter(Boolean).join(' '))}${c.managed ? '<div class="mu sm">run by somebody else</div>' : ''}</td><td>${esc(MODES[c.mode] || c.mode)}</td><td class="num">${num(c.instances)}</td><td>${c.nodes.map(node).join(', ')}</td><td>${c.uses.map(esc).join(', ')}</td></tr>`).join('')}</tbody></table></div>` : '';
-  const confs = cs.length ? `<div class="tw"><table class="pft"><thead><tr><th>Component</th><th>Configuration</th><th>Read from</th><th class="num">Settings</th><th class="num"${hint('The settings that somebody has set. The others are the defaults of the software.\nNot known: the suite could not tell which settings are defaults.')}>Not default</th><th></th></tr></thead><tbody>${cs.map(c => `<tr class="f"><th scope="row">${esc(c.component)}</th><td>${esc(c.name)}${c.node && nodes.has(c.node) ? `<div class="mu sm">on ${node(c.node)}</div>` : ''}</td><td>${esc(c.source)}</td><td class="num">${num(c.total)}</td><td class="num">${c.knows_defaults ? num(c.changed) : '<span class="mu">not known</span>'}</td><td class="nw">${btn('cfg', c.id, 'Settings', 'b sml')}${c.file ? ` <a href="${artUrl({uuid: c.file})}" download>File</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mu">The suite has not sent the configurations of the components.</p>';
-  return `<div class="pn envc depc${open ? ' open' : ''}" data-k="dep" data-r="dep" data-x=""><div class="bar"><h3><button class="tg" data-a="dep" data-x="" data-k="depb" aria-expanded="${open}" aria-controls="depm"${hint('How the tested product is laid out, and the settings of its parts. A change of them can change the results, so a comparison shows what differs.', 'Deployment and configuration')}>Deployment and configuration</button></h3><span class="pfsum">${short}</span></div>${open ? `<div id="depm" class="depm">${d && d.about ? `<p class="mu">${esc(d.about)}</p>` : ''}${d ? '' : '<p class="mu">The suite has not described the deployment.</p>'}${comps}${confs}</div>` : ''}</div>`;
+  const node = u => { const e = nodes.get(u); return e ? esc(e.display_name || e.name) : '<span class="mu">a node that the job does not have</span>'; };
+  const conf = c => `<div class="cnf"><div>${esc(c.name)}<div class="mu sm">${[plural(c.total, 'setting'), c.knows_defaults ? `${num(c.changed)} not default` : `<span${hint('The suite could not tell which settings are the defaults of the software.')}>defaults not known</span>`, c.source ? `from ${esc(c.source)}` : '', c.node && nodes.has(c.node) ? `on ${node(c.node)}` : ''].filter(Boolean).join(', ')}</div></div><span class="bar">${c.file ? `<a href="${artUrl({uuid: c.file})}" download>File</a>` : ''}${btn('cfg', c.id, 'Settings', 'b sml')}</span></div>`;
+  const block = (role, c) => { const own = cs.filter(q => q.component === role).map(conf).join('');
+    const F = c ? [['Software', esc([c.name, c.version].filter(Boolean).join(' ')) + (c.managed ? '<div class="mu sm">run by somebody else</div>' : '')], ['Mode', esc(MODES[c.mode] || c.mode)], ['Instances', num(c.instances)], ['Runs on', c.nodes.map(node).join(', ')], ['Uses', c.uses.map(esc).join(', ')], ['About', esc(c.about || '')]] : [];
+    return `<div class="cmp"><b>${esc(role)}</b><table class="kv">${[...F, ['Configuration', own]].filter(q => q[1]).map(([t, v]) => `<tr><td>${t}</td><td>${v}</td></tr>`).join('')}</table></div>`; };
+  const roles = compsOf(d).map(c => c.role), others = [...new Set(cs.map(c => c.component))].filter(c => !roles.includes(c));
+  return `${d ? d.about ? `<p class="mu">${esc(d.about)}</p>` : '' : '<p class="mu">The suite has not described the deployment.</p>'}${compsOf(d).map(c => block(c.role, c)).join('')}${others.map(c => block(c)).join('')}${cs.length ? '' : '<p class="mu">The suite has not sent the configurations of the components.</p>'}`;
 }
 // All settings of a configuration, in a window
 function cfgDlg(d) {
@@ -1282,7 +1309,7 @@ function jobCards(j, rows, log) {
   const leaves = rows.filter(r => r.kind === 'Docker'), sum = (k, unit) => leaves.length && leaves.every(r => +r.e[k] > 0) ? unit(sumOf(leaves.map(r => +r.e[k]))) : `unlim ${{cpus: 'CPU', ram_mb: 'RAM'}[k]}`, none = leaves.every(r => !(+r.e.cpus > 0) && !(+r.e.ram_mb > 0));
   const limits = !leaves.length ? '' : none ? 'no limits' : `${sum('cpus', x => `${num(x)} CPU`)}, ${sum('ram_mb', gb)}`;
   const api1 = k => { const a = USE && USE.api && USE.api[k]; return a && a.some(v => v !== null) ? Math.round(sumOf(a.map(v => v || 0)) * USE.step) : null; }, req = api1('req'), err5 = api1('err');
-  const count = (n, what, tip1, bad1) => `<span${hint(tip1, what)}>${n === null ? `<span class="mu">– ${what}</span>` : `<span class="${bad1 && n ? 'c-w' : ''}">${num(n)} ${what}</span>`}</span>`;
+  const count = (n, what, tip1, bad1) => `<span${hint(tip1, what)}>${n === null ? `<span class="mu">– ${what}</span>` : bad1 ? errorsOf(n, `${num(n)} ${what}`) : `<b>${num(n)}</b> ${what}`}</span>`;
   const hostTip = host ? [host.version, host.cpus_topology, ...rows.filter(r => r.kind === 'VM').map(r => `VM ${rowName(r)}: ${limitsOf({cpus: r.e.cpus, memory_gb: r.e.ram_mb ? Math.round(r.e.ram_mb / 1024) : null})}`), ...top1.slice(1).map(r => `Also ${rowName(r)}`), host.hw_node ? 'A click opens the host.' : ''].filter(Boolean).join('\n') : '';
   const errTip = isNum(j.log_errors) ? 'The lines with errors in the server log during the job. A click opens the log.' : isLive(st) && !log ? 'The suite has not uploaded the server log yet. Some suites upload it only when the run ends.' : 'The job has no server log, or the log is too large.';
   return cards([
@@ -1295,12 +1322,12 @@ function jobCards(j, rows, log) {
       prof ? `${go(suite('#at=profiles'), cap(prof.name), `${profTip(j, rows)}\n${knownTip('infra profiles', info.profiles || [], knownProfile, prof.name)}`, 'Infra limits')} infra limits${limits ? ` - ${limits}` : ''}` : limits ? `<span class="mu">No infra profile</span> - ${limits}` : '<span class="mu">No infra profile</span>',
       dep ? `${go(suite('#at=deployments'), cap(dep.name), `${depTip(j)}\n${knownTip('deployments', info.deployments || [], knownDeployment, dep.name)}`, 'Deployment')} deployment${leaves.length ? ` - ${plural(leaves.length, 'docker container')}` : ''}` : `<span class="mu">Deployment not described</span>${leaves.length ? ` - ${plural(leaves.length, 'docker container')}` : ''}`]],
     ['Tests metrics', [
-      `<span${hint(`${num(j.tests_completed)} completed, ${num(j.tests_errors)} with errors`, 'Tests')}>${live(j, 'tests')} tests, ${live(j, 'failed')}</span>`,
+      `<span${hint(`${num(j.tests_completed)} completed, ${num(j.tests_errors)} with errors`, 'Tests')}><b>${live(j, 'tests')} tests</b>, ${live(j, 'failed')}</span>`,
       count(err5, '5xx API errors', err5 === null ? 'Not known: the job has no metrics of its load tool.' : 'The answers of the product with a status 5xx, as the load tool has counted them.', true),
       log ? `<button class="lnk jcl" data-a="log" data-x="${esc(log.uuid)}"${hint(errTip, 'Server log')}>${live(j, 'srverr')}</button>` : `<span${hint(errTip, 'Server log')}>${live(j, 'srverr')}</span>`]],
     ['Execution', [
-      `<span${hint(`From ${time(j.begin)} to ${time(j.end)}`, 'Duration')}>${live(j, 'duration')}, ${isLive(st) ? 'last results' : 'finished'} at ${live(j, 'end')}</span>`,
-      `<span${hint(j.volume ? `${j.volume.values.map(v => `${v.name}: ${volumeText(v)}`).join('\n')}\nMeasured ${time(j.volume.at)}` : 'The suite has not measured how much data the product had.', 'Data volume')}>${dbVolume(j) ? '' : '<span class="mu">'}${live(j, 'dbvol')} DB volume${dbVolume(j) ? '' : '</span>'}</span>`,
+      `<span${hint(`From ${time(j.begin)} to ${time(j.end)}`, 'Duration')}><b>${live(j, 'duration')}</b>, ${isLive(st) ? 'last results' : 'finished'} at ${live(j, 'end')}</span>`,
+      `<span${hint(j.volume ? `${j.volume.values.map(v => `${v.name}: ${volumeText(v)}`).join('\n')}\nMeasured ${time(j.volume.at)}` : 'The suite has not measured how much data the product had.', 'Data volume')}>${dbVolume(j) ? `<b>${live(j, 'dbvol')}</b> DB volume` : `<span class="mu">${live(j, 'dbvol')} DB volume</span>`}</span>`,
       count(req, 'API requests total', req === null ? 'Not known: the job has no metrics of its load tool.' : 'All requests of the tests to the API of the product, as the load tool has counted them.')]]]);
 }
 // How many tests have which answer to each check. A number shows its tests in the summary
@@ -1308,12 +1335,14 @@ const COUNTED = [['w', 'Fails', 'The tests that are not as expected. For the loa
   ['u', 'Unsure', 'It is too close to say, the suite does not say what is fine, or it was not measured'], ['e', 'No answer', 'The tests can\'t answer it, for example they run with one number of workers']];
 function checksCard() {
   if (!D.G.length) return ''; const s = sumOfJob(), all1 = s.rows || [], n = all1.length;
-  const cell = (i, [k, name]) => { const c = all1.filter(r => kindOfAnswer(r.answers[i]) === k).length; return `<td class="num">${c ? `<button class="lnk c-${k}" data-a="vof" data-x="${i}.${k}" aria-label="${esc(`${CHECKS[i][0]}, ${name}: ${num(c)} of ${plural(n, 'test')}. Show them`)}">${num(c)}</button><small>${share(c / n)}</small>` : '<span class="mu">0</span>'}</td>`; };
+  const cell = (i, [k, name]) => { const c = all1.filter(r => kindOfAnswer(r.answers[i]) === k).length; return `<td class="num">${c ? `<button class="lnk vn a-${{w: 'd', u: 'u', e: 'e'}[k]}" data-a="vof" data-x="${i}.${k}" aria-label="${esc(`${CHECKS[i][0]}, ${name}: ${num(c)} of ${plural(n, 'test')}. Show them`)}">${num(c)}</button><small>${share(c / n)}</small>` : '<span class="mu">0</span>'}</td>`; };
   return `<section class="pn vsum" data-k="vsum"><h3${hint('How many tests of this job have which answer. The other tests are OK. Click a number to see its tests', 'Verdicts by check')}>Verdicts by check${n ? ` <span class="mu">${plural(n, 'test')}</span>` : ''}</h3>${s.wait ? '<p class="mu">Loading…</p>' : s.error ? `<p class="c-w">Not loaded: ${esc(s.error)}</p>` : n ? `<table><thead><tr><th class="num">#</th><th>Expectation</th>${COUNTED.map(([, t, about]) => `<th class="num"${hint(about, t)}>${t}</th>`).join('')}</tr></thead><tbody>${CHECKS.map((c, i) => `<tr><td class="num mu">${i + 1}</td><th scope="row"${hint(c[2], c[0])}>${c[0]}</th>${COUNTED.map(q => cell(i, q)).join('')}</tr>`).join('')}</tbody></table>` : '<p class="mu">No results yet</p>'}</section>`;
 }
 function jobPage() {
   if (!D || !META) return wait();
-  fromLink(); const j = META, all1 = jobAll(), n = v => all1.filter(x => x.v === v).length, b = D.base >= 0;
+  fromLink();
+  if (S.dep) { S.dep = false; S.jd = true; S.open = false; shut.delete('dep'); }   // a link to the deployment
+  const j = META, all1 = jobAll(), n = v => all1.filter(x => x.v === v).length, b = D.base >= 0;
   const env = withHosts(j.env_node), links = [...Object.entries(object(j.links)).filter(l => isUrl(l[1])), ...dashLinks(j.dashboards)], arts = (j.artifacts || []).filter(a => a.kind !== 'source');
   const log = arts.find(isLog), rows = envRows(env), errs = j.tests_errors || j.log_errors, st = j.status;
   // All that can be done with the job is in one menu
@@ -1324,17 +1353,17 @@ function jobPage() {
     links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${esc(t)} ↗</a>`).join(''),
     mi('jedit', '', 'Edit') + (B.deleted ? '' : (isLive(st) && !st.stop_by ? st.pause_by ? mi('resume', B.id, 'Resume') : st.name === 'STALE' ? '' : mi('pause', B.id, 'Pause') : '') + (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
   const params = env.filter(x => x.params).map(x => `${env.length > 1 ? `<div class="mu sm">${esc(x.display_name || x.name)}</div>` : ''}${paramLines(x.params)}`).join('');
-  const probs = P.filter(p => p.tests.some(t => t.job === j.id)), sec1 = (t, h) => h ? `<div><span class="t">${t}</span>${h}</div>` : '';
+  const probs = P.filter(p => p.tests.some(t => t.job === j.id)), dep = depOf(j);
   if (S.open) S.jt = false; if (S.open || S.jt || !(j.status.name === 'RUNNING' && j.status.current_test)) S.cur = false;
-  const info = sec1('Data volume', j.volume ? live(j, 'volume', 'div') : '') + sec1('Parameters', params) + sec1('Links and files', links.map(([t, u]) => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></div>`).join('') + arts.map(a => { const l = logOf(a); return `<div>${isLog(a) ? btn('log', a.uuid, `${esc(a.filename)}${l && l.ls ? `, ${l.run ? `<b class="c-w">${plural(l.run, 'error')}</b> during the job` : 'no errors during the job'}` : ''}`, 'lnk') : `<a href="${artUrl(a)}">${esc(a.filename)}</a>`}</div>`; }).join('') + (isLive(j.status) && !log ? '<div class="mu">The server log is not uploaded yet. Some suites upload it only when the run ends</div>' : ''))
-    + sec1('Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + sec1('In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + sec1('Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envList(rows) : '') + sec1('Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
+  const info = infoSec('vol', 'Data volume', j.volume ? live(j, 'volume', 'div') : '') + infoSec('par', 'Parameters', params) + infoSec('links', 'Links and files', links.map(([t, u]) => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></div>`).join('') + arts.map(a => { const l = logOf(a); return `<div>${isLog(a) ? btn('log', a.uuid, `${esc(a.filename)}${l && l.ls ? `, ${l.run ? `<b class="c-w">${plural(l.run, 'error')}</b> during the job` : 'no errors during the job'}` : ''}`, 'lnk') : `<a href="${artUrl(a)}">${esc(a.filename)}</a>`}</div>`; }).join('') + (isLive(j.status) && !log ? '<div class="mu">The server log is not uploaded yet. Some suites upload it only when the run ends</div>' : ''))
+    + infoSec('cmd', 'Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + infoSec('cmps', 'In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + infoSec('dep', 'Deployment and configuration', depInfo(j), dep ? esc(dep.name) : '') + infoSec('env', 'Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envList(rows) : '') + infoSec('probs', 'Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
   // The errors have filters if the job has any. The verdicts are only in a comparison with a baseline, and the log has none
   const T = D.G.length || TAB() === 'out' ? TAB() : 'sum', isOut1 = T === 'out', isLog1 = T === 'log', isSum = T === 'sum', l = isLog1 ? testLog() || [] : all1; if (isLog1 && !['all', 'p', 'x', 'srv'].includes(S.jf)) S.jf = 'all'; const outs = isLog1 ? outIds() : null;
   const F = [['all', 'All', l.length], ['p', 'To check', l.filter(x => outs ? outs.has(x.id) : x.p > 0).length, isLog1 ? 'The tests with a result out of the expected zone of their chart' : 'The charts with points out of the expected zone. The suite says how each chart should grow'], ...(!isLog1 && (evAny() || S.jf === 'ex') ? [['ex', 'Load out of bounds', l.filter(x => x.xp > 0).length, 'The charts where the load of a test is not what the suite expects, or where a third of the results can\'t be trusted']] : []), ...(errs || ['x', 'srv'].includes(S.jf) ? [['x', 'Test errors', l.filter(isLog1 ? failedTest : x => x.e).length, 'The tests with errors'], ['srv', 'Server errors', l.filter(x => (isLog1 ? x.log_errors : x.l) > 0).length, 'The tests with errors in the server log while they ran']] : []), ...(isLog1 ? [] : [...'wngs'].map(v => [v, VN[v][0], n(v)]).filter(f => f[2] || f[0] === S.jf))];
   const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}${T === 'charts' ? lineBar() : ''}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}${isLog1 ? '' : cfgMenu()}</span></div>`;
   const main = `<div class="page" data-k="m"><div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/job/">Jobs</a> / #${j.id}</div>${B.deleted ? `<div class="warn bar"><b>This job is deleted.</b> <span>The lists and the search do not show it</span>${btn('restore', '', 'Restore', 'b sml')}</div>` : ''}
    <div class="hdr jh"><h1>${esc(j.title)}</h1>${live(j, 'status')}<div class="bar acts">${base ? `<span class="mu">Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}` : ''}${menu}</div></div>
-   ${jobCards(j, rows, log)}<div class="vsenv">${checksCard()}${envCard(j, rows)}</div>${depCard(j)}${b && D.prof ? `<div class="pn pd pfb"><div class="mu sm">What differs from the baseline</div>${profDiff()}</div>` : ''}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Summary', '', isSum)}${btn('tab', 'charts', 'Charts', '', T === 'charts')}${btn('tab', 'data', 'Data view', '', T === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? isSum ? sumTable() : `${flt}${isLog1 ? logTable() : T === 'data' ? dataView(jobRows(all1)) : summary(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
+   ${jobCards(j, rows, log)}<div class="vsenv">${checksCard()}${envCard(j, rows)}</div>${b && D.prof ? `<div class="pn pd pfb"><div class="mu sm">What differs from the baseline</div>${profDiff()}</div>` : ''}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Summary', '', isSum)}${btn('tab', 'charts', 'Charts', '', T === 'charts')}${btn('tab', 'data', 'Data view', '', T === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? isSum ? sumTable() : `${flt}${isLog1 ? logTable() : T === 'data' ? dataView(jobRows(all1)) : summary(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
   // Charts on the left, the table in the middle, the test on the right
   const det = S.jd && !(S.open && D.G.length) ? aside('j', `<div class="ph"><h2>Job details</h2><span class="sp">${xBtn('jd')}</span></div><div class="jinfo">${info}</div>`) : '';
   return `<div class="shr">${main}${det}${S.open && D.G.length ? aside('a', groupPanel(), S.d) : ''}${(S.open && S.d || S.jt) && D.G.length ? aside('t', testPanel(), true) : ''}${S.cur ? aside('t', currentPanel(), true) : ''}</div>`;
@@ -2315,8 +2344,8 @@ const ACT = {
   ccopy: () => copy(S.dlg.src.files[S.dlg.file].text),
   log: x => { const a = artOf(x); S.dlg = {type: 'log', uuid: x, f: 'all', q: '', raw: false}; render(); readLog(a); },
   lf: x => { S.dlg.f = x; render(); }, lraw: x => { S.dlg.raw = !!x; render(); },
-  dep: () => { S.dep = !S.dep; render(); }, pf: x => { S.pf = S.pf === x ? '' : x; render(); }, cfg: x => { S.dlg = {type: 'cfg', id: +x, f: 'all', q: ''}; render(); },
-  env: () => { S.env = !S.env; render(); }, renv: () => { S.renv = !S.renv; render(); }, sat: x => { S.sat = +x; render(); },
+  jsec: x => { if (!shut.delete(x)) shut.add(x); memory.set('jshut', [...shut].join()); render(); }, pf: x => { S.pf = S.pf === x ? '' : x; render(); }, cfg: x => { S.dlg = {type: 'cfg', id: +x, f: 'all', q: ''}; render(); },
+  env: () => slideEnv(() => { S.env = !S.env; render(); }), renv: () => { S.renv = !S.renv; render(); }, sat: x => { S.sat = +x; render(); },
   ev: x => { S.ev = x === 'charts' ? 'charts' : 'bars'; memory.set('envview', S.ev); tp.hidden = true; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
   jedit: () => { const j = META, l = Object.entries(object(j.links)).map(([a, u]) => [a, String(u)]); S.dlg = {type: 'job', title: j.title, product_name: j.product_name || '', product_ver: j.product_ver || '', suite_ver: j.suite_ver || '', rows: l.length ? l : [['', '']], was: JSON.stringify(l)}; render(); },
@@ -2465,7 +2494,7 @@ document.addEventListener('focusout', ev => { if (ev.target.classList && (ev.tar
 const tp = document.body.appendChild(Object.assign(document.createElement('div'), {id: 'tp', hidden: true})); tp.setAttribute('role', 'tooltip');
 function envPoint(ev) {
   const at = ev.target.closest ? ev.target : null, card = at && at.closest('.envc'), t = card && at.closest('[data-u]'), h = card && at.closest('[data-n]');
-  app.querySelectorAll('.envc .hi').forEach(e => e.classList.remove('hi')); if (h) card.querySelectorAll(`.sg[data-n="${h.dataset.n}"], tr[data-n="${h.dataset.n}"], .ln[data-n="${h.dataset.n}"]`).forEach(e => e.classList.add('hi'));
+  app.querySelectorAll('.envc .hi').forEach(e => e.classList.remove('hi')); if (h) card.querySelectorAll(`.sg[data-n="${h.dataset.n}"], tr[data-n="${h.dataset.n}"], .ecv [data-n="${h.dataset.n}"]`).forEach(e => e.classList.add('hi'));
   if (card && at.closest('.plot')) return envChartPoint(ev);
   app.querySelectorAll('.plot .cur').forEach(e => { e.hidden = true; }); app.querySelectorAll('.srd .xh').forEach(e => { e.style.opacity = 0; });
   if (!t || !ENV.length) { tp.hidden = true; return; }
