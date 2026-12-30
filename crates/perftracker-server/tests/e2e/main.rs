@@ -24,6 +24,7 @@ mod regressions;
 mod results;
 mod run_locks;
 mod runner;
+mod single_user;
 mod status;
 mod suites;
 mod tenants;

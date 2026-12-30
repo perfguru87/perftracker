@@ -110,8 +110,13 @@ fn the_noise_needs_the_same_environment_and_product() {
     eq!(s.verdict(job)["noise"]["jobs"], []);
     let same = s.run("2", FLAT, json!({}));
     eq!(s.verdict(job)["noise"]["jobs"], [same]);
-    // Each profile and each host is a suite of its own
-    eq!(s.t.json("/suite/")["total"], 4);
+    // A suite is one row with all its profiles and hosts
+    let all = s.t.json("/suite/");
+    eq!(all["total"], 2);
+    eq!(pick(&all["suites"][0], "name environments jobs hosts"), ["orders", 3, 6, ["lab-1", "lab-2"]]);
+    eq!(s.t.json("/suite/?search=another")["total"], 1);
+    // All words are about the same environment
+    eq!(s.t.json("/suite/?search=lab-2%20large")["total"], 0);
     eq!(s.t.json("/suite/?search=lab-2")["total"], 1);
     eq!(s.t.json("/suite/?search=orders%20large")["total"], 1);
 }
@@ -241,7 +246,65 @@ fn the_page_of_a_suite() {
     }
 }
 
-/// Another deployment is another suite. The runs from before the suite described its deployment stay with it
+/// The suite tells what it is with each job. The page of it takes the newest answer
+#[test]
+fn what_a_suite_is_and_can_run_with() {
+    let s = S::new();
+    let old = s.run("1", FLAT, json!({"env_profile": {"name": "tiny", "about": "It is gone"}}));
+    let d = s.t.json(&format!("/suite/{old}"))["suite"].clone();
+    eq!(pick(&d, "description lib_ver described_by options"), ["", "", null, []]);
+    eq!(pick(only(&d["profiles"]), "name told jobs last_job"), ["tiny", false, 1, old]);
+    let info = json!({
+        "description": "Tests of the orders", "source_url": "https://git.example.com/orders",
+        "options": [{"flags": "--batch", "value": "N", "default": "100", "help": "Rows"}],
+        "profiles": [{"name": "small", "default": true, "containers": [{"name": "server", "cpus": 2}]}, {"name": "large"}],
+        "deployments": [{"name": "single-node", "components": [{"role": "server", "name": "Shop"}]}],
+    });
+    let more = json!({"suite_ver": "3", "lib_ver": "0.28.0", "suite_info": info, "env_profile": {"name": "small"}, "deployment": {"name": "single-node"}});
+    let new = s.run("2", SLOW, more);
+    let job = s.t.json(&format!("/job/{new}"));
+    eq!(pick(&job, "lib_ver suite_ver"), ["0.28.0", "3"]);
+    eq!(job["suite_info"]["profiles"][0]["containers"][0]["name"], "server");
+    let page = s.t.json(&format!("/suite/{new}"));
+    let d = &page["suite"];
+    eq!(
+        pick(d, "description source_url suite_ver lib_ver described_by code_job"),
+        ["Tests of the orders", "https://git.example.com/orders", "3", "0.28.0", new, null]
+    );
+    eq!(d["options"][0]["flags"], "--batch");
+    let rows: Vec<_> = d["profiles"].as_array().unwrap().iter().map(|p| pick(p, "name jobs last_job")).collect();
+    eq!(rows, [["small", json!(1), json!(new)], ["large", json!(0), json!(null)], ["tiny", json!(1), json!(old)]]);
+    eq!(pick(only(&d["deployments"]), "name jobs"), ["single-node", 2]);
+    eq!((page["jobs"].clone(), each(&page["last_jobs"], "id")), [2, [new, old]]);
+    // The tests, with the expectations of the suite and of PerfTracker
+    let test = only(&page["tests"]);
+    eq!(pick(test, "group title charts"), ["Orders", "Read", 1]);
+    eq!(each(&test["jobs"], "id"), [new, old]);
+    let facts = test["facts"].as_array().unwrap();
+    assert!(facts.iter().any(|f| f["own"] == true) && facts.iter().any(|f| f["own"] == false), "{facts:?}");
+    let row = s.t.json("/suite/")["suites"][0].clone();
+    eq!(pick(&row, "id description suite_ver lib_ver jobs environments"), [new, "Tests of the orders", "3", "0.28.0", 2, 2]);
+}
+
+#[test]
+fn the_version_of_the_library_differs() {
+    let s = S::new();
+    let a = s.run("1", FLAT, json!({"lib_ver": "0.28.0"}));
+    let b = s.run("2", FLAT, json!({"lib_ver": "0.29.0"}));
+    let c = s.run("3", FLAT, json!({}));
+    let of = |jobs: &[i64]| {
+        let ids: Vec<String> = jobs.iter().map(i64::to_string).collect();
+        let found = s.t.json(&format!("/results/?jobs={}", ids.join(",")));
+        let rows = found["profiles"]["environment"]["rows"].as_array().unwrap().iter().filter(|r| r["what"] == "perftracker-lib").cloned();
+        (each(&found["jobs"], "lib_ver"), rows.collect::<Vec<_>>())
+    };
+    let (versions, rows) = of(&[a, b, c]);
+    eq!(versions, ["0.28.0", "0.29.0", ""]);
+    eq!(pick(&rows[0], "field values"), ["Version", ["0.28.0", "0.29.0", null]]);
+    eq!(of(&[a, c]).1, []);
+}
+
+/// Another deployment is another environment of a suite. The runs from before the suite described its deployment stay with it
 #[test]
 fn a_deployment_is_a_part_of_a_suite() {
     let s = S::new();

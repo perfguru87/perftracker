@@ -576,6 +576,8 @@ pub mod job {
         pub uuid: crate::dbtypes::Uuid,
         pub suite_name: String,
         pub suite_ver: String,
+        pub lib_ver: String,
+        pub suite_info: Option<Json>,
         pub author: Option<String>,
         pub product_name: Option<String>,
         pub product_ver: Option<String>,

@@ -1,0 +1,357 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.suite.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Suite",
+  "description": "What a suite is, and everything that it can run with. A job has the one of its suite at the time of the run",
+  "type": "object",
+  "properties": {
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What the suite tests, in words",
+      "maxLength": 4096,
+      "default": ""
+    },
+    "source_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The page with the source code of the suite",
+      "maxLength": 1024,
+      "pattern": "^(https?://\\S+)?$",
+      "default": ""
+    },
+    "options": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "description": "An option of the command line of a suite",
+        "type": "object",
+        "properties": {
+          "flags": {
+            "description": "'-n, --number'",
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "\\S"
+          },
+          "value": {
+            "description": "The name of its value: 'NUMBER'. A flag has no value",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "default": {
+            "description": "The value without the option. A secret must not be here: the suite sends '***' instead",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "choices": {
+            "description": "All values that it can have, if the suite has a list of them",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "maxItems": 100
+          },
+          "help": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2048
+          },
+          "group": {
+            "description": "The part of the help that it is in: 'PerfTracker options'",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "flags"
+        ]
+      },
+      "description": "The options of its command line",
+      "maxItems": 300,
+      "default": []
+    },
+    "profiles": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "description": "A profile of the limits that a suite can run with",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
+          "about": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512,
+            "default": ""
+          },
+          "default": {
+            "description": "The suite runs with it if nobody selects another one",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "default": false
+          },
+          "containers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "The limits of a container in one of the profiles of a suite. No limit: the container can use everything",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "'server', 'database'",
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "\\S"
+                },
+                "cpus": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0.0
+                },
+                "memory_gb": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0.0
+                },
+                "disk_iops": {
+                  "description": "For the reads and for the writes each",
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0.0
+                },
+                "disk_mbps": {
+                  "description": "10^6 bytes per second, for the reads and for the writes each",
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0.0
+                },
+                "external": {
+                  "description": "Somebody else starts it, not the suite",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name"
+              ]
+            },
+            "maxItems": 64,
+            "default": []
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "description": "All profiles of the limits that it has. A job has the name of the one that it ran with",
+      "maxItems": 64,
+      "default": []
+    },
+    "deployments": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "title": "Deployment",
+        "description": "How the tested product is laid out: its parts, how many of each run, and where",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "'single-node', '3 servers and a database cluster'. The runs with different deployments are not compared",
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
+          "about": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512,
+            "default": ""
+          },
+          "components": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "description": "A part of the tested product, or the load client",
+              "type": "object",
+              "properties": {
+                "role": {
+                  "description": "What it does: 'server', 'database', 'cache', 'balancer', 'client'. A deployment has each role once",
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "\\S"
+                },
+                "name": {
+                  "description": "The software: 'PostgreSQL'",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128,
+                  "default": ""
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128,
+                  "default": ""
+                },
+                "mode": {
+                  "anyOf": [
+                    {
+                      "description": "How the instances of a component work together",
+                      "oneOf": [
+                        {
+                          "description": "One instance",
+                          "type": "string",
+                          "const": "single"
+                        },
+                        {
+                          "description": "Equal instances that do not know each other, behind a balancer",
+                          "type": "string",
+                          "const": "replicated"
+                        },
+                        {
+                          "description": "One instance takes the writes, the others copy it and can answer reads",
+                          "type": "string",
+                          "const": "primary_replica"
+                        },
+                        {
+                          "description": "The instances agree with each other, and each of them takes writes",
+                          "type": "string",
+                          "const": "cluster"
+                        },
+                        {
+                          "description": "Each instance, or each group of them, has a part of the data",
+                          "type": "string",
+                          "const": "sharded"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": "single"
+                },
+                "instances": {
+                  "description": "How many instances run, with the replicas and the shards",
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "default": 1
+                },
+                "managed": {
+                  "description": "Somebody else runs it, a service of a cloud for example. The suite does not know its limits and its configuration",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "default": false
+                },
+                "nodes": {
+                  "description": "The uuids of the nodes of the environment that it runs on",
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+                  },
+                  "maxItems": 256,
+                  "default": []
+                },
+                "uses": {
+                  "description": "The roles that it sends its requests to",
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "maxItems": 64,
+                  "default": []
+                },
+                "about": {
+                  "description": "More about it in words: 'synchronous replication, 2 availability zones'",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 512,
+                  "default": ""
+                }
+              },
+              "required": [
+                "role"
+              ]
+            },
+            "maxItems": 64,
+            "default": []
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "description": "All deployments of the product that it can test",
+      "maxItems": 64,
+      "default": []
+    }
+  }
+}

@@ -139,7 +139,10 @@ fn verdicts() {
     assert!(call(&t, "get_verdicts", json!({"job_ids": [job]})).unwrap()["jobs"][job.to_string()].is_object());
     let suites = call(&t, "list_suites", json!({})).unwrap();
     eq!(pick(&suites["suites"][0], "name last_job"), ["fs", job]);
-    assert!(call(&t, "get_suite", json!({"job_id": job})).is_ok());
+    let suite = call(&t, "get_suite", json!({"job_id": job})).unwrap();
+    eq!(pick(&suite, "name jobs"), ["fs", 1]);
+    eq!((suite["tests"].as_array().unwrap().len(), suite["tests"][0]["last_job"].clone()), (3, job));
+    assert!(suite["suite"].is_object());
     assert!(call(&t, "get_job_load", json!({"job_id": job})).is_ok());
 }
 

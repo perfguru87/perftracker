@@ -73,6 +73,10 @@ pub struct Config {
     /// can set it. The locks of the runs work in both cases, see `run_lock.rs`
     #[expand_vars]
     pub host_booking: String,
+    /// True: people sign in, and a token can belong to another tenant. False: one user in one tenant, who may do everything, and there
+    /// is no login anywhere. It is a text, so that a variable can set it
+    #[expand_vars]
+    pub users: String,
     /// For how long the home page keeps the summary of a regression
     pub regression_cache_sec: u64,
 }
@@ -100,18 +104,45 @@ impl Default for Config {
             env_node_display_name_re: None,
             ldap: Default::default(),
             host_booking: "true".into(),
+            users: "false".into(),
             regression_cache_sec: 60,
         }
+    }
+}
+
+fn flag(text: &str, default: bool) -> Option<bool> {
+    match text.trim().to_lowercase().as_str() {
+        "" => Some(default),
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => None,
     }
 }
 
 impl Config {
     /// None: the setting is not clear
     pub fn host_booking(&self) -> Option<bool> {
-        match self.host_booking.trim().to_lowercase().as_str() {
-            "" | "1" | "true" | "yes" | "on" => Some(true),
-            "0" | "false" | "no" | "off" => Some(false),
-            _ => None,
+        flag(&self.host_booking, true)
+    }
+    pub fn users(&self) -> Option<bool> {
+        flag(&self.users, false)
+    }
+    /// Without users everybody may do everything. A server that asks for a login must not become such one after an update
+    pub fn users_problem(&self) -> Option<String> {
+        match self.users() {
+            None => Some(format!("'users' must be true or false, and not '{}'", self.users)),
+            Some(true) => None,
+            Some(false) if !self.allow_anonymous => Some(
+                "'allow_anonymous' is false, so every request needs a user, but the users are turned off. Set USERS=true to keep the login, \
+                 or 'allow_anonymous' to true to let everybody read and change everything"
+                    .into(),
+            ),
+            Some(false) if !self.ldap.server_uri.is_empty() => Some(
+                "The login via Active Directory is configured, but the users are turned off. Set USERS=true to keep the login, or remove \
+                 AUTH_LDAP_SERVER_URI to let everybody read and change everything"
+                    .into(),
+            ),
+            Some(false) => None,
         }
     }
 }
@@ -155,6 +186,10 @@ impl App {
     /// People can book the hosts. The gear does not start with a setting that is not clear
     pub fn has_booking(&self) -> bool {
         self.config.host_booking().unwrap_or(true)
+    }
+    /// People sign in. If not, there is one user in one tenant, see `identity.rs`
+    pub fn has_users(&self) -> bool {
+        self.config.users().unwrap_or(false)
     }
     pub fn regression_cache(&self) -> Duration {
         Duration::from_secs(self.config.regression_cache_sec)

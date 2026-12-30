@@ -167,6 +167,7 @@ fn job_fields(app: &App, job: &job::Model, nodes: &[env_node::Model], project: &
         ("Product version", job.product_ver.clone().into(), 24),
         ("Suite", job.suite_name.as_str().into(), 18),
         ("Suite version", job.suite_ver.as_str().into(), 18),
+        ("perftracker-lib version", job.lib_ver.as_str().into(), 18),
         ("Environment", hosts.join(", ").into(), 32),
         ("Profile", profile.into(), 12),
         ("Parameters", params.join("; ").into(), 32),

@@ -227,14 +227,17 @@ check('a virtual machine of a registered host is shown inside of this host', asy
   assert.equal(p.d.querySelectorAll('.jinfo .node > .kids > .node > .kids > .node').length, 2);
 });
 
-check('the profile is next to the suite, and at the node that has the containers', async open => {
-  const docker = (name, more) => node(name, 'Docker container', more), job = makeJob(), facts = p => p.texts('.jf > *').slice(-2);
+// The lines of a card at the top of the job
+const cardOf = (p, name) => { const c = [...p.d.querySelectorAll('.jtops > section')].find(s => p.text(s.querySelector('h2')) === name); return [...c.querySelectorAll(':scope > div')].map(p.text); };
+
+check('the profile is next to the host, and at the node that has the containers', async open => {
+  const docker = (name, more) => node(name, 'Docker container', more), job = makeJob(), facts = p => cardOf(p, 'Environment');
   const kids = [docker('perf_server', {cpus: 2, ram_mb: 8192}), docker('perf_database', {cpus: 2, ram_mb: 8192, disk_iops: 3600, disk_mbps: 80}), docker('perf_client')];
   const vm = node('colima', 'Docker VM', {cpus: 16, ram_mb: 40027, version: 'Ubuntu 24.04.4 LTS', software: {Colima: '0.10.3'}, params: 'driver=QEMU', children: kids}), mac = {cpus: 18, cpus_topology: 'Apple M5 Pro', ram_mb: 65536};
   job.meta.env_profile = {name: 'small', about: '2 vCPU and 8 GiB'}; job.meta.env_node = [node('mac', 'Host', {...mac, children: [vm]})];
   let p = await open(job);
-  assert.deepEqual(facts(p), ['Suite suite, version 1', 'Profile: small']);
-  assert.equal(p.d.querySelector('.jf > :last-child').title, 'The profile of the environment: the limits of the containers.\n2 vCPU and 8 GiB\nServer: 2 CPU, 8 GB RAM\nDatabase: 2 CPU, 8 GB RAM, IO 3600 iops, 80 MB/sec\nClient: no limits');
+  assert.deepEqual(facts(p), ['mac - 18 CPU, 64 GB', 'Small infra limits - unlim CPU, unlim RAM', 'Deployment not described - 3 docker containers']);
+  assert.match(p.text(await p.hover('.jcn[href$="at=profiles"]')), /^Infra limitsThe profile of the environment: the limits of the containers\.2 vCPU and 8 GiBServer: 2 CPU, 8 GB RAMDatabase: 2 CPU, 8 GB RAM, IO 3600 iops, 80 MB\/secClient: no limitsThe suite did not tell which infra profiles it has/);
   assert.deepEqual(environment(p).slice(0, 2), ['HostApple M5 Pro1864', 'VMColima 0.10.3, Ubuntu 24.04.4 LTS, small profile1639.1']);
   assert.equal(p.d.querySelectorAll('.envc tbody tr')[1].title, 'VM: colima\ndriver=QEMU');
   // Without a virtual machine the containers are on the host. The program that runs the machine can be unknown, or have no OS to tell
@@ -245,9 +248,9 @@ check('the profile is next to the suite, and at the node that has the containers
   }
   // It is a text, and a job without a profile has no such fact
   job.meta.env_profile = {name: '<b>x</b>', about: ''}; p = await open(job);
-  assert.equal(facts(p)[1], 'Profile: <b>x</b>'); assert.equal(p.d.querySelector('.jf b, .envc .sub b'), null);
+  assert.equal(facts(p)[1], '<b>x</b> infra limits - unlim CPU, unlim RAM'); assert.equal(p.d.querySelector('.jcn b, .envc .sub b'), null);
   job.meta.env_profile = null; p = await open(job);
-  assert.equal(facts(p)[1], 'Suite suite, version 1'); assert.equal(environment(p)[0], 'VMUbuntu 24.04.4 LTS1639.1');
+  assert.equal(facts(p)[1], 'No infra profile - unlim CPU, unlim RAM'); assert.equal(environment(p)[0], 'VMUbuntu 24.04.4 LTS1639.1');
 });
 
 check('a job of a server without the limits of the disk and the software looks the same', async open => {
@@ -257,25 +260,28 @@ check('a job of a server without the limits of the disk and the software looks t
   assert.deepEqual(environment(p), ['VMApple M5 Pro815.6', 'serverDocker28']);
   await p.click('[data-a=jd]');
   assert.equal(details(p)[1], 'server: NameserverTypeDocker containerCPU2RAM8 GB');
-  assert.equal(p.d.querySelector('.envc').previousElementSibling, p.d.querySelector('.jf'));   // under the facts of the job
+  assert.equal(p.d.querySelector('.envc').previousElementSibling, p.d.querySelector('.jtops'));   // under the cards of the job
   assert.equal((await open(makeJob())).d.querySelector('.envc'), null);   // no nodes, no card
 });
 
-check('the title and the status are on one line, the facts are below, and all actions are in one menu', async open => {
+check('the title and the status are on one line, the cards are below, and all actions are in one menu', async open => {
   const job = makeJob({status: running(CURRENT), change: BROKEN}); job.meta.artifacts = [{uuid: 'a1', filename: 'server.log', mime: 'text/plain', size: 2e6, description: '', uploaded_dt: 't1'}];
   Object.assign(job.meta, {log_errors: 5, links: {Docs: 'http://docs/', Bad: 'javascript:alert(1)'}});
   const p = await open(job), [title, status, actions] = p.d.querySelector('.hdr').children;
   assert.equal(p.text(title), 'Job 7'); assert.match(p.text(status), /^Running, 50%/);
   assert.deepEqual([...actions.children].map(e => e.tagName), ['DETAILS']);
   const ended = new Date(job.meta.end).toLocaleString('sv-SE').slice(0, 16);   // in the time zone of this computer
-  assert.deepEqual(p.texts('.jf > *'), ['8 tests, 2 with errors', '5 server errors', p.text(p.d.querySelector('[data-live="7.duration"]')), `Last results ${ended}`, 'product 2', 'Suite suite, version 1']);
-  assert.equal(p.d.querySelector('.jf [data-a=log]').dataset.x, 'a1');                       // the server errors open the server log
+  assert.deepEqual(p.texts('.jtops h2'), ['Configuration', 'Environment', 'Tests metrics', 'Execution']);
+  assert.deepEqual(cardOf(p, 'Configuration'), ['Target: product 2', 'Suite: suite, v1', 'perftracker-lib: not known']);
+  assert.deepEqual(cardOf(p, 'Tests metrics'), ['8 tests, 2 errors', '– 5xx API errors', '5 Server log errors']);
+  assert.deepEqual(cardOf(p, 'Execution'), [`${p.text(p.d.querySelector('[data-live="7.duration"]'))}, last results at ${ended}`, '– DB volume', '– API requests total']);
+  assert.equal(p.d.querySelector('.jtops [data-a=log]').dataset.x, 'a1');                       // the server errors open the server log
   assert.deepEqual(p.texts('.menu [role=menuitem]'), ['Compare with…', 'New comparison', 'Job details', 'Server log 5', 'Export…', 'Export as Excel', 'Docs ↗', 'Edit', 'Pause', 'Stop', 'Delete']);
   // The menu closes when an action is selected, and by a click beside it
   const menu = p.d.querySelector('.menu');
   menu.open = true; await p.click('.menu [data-a=jd]'); assert.equal(menu.open, false); assert.ok(p.d.querySelector('.side .jinfo'));
   assert.equal(p.text(p.d.querySelector('.menu [data-a=jd]')), 'Hide job details');
-  menu.open = true; await p.click('.jf'); assert.equal(menu.open, false);
+  menu.open = true; await p.click('.jtops'); assert.equal(menu.open, false);
   // The selector of the job to compare with appears next to the menu
   assert.equal(p.d.querySelector('.hdr .pk'), null);
   await p.click('.menu [data-a=pk]'); assert.ok(p.d.querySelector('.hdr .pk .pop'));
@@ -386,7 +392,7 @@ check('a node under the mouse shows its load, and is marked in the bars and in t
   assert.match(p.text(await p.hover('tr[data-n="3"] td[data-u=ram]')), /Client may use up to 2 GB\.The job has no load metrics of this node\./);
   const limited = loaded(); limited.meta.env_node[0].children.splice(2); const q = await open(limited);
   assert.match(q.text(await q.hover('.fr[data-u=cpu]')), /^Not given, CPU2 CPU of 8 CPU on the VM \(25%\) is not given to any of these nodes\.The whole VM used 25% on average/);
-  await p.hover('.jf'); assert.equal(tip.hidden, true); assert.deepEqual(marked(), []);
+  await p.hover('.jtops'); assert.equal(tip.hidden, true); assert.deepEqual(marked(), []);
 });
 
 check('the sidebar of a chart has the description, the command line and the errors of each result', async open => {
@@ -988,14 +994,36 @@ const deployed = () => {
 
 check('the job shows its deployment and its configurations', async open => {
   const p = await open(deployed()), card = () => p.d.querySelector('.depc');
-  assert.match(p.text(p.d.querySelector('.jf')), /Deployment: single <node>/);
-  assert.match([...p.d.querySelectorAll('.jf > span')].pop().title, /database: PostgreSQL 16\.4, 3 instances, primary and replicas/);
+  assert.equal(cardOf(p, 'Environment')[2], 'Single <node> deployment - 1 docker container');
+  assert.match(p.text(await p.hover('.jcn[href$="at=deployments"]')), /database: PostgreSQL 16\.4, 3 instances, primary and replicas/);
   assert.equal(p.text(card()), 'Deployment and configurationsingle <node> · server, database ×3 · 2 configurations with 5 settings, 1 not default');
   await p.click('[data-a=dep]'); assert.match(p.hash(), /deployment=1/);
   const rows = p.texts('.depc tbody tr');
   assert.deepEqual(rows.slice(0, 2), ['serverShopsingle1database', 'databasesynchronousPostgreSQL 16.4primary and replicas3perf_database, a node that the job does not have']);
   assert.deepEqual(rows.slice(2), ['databasePostgreSQL settingson perf_databasepg_settings31Settings File', 'serverserver.yaml2not knownSettings']);
   assert.equal(card().querySelector('a[download]').getAttribute('href'), '/1/artifact_content/f-1');
+});
+
+check('the cards tell all that the suite can run with, the errors of the API and the data', async open => {
+  const job = deployed();
+  Object.assign(job.meta, {lib_ver: '0.28.0', log_errors: 0, env_profile: {name: 'small', about: ''}, volume: {at: job.meta.end, values: [{name: 'Orders', value: 5, unit: ''}, {name: 'Database size', value: 12, unit: 'GB'}]},
+    artifacts: [{uuid: 'a1', filename: 'server.log', mime: 'text/plain', size: 2e6, description: '', uploaded_dt: 't1'}],
+    suite_info: {description: 'Tests of <i>', profiles: [{name: 'small', about: '', default: true, containers: [{name: 'server', cpus: 2, memory_gb: 4}]}, {name: 'large', about: 'as in production', containers: []}], deployments: [{name: 'cluster', about: '', components: [{role: 'server', instances: 3, mode: 'cluster'}]}]}});
+  job.meta.env_node[0].children[0].cpus = 2; job.meta.env_node[0].children[0].ram_mb = 4096;
+  job.usage = {begin: 0, end: 600, step: 200, nodes: {}, vm: {}, host: {}, api: {req: [null, 10, 20.5], err: [null, 0, .01]}};
+  const p = await open(job);
+  assert.equal(cardOf(p, 'Configuration')[2], 'perftracker-lib: v0.28.0');
+  assert.deepEqual(cardOf(p, 'Environment'), ['lab - 8 CPU, 16 GB', 'Small infra limits - 2 CPU, 4 GB', 'Single <node> deployment - 1 docker container']);
+  assert.deepEqual(cardOf(p, 'Tests metrics').slice(1), ['2 5xx API errors', '0 Server log errors']);
+  assert.deepEqual(cardOf(p, 'Execution').slice(1), ['12 GB DB volume', '6,100 API requests total']);
+  assert.match(p.text(await p.hover('.jcn[href$="at=profiles"]')), /All infra profiles of the suite:✓ small \(default\): server 2 CPU, 4 GBlarge: as in production/);
+  assert.match(p.text(await p.hover('.jcn[href$="at=deployments"]')), /All deployments of the suite:cluster: server ×3/);
+  assert.match(p.text(await p.hover('.jcn[href="/1/suite/7"]')), /Tests of <i>/);
+});
+
+check('with a baseline the card tells its version of the library too', async open => {
+  const job = makeJob(), old = makeJob({id: 6}); job.meta.lib_ver = '0.29.0'; Object.assign(job.row || {}, {lib_ver: '0.29.0'}); old.meta.lib_ver = '0.28.0'; Object.assign(old.row || {}, {lib_ver: '0.28.0'});
+  const p = await open(job, {baseline: old, hash: '#base=6'}); assert.equal(cardOf(p, 'Configuration')[2], 'perftracker-lib: v0.29.0 (baseline: v0.28.0)');
 });
 
 check('the window of a configuration has its settings, and finds the ones that are not default', async open => {
@@ -1014,7 +1042,7 @@ check('the window of a configuration has its settings, and finds the ones that a
 });
 
 check('a job without a deployment and configurations has no card of them', async open => {
-  const p = await open(makeJob()); assert.equal(p.d.querySelector('.depc'), null); assert.doesNotMatch(p.text(p.d.querySelector('.jf')), /Deployment/);
+  const p = await open(makeJob()); assert.equal(p.d.querySelector('.depc'), null); assert.equal(cardOf(p, 'Environment')[2], 'Deployment not described');
   const only = makeJob(); only.meta.configs = deployed().meta.configs; const q = await open(only, {hash: '#deployment=1'});
   assert.match(p.text(q.d.querySelector('.depc')), /2 configurations with 5 settings.*The suite has not described the deployment\./);
 });

@@ -10,7 +10,8 @@ use schemars::JsonSchema;
 use serde_json::{Value, json};
 
 use crate::contract::{
-    self, Config, Contract, Deployment, Expected, Link, LoadExpectation, Noise, PlannedTest, Profile, Speedup, Style, TestRules, Volume,
+    self, Config, Contract, Deployment, Expected, Link, LoadExpectation, Noise, PlannedTest, Profile, Speedup, Style, SuiteInfo, TestRules,
+    Volume,
 };
 use crate::dbtypes::Uuid;
 use crate::drf::Validator;
@@ -553,6 +554,12 @@ fields! {
         /// The version of the suite
         #[schemars(with = "Option<String>", length(max = 128))]
         suite_ver: String = text,
+        /// The version of the library that has sent the job: perftracker-lib, or your own client
+        #[schemars(length(max = 64))]
+        lib_ver: Option<String> = given(text),
+        /// What the suite is, and everything that it can run with
+        #[schemars(with = "Option<Link<SuiteInfo>>")]
+        suite_info: Option<Option<SuiteInfo>> = given(|j: &PtJson, key: &str| if j.data.get(key).is_some_and(J::is_true) { part(j, key) } else { Ok(None) }),
         /// Who has started it
         #[schemars(length(max = 128))]
         author: Option<String> = given(text),

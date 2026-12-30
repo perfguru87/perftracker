@@ -21,7 +21,7 @@ use types_registry_sdk::GtsId;
 
 use crate::contract::{
     self, CheckType, Config, Contract, DecisionType, Deployment, Expectation, Expected, LoadExpectation, Manifest, MeasureType, Profile,
-    TestRules, VerdictType,
+    SuiteInfo, TestRules, VerdictType,
 };
 use crate::job_upload::{JobUpload, TestUpload};
 use crate::obj;
@@ -44,6 +44,7 @@ fn generated() -> Vec<(&'static str, Value)> {
         ("job_export", schema_of::<Manifest>()),
         ("measure", schema_of::<MeasureType>()),
         ("profile", schema_of::<Profile>()),
+        ("suite", schema_of::<SuiteInfo>()),
         ("test", schema_of::<TestUpload>()),
         ("verdict", schema_of::<VerdictType>()),
     ]
@@ -225,7 +226,7 @@ mod tests {
 
     #[test]
     fn documents() {
-        assert_eq!(DOCUMENTS.len(), 14 + 6 + 8 + 5 + 3);
+        assert_eq!(DOCUMENTS.len(), 15 + 6 + 8 + 5 + 3);
         for (id, document) in DOCUMENTS.iter() {
             assert!(GtsId::try_new(id).is_ok(), "{id}");
             if is_type(id) {

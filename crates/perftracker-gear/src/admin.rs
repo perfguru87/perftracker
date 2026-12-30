@@ -211,8 +211,15 @@ async fn permissions<R: DBRunner>(q: Q<'_, R>, id: i32) -> Res<HashSet<String>> 
     Ok(own.filter_map(|p| Some(format!("{}.{}", types.get(&p.content_type_id)?, p.codename))).collect())
 }
 
+/// The id of the only user of a server without users. It has no row in the database
+const LOCAL: i32 = 0;
+
 /// Sends to the login page the ones who can't use the site
 async fn enter(cx: &Cx) -> Res<Me> {
+    if !cx.app.has_users() {
+        let user = cx.user.as_ref().ok_or_else(|| Error::Denied("a page of another site can't use the admin site".into()))?;
+        return Ok(Me { id: LOCAL, name: user.name.clone(), is_superuser: true, permissions: HashSet::new() });
+    }
     if let Some(user) = &cx.user
         && let (Some(id), true) = (user.id, user.is_staff)
     {
@@ -250,7 +257,7 @@ fn render(cx: &Cx, status: u16, template: &'static str, title: &str, crumbs: &[(
     let J::Dict(mut all) = params else { return Err(Error::Http404) };
     all.set("title", title);
     all.set("messages", messages);
-    all.set("user", cx.user.as_ref().filter(|u| u.is_staff).map(|u| &u.name));
+    all.set("user", cx.user.as_ref().filter(|u| u.is_staff && cx.app.has_users()).map(|u| &u.name));
     all.set("csrf", security::csrf_token(&secret));
     all.set("crumbs", crumbs.iter().map(|(name, url)| J::List(vec![name.into(), url.into()])).collect::<Vec<_>>());
     let page = cx.app.templates.render(template, &J::Dict(all))?;
@@ -359,6 +366,9 @@ struct Action<'a> {
 }
 
 async fn write_log<R: DBRunner>(q: Q<'_, R>, action: Action<'_>) -> Res<()> {
+    if action.me == LOCAL {
+        return Ok(()); // a row of the log needs a user
+    }
     let q = users(q);
     let cond = all_of().add(content_type::Column::AppLabel.eq(&action.model.app)).add(content_type::Column::Model.eq(&action.model.model));
     let kind = q.first::<content_type::Entity>(cond, content_type::Column::Id, Order::Asc).await?;
@@ -386,10 +396,14 @@ pub async fn app_index(cx: Arc<Cx>, args: Args) -> Answer {
     apps_page(&cx, &me, Some(args.text(0))).await
 }
 
+/// Some parts of PerfTracker can be turned off
+fn is_on(cx: &Cx, site: &Registered) -> bool {
+    (cx.app.has_booking() || !BOOKING.contains(&site.label)) && (cx.app.has_users() || !site.label.starts_with("auth."))
+}
+
 async fn apps_page(cx: &Cx, me: &Me, only: Option<&str>) -> Answer {
     let mut apps: BTreeMap<&str, (&str, Vec<J>)> = BTreeMap::new();
-    let mut models: Vec<&Model> =
-        SITE.iter().filter(|r| cx.app.has_booking() || !BOOKING.contains(&r.label)).filter_map(|r| schema::model(r.label)).collect();
+    let mut models: Vec<&Model> = SITE.iter().filter(|r| is_on(cx, r)).filter_map(|r| schema::model(r.label)).collect();
     models.sort_by_key(|m| m.verbose_plural.to_lowercase());
     for m in models {
         let (sees, adds) = (me.sees(m), me.can("add", m));
@@ -405,7 +419,7 @@ async fn apps_page(cx: &Cx, me: &Me, only: Option<&str>) -> Answer {
     };
     let list = apps.into_iter().map(|(app, (name, models))| obj! {"name" => name, "url" => format!("/admin/{app}/"), "models" => models});
     let mut params = obj! {"apps" => list.collect::<Vec<_>>()};
-    if only.is_none() {
+    if only.is_none() && cx.app.has_users() {
         let conn = cx.conn()?;
         let q = users(cx.q(&conn));
         let kinds: HashMap<i32, content_type::Model> =

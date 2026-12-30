@@ -55,6 +55,7 @@ services:
       TIME_ZONE: ${TIME_ZONE:-UTC}
       # false: the pages do not show the bookings of the hosts
       HOST_BOOKING: ${HOST_BOOKING:-true}
+      USERS: ${USERS:-false}
       METRICS_URL: ${METRICS_URL:-http://victoriametrics:8428}
       # It gets the dashboards of the test suites
       GRAFANA_URL: ${GRAFANA_URL-http://grafana:3000/grafana}

@@ -13,7 +13,7 @@ REST API, database and Docker installation as 0.5, so the clients do not change,
 The Python version continues in the branch [0.5.x](https://github.com/perfguru87/perftracker/tree/0.5.x).
 
 ## Features
-Version 1.0.0-alpha.22 (current):
+Version 1.0.0-alpha.23 (current):
 - performance tests jobs uploader
 - jobs list view with the status and the progress of running jobs, in a table of their own, and their number in the menu; the jobs that wait for a lock of a computer or of a suite are in a table of their own too
 - popups about the jobs that have ended, in the top right corner of every page, until a click on them
@@ -33,7 +33,7 @@ Version 1.0.0-alpha.22 (current):
 - REST API to read the results and to edit, delete and restore jobs and comparisons
 - MCP server for AI assistants, with all of the REST API
 - a guide for newcomers, with examples of code and charts: the button `?` in the right top corner of each page
-- admin panel, login via Active Directory
+- admin panel, and optional users with a login, also via Active Directory
 - links to Grafana, with the dashboards that the test suites upload
 - ...
 See [more details](http://www.perftracker.org/server/#Features_set)
@@ -49,7 +49,7 @@ See [more details](http://www.perftracker.org/server/#Features_set)
 See [more details](http://www.perftracker.org/server/#ToDo)
 
 ## Versions convention
-The versions like 1.0.0-alpha.22 are for a trial, make a backup of the database before an upgrade
+The versions like 1.0.0-alpha.23 are for a trial, make a backup of the database before an upgrade
 
 Versions after 1.0 will guarantee backward compatibility and upgrade steps
 
@@ -73,7 +73,7 @@ All of them, except for the demo, start the same stack:
 | URL | What | Login |
 |---|---|---|
 | http://localhost:8033/ | PerfTracker UI | |
-| http://localhost:8033/admin/ | PerfTracker admin panel | `admin`, `PERFTRACKER_ADMIN_PASSWORD` from `.env` |
+| http://localhost:8033/admin/ | PerfTracker admin panel | Not needed. With [users](#users): `admin`, `PERFTRACKER_ADMIN_PASSWORD` from `.env` |
 | http://localhost:8032/ or http://localhost:8033/grafana/ | Grafana | Not needed to view. To change something: `admin`, `GRAFANA_ADMIN_PASSWORD` from `.env` |
 | http://localhost:8031/vmui/ | VictoriaMetrics UI, available from the docker host only | |
 
@@ -81,7 +81,8 @@ The first start creates the `.env` file with random passwords. The ports and the
 same file, run `docker compose up -d` after changing them.
 
 **A new installation is available from its own host only**, because anybody who can reach it can read
-everything and upload results without a login. To open it to a trusted network set `HTTP_BIND=0.0.0.0` in `.env`.
+and change everything without a login. To open it to a trusted network set `HTTP_BIND=0.0.0.0` in `.env`, and `USERS=true` if edits must
+need a login, see [Users](#users).
 
 ### Installer
 
@@ -234,6 +235,19 @@ and 8 GB"}`, the text `about` is optional. The page of the job shows it next to 
 containers. A comparison names its jobs after the profile, if they have the same title. perftrackerlib sends it from 0.13.0. For a
 job of an older version, PerfTracker takes the name from the parameters of the host, if they begin with `profile=`.
 
+A job tells the version of its library, `"lib_ver": "0.28.0"`, because another version can measure in another way. The page of the job
+always shows it, and a comparison always has a row with it, also if all jobs have the same one. A job can also tell what its suite is
+and all that it can run with, not only what this run had. All fields are optional:
+
+    "suite_info": {
+      "description": "Tests of the shop", "source_url": "https://git.example.com/shop/perf.py",
+      "options": [{"flags": "-b, --batch", "value": "N", "default": "100", "choices": [], "help": "Rows", "group": "Load"}],
+      "profiles": [{"name": "small", "about": "2 vCPU", "default": true, "containers": [{"name": "server", "cpus": 2, "memory_gb": 8}]}],
+      "deployments": [{"name": "single-node", "components": [{"role": "server", "name": "Shop"}]}]}
+
+The page of the suite shows the one of its newest job. The page of a job uses it for the popups of the profile and of the deployment.
+perftrackerlib sends both since 0.28.0. The address must begin with `http://` or `https://`.
+
 The page 'Home' shows what needs attention: jobs that crashed, hang or have errors, regressions with degraded tests, and
 overdue locks of hosts. It also has the jobs of the last 7 days on each host, the results that wait for a decision, the open bugs,
 and the latest comparisons and jobs. If a job was run several times (the same suite, title and profile), only its latest run of the last 7 days counts,
@@ -300,7 +314,10 @@ version. A main run has at least a third of the tests of the biggest one of the 
 broke says more than a short one that did not. If the version ends with `+changes`,
 the code was not committed and can differ between the runs, so the noise is only shown and does not make a problem unsure.
 
-The page 'Suites' has a row for each suite with one profile on one host, with the verdicts of its latest main run. The page of a suite
+The page 'Suites' has a row for each suite, with its profiles, its deployments and the verdicts of the latest main run. The page of a suite
+has its description, versions, source code, last jobs, command line options, and all its profiles and deployments. A table has its
+tests: the command lines, the expectations (own, or a standard rule of PerfTracker) and the last jobs of each one. The verdicts, charts and runs
+there are of one environment, because runs with another profile, deployment or host can't be compared. The page
 says if a problem is new, typical (in at least a half of the last 8 main runs), a noise that comes and goes, or fixed. It also shows
 what each chart expects, and which checks the suite does not have.
 
@@ -628,8 +645,9 @@ A program can also find the server without settings: `/.well-known/ai-catalog.js
 `/mcp/server-card`. Both are public, even when `allow_anonymous` is off, and have no data. The server supports the versions of
 the protocol from `2024-11-05` to `2026-07-28`.
 
-Reading works as in the REST API: without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`,
-`pause_job`, `resume_job`, `stop_job`, `change_api`) need a token. Add it to `static-authn-plugin` in `config/perftracker.yaml`:
+Without [users](#users), which is the default, an assistant can use all the tools at once. With `USERS=true` reading works as in the REST API:
+without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`, `pause_job`, `resume_job`, `stop_job`,
+`change_api`) need a token then. Add it to `static-authn-plugin` in `config/perftracker.yaml`:
 
 ```yaml
 tokens:
@@ -651,11 +669,12 @@ this token.
 - Set `ALLOWED_HOSTS` to the real host name(s)
 - The `perftracker` container gets at most 1 CPU and 2 GB of memory, so that it does not disturb tests on the same computer.
   For a server with many users set `PERFTRACKER_CPUS` and `PERFTRACKER_MEMORY` in `.env`
-- Editing of jobs, comparisons, problems and artifacts needs a login, and so do deleting of comparisons and artifacts, and pausing
+- Without [users](#users), which is the default, anybody who can reach the server can change and delete everything
+- With `USERS=true` editing of jobs, comparisons, problems and artifacts needs a login, and so do deleting of comparisons and artifacts, and pausing
   a job. Everything else does not: anybody who can reach the server can view the results, upload new ones, also over an existing
   job or artifact if they know its uuid, create comparisons and problems, and stop, delete and restore jobs. So do not expose the
   server to the internet
-- A script signs in with `POST /api/v1.0/auth` and `{"action": "login", "encoded_email": "<base64>", "encoded_password": "<base64>"}`,
+- With `USERS=true` a script signs in with `POST /api/v1.0/auth` and `{"action": "login", "encoded_email": "<base64>", "encoded_password": "<base64>"}`,
   then sends the cookies of the answer
 
 ## Installation without Docker
@@ -768,7 +787,8 @@ The settings are environment variables. In the Docker installation they are in `
 | `GRAFANA_PUBLIC_URL` | The address of Grafana for the browsers. `/grafana` by default, on the site of PerfTracker |
 | `ARTIFACTS_DIR` | The folder of the artifacts. Empty: the artifacts are off |
 | `STATIC_DIR`, `STATIC_ROOT` | The static files, and where `collectstatic` copies them |
-| `AUTH_LDAP_...` | [Login via Active Directory](#login-via-active-directory) |
+| `USERS` | `true` turns on the [users](#users), their login and the tenants. `false` by default |
+| `AUTH_LDAP_...` | [Login via Active Directory](#login-via-active-directory), it needs `USERS=true` |
 
 The other settings are in [perftracker.yaml](config/perftracker.yaml), in the image it is `/etc/perftracker.yaml`, and in `Config`
 in [app.rs](crates/perftracker-gear/src/app.rs). A variable overrides any of them. With Docker add it to `docker-compose.override.yml`:
@@ -780,7 +800,7 @@ services:
       APP__GEARS__PERFTRACKER__CONFIG__ARTIFACTS_LOG_TTL_DAYS: "30"
 ```
 
-Uploading and viewing need no login by default, `APP__GEARS__PERFTRACKER__CONFIG__ALLOW_ANONYMOUS: "false"` changes it for all requests.
+With `USERS=true` uploading and viewing still need no login, `APP__GEARS__PERFTRACKER__CONFIG__ALLOW_ANONYMOUS: "false"` changes it for all requests.
 Grafana follows the same rule: everybody can view its dashboards, or only those who are signed in to PerfTracker. Only the admin of Grafana can
 change them, with the button `Sign in` or on the page `/grafana/login`.
 
@@ -808,7 +828,27 @@ docker compose exec -T web perftracker-server pt_artifacts_gc
 A request can have up to 100 MB. To change it, change `client_max_body_size` in `compose/nginx/perftracker.conf`, and
 `body_limit_bytes` and `max_body_limit_bytes` in a copy of `perftracker.yaml` that is mounted as `/etc/perftracker.yaml`.
 
+### Users
+
+By default PerfTracker is for one user in one tenant: there is no login, and everybody who can open the site may do everything. The pages
+have no button `Sign in`, `/api/v1.0/auth` answers with 404, and the admin panel opens without a password and has no users and groups.
+A page of another site can't edit anything through your browser: a request with a foreign `Origin` may do only what a test suite does.
+
+Set `USERS=true` in `.env` to have users:
+
+- editing needs a login, see [Production notes](#production-notes)
+- the admin panel needs the password of an administrator, and has the users and their groups
+- the users can come from [Active Directory](#login-via-active-directory)
+- a token can belong to another [tenant](#tenants)
+
+The users in the database are never deleted, so they are back after `USERS=true`.
+
+**Upgrade from 1.0.0-alpha.22 and older:** these versions always had users. Set `USERS=true` before the upgrade to keep them. A server with
+`AUTH_LDAP_SERVER_URI`, or with `allow_anonymous: false`, does not start without `USERS=true`, so that it can't become open by mistake.
+
 ### Login via Active Directory
+
+It needs `USERS=true`, see [Users](#users).
 
 | Variable | Meaning |
 |---|---|
@@ -899,6 +939,7 @@ sections `cluster`, `event-broker` and `perftracker-page-token`, the `route_poli
 
 There is one tenant now, `00000000-df51-5b42-9538-d2b56b7ee953`, the default one of gears-rust. To have more:
 
+- set `USERS=true`: without [users](#users) a token of another tenant is refused
 - replace `single-tenant-tr-plugin` and the static AuthN and AuthZ plugins with real ones, in
   `crates/perftracker-server` and in the config
 - add the tenants to the table `perftracker_tenant`
@@ -938,8 +979,8 @@ with `install.sh` and `perftracker.tar.gz`. It needs no secrets.
 
 ```
 # set the version in Cargo.toml and in this file, run "cargo check" to update Cargo.lock, commit and push them, then
-git tag v1.0.0-alpha.22
-git push origin v1.0.0-alpha.22
+git tag v1.0.0-alpha.23
+git push origin v1.0.0-alpha.23
 ```
 
 The tag must be `v` and the version in `Cargo.toml`, otherwise the workflow fails. Every release becomes the latest one, alphas too, so
@@ -950,4 +991,4 @@ page of the repository owner, then `Package settings` - `Change visibility` - `P
 `denied` or `unauthorized`.
 
 A fork publishes to its own `ghcr.io/<owner>/<repository>`, and its installer uses these images.
-To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.22` and see `dist`.
+To look at the files of a release without publishing them, run `release/make-bundle.sh 1.0.0-alpha.23` and see `dist`.

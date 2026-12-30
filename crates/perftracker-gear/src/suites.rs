@@ -5,6 +5,9 @@
 //! - A suite is a name with a profile and a host: the results of another profile or of another computer can't be compared. The
 //!   title of a job is not a part of it, people write there what is special in this run.
 //!
+//! The page of a suite is about the name alone: what the suite is and can run with, its latest jobs and its tests. The verdicts on it
+//! are the ones of one environment, and lead to the other ones.
+//!
 //! Only main runs are compared, see `Suite::main`: a short check with few of the tests says little. A run that has ended early
 //! can be a main one: a long run that broke knows more than a short one that did not.
 //!
@@ -13,13 +16,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::Duration;
-use sea_orm::{ColumnTrait, FromQueryResult, JsonValue, QuerySelect};
+use sea_orm::{ColumnTrait, FromQueryResult, JsonValue, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
-use crate::contract::{self, Check, Dimension, LoadExpectation, Measure, Op, Verdict};
+use crate::contract::{self, Check, Dimension, LoadExpectation, Measure, Op, SuiteInfo, Verdict};
 use crate::db::{Q, all_of, int4};
-use crate::entity::{env_node, job};
+use crate::entity::{artifact, env_node, job, test};
 use crate::error::{Error, Res};
 use crate::growth;
 use crate::job as jobs;
@@ -89,9 +92,18 @@ const FLIPS: usize = 3;
 const TYPICAL_RUNS: usize = 3;
 const CACHE: usize = 300;
 const PER_PAGE: usize = 50;
+/// So many latest jobs are on the page of a suite and of each its test, and are looked through for a test
+const LAST: usize = 5;
+const LOOKED: usize = 20;
+/// So many command lines of a test are shown: a test with much data has one for each size
+const COMMANDS: usize = 5;
 pub const MAX_JOBS: usize = 25;
 
 type Answers = [Verdict; CHECKS];
+/// A test of a job: its group, tag, description and command line
+type Known = (String, String, String, String);
+/// The number of the errors of each test of a job, by the group and the tag
+type Errors = HashMap<(String, String), i64>;
 
 /// One expectation of a line, and what the run says about it
 #[derive(Clone)]
@@ -1221,6 +1233,9 @@ impl Suite {
         let is_big = |r: &&Run| i64::from(r.tests_total) * MAIN_PART >= i64::from(most);
         self.runs.iter().filter(has_tests).filter(is_big).map(|r| r.id).collect()
     }
+    fn profile_name(&self) -> String {
+        self.profile.get("name").as_str().unwrap_or_default().to_owned()
+    }
     fn json(&self, projects: &HashMap<i32, J>) -> J {
         let last = self.runs.first();
         obj! {
@@ -1673,6 +1688,58 @@ impl<'a> Report<'a> {
         };
         found.into_iter().map(json).collect()
     }
+    /// The page of a suite: its tests, each with its expectations, its command lines, and the latest jobs that have it.
+    /// `known` are the tests of the job in their order, `jobs` are the latest ones of the suite in any environment, the newest first
+    fn tests(&self, known: &[Known], jobs: &[(job::Model, Errors)]) -> J {
+        let own = self.lines();
+        let answers = |id: i32, key: &(String, String)| {
+            let n = self.runs.iter().position(|r| r.0.id == id)?;
+            let lines = &self.runs[n].1;
+            let mut found = Self::operations(lines).into_iter().filter(|(k, _)| k == key);
+            let same: Vec<Answers> = found.next()?.1.iter().map(|n1| self.noise[n].judge(&lines[*n1])).collect();
+            Some(letters(&std::array::from_fn(|c| worst(same.iter().map(|a| a[c])))))
+        };
+        let row = |(key, lines): ((String, String), Vec<usize>)| {
+            let tags: HashSet<(&str, &str)> = lines.iter().map(|n| (own[*n].group.as_str(), own[*n].tag.as_str())).collect();
+            let same: Vec<&Known> = known.iter().filter(|k| tags.contains(&(k.0.as_str(), k.1.as_str()))).collect();
+            let mut texts: Vec<&str> = vec![];
+            let mut commands: Vec<&str> = vec![];
+            for (_, _, about, cmdline) in same {
+                for (list, text) in [(&mut texts, about.trim()), (&mut commands, cmdline.trim())] {
+                    if !text.is_empty() && !list.contains(&text) {
+                        list.push(text);
+                    }
+                }
+            }
+            let count = commands.len();
+            commands.truncate(COMMANDS);
+            let of_job = |(job, errors): &(job::Model, Errors)| {
+                let found: Vec<i64> = errors.iter().filter(|e| tags.contains(&(e.0.0.as_str(), e.0.1.as_str()))).map(|e| *e.1).collect();
+                (!found.is_empty()).then(|| {
+                    obj! {"id" => job.id, "end" => job.end.as_ref().map(time_drf), "product_ver" => job.product_ver.clone(),
+                    "errors" => found.iter().sum::<i64>(), "answers" => answers(job.id, &key)}
+                })
+            };
+            let facts: Vec<J> = self
+                .facts(&lines)
+                .iter()
+                .map(|f| {
+                    let mut f = f.clone();
+                    if let J::Dict(fact) = &mut f {
+                        // The words say it, and the page of the job has the charts
+                        fact.0.retain(|(key, _)| !["load", "noise", "at", "metrics"].contains(&key.as_str()));
+                    }
+                    f
+                })
+                .collect();
+            obj! {
+                "group" => &key.0, "title" => &key.1, "about" => texts.first().copied().unwrap_or_default(),
+                "commands" => commands.iter().map(|c| J::from(*c)).collect::<Vec<_>>(), "commands_total" => count as i64,
+                "charts" => lines.len() as i64, "facts" => J::List(facts), "jobs" => jobs.iter().filter_map(of_job).take(LAST).collect::<Vec<_>>(),
+            }
+        };
+        J::List(Self::operations(own).into_iter().map(row).collect())
+    }
     /// The page of a job: a row for each operation, with its answers, all its expectations, and what is wrong
     fn table(&self) -> J {
         let old: Vec<HashMap<(String, String), Answers>> = self
@@ -1878,25 +1945,162 @@ fn job_json(job: &job::Model) -> J {
     }
 }
 
+/// A suite in all its environments, the one with the newest job first
+fn by_name(found: Vec<Suite>) -> Vec<Vec<Suite>> {
+    let mut ret: Vec<Vec<Suite>> = vec![];
+    let mut places: HashMap<(i32, String), usize> = HashMap::new();
+    for suite in found {
+        let place = *places.entry((suite.project, suite.name.clone())).or_insert_with(|| {
+            ret.push(vec![]);
+            ret.len() - 1
+        });
+        ret[place].push(suite);
+    }
+    ret
+}
+
+/// What the environments of a suite have, each one once
+fn names(same: &[Suite], of: fn(&Suite) -> String) -> Vec<J> {
+    let mut seen = HashSet::new();
+    same.iter().map(of).filter(|n| !n.is_empty() && seen.insert(n.clone())).map(J::from).collect()
+}
+
+/// A row is a suite. Its verdicts, its profile and its host are the ones of the environment with the newest job
 pub async fn list_json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, page: usize, search: &str) -> Res<J> {
-    let mut found = all(app, q, project).await?;
     let words = search.to_lowercase();
-    let text =
-        |s: &Suite| format!("{} {} {} {}", s.name, s.profile.get("name").as_str().unwrap_or_default(), s.deployment, s.host).to_lowercase();
-    found.retain(|s| words.split_whitespace().all(|w| text(s).contains(w)));
+    let text = |s: &Suite| format!("{} {} {} {}", s.name, s.profile.get("name").as_str().unwrap_or_default(), s.deployment, s.host);
+    let mut found = by_name(all(app, q, project).await?);
+    // All words are about the same environment
+    found.retain(|all| all.iter().map(|s| text(s).to_lowercase()).any(|t| words.split_whitespace().all(|w| t.contains(w))));
     let total = found.len();
     let projects = projects::all_json(q).await?;
     let mut ret = vec![];
-    for suite in found.iter().skip(page.saturating_sub(1).saturating_mul(PER_PAGE)).take(PER_PAGE) {
+    for same in found.iter().skip(page.saturating_sub(1).saturating_mul(PER_PAGE)).take(PER_PAGE) {
+        let suite = &same[0];
         let mut row = suite.json(&projects);
-        if let (J::Dict(row), Some(id)) = (&mut row, suite.main().first()) {
-            let runs = runs_of(app, q, Some(suite), load(q, *id).await?, true).await?;
-            row.set("report", Report::new(q, &runs).await?.json());
-            row.set("job", job_json(&runs.list[0].0));
+        if let J::Dict(row) = &mut row {
+            row.set("profiles", names(same, Suite::profile_name));
+            row.set("deployments", names(same, |s| s.deployment.clone()));
+            row.set("hosts", names(same, |s| s.host.clone()));
+            row.set("environments", same.len() as i64);
+            row.set("jobs", same.iter().map(|s| s.runs.len() as i64).sum::<i64>());
+            let info = info_of(q, same.iter().flat_map(|s| s.runs.iter().map(|r| r.id)).collect()).await?;
+            row.set("description", info.as_ref().map(|j| described(j).description).unwrap_or_default());
+            if let Some(last) = suite.runs.first() {
+                let job = load(q, last.id).await?;
+                row.set("suite_ver", &job.suite_ver);
+                row.set("lib_ver", &job.lib_ver);
+            }
+            if let Some(id) = suite.main().first() {
+                let runs = runs_of(app, q, Some(suite), load(q, *id).await?, true).await?;
+                row.set("report", Report::new(q, &runs).await?.json());
+                row.set("job", job_json(&runs.list[0].0));
+            }
         }
         ret.push(row);
     }
     Ok(obj! {"suites" => J::List(ret), "total" => total as i64, "per_page" => PER_PAGE as i64})
+}
+
+/// The newest job that says what its suite is. The jobs of a library before 0.28.0 do not
+async fn info_of<R: DBRunner>(q: Q<'_, R>, ids: Vec<i32>) -> Res<Option<job::Model>> {
+    let cond = all_of().add(job::Column::Id.is_in(ids)).add(job::Column::SuiteInfo.is_not_null());
+    q.first::<job::Entity>(cond, job::Column::Id, Order::Desc).await
+}
+
+fn described(job: &job::Model) -> SuiteInfo {
+    job.suite_info.clone().and_then(|j| serde_json::from_value(j).ok()).unwrap_or_default()
+}
+
+/// What the suite is, and all that it can run with: {description, source_url, options, profiles, deployments, ...}. The jobs of
+/// an older library do not tell it, then the profiles and the deployments are the ones that its jobs had
+fn about_json(same: &[&Suite], last: &[job::Model], info: Option<&job::Model>, code_job: Option<i32>) -> J {
+    let known = info.map(described).unwrap_or_default();
+    let mut profiles: Vec<(String, J)> = known.profiles.iter().map(|p| (p.name.clone(), J::from(&json_of(p)))).collect();
+    let mut deployments: Vec<(String, J)> = known.deployments.iter().map(|d| (d.name.clone(), J::from(&json_of(d)))).collect();
+    for job in last {
+        for (value, list) in [(&job.env_profile, &mut profiles), (&job.deployment, &mut deployments)] {
+            let Some(value) = value else { continue };
+            let name = value.get("name").and_then(JsonValue::as_str).unwrap_or_default();
+            if !name.is_empty() && !list.iter().any(|(n, _)| n == name) {
+                let mut row = J::from(value);
+                if let J::Dict(row) = &mut row {
+                    row.set("told", false);
+                }
+                list.push((name.to_owned(), row));
+            }
+        }
+    }
+    let newest = last.first();
+    obj! {
+        "description" => known.description, "source_url" => known.source_url, "described_by" => info.map(|j| j.id),
+        "suite_ver" => newest.map(|j| j.suite_ver.clone()), "lib_ver" => newest.map(|j| j.lib_ver.clone()), "code_job" => code_job,
+        "options" => J::from(&json_of(&known.options)), "profiles" => with_jobs(same, profiles, Suite::profile_name),
+        "deployments" => with_jobs(same, deployments, |s| s.deployment.clone()),
+    }
+}
+
+/// Adds to each profile, or to each deployment, the number of its jobs and the newest one
+fn with_jobs(same: &[&Suite], mut list: Vec<(String, J)>, of: fn(&Suite) -> String) -> J {
+    for name in same.iter().map(|s| of(s)) {
+        if !name.is_empty() && !list.iter().any(|(n, _)| *n == name) {
+            let row = obj! {"name" => &name, "told" => false};
+            list.push((name, row));
+        }
+    }
+    let row = |(name, mut row): (String, J)| {
+        let runs = || same.iter().filter(|s| of(s) == name).flat_map(|s| s.runs.iter());
+        if let J::Dict(row) = &mut row {
+            row.set("jobs", runs().count() as i64);
+            row.set("last_job", runs().max_by_key(|r| (r.end, r.id)).map(|r| r.id));
+        }
+        row
+    };
+    J::List(list.into_iter().map(row).collect())
+}
+
+/// The newest of these jobs that has the source code of the suite
+async fn code_of<R: DBRunner>(q: Q<'_, R>, jobs: &[job::Model]) -> Res<Option<i32>> {
+    let uuids: Vec<_> = jobs.iter().map(|j| j.uuid).collect();
+    let cond = all_of().add(artifact::Column::Kind.eq(crate::artifact::SOURCE)).add(artifact::Column::Deleted.eq(false));
+    let found: HashSet<_> = crate::artifact::linked(q, &uuids, cond).await?.into_iter().map(|f| f.0).collect();
+    Ok(jobs.iter().find(|j| found.contains(&j.uuid)).map(|j| j.id))
+}
+
+fn json_of<T: serde::Serialize>(value: &T) -> JsonValue {
+    serde_json::to_value(value).unwrap_or_default()
+}
+
+/// The tests of a job in their order, the same ones once
+async fn known_tests<R: DBRunner>(q: Q<'_, R>, id: i32) -> Res<Vec<Known>> {
+    use test::Column as C;
+    let mut found: Vec<(i32, String, String, String, String)> = q
+        .columns::<test::Entity, _>(all_of().add(C::JobId.eq(id)), |s| s.columns([C::SeqNum, C::Group, C::Tag, C::Description, C::Cmdline]))
+        .await?;
+    found.sort_by_key(|t| t.0);
+    let mut seen = HashSet::new();
+    Ok(found.into_iter().map(|t| (t.1, t.2, t.3, t.4)).filter(|t| seen.insert(t.clone())).collect())
+}
+
+/// The tests of these jobs with their errors, for each job
+async fn errors_of<R: DBRunner>(q: Q<'_, R>, jobs: Vec<job::Model>) -> Res<Vec<(job::Model, Errors)>> {
+    use test::Column as C;
+    let ids = jobs.iter().map(|j| j.id);
+    let rows: Vec<(i32, String, String, i64)> = q
+        .columns::<test::Entity, _>(all_of().add(C::JobId.is_in(ids)), |s| {
+            // A sum of integers is a bigint in both databases
+            s.columns([C::JobId, C::Group, C::Tag])
+                .column_as(C::Errors.sum(), "all_errors")
+                .group_by(C::JobId)
+                .group_by(C::Group)
+                .group_by(C::Tag)
+        })
+        .await?;
+    let mut found: HashMap<i32, Errors> = HashMap::new();
+    for (id, group, tag, errors) in rows {
+        found.entry(id).or_default().insert((group, tag), errors);
+    }
+    Ok(jobs.into_iter().map(|j| (found.remove(&j.id).unwrap_or_default(), j)).map(|(e, j)| (j, e)).collect())
 }
 
 /// The suite of a job, and the same suite with other profiles and on other hosts
@@ -1924,6 +2128,29 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
         }
     };
     ret.set("others", J::List(others.iter().map(other).collect()));
+    let same: Vec<&Suite> = std::iter::once(&suite).chain(&others).collect();
+    let mut ids: Vec<(Option<Time>, i32)> = same.iter().flat_map(|s| s.runs.iter().map(|r| (r.end, r.id))).collect();
+    ids.sort_by(|a, b| b.cmp(a));
+    let mut looked = vec![];
+    for (_, id) in ids.iter().take(LOOKED) {
+        looked.push(load(q, *id).await?);
+    }
+    let info = info_of(q, ids.iter().map(|i| i.1).collect()).await?;
+    let code = code_of(q, &looked).await?;
+    ret.set("suite", about_json(&same, &looked, info.as_ref(), code));
+    ret.set("jobs", ids.len() as i64);
+    let last = |job: &job::Model| {
+        let mut row = job_json(job);
+        if let J::Dict(row) = &mut row {
+            row.set("profile", job.env_profile.as_ref().and_then(|p| p.get("name")).map(J::from));
+            row.set("deployment", crate::profiles::deployment_name(job.deployment.as_ref()));
+            row.set("lib_ver", &job.lib_ver);
+            row.set("suite_ver", &job.suite_ver);
+        }
+        row
+    };
+    ret.set("last_jobs", J::List(looked.iter().take(LAST).map(last).collect()));
+    ret.set("tests", J::List(vec![]));
     let main = suite.main();
     let mut list = vec![];
     for run in suite.runs.iter().take(RUNS) {
@@ -1964,6 +2191,9 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
     ret.set("history", J::List(list));
     ret.set("job", job_json(&runs.list[0].0));
     ret.set("report", report.json());
+    let known = known_tests(q, *id).await?;
+    let errors = errors_of(q, looked).await?;
+    ret.set("tests", report.tests(&known, &errors));
     Ok(J::Dict(ret))
 }
 

@@ -173,6 +173,9 @@ gears:
       grafana_public_url: "${GRAFANA_PUBLIC_URL:-/grafana}"
       # People can book the hosts on the page 'Test Infrastructure'. False: the pages do not show the bookings
       host_booking: "${HOST_BOOKING:-true}"
+      # false: one user in one tenant, who may do everything, and there is no login. true: people sign in, and the tokens of
+      # static-authn-plugin can have other tenants
+      users: "${USERS:-false}"
       # The largest file of an export or an import of a job, in bytes. It is in the temporary folder while it is in use
       transfer_max_size: 4294967296
       # For collectstatic

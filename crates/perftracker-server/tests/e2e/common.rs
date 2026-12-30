@@ -155,7 +155,9 @@ impl Place {
         c.env_clear().envs(std::env::vars().filter(|(k, _)| ["PATH", "HOME", "TMPDIR", "SSL_CERT_FILE"].contains(&k.as_str())));
         c.env("PERFTRACKER_CONFIG", CONFIG)
             .env("SECRET_KEY", "the-key-of-the-tests")
-            .env("ALLOWED_HOSTS", "testserver, .example.com, 127.0.0.1");
+            .env("ALLOWED_HOSTS", "testserver, .example.com, 127.0.0.1")
+            // Most tests are about what a user may do. The default is in `single_user.rs`
+            .env("USERS", "true");
         c.env("APP__SERVER__HOME_DIR", home.join("var")).env("ARTIFACTS_DIR", artifacts).env("DB_PASSWORD", "-");
         c.env("STATIC_DIR", concat!(env!("CARGO_MANIFEST_DIR"), "/../../static"));
         c.env(format!("{GEAR}REGRESSION_CACHE_SEC"), "0");
@@ -460,7 +462,7 @@ impl T {
         let mut child = c.spawn().unwrap();
         let deadline = Instant::now() + Duration::from_secs(60);
         // None: nobody listens on the port yet
-        let status = || HTTP.get(format!("{}/api/v1.0/auth", self.web.base)).send().ok().map(|r| r.status().as_u16());
+        let status = || HTTP.get(format!("{}/mcp/server-card", self.web.base)).send().ok().map(|r| r.status().as_u16());
         while let Some(status) = Some(status()).filter(|s| *s != Some(200)) {
             // A suite takes 404 for "the server is too old for this request", and never sends it again
             assert!(matches!(status, None | Some(503)), "the server answers {status:?} while it starts");
@@ -479,7 +481,7 @@ impl T {
         self.process = Some(child);
         true
     }
-    fn stop(&mut self) {
+    pub fn stop(&mut self) {
         if let Some(mut child) = self.process.take() {
             _ = child.kill();
             _ = child.wait();

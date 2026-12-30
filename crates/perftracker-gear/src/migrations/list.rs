@@ -107,4 +107,5 @@
     migration!("perftracker_rust/0014_problem_reason"),
     migration!("perftracker_rust/0015_test_rules"),
     migration!("perftracker_rust/0016_job_profiles"),
+    migration!("perftracker_rust/0017_job_suite_info"),
 ]
