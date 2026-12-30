@@ -5,8 +5,11 @@
 //!
 //! ```text
 //! TENANT PROJECT                             a client, before the first stage
-//! NAME TIMEOUT_SECS METHOD PATH [BODY]       a stage. {tenant}, {hex}, and {project} are of the client
+//! NAME TIMEOUT_SECS SECS METHOD PATH [BODY]  a stage. {tenant}, {hex}, and {project} are of the client
 //! ```
+//!
+//! A client repeats its request until SECS have passed since the start of the stage, 0 is one request. After an error it waits
+//! for the next stage, so a client has one error at most.
 //!
 //! The answer to a stage is one line of JSON. An empty line or the end of the input disconnects all clients. The first errors
 //! of each kind go to the standard error.
@@ -24,6 +27,8 @@ use tokio::sync::{Barrier, mpsc, oneshot};
 struct Stage {
     name: String,
     timeout: Duration,
+    /// How long a client repeats the request
+    repeat: Duration,
     method: String,
     path: String,
     body: String,
@@ -38,9 +43,17 @@ struct Client {
     stream: Option<TcpStream>,
 }
 
-/// The time from the start of the stage until the answer, and the time of the request alone
-type Done = Result<(Duration, Duration), String>;
-type Order = (Arc<Stage>, oneshot::Sender<(Done, bool)>);
+/// What one client has done in a stage
+#[derive(Default)]
+struct Done {
+    /// Of each answer: how long the client has waited, and the time of the request alone. The first wait begins with the stage
+    times: Vec<(Duration, Duration)>,
+    error: Option<String>,
+    /// From the start of the stage until the last answer
+    end: Duration,
+    is_open: bool,
+}
+type Order = (Arc<Stage>, oneshot::Sender<Done>);
 
 /// Why there was no answer
 fn lost(_: io::Error) -> String {
@@ -125,13 +138,31 @@ impl Client {
     async fn live(mut self, mut orders: mpsc::Receiver<Order>) {
         while let Some((stage, reply)) = orders.recv().await {
             stage.start.wait().await;
-            let begin = Instant::now();
-            let found = tokio::time::timeout(stage.timeout, self.request(&stage)).await.unwrap_or_else(|_| Err("timeout".to_owned()));
-            if found.as_ref().is_err_and(|error| !error.starts_with("http_")) {
-                // An answer can still be on its way, so the connection is of no use any more
-                self.stream = None;
+            let start = Instant::now();
+            let mut done = Done::default();
+            loop {
+                let begin = Instant::now();
+                let found = tokio::time::timeout(stage.timeout, self.request(&stage)).await.unwrap_or_else(|_| Err("timeout".to_owned()));
+                match found {
+                    Ok(request) => {
+                        done.times.push((begin.elapsed(), request));
+                        done.end = start.elapsed();
+                    }
+                    Err(error) => {
+                        if !error.starts_with("http_") {
+                            // An answer can still be on its way, so the connection is of no use any more
+                            self.stream = None;
+                        }
+                        done.error = Some(error);
+                        break;
+                    }
+                }
+                if start.elapsed() >= stage.repeat {
+                    break;
+                }
             }
-            let _ = reply.send((found.map(|request| (begin.elapsed(), request)), self.stream.is_some()));
+            done.is_open = self.stream.is_some();
+            let _ = reply.send(done);
         }
     }
 }
@@ -159,25 +190,25 @@ async fn run(stage: Stage, clients: &[mpsc::Sender<Order>]) -> String {
     stage.start.wait().await;
     let (begin, started) = (micros(), Instant::now());
     let (mut whole, mut request, mut errors, mut connected) = (vec![], vec![], BTreeMap::<String, usize>::new(), 0);
+    let mut last = Duration::ZERO;
     for reply in replies {
-        let Ok((done, is_open)) = reply.await else { fail("a client has stopped") };
-        connected += usize::from(is_open);
-        match done {
-            Ok((all, one)) => {
-                whole.push(all.as_micros());
-                request.push(one.as_micros());
-            }
-            Err(text) => {
-                let kind = text.split(' ').next().unwrap_or_default().to_owned();
-                let count = errors.entry(kind).or_default();
-                *count += 1;
-                if *count <= 3 {
-                    eprintln!("ERROR {}: {text}", stage.name);
-                }
+        let Ok(done) = reply.await else { fail("a client has stopped") };
+        connected += usize::from(done.is_open);
+        last = last.max(done.end);
+        for (all, one) in done.times {
+            whole.push(all.as_micros());
+            request.push(one.as_micros());
+        }
+        if let Some(text) = done.error {
+            let kind = text.split(' ').next().unwrap_or_default().to_owned();
+            let count = errors.entry(kind).or_default();
+            *count += 1;
+            if *count <= 3 {
+                eprintln!("ERROR {}: {text}", stage.name);
             }
         }
     }
-    let last = whole.iter().max().copied().unwrap_or_else(|| started.elapsed().as_micros());
+    let last = if whole.is_empty() { started.elapsed() } else { last }.as_micros();
     let errors: Vec<String> = errors.iter().map(|(kind, count)| format!("\"{kind}\":{count}")).collect();
     format!(
         "{{\"begin_us\":{begin},\"end_us\":{},\"connected\":{connected},\"errors\":{{{}}},\"whole_us\":{whole:?},\"request_us\":{request:?}}}",
@@ -203,11 +234,13 @@ async fn main() {
                 tokio::spawn(Client { server, tenant, project: project.to_owned(), stream: None }.live(receiver));
                 clients.push(sender);
             }
-            [name, timeout, method, path, ref body @ ..] => {
+            [name, timeout, repeat, method, path, ref body @ ..] => {
                 let Ok(timeout) = timeout.parse() else { fail(&format!("not a time: {line}")) };
+                let Ok(repeat) = repeat.parse() else { fail(&format!("not a time: {line}")) };
                 let stage = Stage {
                     name: name.to_owned(),
                     timeout: Duration::from_secs_f64(timeout),
+                    repeat: Duration::from_secs_f64(repeat),
                     method: method.to_owned(),
                     path: path.to_owned(),
                     body: body.join("\t"),

@@ -5,7 +5,7 @@ import requests
 
 from . import world
 
-PROBLEMS_PER_JOBS = 1000
+PROBLEMS_PER_JOBS = 25
 SMALL_TARGETS = 100
 # The jobs that the probes keep running have this suite. They are not a part of the volume
 RUNNING = "Running suite"
@@ -85,8 +85,8 @@ class Database:
         numbers = self._numbers()
         items = []
         for place in range(count):
-            # 7 has no common divisor with 100, so the problems have tenants of all sizes
-            tenant, project, job, group, tag = rows[(place * (PROBLEMS_PER_JOBS + 7)) % len(rows)]
+            # 27 has no common divisor with 100, so the problems have tenants of all sizes
+            tenant, project, job, group, tag = rows[(place * (PROBLEMS_PER_JOBS + 2)) % len(rows)]
             items.append([numbers[tenant], project, {
                 "kind": "bug", "status": "closed" if place % 4 == 1 else "open", "title": f"{tag} is slow",
                 "description": "It is slower than in the run before", "links": [],
