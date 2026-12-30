@@ -6,7 +6,9 @@ import sys
 import time
 
 import yaml
+from perftrackerlib.configs import ptConfig
 from perftrackerlib.containers import ptDockerException, ptProfiles
+from perftrackerlib.deployment import ptDeployment
 from perftrackerlib.growth import gitVersion, ptGrowthSuite, ptLog
 from perftrackerlib.load.k6 import ptK6
 from perftrackerlib.load.kinds import parsePercents
@@ -19,7 +21,7 @@ from lib.database import Database
 from lib.fillers import Comparisons, Jobs, Problems
 from lib.meter import Meter
 from lib.probes import probes
-from lib.stack import FOLDER, REPO, WORK, Stack, container
+from lib.stack import FOLDER, REPO, SERVER_CONFIG, WORK, Stack, container
 
 
 class Suite(ptGrowthSuite):
@@ -105,12 +107,33 @@ class Suite(ptGrowthSuite):
             self.database.move_recent()
             logging.info("the database has data already, the run starts at %d jobs", start)
         self._jobs = start
-        node = self.describe("PerfTracker", gitVersion(REPO), docker=True)
-        nodes = {child.name: child for child in node.children}
+        version = gitVersion(REPO)
+        self.describe("PerfTracker", version, docker=True)
         for role, software in self.stack.software().items():
-            nodes[container(role)].software = software
+            self.nodes[role].software = software
+        self._describe_deployment(version)
+        self._add_configs()
         return self.run(tests, after_round=self._after_round, problems=self.stack.problems, logs=self._logs_of_step,
                         start=start, volume=self.database.volume)
+
+    def _describe_deployment(self, version: str) -> None:
+        """One server with one database. The software of the other parts comes from their nodes."""
+        uses = {"client": ["server"], "server": ["database"]}
+        deployment = ptDeployment()
+        for role, node in self.nodes.items():
+            name, its_version = ("PerfTracker", version) if role == "server" else ("", "")
+            deployment.add(role, name, its_version, nodes=[node], uses=[used for used in uses.get(role, []) if used in self.nodes])
+        self.suite.setDeployment(deployment)
+
+    def _add_configs(self) -> None:
+        """The settings that the parts really run with: a changed one can change every result."""
+        with self.stack.connect() as db:
+            self.suite.addConfig(ptConfig.fromPostgres(db, node=self.nodes.get("database")))
+        # Without the tokens of the tenants: they are secrets, and there are thousands of them
+        self.suite.addConfig(ptConfig.fromFile(SERVER_CONFIG, "server", "perftracker.yaml", node=self.nodes.get("server"),
+                                               skip=["gears.static-authn-plugin.config.tokens*"]))
+        for config in self.stack.configs(self.nodes):
+            self.suite.addConfig(config)
 
     def before_fill(self) -> None:
         """The tenants of the next batch must be there before their jobs."""
