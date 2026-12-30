@@ -18,6 +18,8 @@ from . import world
 FOLDER = Path(__file__).resolve().parents[1]
 REPO = FOLDER.parents[1]
 WORK = FOLDER / ".work"
+# What the server runs with: the configuration of the image, plus the address and the tokens of the tenants
+SERVER_CONFIG = WORK / "perftracker.yaml"
 PROJECT = "perftracker-perf"
 IMAGE = "perftracker-perf:latest"
 START_TIMEOUT = 120
@@ -81,7 +83,7 @@ class Stack(ptDockerStack):
         config = yaml.safe_load((REPO / "config/perftracker.yaml").read_text())
         config["gears"]["api-gateway"]["config"]["bind_addr"] = "0.0.0.0:8000"
         config["gears"]["static-authn-plugin"]["config"]["tokens"] = world.tokens(tenants)
-        (WORK / "perftracker.yaml").write_text(yaml.dump(config, Dumper=getattr(yaml, "CSafeDumper", yaml.SafeDumper)))
+        SERVER_CONFIG.write_text(yaml.dump(config, Dumper=getattr(yaml, "CSafeDumper", yaml.SafeDumper)))
 
     def problems(self) -> list:
         """What went wrong with the containers since the last call, for example without memory. A server that has crashed is
