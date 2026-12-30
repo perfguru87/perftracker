@@ -1,4 +1,4 @@
-perftrackerlib[perf]>=0.26.0,<1.0
+perftrackerlib[perf]>=0.27.0,<1.0
 psycopg[binary]>=3.2
 PyYAML>=6.0
 requests>=2.32

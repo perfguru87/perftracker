@@ -45,6 +45,14 @@ volume `perftracker-perf_database`. So a PerfTracker on the same computer is not
 The server has the limits of `docker-compose.yml`, 1 CPU and 2 GB, and PostgreSQL has its default settings, because an
 installation has them too. The database is limited to 2 CPUs and 4 GB.
 
+The job tells where it ran, in three parts, and a comparison of two jobs tells what differs in each of them:
+
+- the environment: the computer, the virtual machine of Docker, and the containers with the limits of the profile
+- the deployment: one server that uses one database, and the client
+- the configuration: all settings of the running PostgreSQL (`pg_settings`), the `perftracker.yaml` of the server without the
+  tokens, how Docker runs each container (image, command, variables, limits), and the settings of the kernel. Passwords are
+  sent as `***`
+
 The tenants are the tokens in the configuration of the server, and rows that the suite adds with SQL: there is no API for them.
 Everything else comes through the REST API.
 
