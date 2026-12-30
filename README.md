@@ -275,6 +275,9 @@ group of tests has the worst verdict of its charts, and a job has the worst one 
 somebody marks the test as a bug, accepts the result, or asks for a rerun. The API names an accepted one `expected`. An open problem
 covers the next runs of the same test too.
 
+**The panel `Verdicts by check`** is on the left of the environment. For each check it has the number and the share of the tests that fail,
+are unsure, or can't answer it. The other tests are OK. A click on a number shows its tests in the tab `Summary`.
+
 **The page of a job** opens with the tab `Summary`: a table with a row for each test, all its charts and numbers of workers together, and a
 column for each check. Each column has a filter at its top, for example all tests with a fail in `Volume scale`. A row opens under itself:
 

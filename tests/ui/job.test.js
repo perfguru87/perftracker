@@ -260,7 +260,7 @@ check('a job of a server without the limits of the disk and the software looks t
   assert.deepEqual(environment(p), ['VMApple M5 Pro815.6', 'serverDocker28']);
   await p.click('[data-a=jd]');
   assert.equal(details(p)[1], 'server: NameserverTypeDocker containerCPU2RAM8 GB');
-  assert.equal(p.d.querySelector('.envc').previousElementSibling, p.d.querySelector('.jtops'));   // under the cards of the job
+  assert.equal(p.d.querySelector('.envc').parentElement.previousElementSibling, p.d.querySelector('.jtops'));   // under the cards of the job
   assert.equal((await open(makeJob())).d.querySelector('.envc'), null);   // no nodes, no card
 });
 
