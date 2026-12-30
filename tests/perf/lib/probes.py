@@ -12,7 +12,7 @@ from functools import partial
 from perftrackerlib.growth import ptResult, ptStep
 from perftrackerlib.load.kinds import GROWING_LATENCY, STEADY_LATENCY, STEADY_RATE
 
-from .load import SCALING, Probe
+from .load import Probe, scaling
 
 ALL = ("large", "medium", "small")
 LARGE = ("large",)
@@ -122,11 +122,21 @@ class Page(Probe):
         because = action.because if self.tenants != "small" else "the data of the tenant stays the same, only others get more"
         charts = [self.chart(load, name, measure) for measure in ("rate", "latency")]
         yield ptStep(
-            self.stepName(load, name), partial(self.measure, load.clients, charts, whole), charts,
-            scaling=SCALING, errors_allowed=0, because=because,
+            self.stepName(load, name),
+            partial(self.measure, load.clients, charts, self._in_proportion(options) if whole else None), charts,
+            scaling=scaling(self.suite), errors_allowed=0, because=because,
             pause=None if action.writes else options.short_pause, **({} if whole else {"slower": {options.target: 50}}))
 
+    @staticmethod
+    def _in_proportion(options) -> dict:
+        """How much slower a request may be if its answer grows with the data: 10 times the jobs are 900% at most. The rate falls
+        like 1/x, and PerfTracker has no zone for that, so it has this limit in the middle and at the target."""
+        places = (max(options.target // 2, options.batch), options.target)
+        # At least the 50% of the other answers, for a run with one or two volumes
+        return {place: max(round(100 * (place / options.batch - 1)), 50) for place in places}
+
     def measure(self, workers, charts, whole):
+        """`whole` is how much slower an answer with all data may be, or None"""
         suite, action, options = self.suite, self.action, self.suite.options
         file = suite.stack.give(suite.targets()[self.tenants])
         name = "-".join(action.op.replace(",", "").split() + [self.tenants, str(workers)])
@@ -140,8 +150,7 @@ class Page(Probe):
         common = {"errors": errors, "loops": done, "begin": run.begin, "end": run.end, "cmdline": run.cmdline,
                   "description": about}
         seconds = max((run.end - run.begin).total_seconds(), 0.001)
-        # If the answer grows, the rate falls like 1/x, and PerfTracker has no zone for that. The latency tells the same
-        yield ptResult(*charts[0], done / seconds, "actions/sec", **common, **({} if whole else STEADY_RATE))
+        yield ptResult(*charts[0], done / seconds, "actions/sec", **common, **({"slower": whole} if whole else STEADY_RATE))
         yield ptResult(*charts[1], run.get("op_latency", "p(95)"), "ms", less_better=True, **common,
                        **(GROWING_LATENCY if whole else STEADY_LATENCY))
 

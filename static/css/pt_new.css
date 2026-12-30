@@ -235,6 +235,22 @@ a.b.pri, a.b.pri:hover {color: #fff}
 /* The card Environment. The bars show what each container may use of its virtual machine or host, the chart inside of a
    container is the used part of its own limit. The table under the bars opens by a click */
 .envc {padding: 14px 18px; margin: 0 0 14px; min-width: 0}
+/* The verdicts of a job are as wide as one of the four cards above, and the environment has the rest */
+.vsenv {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; align-items: start}
+.vsenv > .envc {grid-column: span 3}
+.vsenv > .envc:first-child {grid-column: 1 / -1}
+.vsum {padding: 14px 16px; margin: 0 0 14px; min-width: 0; align-self: stretch}
+.vsum h3 {font-size: 14px; margin: 0 0 8px} .vsum h3 .mu {font-weight: 400; font-size: 13px}
+.vsum table {font-variant-numeric: tabular-nums}
+.vsum th, .vsum td {padding: 4px 0 4px 8px; text-align: left; font-weight: 400; vertical-align: baseline}
+.vsum :is(th, td):first-child {padding-left: 0}
+.vsum thead th {color: var(--mu); font-size: 12px; font-weight: 600}
+.vsum tbody tr > * {border-top: 1px solid var(--ln)}
+.vsum .num {text-align: right} .vsum td.num {white-space: nowrap}
+.vsum small {display: inline-block; min-width: 34px; color: var(--mu); font-size: 12px}
+.vsum .c-w {font-weight: 600} .vsum .c-u {color: var(--no)} .vsum .c-e {color: var(--mu)}
+@container rt (max-width: 1300px) {.vsum small {display: block; min-width: 0}}
+@container rt (max-width: 1000px) {.vsum small {display: inline-block; min-width: 34px} .vsenv {grid-template-columns: repeat(2, minmax(0, 1fr))} .vsenv > * , .vsenv > .envc {grid-column: 1 / -1}}
 .envc[data-r] {cursor: pointer}
 .envc[data-r]:hover {border-color: var(--lk)}
 .envc h3 {font-size: 14px}
