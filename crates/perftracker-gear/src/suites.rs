@@ -971,10 +971,10 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     });
     facts.named("connections", Facts::connections);
     facts.named("quiet", Facts::noise);
-    let own: Vec<J> = facts.load.iter().filter(|l| check_of_load(l) == OWN).cloned().collect();
+    let own: Vec<J> = facts.load.iter().filter(|l| [OWN, ERRORS].contains(&check_of_load(l))).cloned().collect();
     for load in &own {
         let answer = load.get("answer").as_str().and_then(|a| Verdict::of(a.chars().next()?)).unwrap_or(NONE);
-        facts.add(load_fact(OWN, answer, load));
+        facts.add(load_fact(check_of_load(load), answer, load));
     }
     let (scores, load, facts) = (facts.scores, facts.load, facts.ret);
 
@@ -1436,15 +1436,17 @@ fn kind(history: &[Option<Verdict>]) -> &'static str {
     }
 }
 
-/// The check that a measured thing belongs to
+/// The check that a measured thing belongs to. perftrackerlib begins the errors that are not failed requests with `Errors: `:
+/// lines in the logs, and containers that stopped
 fn check_of_load(load: &J) -> usize {
     check_of(load.get("guard").is_true(), load.get("what").as_str().unwrap_or_default())
 }
 
 fn check_of(is_guard: bool, what: &str) -> usize {
+    let what = what.to_lowercase();
     if !is_guard {
-        OWN
-    } else if what.to_lowercase().contains("client") {
+        if what.starts_with("errors: ") { ERRORS } else { OWN }
+    } else if what.contains("client") {
         CLIENT
     } else {
         ENV
@@ -1597,7 +1599,7 @@ impl<'a> Report<'a> {
                 "lines" => c.lines.iter().map(line).collect::<Vec<_>>(),
                 // The charts where so many results have failed that the answer is not OK
                 "bad" => c.lines.iter().filter(is_bad).count() as i64,
-                "open" => c.check == OWN && decided.iter().any(Option::is_none),
+                "open" => ![CLIENT, ENV].contains(&c.check) && decided.iter().any(Option::is_none),
                 "problem" => decided.iter().find_map(|d| *d).map(problems::Decision::json),
             }
         };

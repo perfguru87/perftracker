@@ -148,6 +148,8 @@ make test-server  # only the tests of the server and the REST API
 make test-ui      # only the tests of the pages of the UI
 ```
 
+The performance tests, up to 1M jobs, are in [tests/perf](tests/perf/README.md).
+
 ### What is inside
 
 | Service | Image | Purpose |
@@ -244,7 +246,7 @@ job has them for each test. There are eight checks:
 |--------|-------|------------------|
 | C | Load client | The load client had room: the `guard` items of `expectations` about it |
 | T | Test env | The computer had room: the other `guard` items |
-| E | Errors | At most 0.01% of the requests fail, or `errors_allowed` |
+| E | Errors | At most 0.01% of the requests fail, or `errors_allowed`. And the items of `expectations` that begin with `Errors: `, for example lines in the logs |
 | V | Volume scale | With more data a request is not slower than `slower` says, and the results are in the zone of `expected` |
 | W | Concurrency scale | More workers give the gain of `scaling` or `speedup`, and never lower the rate by more than 10% |
 | N | Connections | The connections of `connections` are open, and none has failed |

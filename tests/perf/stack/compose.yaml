@@ -1,0 +1,60 @@
+# The test instance: PerfTracker as docker-compose.yml of the project runs it, but only the server and its database, plus the
+# load client. No nginx. `lib/stack.py` starts it, adds the limits of `profiles.yaml`, and `compose.metrics.yaml` for the metrics.
+#
+# It has its own project, containers, volume and ports, so it never touches a PerfTracker that runs on the same computer.
+services:
+  database:
+    container_name: perftracker_perf_database
+    # The version and the settings are the ones of an installation: the defaults of the image. The only additions count
+    # the queries for the report about the database
+    image: postgres:16
+    command: >-
+      postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all -c track_io_timing=on
+    environment:
+      POSTGRES_USER: perftracker_user
+      POSTGRES_PASSWORD: perf
+      POSTGRES_DB: perftracker_db
+    volumes: ["database:/var/lib/postgresql/data"]
+    # Docker chooses a free port
+    ports: ["127.0.0.1::5432"]
+    shm_size: 512m
+    healthcheck:
+      # Over TCP, because the first start runs a temporary server without it
+      test: pg_isready -h 127.0.0.1 -U perftracker_user -d perftracker_db
+      interval: 1s
+      retries: 120
+
+  init:
+    container_name: perftracker_perf_init
+    image: ${PERF_IMAGE}
+    command: perftracker-server migrate --noinput
+    environment: &environment
+      SECRET_KEY: perf
+      DB_PASSWORD: perf
+      APP__DATABASE__SERVERS__PERFTRACKER__HOST: database
+      METRICS_URL: ""
+      GRAFANA_URL: ""
+    depends_on: { database: { condition: service_healthy } }
+
+  server:
+    container_name: perftracker_perf_server
+    image: ${PERF_IMAGE}
+    environment: *environment
+    volumes: ["${PERF_WORK}/perftracker.yaml:/etc/perftracker.yaml:ro"]
+    ports: ["127.0.0.1::8000"]
+    depends_on: { init: { condition: service_completed_successfully } }
+
+  # It waits, and `docker exec` runs k6 in it
+  client:
+    container_name: perftracker_perf_client
+    image: grafana/k6:2.4.0
+    entrypoint: ["sleep", "infinity"]
+    init: true
+    user: "${PERF_USER}"
+    volumes:
+      - ${PERF_SCRIPTS}:/scripts:ro
+      - ${PERF_WORK}/k6:/results
+    ulimits: { nofile: 65536 }
+
+volumes:
+  database:

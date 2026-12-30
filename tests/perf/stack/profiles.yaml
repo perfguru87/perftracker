@@ -1,0 +1,31 @@
+# The limits of the containers, `--profile NAME` selects a profile. A missing value means no limit.
+#
+#   cpus        CPUs, as a quota of CPU time
+#   memory_gb   memory in GiB, without swap
+#   disk_iops   requests per second to the disk of the data, for reads and for writes each
+#   disk_mbps   MB per second (10^6 bytes) to the disk of the data, for reads and for writes each
+
+# In every profile: the client is not what we test
+common:
+  client: { cpus: 4, memory_gb: 2 }
+
+profiles:
+  default:
+    about: the server has the limits of docker-compose.yml, the database is a small VM
+    server: { cpus: 1, memory_gb: 2 }
+    database: { cpus: 2, memory_gb: 4 }
+
+  small-disk:
+    about: the same with the disk of a small cloud VM (AWS m6i.large)
+    server: { cpus: 1, memory_gb: 2 }
+    database: { cpus: 2, memory_gb: 4, disk_iops: 3600, disk_mbps: 80 }
+
+  medium:
+    about: twice the CPUs and the memory
+    server: { cpus: 2, memory_gb: 4 }
+    database: { cpus: 4, memory_gb: 8 }
+
+  unlimited:
+    about: the whole Docker host
+    server: {}
+    database: {}

@@ -173,6 +173,10 @@ fn a_busy_client_and_errors() {
     eq!(job(json!([test(json!({"expectations": load(true, 40)}))])), "pepeeeee");
     eq!(job(json!([test(json!({"expectations": load(true, 90)}))])), "nepeeeee");
     eq!(job(json!([test(json!({"expectations": load(false, 90)}))])), "eepeeeed");
+    // The errors that are not failed requests are in the column of the errors
+    let log = |lines: i64| json!([{"what": "Errors: lines in the logs of the tested system", "op": "=", "bound": 0, "unit": "", "because": "", "guard": false, "value": lines, "verdict": if lines == 0 { "proved" } else { "disproved" }}]);
+    eq!(job(json!([test(json!({"expectations": log(0)}))])), "eepeeeee");
+    eq!(job(json!([test(json!({"expectations": log(2)}))])), "eedeeeee");
     // Too close to the bound, so it is no proof
     eq!(job(json!([test(json!({"expectations": load(true, 60)}))])), "uepeeeee");
     eq!(job(json!([test(json!({"errors": 2}))])), "eedeeeee");
