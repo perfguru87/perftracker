@@ -283,6 +283,36 @@ fn pages_of_the_list() {
 }
 
 #[test]
+fn search_and_order_of_the_list() {
+    let t = T::new();
+    let job = |suite: &str, host: &str, errors: &[i64]| {
+        let tests: Vec<Value> =
+            errors.iter().enumerate().map(|(n, e)| json!({"tag": format!("t{n}"), "scores": [1], "errors": e})).collect();
+        t.job(json!({"suite_name": suite, "env_nodes": [{"name": host, "uuid": uuid()}], "tests": tests}))
+    };
+    let (a, b, c) = (job("disk", "lab-1", &[0]), job("disk", "lab-2", &[1, 2]), job("net", "lab-2", &[0, 0, 1]));
+    let compare = |title: &str, jobs: &[i64]| t.post("/comparison/", json!({"title": title, "jobs": jobs})).ok().json()["id"].clone();
+    compare("one", &[a, b]);
+    compare("two", &[b, c]);
+    let id = compare("three", &[c]);
+    let found = |more: &str| each(&t.rows(&format!("/comparison/?start=0&length=50&order[0][column]=1&order[0][dir]=asc&{more}")), "title");
+    eq!(found("q="), ["one", "two", "three"]);
+    eq!(found("q=TH"), ["three"]);
+    eq!(found("q=disk"), ["one", "two"]);
+    eq!(found("q=disk%20net"), ["two"]);
+    eq!(found("q=lab-1"), ["one"]);
+    eq!(found(&format!("q=%23{b}%20two")), ["two"]);
+    eq!(found(&format!("q=%23{id}%20three")), ["three"]);
+    let page = t.json("/comparison/?start=0&length=1&q=disk");
+    eq!(pick(&page, "recordsTotal recordsFiltered"), [3, 2]);
+    let sorted = |column: i64, dir: &str| each(&t.rows(&format!("/comparison/?order[0][column]={column}&order[0][dir]={dir}")), "title");
+    eq!(sorted(7, "asc"), ["one", "two", "three"]); // the smallest job has 1, 2 and 3 tests
+    eq!(sorted(7, "desc"), ["three", "two", "one"]);
+    eq!(sorted(8, "asc")[0], "three"); // 1 test with errors, the others have 2 and 3
+    eq!(sorted(8, "desc")[0], "two");
+}
+
+#[test]
 fn metrics_of_the_comparisons() {
     let t = T::new();
     let job = |run: &str| {

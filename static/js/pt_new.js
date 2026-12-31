@@ -1820,13 +1820,11 @@ function strength(tests, errors) {                         // is the comparison 
   return lo < 20 ? `Only ${plural(lo, 'test')}` : lo < hi / 2 ? 'A job has less than half of the tests' : e > .05 ? `${Math.round(e * 100)}% of the tests have errors` : '';
 }
 const strB = why => `<span class="v ${why ? 'n' : 'g'}" title="${why || 'Enough tests in all jobs, few errors'}">${why ? 'Weak' : 'Solid'}</span>`;
-const CSORT = {id: c => c.id, updated: c => c.updated, title: c => c.title.toLowerCase(), tests: c => Math.min(...c.tests_total, Infinity), errors: c => sumOf(c.tests_errors)};
+const CSORT = {id: 1, updated: 2, title: 6, tests: 7, errors: 8};       // the columns in the API
 function comparisonsPage() {
-  if (!LIST) return wait(); const words = S.find.toLowerCase().split(/\s+/), key = CSORT[S.sort.replace('-', '')] || CSORT.id, d = S.sort[0] === '-' ? -1 : 1;
-  const a = LIST.filter(c => words.every(w => `#${c.id} ${c.title} ${c.suite_name} ${c.env_node.map(e => e.display_name).join(' ')} ${c.jobs.map(j => '#' + j).join(' ')}`.toLowerCase().includes(w))).sort((x, y) => { const p = key(x), q = key(y); return (p < q ? -1 : p > q ? 1 : x.id - y.id) * d; });
-  const pages = Math.max(1, Math.ceil(a.length / PER)), page = Math.min(S.page, pages);
+  if (!LIST) return wait(); const pages = Math.max(1, Math.ceil(LIST.total / PER));
   return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Comparisons</h1><div class="bar">${search('find', 'Search title, env, #', S.find, 'width:230px')}${B.project ? btn('cnew', '', 'New comparison', 'b pri') : ''}</div></div>${pickedBar('comparison')}<div class="pn tw${pkOn()}"><table><thead><tr>${sorted('id', '#', 'num')}${sorted('title', 'Title')}<th>Jobs</th><th class="hide1">Env</th>${sorted('tests', 'Tests', 'num')}${sorted('errors', 'Errors', 'num')}<th>Quality</th>${sorted('updated', 'Updated', 'hide2')}</tr></thead><tbody>
-   ${a.slice((page - 1) * PER, page * PER).map(c => { const url = `/${c.project.id}/comparison/${c.id}`, e = sumOf(c.tests_errors), why = strength(c.tests_total, c.tests_errors); return `<tr class="rw ${picked().includes(c.id) ? 'on' : ''}" data-go="${url}">${pickBox(c.id, 'comparison')}<td class="wrap"><a class="nm" href="${url}">${esc(c.title)}</a>${B.project ? '' : `<div class="mu sm">${esc(c.project.name)}</div>`}</td><td>${c.jobs.map(j => `<a href="/${c.project.id}/job/${j}">#${j}</a>${j === c.baseline ? '<span class="mu sm"> baseline</span>' : ''}`).join(', ')}</td><td class="wrap hide1">${c.env_node.map(x => esc(x.display_name || x.name)).join('<br>')}</td><td class="num">${eachOf(c.tests_total)}</td><td class="num">${e ? `<b class="c-w">${eachOf(c.tests_errors)}</b>` : '<span class="mu">0</span>'}</td><td>${strB(why)}${why ? `<div class="mu sm">${why}</div>` : ''}</td><td class="nw hide2">${time(c.updated)}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mu">${S.find ? 'No comparisons match the search' : 'No comparisons yet'}</td></tr>`}</tbody></table></div>${pager(page, pages, a.length, 'comparison')}</div></div>`;
+   ${LIST.rows.map(c => { const url = `/${c.project.id}/comparison/${c.id}`, e = sumOf(c.tests_errors), why = strength(c.tests_total, c.tests_errors); return `<tr class="rw ${picked().includes(c.id) ? 'on' : ''}" data-go="${url}">${pickBox(c.id, 'comparison')}<td class="wrap"><a class="nm" href="${url}">${esc(c.title)}</a>${B.project ? '' : `<div class="mu sm">${esc(c.project.name)}</div>`}</td><td>${c.jobs.map(j => `<a href="/${c.project.id}/job/${j}">#${j}</a>${j === c.baseline ? '<span class="mu sm"> baseline</span>' : ''}`).join(', ')}</td><td class="wrap hide1">${c.env_node.map(x => esc(x.display_name || x.name)).join('<br>')}</td><td class="num">${eachOf(c.tests_total)}</td><td class="num">${e ? `<b class="c-w">${eachOf(c.tests_errors)}</b>` : '<span class="mu">0</span>'}</td><td>${strB(why)}${why ? `<div class="mu sm">${why}</div>` : ''}</td><td class="nw hide2">${time(c.updated)}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mu">${S.find ? 'No comparisons match the search' : 'No comparisons yet'}</td></tr>`}</tbody></table></div>${pager(S.page, pages, LIST.total, 'comparison')}</div></div>`;
 }
 
 /* ================= Comparison ================= */
@@ -2215,7 +2213,10 @@ const LOAD = {
     [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems(); loadVer(D.jobs.filter(j => j.id === B.id));
     (META.artifacts || []).filter(a => isLog(a) && a.size < 1e6).slice(0, 3).forEach(readLog); loadUse();
   },
-  async comparisons() { const r = await latest(() => api('comparison/')); if (r) { LIST = r.data; render(); } },
+  async comparisons() {
+    const r = await latest(() => api(`comparison/?start=${(S.page - 1) * PER}&length=${PER}&order%5B0%5D%5Bcolumn%5D=${CSORT[S.sort.replace('-', '')] || 1}&order%5B0%5D%5Bdir%5D=${S.sort[0] === '-' ? 'desc' : 'asc'}&q=${encodeURIComponent(S.find)}`));
+    if (!r) return; LIST = {rows: r.data, total: r.recordsFiltered}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.comparisons(); } render();
+  },
   async comparison() {
     const r = await latest(async () => { const m = META || await api('comparison/' + B.id); META = m; return getResults(ids(), baseId()); }); if (!r) return;
     const first = !D && !/(^#|&)(g|i)=/.test(location.hash); D = r; remember(D.jobs); clamp(); if (first && D.G.length) openG(0); render(); loadProblems(); loadVer(D.jobs, '&variation=1');
@@ -2251,7 +2252,7 @@ async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Co
 const thing = () => B.page === 'comparisons' || isCmp() ? 'comparison' : 'job';
 async function setDeleted(ids, deleted) { for (const id of ids) await api(`${thing()}/${id}`, 'PATCH', {deleted}); }
 function askDelete(ids) {
-  const known = id => thing() === 'job' ? KNOWN.get(id) || (META && META.id === id ? META : null) : B.page === 'comparisons' ? LIST.find(c => c.id === id) : META;
+  const known = id => thing() === 'job' ? KNOWN.get(id) || (META && META.id === id ? META : null) : B.page === 'comparisons' ? LIST.rows.find(c => c.id === id) : META;
   S.dlg = {type: 'del', rows: ids.map(id => ({id, title: (known(id) || {}).title || '', live: thing() === 'job' && isLive((known(id) || {}).status)}))}; render();
 }
 async function askJob(what, done) { try { await api(`job/${B.id}/${what}`, 'POST', {}); toast(done); follow(true); } catch (e) { toast(e.message); } }
@@ -2283,7 +2284,7 @@ async function send(d) {
   watch(d);
 }
 
-const LOCAL = B.page === 'comparisons' || B.page === 'hosts';    // the server sends the whole list at once
+const LOCAL = B.page === 'hosts';    // the server sends the whole list at once
 const ACT = {
   again: () => { error = ''; render(); reload(); },
   page: x => { if (B.page === 'problems' && !leave()) return; S.page = +x; if (LOCAL) render(); else reload(); },

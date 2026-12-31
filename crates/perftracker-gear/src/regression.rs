@@ -1,7 +1,7 @@
 //! A regression is the results of the same tests in several versions of a product
 use std::collections::HashMap;
 
-use sea_orm::{ColumnTrait, FromQueryResult, Order, QuerySelect};
+use sea_orm::{ColumnTrait, FromQueryResult, Order, QueryOrder, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
@@ -23,13 +23,23 @@ async fn all_jobs<R: DBRunner>(q: Q<'_, R>, id: i32) -> Res<Vec<job::Model>> {
     q.all::<job::Entity>(cond, &[(job::Column::End, Order::Desc), (job::Column::Id, Order::Desc)]).await
 }
 
+/// A job that has not ended is after the ones that have
 pub async fn set_first_last_job<R: DBRunner>(q: Q<'_, R>, id: i32) -> Res<()> {
-    let cond = all_of().add(job::Column::RegressionLinkedId.eq(id)).add(job::Column::Deleted.eq(false));
-    let mut linked: Vec<(Option<py::Time>, i32)> =
-        q.columns::<job::Entity, _>(cond, |s| s.columns([job::Column::End, job::Column::Id])).await?;
-    linked.sort_by_key(|(end, id)| (end.is_none(), *end, *id));
-    let (first, last) = (linked.first().map(|j| j.1), linked.last().map(|j| j.1));
-    let count = linked.len() as i32;
+    use job::Column as C;
+    let linked = || all_of().add(C::RegressionLinkedId.eq(id)).add(C::Deleted.eq(false));
+    let ended = async |order: Order| -> Res<Option<i32>> {
+        let sorted = |s: sea_orm::Select<job::Entity>| s.column(C::Id).order_by(C::End, order.clone()).order_by(C::Id, order).limit(1);
+        let found: Vec<(i32,)> = q.columns::<job::Entity, _>(linked().add(C::End.is_not_null()), sorted).await?;
+        Ok(found.first().map(|j| j.0))
+    };
+    let mut open: Vec<(i32,)> = q.columns::<job::Entity, _>(linked().add(C::End.is_null()), |s| s.column(C::Id)).await?;
+    open.sort_unstable();
+    let first = ended(Order::Asc).await?.or(open.first().map(|j| j.0));
+    let last = match open.last() {
+        Some(j) => Some(j.0),
+        None => ended(Order::Desc).await?,
+    };
+    let count = q.count::<job::Entity>(linked()).await? as i32;
     let Some(r) = q.get::<Entity>(id.into()).await? else { return Ok(()) };
     if (r.first_job_id, r.last_job_id, r.jobs) != (first, last, count) {
         let am = ActiveModel { first_job_id: Set(first), last_job_id: Set(last), jobs: Set(count), ..Default::default() };
@@ -186,8 +196,12 @@ pub struct View {
     pub classes: Vec<Class>,
 }
 
+/// The tests of so many jobs are read by one query, and are in memory at the same time
+const AT_ONCE: usize = 100;
+
 #[derive(FromQueryResult)]
 struct Row {
+    job_id: i32,
     seq_num: i32,
     id: i32,
     tag: String,
@@ -204,12 +218,19 @@ pub async fn view<R: DBRunner>(q: Q<'_, R>, id: i32) -> Res<View> {
     let mut groups: Vec<(String, Vec<Series>)> = vec![];
     let mut group_index: HashMap<String, usize> = HashMap::new();
     let mut index: HashMap<(String, String), (usize, usize)> = HashMap::new();
-    for job in &jobs {
-        let mut rows: Vec<Row> = q
-            .models::<test::Entity, _>(all_of().add(T::JobId.eq(job.id)), |s| {
-                s.columns([T::SeqNum, T::Id, T::Tag, T::Group, T::Category, T::AvgScore, T::Metrics, T::LessBetter]).into_model()
-            })
-            .await?;
+    let mut found: HashMap<i32, Vec<Row>> = HashMap::new();
+    for (n, job) in jobs.iter().enumerate() {
+        if n % AT_ONCE == 0 {
+            let ids = jobs[n..].iter().take(AT_ONCE).map(|j| j.id);
+            let rows: Vec<Row> = q
+                .models::<test::Entity, _>(all_of().add(T::JobId.is_in(ids)), |s| {
+                    s.columns([T::JobId, T::SeqNum, T::Id, T::Tag, T::Group, T::Category, T::AvgScore, T::Metrics, T::LessBetter])
+                        .into_model()
+                })
+                .await?;
+            rows.into_iter().for_each(|t| found.entry(t.job_id).or_default().push(t));
+        }
+        let mut rows = found.remove(&job.id).unwrap_or_default();
         rows.sort_by_key(|t| (t.seq_num, t.id));
         heavy(|| {
             for t in rows {

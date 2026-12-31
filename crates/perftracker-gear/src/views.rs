@@ -937,9 +937,15 @@ pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
     Ok(Resp::json(obj! {"newest" => newest, "running" => running as i64, "waiting" => waiting as i64, "jobs" => J::List(rows)}))
 }
 
-/// What the list of jobs can be filtered by: the suites, and the first nodes of the environments, of all jobs of the project
-async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
+/// What the list of jobs can be filtered by: the suites, and the first nodes of the environments, of all jobs of the project.
+/// With many jobs a new suite is here in a minute
+async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64, is_big: bool) -> Res<J> {
     use job_entity::Column as C;
+    static FILTERS: table::Remembered<J> = table::Remembered::new();
+    let key = format!("{project} {} {:?}", q.tenant, q.scope);
+    if let Some(filters) = FILTERS.get(&key).filter(|_| is_big) {
+        return Ok(filters);
+    }
     let mut cond = all_of().add(C::Deleted.eq(false));
     if project != 0 {
         cond = cond.add(C::ProjectId.eq(int4(project)));
@@ -955,7 +961,9 @@ async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> 
         list
     };
     let envs: Vec<J> = sorted(envs).iter().map(|name| obj! {"name" => name, "display_name" => cx.app.display_name(name)}).collect();
-    Ok(obj! {"suites" => sorted(suites), "envs" => envs})
+    let filters = obj! {"suites" => sorted(suites), "envs" => envs};
+    FILTERS.set(key, is_big.then(|| filters.clone()));
+    Ok(filters)
 }
 
 async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
@@ -1038,7 +1046,7 @@ async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
     if req.has("with_filters").is_some()
         && let J::Dict(d) = &mut json
     {
-        d.set("filters", job_filters(cx, q, project).await?);
+        d.set("filters", job_filters(cx, q, project, page.is_big()).await?);
     }
     Ok(json)
 }

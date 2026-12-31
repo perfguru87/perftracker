@@ -1,12 +1,13 @@
 //! Several jobs side by side
 use std::collections::{HashMap, HashSet};
 
-use sea_orm::{ColumnTrait, FromQueryResult, IntoActiveModel, Order, QuerySelect};
+use sea_orm::sea_query::{Expr, ExprTrait, SimpleExpr};
+use sea_orm::{ColumnTrait, Condition, FromQueryResult, IntoActiveModel, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 use uuid::Uuid;
 
 use crate::app::App;
-use crate::db::{NotSet, Q, Set, all_of, in_select, int4};
+use crate::db::{NotSet, Q, Set, all_of, contains, in_select, int4};
 use crate::entity::comparison::{Column, Entity, Model};
 use crate::entity::{comparison_job as link, env_node, job, project, test};
 use crate::error::{Error, Res, suspicious};
@@ -250,9 +251,41 @@ pub async fn table<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, req: &Req)
         let own = all_of().add(link::Column::JobmodelId.eq(int4(py::parse_int(&job).unwrap_or(i64::MAX))));
         cond = cond.add(in_select(Column::Id, q.select::<link::Entity>(link::Column::ComparisonmodelId, own)));
     }
+    // All words must be in the comparison or in its jobs
+    for word in req.text("q").split_whitespace().take(10) {
+        use env_node::Column as N;
+        use job::Column as C;
+        let nodes = all_of().add(N::ParentId.is_null()).add(contains(N::Name, word));
+        let with_nodes = in_select(C::Id, q.select::<env_node::Entity>(N::JobId, nodes));
+        let found = Condition::any().add(contains(C::SuiteName, word)).add(with_nodes);
+        let mut own = Condition::any().add(in_select(link::Column::JobmodelId, q.select::<job::Entity>(C::Id, found)));
+        let mut any = Condition::any().add(contains(Column::Title, word));
+        if let Some(id) = crate::problem::number(word) {
+            any = any.add(Column::Id.eq(id));
+            own = own.add(link::Column::JobmodelId.eq(id));
+        }
+        cond = cond.add(any.add(in_select(Column::Id, q.select::<link::Entity>(link::Column::ComparisonmodelId, own))));
+    }
+    // The jobs of the comparison in the row
+    let of_jobs = |value: SimpleExpr| {
+        let mut own = q.select::<link::Entity>(link::Column::JobmodelId, all_of());
+        own.and_where(Expr::col(link::Column::ComparisonmodelId.as_column_ref()).equals(Column::Id.as_column_ref()));
+        let mut found = q.select::<job::Entity>(job::Column::Id, all_of().add(in_select(job::Column::Id, own)));
+        found.clear_selects().expr(value);
+        Some(Sort::Exprs(vec![SimpleExpr::SubQuery(None, Box::new(found.into()))]))
+    };
     let col = |c| Some(Sort::Col(c));
-    // The other columns are calculated from the jobs, the page sorts by them on its own
-    let columns = [None, col(Column::Id), col(Column::Updated), col(Column::ProjectId), None, None, col(Column::Title)];
+    let columns = [
+        None,
+        col(Column::Id),
+        col(Column::Updated),
+        col(Column::ProjectId),
+        None,
+        None,
+        col(Column::Title),
+        of_jobs(job::Column::TestsTotal.min()),
+        of_jobs(job::Column::TestsErrors.sum()),
+    ];
     let page = table::page::<Entity, _>(q, req, cond, &columns, true).await?;
 
     let mut ids = job_ids(q, &page.rows).await?;

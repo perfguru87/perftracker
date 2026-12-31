@@ -800,3 +800,30 @@ fn the_background_load_between_the_tests() {
     eq!(told(&of(vec![background_load(Value::Null, 0.0)]), 6)[0], "m");
     eq!(told(&of(vec![Value::Null]), 6)[0], "e");
 }
+
+#[test]
+fn the_page_of_suites_without_a_search() {
+    let s = S::new();
+    let one = |suite: &str, title: &str| s.run("1", FLAT, json!({"suite_name": suite, "job_title": title}));
+    let first = one("disk", "Disk 1");
+    // A job without the name of a suite belongs to the suite that is named as its title
+    let nameless = one("", "disk");
+    let other = one("", "Only a title");
+    let last = one("disk", "Disk 2");
+    let page = s.t.json("/suite/?page=1&search=");
+    eq!(page["total"], 2);
+    eq!(each(&page["suites"], "name"), ["disk", "Only a title"]);
+    eq!(each(&page["suites"], "id"), [first, other]);
+    eq!(each(&page["suites"], "runs"), [3, 1]);
+    // The search reads all suites, and must say the same
+    eq!(s.t.json("/suite/?page=1&search=lab-1"), page);
+    eq!(s.t.json("/suite/?page=2")["suites"], []);
+    eq!(s.t.json("/suite/?page=2")["total"], 2);
+    for job in [first, nameless, last] {
+        eq!([&s.verdict(job)["suite"], &s.t.json(&format!("/suite/{job}"))["id"]], [first, first]);
+    }
+    s.t.get("/suite/999999").is(404);
+    // A deleted job is in no suite
+    s.t.patch(&format!("/job/{other}"), json!({"deleted": true})).ok();
+    eq!(s.t.json("/suite/?page=1")["total"], 1);
+}

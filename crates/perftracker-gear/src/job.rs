@@ -193,8 +193,10 @@ pub async fn patch<R: DBRunner>(q: Q<'_, R>, job: &Model, data: &Dict) -> Res<()
     if !changed {
         return suspicious("nothing to change");
     }
+    // Nothing else here can change the first and the last job of the regression
+    let is_moved = am.deleted.is_set();
     q.update::<Entity>(am, all_of().add(Column::Id.eq(job.id))).await?;
-    match job.regression_original_id {
+    match job.regression_original_id.filter(|_| is_moved) {
         Some(id) => regr::set_first_last_job(q, id).await,
         None => Ok(()),
     }
@@ -202,14 +204,15 @@ pub async fn patch<R: DBRunner>(q: Q<'_, R>, job: &Model, data: &Dict) -> Res<()
 
 /// The profile of the job. An older suite sends only its name, as the first parameter of its first node: "profile=small, ..."
 pub fn env_profile(job: &Model, nodes: &[env_node::Model]) -> J {
-    profile_of(job.env_profile.as_ref(), nodes)
+    profile_of(job.env_profile.as_ref(), nodes.iter().filter(|n| n.parent_id.is_none()).map(|n| n.params.as_deref()))
 }
 
-pub fn profile_of(profile: Option<&sea_orm::JsonValue>, nodes: &[env_node::Model]) -> J {
+/// `params` are the ones of the first nodes
+pub fn profile_of<'a>(profile: Option<&sea_orm::JsonValue>, params: impl Iterator<Item = Option<&'a str>>) -> J {
     if let Some(profile) = profile {
         return J::from(profile);
     }
-    let params = nodes.iter().filter(|n| n.parent_id.is_none()).filter_map(|n| n.params.as_deref()).next();
+    let params = params.flatten().next();
     let name = params.and_then(|p| p.strip_prefix("profile=")).and_then(|p| p.split(',').next()).map_or("", str::trim);
     if name.is_empty() { J::Null } else { Profile { name: name.to_owned(), about: String::new() }.json() }
 }

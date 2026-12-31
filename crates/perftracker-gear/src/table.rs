@@ -15,10 +15,36 @@ use crate::web::Req;
 
 const MAX_LENGTH: i64 = 5000;
 const DEFAULT_LENGTH: i64 = 10;
-/// Counting the rows of a tenant reads the whole table. The total of a bigger one is remembered, the number of the found
-/// rows is always exact
-const BIG_TOTAL: u64 = 100_000;
+/// Counting the rows of a tenant reads all of them. The total of a bigger one is remembered, the number of the found rows is
+/// always exact
+const BIG_TOTAL: u64 = 10_000;
 const BIG_TOTAL_TTL: Duration = Duration::from_secs(60);
+
+/// The answers of slow queries for a minute. When one gets old, one request asks again, and the others take the old one
+pub struct Remembered<T>(LazyLock<Mutex<HashMap<String, (Instant, T)>>>);
+
+impl<T: Clone> Remembered<T> {
+    pub const fn new() -> Self {
+        Self(LazyLock::new(|| Mutex::new(HashMap::new())))
+    }
+    pub fn get(&self, key: &str) -> Option<T> {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (asked, value) = all.get_mut(key)?;
+        if asked.elapsed() < BIG_TOTAL_TTL {
+            return Some(value.clone());
+        }
+        *asked = Instant::now();
+        None
+    }
+    /// None: it is not worth it
+    pub fn set(&self, key: String, value: Option<T>) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|k, (asked, _)| *k != key && asked.elapsed() < BIG_TOTAL_TTL);
+        if let Some(value) = value {
+            all.insert(key, (Instant::now(), value));
+        }
+    }
+}
 
 /// What to sort by when the user clicks a column. None: the column is not sortable
 pub type Columns<'a, E> = &'a [Option<Sort<<E as sea_orm::EntityTrait>::Column>>];
@@ -38,6 +64,10 @@ pub struct Page<M> {
 }
 
 impl<M> Page<M> {
+    /// There are so many rows without a search that what is calculated from all of them should be remembered
+    pub fn is_big(&self) -> bool {
+        self.total >= BIG_TOTAL
+    }
     pub fn json(&self, rows: J) -> J {
         obj! {"draw" => self.draw, "recordsTotal" => self.total, "recordsFiltered" => self.filtered, "data" => rows, "result" => "ok"}
     }
@@ -56,23 +86,13 @@ pub fn draw(req: &Req) -> Res<i64> {
 
 /// How many rows the user can see without a search
 async fn total<E: Table, R: DBRunner>(q: Q<'_, R>) -> Res<u64> {
-    static TOTALS: LazyLock<Mutex<HashMap<String, (Instant, u64)>>> = LazyLock::new(Default::default);
+    static TOTALS: Remembered<u64> = Remembered::new();
     let key = format!("{} {} {:?}", E::default().table_name(), q.tenant, q.scope);
-    {
-        let mut totals = TOTALS.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((counted, total)) = totals.get_mut(&key) {
-            if counted.elapsed() < BIG_TOTAL_TTL {
-                return Ok(*total);
-            }
-            *counted = Instant::now(); // the others take the old total while this request counts
-        }
+    if let Some(total) = TOTALS.get(&key) {
+        return Ok(total);
     }
     let total = q.count::<E>(all_of()).await?;
-    let mut totals = TOTALS.lock().unwrap_or_else(PoisonError::into_inner);
-    totals.retain(|k, (counted, _)| *k != key && counted.elapsed() < BIG_TOTAL_TTL);
-    if total >= BIG_TOTAL {
-        totals.insert(key, (Instant::now(), total));
-    }
+    TOTALS.set(key, (total >= BIG_TOTAL).then_some(total));
     Ok(total)
 }
 
