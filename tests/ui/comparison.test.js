@@ -193,3 +193,16 @@ test('a job that does not describe a profile is not different, it is not known',
 test('a comparison of an older server, and one job, have no such section', async t => {
   const p = await differs(t, undefined); assert.equal(p.d.querySelector('.pfd'), null); assert.deepEqual(p.errors, []);
 });
+
+test('the list of comparisons asks the server for one page', async t => {
+  const row = (id, title) => ({id, title, project: {id: 1, name: 'Project'}, jobs: [7, 8], baseline: 7, env_node: [{name: 'lab-1', display_name: 'Lab 1'}], suite_name: 'suite', tests_total: [40, 40], tests_errors: [0, 1], updated: '2026-01-01T10:00:00Z'});
+  const p = await openJob(t, makeJob({id: 7}), {boot: {page: 'comparisons'}, comparisons: {data: [row(12, 'Twelve'), row(11, 'Eleven')], recordsFiltered: 120}});
+  const last = () => { const q = new URLSearchParams(p.asked.at(-1).split('?')[1]); return [q.get('start'), q.get('length'), q.get('order[0][column]'), q.get('order[0][dir]'), q.get('q')]; };
+  assert.deepEqual(p.texts('a.nm'), ['Twelve', 'Eleven']); assert.deepEqual(last(), ['0', '50', '1', 'desc', '']);
+  await p.click('[data-a=page][data-x="3"]'); assert.deepEqual(last(), ['100', '50', '1', 'desc', '']);
+  await p.click('[data-a=sort][data-x=errors]'); assert.deepEqual(last(), ['0', '50', '8', 'desc', '']);
+  p.serve((method, path) => path.startsWith('/comparison/?') ? {data: [], recordsFiltered: 0} : undefined);
+  await p.type('[data-f=find]', 'no such'); await new Promise(r => setTimeout(r, 600));
+  assert.ok(p.text(p.d.querySelector('#app')).includes('No comparisons match the search'));
+  assert.deepEqual(p.errors, []);
+});

@@ -1,4 +1,4 @@
--- depends: perftracker_rust.0018_test_background_load
+-- depends: perftracker_rust.0019_tenant_indexes
 -- The Python server does not have these fields, so it is not a migration of `perftracker`. `disk_iops` stays: it is the limit of
 -- both if they are the same, and an older server still finds it
 --- up: postgres
@@ -27,3 +27,4 @@ CREATE INDEX "perftracker_envnodemodel_job_id_a8c04dd1" ON "perftracker_envnodem
 CREATE INDEX "perftracker_envnodemodel_node_type_id_88ac5302" ON "perftracker_envnodemodel" ("node_type_id");
 CREATE INDEX "perftracker_envnodemodel_hw_node_id_c9eea99a" ON "perftracker_envnodemodel" ("hw_node_id");
 CREATE INDEX "perftracker_envnodemodel_parent_id_763730e1" ON "perftracker_envnodemodel" ("parent_id");
+CREATE INDEX "perftracker_envnodemodel_tenant_name_idx" ON "perftracker_envnodemodel" ("tenant_id", "parent_id", "name", "job_id");
