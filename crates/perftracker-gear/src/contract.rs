@@ -264,12 +264,12 @@ macro_rules! word_types {
                 $($(#[$field_meta])* $field: $type,)*
             }
             impl Contract for $name {
-                const ID: &'static str = concat!("gts.pt.perftracker.core.", $kind, ".v1~");
+                const ID: &'static str = concat!("gts.pt.perftracker.core.", $kind, ".v0~");
             }
             impl From<$list> for $name {
                 fn from(value: $list) -> Self {
                     let Word { code, title, about } = value.word();
-                    let id = format!("{}pt.perftracker.{}.{code}.v1", Self::ID, $kind);
+                    let id = format!("{}pt.perftracker.{}.{code}.v0", Self::ID, $kind);
                     $name { id, code, title, description: about, $($field: $value(value),)* }
                 }
             }

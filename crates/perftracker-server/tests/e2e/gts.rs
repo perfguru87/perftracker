@@ -29,7 +29,7 @@ fn types() {
             if d["kind"] == "type" { format!("gts://{id}") } else { id.into() }
         );
     }
-    t.get(&format!("!/api/v1.0/schema/{CORE}nothing.v1~")).is(404);
+    t.get(&format!("!/api/v1.0/schema/{CORE}nothing.v0~")).is(404);
     t.get("!/api/v1.0/schema/job").is(404);
 }
 

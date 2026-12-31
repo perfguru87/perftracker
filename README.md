@@ -621,9 +621,9 @@ The formats of the uploads and the words of PerfTracker are types of the [Global
 
 - `job.v0~` is the upload of a job, `test.v0~` a test in it. They have `profile.v0~` and the types of `expectation.v0~`: the expected shape or
   level of a chart, the load, and the rules in numbers. `job_export.v0~` is `manifest.json` of an exported job.
-- `verdict.v1~`, `check.v1~`, `measure.v1~` and `decision.v1~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
+- `verdict.v0~`, `check.v0~`, `measure.v0~` and `decision.v0~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
 
-The version 0 means that a format can still change. The types are types of Rust, a field is written only there: a job, its nodes and its tests in
+All types have the version 0: they can still change, also in a way that is not compatible. The types are types of Rust, a field is written only there: a job, its nodes and its tests in
 `crates/perftracker-gear/src/job_upload.rs`, the others in `contract.rs` next to it. The server reads an upload into the type, stores it and
 returns it. An import checks `manifest.json` in the same way. After a change there, `UPDATE_SCHEMAS=1 cargo test -p perftracker-gear --lib gts`
 writes the files in `crates/perftracker-gear/schemas` for other languages.
@@ -633,7 +633,7 @@ that. `crates/perftracker-server/tests/e2e/uploads.json` has all such forms and 
 change it, `UPDATE_UPLOADS=1 cargo test -p perftracker-server uploads` writes the file.
 
 The vendor of these types is `pt`. `registration_policy` in `config/perftracker.yaml` allows it: a server with an own copy of this file needs it too.
-A `v1~` type can only accept more than before: the server does not start with a stricter one, so then make `v2~`.
+The registry of the types refuses values with the version 0, so it has only the types. The values of the fixed lists are in `/api/v1.0/schema/`.
 
 ### MCP, for AI assistants
 
@@ -932,7 +932,7 @@ A request goes through the API gateway to the gear `perftracker` (`crates/perftr
 #### Notifications
 
 A view that ends a job (its last heartbeat, a new upload without heartbeats, or a stop of a silent job) publishes the event
-`gts.cf.core.events.event.v1~pt.perftracker.core.job_ended.v1~` to the gear `event-broker`, which works in the same process.
+`gts.cf.core.events.event.v1~pt.perftracker.core.job_ended.v0~` to the gear `event-broker`, which works in the same process.
 `static/js/pt_notify.js` reads the events from the API of the broker, `/event-broker/v1`, and shows them. A browser is one
 consumer group and its visible tabs are the members. Other gears and services can subscribe to the same topic.
 

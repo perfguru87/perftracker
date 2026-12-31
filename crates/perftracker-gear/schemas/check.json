@@ -1,5 +1,5 @@
 {
-  "$id": "gts://gts.pt.perftracker.core.check.v1~",
+  "$id": "gts://gts.pt.perftracker.core.check.v0~",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Check",
   "description": "A question that every job answers. The checks have the same order on all pages",
