@@ -1685,13 +1685,33 @@ function suitesPage() {
 }
 /* ---- The page of a suite: what it is, what it can run with, and its tests ---- */
 const testId = x => encodeURIComponent(`${x.group}|${x.title}`);
-// The profiles or the deployments next to each other, so that they can be compared
-function sideBySide(list, part, what) {
-  if (!list.length) return `<div class="pn pd mu">The suite has not told its ${what} yet. It tells them with perftracker-lib 0.28.0 or newer.</div>`;
-  return `<div class="sbs">${list.map(x => `<section class="pn pd"><div class="bar"><h3>${esc(x.name)}</h3>${x.default ? '<span class="v g">default</span>' : ''}${x.told === false ? `<span class="v"${hint(`The suite does not list it. A job had it, so it can be from an older version of the suite.`)}>from a job</span>` : ''}</div>${x.about ? `<p class="mu sm">${esc(x.about)}</p>` : ''}${part(x)}<div class="sm sbj">${x.jobs ? `${plural(x.jobs, 'job')}, the last is <a href="/${B.project}/job/${x.last_job}">#${x.last_job}</a>` : '<span class="mu">No jobs yet</span>'}</div></section>`).join('')}</div>`;
+// All profiles, or all deployments, in one table, so that they can be compared. The longer list goes down: the options or their parts
+const optName = x => `<b>${esc(x.name)}</b>${x.default ? ' <span class="v g">default</span>' : ''}${x.told === false ? ` <span class="v"${hint(`The suite does not list it. A job had it, so it can be from an older version of the suite.`)}>from a job</span>` : ''}${x.about ? `<div class="mu sm">${esc(x.about)}</div>` : ''}`;
+const optJobs = x => x.jobs ? `${num(x.jobs)}<span class="mu">, last <a href="/${B.project}/job/${x.last_job}">#${x.last_job}</a></span>` : '<span class="mu">none yet</span>';
+function optCard({id, title, list, parts, name, cell}) {
+  const names = [...new Set(list.flatMap(x => parts(x).map(name)))], down = list.length >= names.length, at = (x, n) => { const c = parts(x).find(q => name(q) === n); return c ? cell(c) : '<span class="mu">–</span>'; };
+  const table = down ? `<thead><tr><th>Name</th>${names.map(n => `<th>${esc(n)}</th>`).join('')}<th>Jobs</th></tr></thead><tbody>${list.map(x => `<tr class="f"><td>${optName(x)}</td>${names.map(n => `<td>${at(x, n)}</td>`).join('')}<td class="nw">${optJobs(x)}</td></tr>`).join('')}</tbody>`
+    : `<thead><tr><th></th>${list.map(x => `<td>${optName(x)}</td>`).join('')}</tr></thead><tbody>${names.map(n => `<tr class="f"><td class="mu">${esc(n)}</td>${list.map(x => `<td>${at(x, n)}</td>`).join('')}</tr>`).join('')}<tr class="f"><td class="mu">Jobs</td>${list.map(x => `<td>${optJobs(x)}</td>`).join('')}</tr></tbody>`;
+  // How much room the table needs next to the other one
+  return {need: list.length ? 1.6 + (down ? names.length + .8 : list.length * 1.4) : 2, html: `<section class="pn pd opc" id="${id}"><h2>${title} <span class="mu">${num(list.length)}</span></h2>${list.length ? `<div class="tw"><table class="pft">${table}</table></div>` : `<p class="mu">The suite has not told its ${title.toLowerCase()} yet. It tells them with perftracker-lib 0.28.0 or newer.</p>`}</section>`};
 }
-const profilePart = p => (p.containers || []).length ? `<table class="kv"><tbody>${p.containers.map(c => `<tr><td>${esc(c.name)}${c.external ? '<div class="sm">not run by the suite</div>' : ''}</td><td>${limitsOf(c)}</td></tr>`).join('')}</tbody></table>` : '';
-const deploymentPart = d => compsOf(d).length ? `<table class="kv"><tbody>${compsOf(d).map(c => `<tr><td>${esc(c.role)}</td><td>${esc(compText(c)) || '1 instance'}${(c.uses || []).length ? `<div class="mu sm">uses ${c.uses.map(esc).join(', ')}</div>` : ''}</td></tr>`).join('')}</tbody></table>` : '';
+// The two tables are next to each other, each as wide as it needs, or one under the other if they need too much
+function optCards(i) {
+  const [a, b] = [optCard({id: 'profiles', title: 'Infra profiles', list: i.profiles, parts: p => p.containers || [], name: c => c.name, cell: c => `${limitsOf(c)}${c.external ? '<div class="mu sm">not run by the suite</div>' : ''}`}),
+    optCard({id: 'deployments', title: 'Deployments', list: i.deployments, parts: compsOf, name: c => c.role, cell: c => `${esc(compText(c)) || '1 instance'}${(c.uses || []).length ? `<div class="mu sm">uses ${c.uses.map(esc).join(', ')}</div>` : ''}`})];
+  return `<div class="opcs${a.need + b.need > 13 ? ' one' : ''}" style="--a:${a.need.toFixed(1)}fr;--b:${b.need.toFixed(1)}fr">${a.html}${b.html}</div>`;
+}
+// How many tests of the last jobs fail, are unsure or have no answer, for each check. A job with less than a third of the tests says too little
+function trendCard(s) {
+  const by = new Map(); for (const t of s.tests || []) for (const j of t.jobs) if (j.answers) { if (!by.has(j.id)) by.set(j.id, {id: j.id, end: j.end, ver: j.product_ver, all: []}); by.get(j.id).all.push(j.answers); }
+  const most = Math.max(0, ...[...by.values()].map(j => j.all.length)), js = [...by.values()].filter(j => j.all.length * 3 >= most).sort((x, y) => x.id - y.id); if (!js.length) return '';
+  const last = js[js.length - 1], count = (j, i, k) => j.all.filter(a => kindOfAnswer(a[i]) === k).length, CLS = {w: 'd', u: 'u', e: 'e'}, link = (j, i, k) => `/${B.project}/job/${j.id}#cols=${'.'.repeat(i)}${k}${'.'.repeat(CHECKS.length - 1 - i)}`;
+  const cell = (i, [k, name]) => { const ns = js.map(j => count(j, i, k)), now = ns[ns.length - 1];
+    const bars = js.map((j, n) => `<a class="${ns[n] ? `t-${k}` : ''}" tabindex="-1" aria-hidden="true" href="${link(j, i, k)}"${hint(`${num(ns[n])} of ${plural(j.all.length, 'test')}, ${share(ns[n] / j.all.length)}\n${[j.ver, time(j.end)].filter(Boolean).join(', ')}`, `#${j.id}: ${CHECKS[i][0]}, ${name.toLowerCase()}`)}><i style="height:${(ns[n] / j.all.length * 100).toFixed(1)}%"></i></a>`).join('');
+    return `<td><div class="trc"><span class="trb" role="img" aria-label="${esc(`${CHECKS[i][0]}, ${name}: ${js.map((j, n) => `#${j.id} ${ns[n]} of ${j.all.length}`).join(', ')}`)}">${bars}</span>${now ? `<a class="vn a-${CLS[k]}" href="${link(last, i, k)}" aria-label="${esc(`${CHECKS[i][0]}, ${name}: ${plural(now, 'test')} of the job #${last.id}`)}">${num(now)}</a>` : '<span class="mu vz">0</span>'}</div></td>`; };
+  return `<section class="pn vsum vtr"><h3${hint('How many tests have which answer, in each of the last jobs. The other tests are OK. The number is of the newest job. Click a bar or a number to see the tests', 'Verdict trends')}>Verdict trends <span class="mu">${js.length > 1 ? `${num(js.length)} last jobs, #${js[0].id} to #${last.id}` : `only the job #${last.id} yet`}</span></h3>
+   <table><thead><tr><th class="num">#</th><th>Expectation</th>${COUNTED.map(([, t, about]) => `<th${hint(about, t)}>${t}</th>`).join('')}</tr></thead><tbody>${CHECKS.map((c, i) => `<tr><td class="num mu">${i + 1}</td><th scope="row"${hint(c[2], c[0])}>${c[0]}</th>${COUNTED.map(q => cell(i, q)).join('')}</tr>`).join('')}</tbody></table></section>`;
+}
 function optionsTable(list) {
   const by = new Map(); list.forEach(o => by.set(o.group || '', [...(by.get(o.group || '') || []), o]));
   return [...by].map(([g, all1]) => `<div class="pn tw opts"><table class="pft"><thead><tr><th>${esc(g || 'Options')}</th><th>Default</th><th>What it does</th></tr></thead><tbody>${all1.map(o => `<tr class="f"><th scope="row" class="mono">${esc(o.flags)}${o.value ? ` <span class="mu">${esc(o.value)}</span>` : ''}</th><td class="mono">${o.default ? esc(o.default) : '<span class="mu">–</span>'}</td><td>${esc(o.help || '')}${(o.choices || []).length ? `<div class="mu sm">One of: ${o.choices.map(esc).join(', ')}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`).join('');
@@ -1711,14 +1731,13 @@ function suiteTests(s) {
    <div class="pn tw"><table class="stt"><thead><tr><th>Test</th><th class="hide1">Description</th><th>Expectations</th><th>Last job</th></tr></thead><tbody>${hit.map(row).join('') || '<tr><td colspan="4" class="mu">No tests match</td></tr>'}</tbody></table></div>`;
 }
 function suiteAbout(s) {
-  const i = s.suite || {options: [], profiles: [], deployments: []}, last = s.last_jobs || [], src = isUrl(i.source_url || '') ? `<a href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">Source code ↗</a>` : '';
+  const i = s.suite || {options: [], profiles: [], deployments: []}, last = s.last_jobs || [], trend = trendCard(s), src = isUrl(i.source_url || '') ? `<a href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">Source code ↗</a>` : '';
   const view = i.code_job ? `<button class="lnk" data-a="sall" data-x="" data-k="sall"${hint(`The files that the suite has sent with the job #${i.code_job}`, 'Source code')}>View the code</button>` : '';
   return `${i.description ? `<p class="sud">${esc(i.description)}</p>` : '<p class="sud mu">The suite has no description. It is the text at the top of its Python file, and perftracker-lib sends it since 0.28.0.</p>'}
-   ${cards([['Suite', [`<span class="mu">Version:</span> ${i.suite_ver ? esc(verText(i.suite_ver)) : '<span class="mu">not known</span>'}`, `<span class="mu">perftracker-lib:</span> ${libText(i.lib_ver)}`, [src, view].filter(Boolean).join('<span class="mu"> · </span>') || '<span class="mu">Source code not known</span>']],
-     ['Jobs', [`<a class="jcn" href="${esc(jobsOf(s))}">${plural(s.jobs || s.runs, 'job')} executed</a>`, `<span class="mu">In ${plural((s.others || []).length + 1, 'environment')}</span>`]],
-     ['Last jobs', last.map(j => `<a href="/${B.project}/job/${j.id}" title="${esc(j.title)}">#${j.id}</a> ${jobSt(j.status)}${j.tests_errors ? ` <span class="c-w sm">${plural(j.tests_errors, 'error')}</span>` : ''} <span class="mu sm">${[j.profile, j.deployment].filter(Boolean).map(esc).join(', ')}${j.profile || j.deployment ? ', ' : ''}${ago(j.end)}</span>`), 'wide']])}
-   <h2 class="jt" id="profiles">Infra profiles <span class="mu">${num(i.profiles.length)}</span></h2>${sideBySide(i.profiles, profilePart, 'infra profiles')}
-   <h2 class="jt" id="deployments">Deployments <span class="mu">${num(i.deployments.length)}</span></h2>${sideBySide(i.deployments, deploymentPart, 'deployments')}
+   <div class="sut${trend ? '' : ' no'}">${cards([['Suite', [`<span class="mu">Version:</span> ${i.suite_ver ? esc(verText(i.suite_ver)) : '<span class="mu">not known</span>'}`, `<span class="mu">perftracker-lib:</span> ${libText(i.lib_ver)}`, [src, view].filter(Boolean).join('<span class="mu"> · </span>') || '<span class="mu">Source code not known</span>']],
+     ['Jobs', [`<a class="jcn" href="${esc(jobsOf(s))}">${plural(s.jobs || s.runs, 'job')} executed</a> <span class="mu">in ${plural((s.others || []).length + 1, 'environment')}</span>`,
+       last.length ? `<table class="ljt"><tbody>${last.map(j => `<tr><td><a href="/${B.project}/job/${j.id}" title="${esc(j.title)}">#${j.id}</a></td><td>${jobSt(j.status)}${j.tests_errors ? ` <b class="jbad">${plural(j.tests_errors, 'error')}</b>` : ''}</td><td class="mu sm">${[j.profile, j.deployment].filter(Boolean).map(esc).join(', ')}</td><td class="mu sm nw">${ago(j.end)}</td></tr>`).join('')}</tbody></table>` : '']]])}${trend}</div>
+   ${optCards(i)}
    ${i.options.length ? `<details class="optd" data-k="opts"><summary>Command line options <span class="mu">${num(i.options.length)}</span></summary>${optionsTable(i.options)}</details>` : '<h2 class="jt">Command line options</h2><div class="pn pd mu">The suite has not told its options yet. It tells them with perftracker-lib 0.28.0 or newer.</div>'}`;
 }
 const vSpark = (a, bad) => { const p = a.map((y, x) => [x, y]).filter(q => isNum(q[1])).map(([x, y]) => [a.length - 1 - x, y]).reverse(); if (p.length < 2) return ''; const ys = p.map(q => q[1]), lo = Math.min(...ys), hi = Math.max(...ys);
