@@ -183,7 +183,7 @@ pub async fn home_summary(cx: Arc<Cx>, args: Args) -> Answer {
 pub async fn verdicts(cx: Arc<Cx>, _: Args) -> Answer {
     let ids = cx.req.ids("jobs", crate::suites::MAX_JOBS)?;
     let conn = cx.conn()?;
-    Ok(Resp::json(crate::suites::verdicts(&cx.app, cx.q(&conn), &ids, cx.req.get("variation") == Some("1")).await?))
+    Ok(Resp::json(crate::suites::verdicts(&cx.app, cx.q(&conn), &ids, cx.req.get("run_difference") == Some("1")).await?))
 }
 
 pub async fn job_summary(cx: Arc<Cx>, args: Args) -> Answer {

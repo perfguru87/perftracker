@@ -4,7 +4,7 @@
    {
     "group": "orders",
     "title": "Create an order",
-    "answers": "pepepmed",
+    "answers": "pepepmede",
     "charts": [
      [
       "orders",
@@ -259,7 +259,8 @@
       "open": true,
       "problem": null
      }
-    ]
+    ],
+    "variation": []
    }
   ],
   "broken": null,
@@ -267,14 +268,15 @@
   "moments": [],
   "runs": [
    1
-  ]
+  ],
+  "variation": null
  },
  "verdicts": {
-  "strip": "pepepmed",
+  "strip": "pepepmede",
   "groups": [
    {
     "group": "orders",
-    "strip": "pepepmed",
+    "strip": "pepepmede",
     "lines": 2
    }
   ],
@@ -290,7 +292,7 @@
     "tags": [
      "Create an order, latency"
     ],
-    "variation": null,
+    "run_difference": null,
     "history": "d",
     "since": {
      "job": 1,
@@ -338,7 +340,7 @@
    }
   ],
   "moments": [],
-  "variation": {
+  "run_difference": {
    "jobs": [],
    "typical": null,
    "worst": null,
@@ -348,6 +350,7 @@
   "runs": [
    1
   ],
-  "suite": 1
+  "suite": 1,
+  "variation": null
  }
 }

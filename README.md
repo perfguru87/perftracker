@@ -24,8 +24,8 @@ Version 1.0.0-alpha.24 (current):
 - automated regressions
 - hardware locking
 - home page with what needs attention, and the jobs of the last days on each host
-- verdicts of jobs, comparisons and suites: what is a problem, is it new or typical, and is it more than the variation between runs
-- a summary of a job: a row for each test, with its answers about the load client, errors, more data, more workers, connections and background load, and all its expectations next to the real data
+- verdicts of jobs, comparisons and suites: what is a problem, is it new or typical, and is it more than the usual difference between runs
+- a summary of a job: a row for each test, with its answers about the load client, errors, more data, more workers, connections, background load and variation, and all its expectations next to the real data
 - a warning if a limit holds the product back: a container is at its CPU, memory or disk limit while the computer around it has much left
 - problems: what people decided about the results of tests
 - the three things about where a job ran, each on the page of the job: the environment (computers, containers, limits), the deployment (the parts of the product, their instances and modes) and the configuration (the settings of each part, as PostgreSQL or the server itself). A comparison tells what differs in each of them
@@ -255,21 +255,22 @@ and the latest comparisons and jobs. If a job was run several times (the same su
 so a successful run removes it from the list.
 
 **The verdicts** say in short what a job tells about the product. The lists of jobs and of suites show them as letters, and the page of a
-job has them for each test. There are eight checks:
+job has them for each test. There are nine checks:
 
 | Letter | Check | What it is about |
 |--------|-------|------------------|
 | C | Load client | The load client had room: the `guard` items of `expectations` about it |
-| T | Test env | The computer had room, and no limit of a container holds the product back: the other `guard` items |
+| T | Test env | The environment had free resources, and no limit of a container holds the product back: the other `guard` items |
 | E | Errors | At most 0.01% of the requests fail, or `errors_allowed`. And the items of `expectations` that begin with `Errors: `, for example lines in the logs |
 | V | Volume scale | With more data a request is not slower than `slower` says, and the results are in the zone of `expected` |
 | W | Concurrency scale | More workers give the gain of `scaling` or `speedup`, and never lower the rate by more than 10% |
 | N | Connections | The connections of `connections` are open, and none has failed |
 | B | Background load | No leftover or background work was running before each test, see `background_load` |
 | O | Own checks | The other items of `expectations`: CPU, disk, rows that are read, temporary files |
+| S | Variation | The results of a line follow a smooth trend and do not jump up and down, see below |
 
 **The answers** are OK, unsure, warning, fail, and "–": the test can't answer this question, for example it runs with one number of workers. A
-warning is only for the load client, the test env and the background load: the result can be about the test setup and not about the product.
+warning is only for the load client, the test env, the background load and the variation: the result can be about the test setup and not about the product.
 Without a rule of the suite the answer is unsure if a request is more than 20% slower than at the start, or if 8 workers give less than 2 times
 the rate of one. It is unsure too if a result is close to its bound, or if the suite expects something that the run has not measured. A
 group of tests has the worst verdict of its charts, and a job has the worst one of its groups. A problem waits for a decision until
@@ -313,10 +314,25 @@ compared with the expected zones, and the number on a card is the last result wi
 such that no bigger one gives 25% more throughput, if the tests have at least twice as many. The latency next to it is from the test
 with the same name: `Create a task, rate` and `Create a task, latency`. This is not a problem by itself, so nobody has to decide about it.
 
-**The variation** belongs to a job. It is how much its charts differ from other main runs of the same suite, profile, host, product and
+**The variation** is not the growth. A test that only becomes slower with more data has no variation, and `Volume scale` is about it. A test
+that stays on the same level and jumps up and down has a big one. Each result between two others is compared with a smooth line through its two
+neighbours, at the real places of the X axis: a straight line, a logarithm or a power, so a bend is not a jump. The variation of a line is the
+distance of a typical result, in percents. One glitch does not count in a line with five results or more.
+
+| Variation of a line | Without a rule | With `"variation": 15` in `rules` |
+|---|---|---|
+| At most the bound | OK, up to 10% | OK, up to 15% |
+| A bit more | Unsure, up to 20% | Unsure, up to 1.2 times the bound |
+| More | A warning: the results can't be trusted | A fail: the suite says that this test must be steady |
+
+It is known from three results of a line, so a running job has it too, and changes with each new result. With less than five results the answer is
+at most unsure. It is measured for rates and latencies, and for any other metric with a rule. If a line has more than 10%, a point that is out of
+its zone by less than the variation makes `Volume scale` unsure and not a fail: it can be a chance. A bigger change is still a fail.
+
+**The difference between runs** belongs to a job. It is how much its charts differ from other main runs of the same suite, profile, host, product and
 version. A main run has at least a third of the tests of the biggest one of the last 10 runs. It can have ended early: a long run that
 broke says more than a short one that did not. If the version ends with `+changes`,
-the code was not committed and can differ between the runs, so the variation is only shown and does not make a problem unsure.
+the code was not committed and can differ between the runs, so the difference is only shown and does not make a problem unsure.
 
 The page 'Suites' has a row for each suite, with its profiles, its deployments and the verdicts of the latest main run. The page of a suite
 has its description, versions, source code, last jobs, command line options, and all its profiles and deployments. The panel
@@ -486,8 +502,9 @@ A test can also say in numbers what its results must be. This is `"rules"`, each
 | `scaling` | The rate with N workers is at least the rate of one, `min(N, until)` times, multiplied by `efficiency` |
 | `connections` | `hold`: so many connections must be open without a failed one |
 | `errors_allowed` | Percents of the requests that may fail, 0.01 without it |
+| `variation` | By how many percents a typical result may be away from the trend of its line |
 | `dimension` | What grows along the X axis if its unit does not tell it: `data`, `workers` or `connections` |
-| `because` | The reasons of `slower`, `scaling`, `connections` and `errors_allowed`, up to 500 characters each |
+| `because` | The reasons of `slower`, `scaling`, `connections`, `errors_allowed` and `variation`, up to 500 characters each |
 
 And `"background_load"` tells if the tested system was quiet when the test started:
 
@@ -601,7 +618,7 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 | `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
 | `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page` |
 | `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests`. A test can have a `reason`, which the decision covers: a check, `3`, or one measured thing of it, `7:CPU`. Without it the decision covers the whole chart |
-| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `variation=1` adds the variation of each line. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
+| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `run_difference=1` adds the difference between runs of each line. `variation` is how much the lines jump: a typical one and the worst one. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
 | `GET verdicts/<job id>/summary/` | The table of the page of a job: each test with its answers, its problems, and all its expectations with what was measured. It works for a running job too |
 | `GET suite/?search=words&page=1`, `GET suite/<id>` | The suites with the verdicts of their latest full runs, and one suite with its lines and runs |
 | `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones, unless `HOST_BOOKING` is `false` |
