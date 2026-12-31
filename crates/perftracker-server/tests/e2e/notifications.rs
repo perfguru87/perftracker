@@ -286,6 +286,8 @@ fn a_restart_of_the_server() {
     end(&t, "Missed");
     eq!(stream.ended()["title"], "Missed");
     drop(stream);
+    // A killed server can leave the queue of the broker locked, and then the next event comes a minute later
+    t.terminate();
     t.start(&[]);
     end(&t, "After");
     let mut stream = Page::of(t.browser(), &browser).events(&format!("at:{}", before["sequence_time"].as_str().unwrap()));
