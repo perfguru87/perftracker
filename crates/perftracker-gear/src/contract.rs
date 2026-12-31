@@ -179,7 +179,7 @@ words! {
     // In the order of the pages: `answers` of the API has a letter for each of them
     Check {
         Client "client" "Load client" "The load client had room, so the results are about the product",
-        Environment "environment" "Test env" "The computer had room, so the results are about the product",
+        Environment "environment" "Test env" "The environment had free resources, so the results are about the product",
         Errors "errors" "Errors" "Almost no requests fail",
         Volume "volume" "Volume scale" "It is not slower than allowed with more data",
         Workers "workers" "Concurrency scale" "More workers give the gain that they should",

@@ -70,7 +70,7 @@
     anatomy: {title: 'Find an order, latency', unit: 'ms', less: true, x: orders(12, 50000), xname: ORD, h: 250, top: 45, series: [{name: 'Latency', data: [20, 19.6, 20.5, 20.1, 19.4, 20.6, 20.2, 19.9, 21, 24.8, 29, 34], color: BLUE}], zone: zone(12, 20), keys: true, say: 'Up to 450,000 orders the time stays the same. Then it grows. This needs attention: something works differently when there is more data.'},
     's-flat': small('Flat', flat, 'More data, the same time. Very good.'),
     's-grow': small('Grows evenly', make(12, i => 8 + i * 3.6, .03), 'Two times more data takes about two times longer. Often the product reads all data. Maybe an index is missing.'),
-    's-stick': small('Flat, then grows', make(12, i => i < 6 ? 15 : 15 + (i - 6) * 7, .03), 'Something is full after 350,000 orders. Often the data does not fit in the memory any more.'),
+    's-stick': small('Flat, then grows', make(12, i => i < 6 ? 15 : 15 + (i - 6) * 7, .03), 'Something is full after 350,000 orders. For example the data does not fit in the memory any more.'),
     's-glitch': small('One bad point', flat.map((v, i) => i === 5 ? 48 : v), 'The line came back. This is an accident, a glitch. Usually you can ignore it.'),
     's-end': small('The last point is bad', flat.map((v, i) => i === 11 ? 52 : v), 'Nobody knows if the line comes back. Run a longer test.'),
     's-noisy': small('Jumps up and down', make(12, () => 28, .75), 'Too much noise. You can\'t trust it. Make the test longer, and close other programs.'),
