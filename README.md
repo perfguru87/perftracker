@@ -319,7 +319,8 @@ broke says more than a short one that did not. If the version ends with `+change
 the code was not committed and can differ between the runs, so the noise is only shown and does not make a problem unsure.
 
 The page 'Suites' has a row for each suite, with its profiles, its deployments and the verdicts of the latest main run. The page of a suite
-has its description, versions, source code, last jobs, command line options, and all its profiles and deployments. A table has its
+has its description, versions, source code, last jobs, command line options, and all its profiles and deployments. The panel
+`Verdict trends` shows how many tests fail, are unsure or have no answer in each of the last jobs. A table has its
 tests: the command lines, the expectations (own, or a standard rule of PerfTracker) and the last jobs of each one. The verdicts, charts and runs
 there are of one environment, because runs with another profile, deployment or host can't be compared. The page
 says if a problem is new, typical (in at least a half of the last 8 main runs), a noise that comes and goes, or fixed. It also shows
