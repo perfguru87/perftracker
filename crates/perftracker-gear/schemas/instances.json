@@ -58,7 +58,7 @@
     "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.environment.v1",
     "code": "environment",
     "title": "Test env",
-    "description": "The computer had room, so the results are about the product",
+    "description": "The environment had free resources, so the results are about the product",
     "number": 1
   },
   {

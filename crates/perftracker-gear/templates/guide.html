@@ -43,7 +43,7 @@ becomes slower</b>.</p>
   <li>Is the new version slower than the old one?</li>
   <li>Does the product become slow when it has a lot of data?</li>
   <li>How many users can work at the same time?</li>
-  <li>Can I trust this result, or was the computer busy with something else?</li>
+  <li>Can I trust this result, or did something else use the resources of the test environment?</li>
 </ul>
 
 <h2 id="basics">Performance testing in 5 minutes</h2>
@@ -306,7 +306,7 @@ with open("limits.json", "w") as file:      # the limits for Docker Compose
 <ul>
   <li><b>The load client is the bottleneck.</b> It does not have enough resources, or it has limits of its own, and can't load the server well. The product
   is underloaded, and the results describe the client. Give the client spare resources, and check that it can send more load.</li>
-  <li><b>All limits together are bigger than the computer.</b> Then the containers take the CPU from each other.</li>
+  <li><b>All limits together are bigger than the host.</b> Then the containers take the CPU from each other.</li>
   <li><b>The profile keeps its name, but its limits change.</b> Old and new jobs look comparable, but they are not. Give the changed profile a new name.</li>
 </ul>
 
@@ -491,7 +491,7 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><th>Answer</th><th>What it means</th><th>What to do</th></tr>
   <tr><td>{{ va('p') }}</td><td>OK, it was checked and it is as expected</td><td>Nothing</td></tr>
   <tr><td>{{ va('d') }}</td><td>The product is not as expected</td><td>Open the row and <a href="#decide">decide</a> what it is</td></tr>
-  <tr><td>{{ va('n') }}</td><td>The test had a problem, not the product. For example, the computer was too busy</td><td>Fix the reason, then run again</td></tr>
+  <tr><td>{{ va('n') }}</td><td>The results can't be trusted: the load client or the environment was at its limit, or the system was not quiet. The product is not to blame</td><td>Fix the reason, then run again</td></tr>
   <tr><td>{{ va('u') }}</td><td>PerfTracker can't decide. The test was too short, the value is very close to the limit, or nobody said what is fine</td><td>Read the reason in the row. Often you need a longer test or an expectation</td></tr>
   <tr><td>{{ va('e') }}</td><td>This test can't answer this question, or there is no data</td><td>Nothing, if this is what you want</td></tr>
 </table></div>
@@ -544,7 +544,7 @@ noise is 5%, you can't see a change of 2%.</p>
 <figure data-chart="noise"></figure>
 <h3 id="noise-less">How to get less noise</h3>
 <ul>
-  <li>Close other programs. Do not use the computer during a run.</li>
+  <li>Do not run anything else on the nodes of the test environment during a run.</li>
   <li>Let the suite wait until the containers are quiet, instead of a fixed pause. Use the names of your containers.
 <pre data-lang="python">suite.run(tests, quiet=["shop_server", "shop_database"])</pre></li>
   <li>Run the suite two times without any change. Then you know your noise. PerfTracker finds such pairs and shows it on the page of the job.</li>
@@ -675,7 +675,7 @@ suite.addTest(ptTest("Get a page", category="8 workers", metrics="ms, p95", less
                      scores=[run.get("http_req_duration", "p(95)")], begin=run.begin, end=run.end))</pre>
 <p>The library has a full example with the script <code>get.js</code>: <code>examples/pt_suite_example_k6.py</code>.</p>
 <h3 id="grafana">Metrics and Grafana</h3>
-<p>PerfTracker can also show what happened inside of the computers during a test: CPU, memory, disk, and network. The suite sends these <b>metrics</b> if you
+<p>PerfTracker can also show what happened inside of the test environment during a test: CPU, memory, disk, and network. The suite sends these <b>metrics</b> if you
 give it the option <code>--metrics-url</code>. Then each chart has a link to <a href="/grafana/">Grafana</a>, a tool that shows them over time. If a test is slow, look
 there for a resource that is full.</p>
 
@@ -683,8 +683,8 @@ there for a resource that is full.</p>
 <h3 id="before-run">Before a run</h3>
 <ul class="check">
   <li>The version of the product is set</li>
-  <li>The profile and the computer are the same as in the job that I will compare with</li>
-  <li>No other program uses the computer</li>
+  <li>The profile and the environment are the same as in the job that I will compare with</li>
+  <li>Nothing else loads the environment</li>
   <li>A quick run works without errors</li>
 </ul>
 <h3 id="after-run">After a run</h3>
@@ -779,7 +779,7 @@ before you allow it.</p>{% endif %}
 <h3 id="faq-faster">The new version is much faster. Good?</h3>
 <p>Maybe. First check the column <code>Errors</code>, and check that the test still does its work. A search that finds nothing is very fast.</p>
 <h3 id="faq-different">Two runs of the same version are very different</h3>
-<p>See <a href="#noise">Noise</a>. Compare the profile, the computer, and the card <code>Environment</code> of both jobs.</p>
+<p>See <a href="#noise">Noise</a>. Compare the profile and the card <code>Environment</code> of both jobs.</p>
 <h3 id="faq-old">An option from this guide does not work</h3>
 <p>Your library can be older than this guide. This command shows its version:</p>
 <pre data-lang="bash">python3 -c "import perftrackerlib; print(perftrackerlib.__version__)"</pre>
@@ -791,7 +791,7 @@ before you allow it.</p>{% endif %}
   <dt>CPU</dt><dd>The processor of a computer. It does the work.</dd>
   <dt>Configuration</dt><dd>The settings of one part of the product, for example of the database.</dd>
   <dt>Deployment</dt><dd>The parts of the product: how many instances of each run, and where.</dd>
-  <dt>Environment</dt><dd>The computers and the containers where a test ran.</dd>
+  <dt>Environment</dt><dd>The hosts, virtual machines and containers where a test ran.</dd>
   <dt>Expectation</dt><dd>What the author of a test thinks the result should be, and why.</dd>
   <dt>Filler</dt><dd>A test that adds data.</dd>
   <dt>Glitch</dt><dd>One bad result with a good one after it.</dd>

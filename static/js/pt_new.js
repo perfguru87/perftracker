@@ -1331,7 +1331,7 @@ function jobCards(j, rows, log) {
       count(req, 'API requests total', req === null ? 'Not known: the job has no metrics of its load tool.' : 'All requests of the tests to the API of the product, as the load tool has counted them.')]]]);
 }
 // How many tests have which answer to each check. A number shows its tests in the summary
-const COUNTED = [['w', 'Fails', 'The tests that are not as expected. For the load client, the test env and the noise it is a warning: the result can be about the computer and not about the product'],
+const COUNTED = [['w', 'Fails', 'The tests that are not as expected. For the load client, the test env and the noise it is a warning: the result can be about the test setup and not about the product'],
   ['u', 'Unsure', 'It is too close to say, the suite does not say what is fine, or it was not measured'], ['e', 'No answer', 'The tests can\'t answer it, for example they run with one number of workers']];
 function checksCard() {
   if (!D.G.length) return ''; const s = sumOfJob(), all1 = s.rows || [], n = all1.length;
@@ -1445,10 +1445,10 @@ function homePage() {
 
 /* ================= Verdicts ================= */
 // What a job says about the product, in eight checks. They have the same order and the same letters on all pages
-const CHECKS = [['Load client', 'C', 'The load client had room, so the results are about the product'], ['Test env', 'T', 'The computer had room, so the results are about the product'], ['Errors', 'E', 'Almost no requests fail'],
+const CHECKS = [['Load client', 'C', 'The load client had room, so the results are about the product'], ['Test env', 'T', 'The environment had free resources, so the results are about the product'], ['Errors', 'E', 'Almost no requests fail'],
   ['Volume scale', 'V', 'It is not slower than allowed with more data'], ['Concurrency scale', 'W', 'More workers give the gain that they should'], ['Connections', 'N', 'It holds the open connections without a failed one'],
   ['Noise', 'Q', 'The system was quiet before each test'], ['Own checks', 'O', 'The load of the product, for example its disk, is as the suite expects']];
-const ANSWER = {p: ['OK', '✓'], d: ['fail', '✕'], n: ['warning', '!', 'Too many results can\'t be trusted: the load client or the computer was at its limit, or the system was not quiet'],
+const ANSWER = {p: ['OK', '✓'], d: ['fail', '✕'], n: ['warning', '!', 'Too many results can\'t be trusted: the load client or the environment was at its limit, or the system was not quiet'],
   u: ['unsure', '?', 'The suite does not say what is fine here, or it is too close to say'], m: ['not measured', '–', 'The run has no data for it'], e: ['no answer', '–', 'The tests can\'t answer it']};
 // A popup of the page itself: it is shown at once, see hintPoint(). It is an attribute: `<span class="v w"${hint('Why', 'Title')}>`.
 // All texts are plain, a new line is a new paragraph. `k` is the letter of an answer, its badge is at the right of the title
