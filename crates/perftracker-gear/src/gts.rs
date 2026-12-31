@@ -227,7 +227,7 @@ mod tests {
 
     #[test]
     fn documents() {
-        assert_eq!(DOCUMENTS.len(), 15 + 6 + 8 + 5 + 3);
+        assert_eq!(DOCUMENTS.len(), 15 + 6 + 9 + 5 + 3);
         for (id, document) in DOCUMENTS.iter() {
             assert!(GtsId::try_new(id).is_ok(), "{id}");
             if is_type(id) {

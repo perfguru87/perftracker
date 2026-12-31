@@ -71,7 +71,7 @@ the requests only wait longer. In the cafe: with one barista, 50 customers do no
 <ol>
   <li><b>Test.</b> Run the suite on the current version of the product. This run is your <a href="#compare">baseline</a>.</li>
   <li><b>Know what you test.</b> Check which operations the suite runs, with how much data and how many workers, and on what environment.</li>
-  <li><b>Check that you can trust the results.</b> There are no errors, repeated runs give close numbers (see <a href="#variation">Variation</a>),
+  <li><b>Check that you can trust the results.</b> There are no errors, the results do not jump (see <a href="#variation">Variation</a>), repeated runs give close numbers,
     and the test client machine is not the limit.</li>
   <li><b>Find what is wrong.</b> Read the <a href="#verdicts">verdicts</a> and the charts.</li>
   <li><b>Improve.</b> Change the product, preferably one thing at a time.</li>
@@ -127,7 +127,7 @@ suite.upload()                           # sends the results to PerfTracker</pre
 <p>If there is an error about the project, look at the name of your project on this site, and add <code>--pt-project="Its name"</code>.</p>
 <h3 id="first-look">Step 4. Look at the result</h3>
 <p>Open the page <a href="/{{ project.id }}/job/">Jobs</a>. Your run is the first one in the table. Click on its title. Then run the suite again and
-compare the two numbers. They are not equal, although nothing has changed. This difference is the <a href="#variation">variation</a>.</p>
+compare the two numbers. They are not equal, although nothing has changed. It is the <a href="#between-runs">difference between runs</a>.</p>
 </section>
 
 <section data-part="Read the results">
@@ -137,7 +137,7 @@ compare the two numbers. They are not equal, although nothing has changed. This 
   <tr><th>Look at</th><th>What it tells you</th></tr>
   <tr><td><b>Four cards under the title</b></td><td><code>Configuration</code>: the product, the suite and perftracker-lib, with their versions.
     <code>Environment</code>: the host, the infra <a href="#profiles">profile</a> and the deployment. <code>Tests metrics</code>: the tests, the failed ones,
-    the 5xx API errors and the server errors. <code>Execution</code>: the duration, the DB volume and the number of API requests. Put the mouse on a
+    the 5xx API errors, the server errors and the <a href="#variation">variation</a>. <code>Execution</code>: the duration, the DB volume and the number of API requests. Put the mouse on a
     value to see more</td></tr>
   <tr><td><b>Verdicts by check</b></td><td>How many tests fail each check, are unsure, or have no answer. Click a number to see these tests.
     See <a href="#verdicts">Verdicts</a></td></tr>
@@ -198,7 +198,7 @@ compare the two numbers. They are not equal, although nothing has changed. This 
   <li><b>The deployment and the settings must be the same too.</b> Open the list of the jobs at the top of the comparison. It shows what
   <a href="#where-differs">differs</a> between the jobs.</li>
   <li><b>Compare at the same volume.</b> The number at 200,000 orders and the number at 1 million orders are different questions.</li>
-  <li><b>The difference must be bigger than the variation.</b> If two equal runs differ by 5%, then a change of 3% means nothing.</li>
+  <li><b>The difference must be bigger than the usual difference between runs.</b> If two equal runs differ by 5%, then a change of 3% means nothing.</li>
 </ul>
 <p>To keep a comparison and send its link to other people, use <code>Actions</code>, <code>New comparison</code>.</p>
 </section>
@@ -440,6 +440,12 @@ yield ptStep("Find an order", self.measure, charts=[...], expect=[
     ptExpect("Disk requests: database", "reads", "&lt;", 500, because="the order is in the memory"),
     ptExpect("Rows read", "scanned", "&lt;", 10, per_request=True, because="it is found by its number"),
 ])</pre>
+<h3 id="exp-variation">6. How much the results may jump</h3>
+<p>PerfTracker checks the <a href="#variation">variation</a> of every rate and latency without your help. If you know how steady a test must be, say it:</p>
+<pre data-lang="python">yield ptStep("Find an order", self.measure, charts=[...],
+             variation=15, because="the answer is in the cache")      # in percent</pre>
+<p>Then more than 15% is a <b>fail</b>, and not only a warning. Up to 18% it is <b>unsure</b>, because it is too close to say. Use a bigger number for a
+test that jumps by its nature.</p>
 <h3 id="guards">Guards: can I trust the result?</h3>
 <p>A <b>guard</b> is an expectation about the test itself, and not about the product. If a guard fails, the result says nothing about the product.
 A <code>ptGrowthSuite</code> has standard guards without your help, and they need no metrics. The ones for the load client need a container of the
@@ -479,10 +485,10 @@ suite.run(tests, guards=[g for g in GUARDS if g not in LIMITS])</pre>
 <p>A <b>verdict</b> is the answer of PerfTracker: is this test as expected? You see the verdicts on the tab <code>Summary</code> of a job. Each row is a test, and
 each column is a check:</p>
 <div class="pn tw mock"><table aria-label="Example of the summary of a job">
-  <tr><th>Test</th><th>Load client</th><th>Test env</th><th>Errors</th><th>Volume scale</th><th>Concurrency scale</th><th>Connections</th><th>Background load</th><th>Own checks</th></tr>
-  <tr><td>Add orders</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td></tr>
-  <tr><td>Find an order</td><td>{{ va('n') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('u') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td></tr>
-  <tr><td>Search orders</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('d') }}</td><td>{{ va('p') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('d') }}</td></tr>
+  <tr><th>Test</th><th>Load client</th><th>Test env</th><th>Errors</th><th>Volume scale</th><th>Concurrency scale</th><th>Connections</th><th>Background load</th><th>Own checks</th><th>Variation</th></tr>
+  <tr><td>Add orders</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td></tr>
+  <tr><td>Find an order</td><td>{{ va('n') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('u') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td></tr>
+  <tr><td>Search orders</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('d') }}</td><td>{{ va('p') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('d') }}</td><td>{{ va('p') }}</td></tr>
 </table></div>
 <p>How to read this example: "Add orders" is fine. "Find an order" is not clear, because the load client was too busy. "Search orders" has a real
 problem: it becomes too slow with more data. Click a row to see what was expected, what was measured, and the reason.</p>
@@ -491,12 +497,12 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><th>Answer</th><th>What it means</th><th>What to do</th></tr>
   <tr><td>{{ va('p') }}</td><td>OK, it was checked and it is as expected</td><td>Nothing</td></tr>
   <tr><td>{{ va('d') }}</td><td>The product is not as expected</td><td>Open the row and <a href="#decide">decide</a> what it is</td></tr>
-  <tr><td>{{ va('n') }}</td><td>The results can't be trusted: the load client or the environment was at its limit, or something else was running before the tests. The product is not to blame</td><td>Fix the reason, then run again</td></tr>
+  <tr><td>{{ va('n') }}</td><td>The results can't be trusted: the load client or the environment was at its limit, something else was running before the tests, or the results jump too much. The reason can be outside of the product</td><td>Fix the reason, then run again</td></tr>
   <tr><td>{{ va('u') }}</td><td>PerfTracker can't decide. The test was too short, the value is very close to the limit, or nobody said what is fine</td><td>Read the reason in the row. Often you need a longer test or an expectation</td></tr>
   <tr><td>{{ va('e') }}</td><td>This test can't answer this question, or there is no data</td><td>Nothing, if this is what you want</td></tr>
 </table></div>
 <p class="note"><b>"–" does not mean OK.</b> It means that nobody has checked it.</p>
-<h3 id="checks">The eight checks</h3>
+<h3 id="checks">The nine checks</h3>
 <p>First look at the two left columns. If they have a warning, do not trust the others.</p>
 <div class="tw"><table>
   <tr><th>Check</th><th>The question</th><th>Without your help</th><th>What you can add</th></tr>
@@ -508,6 +514,7 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><td><b>Connections</b></td><td>How many clients can stay connected?</td><td>No connection fails</td><td><code>connections</code></td></tr>
   <tr><td><b>Background load</b></td><td>Was something else running before the test?</td><td>With profiles, each step waits until the containers of the product are quiet, and tells if they were not</td><td><code>quiet</code> in <code>suite.run()</code></td></tr>
   <tr><td><b>Own checks</b></td><td>Did the product work inside as you think?</td><td>Nothing</td><td><code>expect</code></td></tr>
+  <tr><td><b>Variation</b></td><td>Do the results follow a trend, or do they jump?</td><td>Up to 10% from the trend is OK, up to 20% is unsure, more is a warning. See <a href="#variation">Variation</a></td><td><code>variation</code></td></tr>
 </table></div>
 <p>Your own guards and <code>expect</code> on the load of the product need <a href="#grafana">metrics</a>. Without metrics they are not measured.</p>
 <h3 id="new-typical">New, typical, or unstable?</h3>
@@ -519,7 +526,7 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><td><span class="v w">Typical</span></td><td>It is in at least half of the last runs. It is not new, but it is still a problem</td></tr>
   <tr><td><span class="v w">Critical</span></td><td>From one moment to the end, almost all results have errors. The product or the test broke</td></tr>
   <tr><td><span class="v n">Not valid</span></td><td>The test had a problem, so the results can't be trusted</td></tr>
-  <tr><td><span class="v n">Unstable</span></td><td>It comes and goes, it is smaller than the usual difference between runs, or the last run is unsure about it</td></tr>
+  <tr><td><span class="v n">Unstable</span></td><td>It comes and goes, it is smaller than the usual <a href="#between-runs">difference between runs</a>, or the last run is unsure about it</td></tr>
   <tr><td><span class="v g">Fixed</span></td><td>It is fine in the last two runs</td></tr>
 </table></div>
 <h3 id="decide">What to do with a problem</h3>
@@ -552,17 +559,40 @@ near this level: at most 0.2 CPU cores and 5 MB per second more. If they are sti
 <p class="note"><b>The check looks only between the tests, and only at these containers.</b> It does not see a backup that starts in the middle of a test, and work
 that already runs before the first test counts as the normal level. Do not run anything else on the nodes of the test environment during a run.</p>
 
-<h2 id="variation">Variation between runs</h2>
-<p>Run the same test two times. The numbers are a little different, for example 100 and 103. Nothing is wrong. This difference is the <b>variation</b>. If
-the variation is 5%, you can't see a change of 2%.</p>
-<p>PerfTracker measures it from runs of the same suite and the same version of the product in the same environment. It is shown under the summary of a job and
-on the page of a suite. A problem that is smaller than the variation is <b>unsure</b> and not a fail.</p>
+<h2 id="variation">Variation</h2>
+<p>The results of one test go up and down, although nothing has changed: 100, 130, 95, 140. This is the <b>variation</b>. If it is big, you can't trust one result,
+and you can't see a small change.</p>
+<h3 id="variation-growth">Variation is not degradation</h3>
+<p>A product that becomes slower with more data has a <b>trend</b>. The variation is how far the results are from this trend. These are two questions,
+and two checks answer them:</p>
+<div class="two"><figure data-chart="v-trend"></figure><figure data-chart="v-jumps"></figure></div>
+<div class="tw"><table>
+  <tr><th></th><th>The results follow the trend</th><th>The results jump</th></tr>
+  <tr><td><b>Flat with more data</b></td><td>All is fine</td><td><code>Variation</code> has a warning</td></tr>
+  <tr><td><b>Slower with more data</b></td><td><code>Volume scale</code> tells it</td><td>Both tell it</td></tr>
+</table></div>
+<h3 id="variation-measure">How it is measured</h3>
+<p>PerfTracker compares each result with a smooth line through the results before and after it. The distance of a typical result is the variation of the
+line, in percent. So growth does not count, a bend does not count, and one glitch does not count.</p>
+<ul>
+  <li>The number is there from <b>three</b> results, also while the job runs, and it changes with each new result. With less than <b>five</b> results the answer is
+  at most <b>unsure</b>.</li>
+  <li>If a line jumps, a small step out of its zone can be a chance. Then <code>Volume scale</code> is <b>unsure</b> and not a fail. A step that is bigger than the
+  variation is still a fail.</li>
+</ul>
+<p>You see it in the column <code>Variation</code> of the summary, in the card <code>Tests metrics</code>, and for each line of a chart when you open a test.</p>
 <h3 id="variation-less">How to make it smaller</h3>
 <ul>
+  <li>Make each test longer. Measure for at least 5 seconds.</li>
   <li>Remove the <a href="#background-load">background load</a>. It is one of the reasons, but not the only one.</li>
-  <li>Make the tests longer. Measure for at least 5 seconds.</li>
-  <li>Run the suite two times without any change. Then you know your variation.</li>
+  <li>If it stays, look at the product: a cache that is sometimes empty, a cleanup of the memory, a lock.</li>
 </ul>
+
+<h2 id="between-runs">Difference between runs</h2>
+<p>Run the same suite two times without any change. The numbers are a little different, for example 100 and 103. Nothing is wrong. If this difference is usually
+5%, you can't see a change of 2% between two versions.</p>
+<p>PerfTracker measures it from runs of the same suite and the same version of the product in the same environment. It is shown under the summary of a job and
+on the page of a suite. A problem that is smaller than this difference is <b>unsure</b> and not a fail.</p>
 </section>
 
 <section data-part="Write your own suite">
@@ -793,7 +823,7 @@ before you allow it.</p>{% endif %}
 <h3 id="faq-faster">The new version is much faster. Good?</h3>
 <p>Maybe. First check the column <code>Errors</code>, and check that the test still does its work. A search that finds nothing is very fast.</p>
 <h3 id="faq-different">Two runs of the same version are very different</h3>
-<p>See <a href="#variation">Variation between runs</a> and <a href="#background-load">Background load</a>. Compare the profile and the card <code>Environment</code> of both jobs.</p>
+<p>See <a href="#between-runs">Difference between runs</a>, <a href="#variation">Variation</a> and <a href="#background-load">Background load</a>. Compare the profile and the card <code>Environment</code> of both jobs.</p>
 <h3 id="faq-old">An option from this guide does not work</h3>
 <p>Your library can be older than this guide. This command shows its version:</p>
 <pre data-lang="bash">python3 -c "import perftrackerlib; print(perftrackerlib.__version__)"</pre>
@@ -806,6 +836,7 @@ before you allow it.</p>{% endif %}
   <dt>CPU</dt><dd>The processor of a computer. It does the work.</dd>
   <dt>Configuration</dt><dd>The settings of one part of the product, for example of the database.</dd>
   <dt>Deployment</dt><dd>The parts of the product: how many instances of each run, and where.</dd>
+  <dt>Difference between runs</dt><dd>How much two runs of the same version differ.</dd>
   <dt>Environment</dt><dd>The hosts, virtual machines and containers where a test ran.</dd>
   <dt>Expectation</dt><dd>What the author of a test thinks the result should be, and why.</dd>
   <dt>Filler</dt><dd>A test that adds data.</dd>
@@ -820,7 +851,7 @@ before you allow it.</p>{% endif %}
   <dt>Rate</dt><dd>How many items or requests per second.</dd>
   <dt>Regression</dt><dd>The product became worse than it was before.</dd>
   <dt>Round</dt><dd>One pass through all tests of a suite.</dd>
-  <dt>Variation</dt><dd>The difference between two equal runs.</dd>
+  <dt>Variation</dt><dd>How far the results of a line are from its trend. Growth is not variation.</dd>
   <dt>Verdict</dt><dd>The answer of PerfTracker about a test: OK, fail, warning, or unsure.</dd>
   <dt>Volume</dt><dd>How much data the product has.</dd>
   <dt>Worker</dt><dd>A program that acts like one user.</dd>

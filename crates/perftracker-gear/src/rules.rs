@@ -2,7 +2,7 @@
 //! test starts.
 //!
 //! `rules` of a test: `{"slower": {"500000": 60, "1000000": 130}, "scaling": {"until": 8, "efficiency": 0.5},
-//! "connections": {"hold": 50000}, "errors_allowed": 0.01, "dimension": "connections", "because": {"slower": "the index gets
+//! "connections": {"hold": 50000}, "errors_allowed": 0.01, "variation": 15, "dimension": "connections", "because": {"slower": "the index gets
 //! deeper"}}`. All of them are optional.
 //!
 //! `background_load` of a test: `{"quiet": true, "wait": 0.8, "after": "Create an order", "limit": {"cpu": 0.3, "disk": 6000000},
@@ -26,6 +26,8 @@ pub struct Rules {
     /// So many connections must be open without a failed one
     pub hold: Option<f64>,
     pub errors_allowed: Option<f64>,
+    /// A typical result may be so many % away from the trend of its line
+    pub variation: Option<f64>,
     pub dimension: Option<Dimension>,
     because: Reasons,
 }
@@ -41,6 +43,7 @@ impl Rules {
             scaling: rules.scaling.map(|s| (s.until, s.efficiency)),
             hold: rules.connections.map(|c| c.hold),
             errors_allowed: rules.errors_allowed,
+            variation: rules.variation,
             dimension: rules.dimension,
             because: rules.because.unwrap_or_default(),
         }
@@ -52,6 +55,7 @@ impl Rules {
             "scaling" => because.scaling.clone(),
             "connections" => because.connections.clone(),
             "errors_allowed" => because.errors_allowed.clone(),
+            "variation" => because.variation.clone(),
             _ => String::new(),
         }
     }
@@ -91,12 +95,13 @@ mod tests {
         assert_eq!(parse("t", Some(&j("{}"))).unwrap(), None);
         assert_eq!(parse("t", Some(&j(r#"{"slower": null}"#))).unwrap(), None);
         let all = r#"{"slower": {"1000000": 130, "500000": 60}, "scaling": {"until": 8, "efficiency": 0.5}, "connections": {"hold": 50000},
-            "errors_allowed": 0, "dimension": "connections", "because": {"slower": "the index gets deeper"}}"#;
+            "errors_allowed": 0, "variation": 15, "dimension": "connections", "because": {"slower": "the index gets deeper", "variation": "small numbers"}}"#;
         assert!(parse("t", Some(&j(all))).unwrap().is_some());
         let rules = Rules::of(Some(&serde_json::from_str(all).unwrap()));
         assert_eq!(rules.slower, [(500_000.0, 60.0), (1_000_000.0, 130.0)]);
         assert_eq!([1.0, 2.0, 8.0, 64.0].map(|n| rules.gain(n)), [Some(0.5), Some(1.0), Some(4.0), Some(4.0)]);
-        assert_eq!((rules.hold, rules.errors_allowed), (Some(50_000.0), Some(0.0)));
+        assert_eq!((rules.hold, rules.errors_allowed, rules.variation), (Some(50_000.0), Some(0.0), Some(15.0)));
+        assert_eq!(rules.because("variation"), "small numbers");
         assert_eq!((rules.because("slower").as_str(), rules.because("scaling").as_str()), ("the index gets deeper", ""));
         assert_eq!(Rules::of(None), Rules::default());
         for text in [
@@ -114,6 +119,9 @@ mod tests {
             r#"{"connections": {}}"#,
             r#"{"connections": 5}"#,
             r#"{"errors_allowed": 101}"#,
+            r#"{"variation": 0}"#,
+            r#"{"variation": 1001}"#,
+            r#"{"variation": "15"}"#,
             r#"{"dimension": "time"}"#,
             r#"{"because": {"flat": "x"}}"#,
             r#"{"because": {"slower": 1}}"#,
