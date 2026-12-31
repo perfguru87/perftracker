@@ -318,7 +318,7 @@ async function loadProblems() {
 const expOf = (g, k) => (B.page === 'job' && g.fl[k].ex[mine()]) || null;
 const outOf = (g, k) => { const e = expOf(g, k), s = spOf(g, k); return s && s.out.length ? [...new Set([...(e ? e.out : []), ...s.out])].sort((a, b) => a - b) : e ? e.out : []; };
 // How much more a line gives than the one with one worker. The suite can say how much it must be: {times, out}, out are the points where it is not
-// What the expectations of the suite about the load of the tests say, see `expectations` in the README. A guard is about the test
+// What the expectations of the suite about the load of the tests say, see `expectations` in docs/suite-api.md. A guard is about the test
 // itself: a result with a failed guard is not valid, it says nothing about the product
 const evOf = (g, k) => (B.page === 'job' && g.fl[k].ev[mine()]) || null, evBad = (g, k) => { const e = evOf(g, k); return e ? e.disproved + (e.not_valid * 3 >= g.n ? e.not_valid : 0) : 0; };
 const EVN = {proved: 'OK', disproved: 'Failed', not_measured: 'Not measured'}, EVC = {proved: 'g', disproved: 'w', not_measured: ''};
