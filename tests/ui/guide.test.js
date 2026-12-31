@@ -29,6 +29,12 @@ test('the links in README.md lead to the titles of the chapters: some viewers of
   assert.ok(!/<a (id|name)=/.test(text));
 });
 
+test('the links from the main README.md to the chapters of the guide are correct', () => {
+  const links = [...read('README.md').matchAll(/\]\(tutorial\/README\.md#([^)]*)\)/g)].map(m => m[1]), known = sections(README).flatMap(p => p.heads.map(h => h.link));
+  assert.ok(links.length > 20);
+  assert.deepEqual(links.filter(link => !known.includes(link)), []);
+});
+
 test('the contents have every heading, and every link leads somewhere', () => {
   const p = open(), heads = p.all('#text h2, #text h3'), ids = p.all('[id]').map(e => e.id);
   assert.deepEqual(p.errors, []);

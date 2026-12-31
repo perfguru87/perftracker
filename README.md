@@ -6,6 +6,10 @@ for your R&D performance continuous integration (CI):
 - use client library to upload job results to perftracker
 - manage the jobs, compare tests results and track regressions on the perftracker
 
+**New here?** The [guide](tutorial/README.md) explains the main ideas in simple words: [the first run](tutorial/README.md#your-first-run), how to read
+[a job](tutorial/README.md#the-page-of-a-job) and [a chart](tutorial/README.md#how-to-read-a-chart), and how to write [your own suite](tutorial/README.md#a-complete-example).
+This file is about the server: its installation, its settings, and the formats of the uploads.
+
 Use the [perftracker-client](https://github.com/perfguru87/perftracker-client) to upload your jobs
 
 **Version 1.0 is rewritten in Rust**, on top of [gears-rust](https://github.com/constructorfabric/gears-rust). It has the same
@@ -254,31 +258,24 @@ overdue locks of hosts. It also has the jobs of the last 7 days on each host, th
 and the latest comparisons and jobs. If a job was run several times (the same suite, title and profile), only its latest run of the last 7 days counts,
 so a successful run removes it from the list.
 
-**The verdicts** say in short what a job tells about the product. The lists of jobs and of suites show them as letters, and the page of a
-job has them for each test. There are nine checks:
+**The verdicts** say in short what a job tells about the product. The guide explains [the answers](tutorial/README.md#the-answers),
+[the nine checks](tutorial/README.md#the-nine-checks) and [what to do with a problem](tutorial/README.md#what-to-do-with-a-problem). The lists of jobs and of suites
+show the checks as letters. Each check has its fields in the upload of a test, they are described below:
 
-| Letter | Check | What it is about |
-|--------|-------|------------------|
-| C | Load client | The load client had room: the `guard` items of `expectations` about it |
-| T | Test env | The environment had free resources, and no limit of a container holds the product back: the other `guard` items |
-| E | Errors | At most 0.01% of the requests fail, or `errors_allowed`. And the items of `expectations` that begin with `Errors: `, for example lines in the logs |
-| V | Volume scale | With more data a request is not slower than `slower` says, and the results are in the zone of `expected` |
-| W | Concurrency scale | More workers give the gain of `scaling` or `speedup`, and never lower the rate by more than 10% |
-| N | Connections | The connections of `connections` are open, and none has failed |
-| B | Background load | No leftover or background work was running before each test, see `background_load` |
+| Letter | Check | Fields |
+|--------|-------|--------|
+| C | Load client | The `guard` items of `expectations` about the load client |
+| T | Test env | The other `guard` items of `expectations` |
+| E | Errors | `errors_allowed` of `rules`, and the items of `expectations` that begin with `Errors: `, for example lines in the logs |
+| V | Volume scale | `slower` of `rules`, and `expected` |
+| W | Concurrency scale | `scaling` of `rules`, and `speedup` |
+| N | Connections | `connections` of `rules` |
+| B | Background load | `background_load` |
 | O | Own checks | The other items of `expectations`: CPU, disk, rows that are read, temporary files |
-| S | Variation | The results of a line follow a smooth trend and do not jump up and down, see below |
+| S | Variation | `variation` of `rules` |
 
-**The answers** are OK, unsure, warning, fail, and "–": the test can't answer this question, for example it runs with one number of workers. A
-warning is only for the load client, the test env, the background load and the variation: the result can be about the test setup and not about the product.
-Without a rule of the suite the answer is unsure if a request is more than 20% slower than at the start, or if 8 workers give less than 2 times
-the rate of one. It is unsure too if a result is close to its bound, or if the suite expects something that the run has not measured. A
-group of tests has the worst verdict of its charts, and a job has the worst one of its groups. A problem waits for a decision until
-somebody marks the test as a bug, accepts the result, or asks for a rerun. The API names an accepted one `expected`. An open problem
-covers the next runs of the same test too.
-
-**The panel `Verdicts by check`** is on the left of the environment. For each check it has the number and the share of the tests that fail,
-are unsure, or can't answer it. The other tests are OK. A click on a number shows its tests in the tab `Summary`.
+The answer is also unsure if the suite expects something that the run has not measured. A group of tests has the worst verdict of its charts,
+and a job has the worst one of its groups. The API names an accepted problem `expected`.
 
 **The page of a job** opens with the tab `Summary`: a table with a row for each test, all its charts and numbers of workers together, and a
 column for each check. Each column has a filter at its top, for example all tests with a fail in `Volume scale`. A row opens under itself:
@@ -314,33 +311,22 @@ compared with the expected zones, and the number on a card is the last result wi
 such that no bigger one gives 25% more throughput, if the tests have at least twice as many. The latency next to it is from the test
 with the same name: `Create a task, rate` and `Create a task, latency`. This is not a problem by itself, so nobody has to decide about it.
 
-**The variation** is not the growth. A test that only becomes slower with more data has no variation, and `Volume scale` is about it. A test
-that stays on the same level and jumps up and down has a big one. Each result between two others is compared with a smooth line through its two
-neighbours, at the real places of the X axis: a straight line, a logarithm or a power, so a bend is not a jump. The variation of a line is the
-distance of a typical result, in percents. One glitch does not count in a line with five results or more.
+**The variation** is [not the growth](tutorial/README.md#variation-is-not-degradation), and the guide tells [how it is measured](tutorial/README.md#how-it-is-measured).
+The smooth line goes through the two neighbours of a result, at the real places of the X axis: it is a straight line, a logarithm or a power.
+One glitch does not count in a line with five results or more. It is measured for rates and latencies, and for any other metric with a rule.
+With `"variation": 15` in `rules` up to 15% is OK, up to 1.2 times the bound is unsure, and more is a fail. If a line has more than 10%, a point that
+is out of its zone by less than the variation makes `Volume scale` unsure and not a fail.
 
-| Variation of a line | Without a rule | With `"variation": 15` in `rules` |
-|---|---|---|
-| At most the bound | OK, up to 10% | OK, up to 15% |
-| A bit more | Unsure, up to 20% | Unsure, up to 1.2 times the bound |
-| More | A warning: the results can't be trusted | A fail: the suite says that this test must be steady |
-
-It is known from three results of a line, so a running job has it too, and changes with each new result. With less than five results the answer is
-at most unsure. It is measured for rates and latencies, and for any other metric with a rule. If a line has more than 10%, a point that is out of
-its zone by less than the variation makes `Volume scale` unsure and not a fail: it can be a chance. A bigger change is still a fail.
-
-**The difference between runs** belongs to a job. It is how much its charts differ from other main runs of the same suite, profile, host, product and
-version. A main run has at least a third of the tests of the biggest one of the last 10 runs. It can have ended early: a long run that
+**The [difference between runs](tutorial/README.md#difference-between-runs)** of a job is how much its charts differ from other main runs of the same suite,
+profile, host, product and version. A main run has at least a third of the tests of the biggest one of the last 10 runs. It can have ended early: a long run that
 broke says more than a short one that did not. If the version ends with `+changes`,
 the code was not committed and can differ between the runs, so the difference is only shown and does not make a problem unsure.
 
-The page 'Suites' has a row for each suite, with its profiles, its deployments and the verdicts of the latest main run. The page of a suite
-has its description, versions, source code, last jobs, command line options, and all its profiles and deployments. The panel
-`Verdict trends` shows how many tests fail, are unsure or have no answer in each of the last jobs. A table has its
-tests: the command lines, the expectations (own, or a standard rule of PerfTracker) and the last jobs of each one. The verdicts, charts and runs
-there are of one environment, because runs with another profile, deployment or host can't be compared. The page
-says if a problem is new, typical (in at least a half of the last 8 main runs), unstable: it comes and goes, or fixed. It also shows
-what each chart expects, and which checks the suite does not have.
+The guide describes [the page 'Suites' and the page of a suite](tutorial/README.md#see-what-a-suite-can-do), and the labels of the problems there:
+[new, typical, or unstable](tutorial/README.md#new-typical-or-unstable). A typical problem is in at least a half of the last 8 main runs. The panel
+`Verdict trends` shows how many tests fail, are unsure or have no answer in each of the last jobs. The verdicts, charts and runs of a suite
+are of one environment, because runs with another profile, deployment or host can't be compared. The page also shows which checks the suite
+does not have.
 
 The column 'Status' of the page 'Jobs' shows which jobs are running, their progress and the remaining time. The client sends
 `POST /api/v1.0/<project id>/job/<job uuid>/heartbeat` every 5 seconds with a JSON that has `session` (a random UUID of this run),
@@ -407,38 +393,27 @@ requests of the tests per second and the ones with an answer 5xx, from the metri
 moments with errors in the server log.
 
 A test can say how the values of its chart should change along the X axis: `"expected": {"growth": "flat", "threshold": 10}`. The
-growth is `flat`, `linear-growing` (Y = k * X + c, where k is not negative), `linear-stick` (flat in the beginning, then linear),
-`zero`, `below-100` or `above-100` with any number. The server takes the level and the slope from the medians of the points. The
-threshold is how far from the expected value a point can be, in percents of this value: 20 by default, 0 for the limits, and
-`zero` is always exact.
+guide has [all shapes](tutorial/README.md#1-the-shape-of-a-chart) and their thresholds. The server takes the level and the slope from the medians of the
+points. `linear-growing` is Y = k * X + c, where k is not negative. The threshold is in percents of the expected value, and `zero` is always
+exact.
 
-A point that is better than its zone is fine: above it if higher is better, below it if lower is better (`less_better` of the
-test). `"strict": true` in `expected` marks the points on both sides. `zero`, `below-X` and `above-X` are always checked as they are.
+`"strict": true` in `expected` marks also the points that are better than the zone. `zero`, `below-X` and `above-X` are always checked as they are.
 
 The zone of a shape is made of the points of the chart itself, so a chart can have the right shape and be very slow. The page says
-`Shape as expected` then, and `As expected` is only for charts with a number that the suite has set. `"limit": 50` in `expected` is the
-worst result that is still fine, in the units of the test: the highest one if lower is better, else the lowest one. It is exact, any
-result over it is a problem, unless it is a glitch, see below. The verdicts of a job tell how many charts have no limit.
+`Shape as expected` then, and `As expected` is only for charts with a number that the suite has set. `"limit": 50` in `expected` is
+[the worst result that is still fine](tutorial/README.md#4-the-worst-result-that-is-still-fine), in the units of the test: the highest one if lower is
+better, else the lowest one. It is exact. The verdicts of a job tell how many charts have no limit.
 
-Not every point out of the zone is a problem. **One bad result with a good one after it is a glitch**, however far it is from the zone: a
-paused computer, a closed lid, another program. PerfTracker decides it for each line of a chart. The other points out of the zone are a
-problem if at least one of these is true:
+The guide tells [when a point out of the zone is a problem](tutorial/README.md#when-is-a-point-out-of-the-zone-a-problem), and what a **glitch** is.
+PerfTracker decides it for each line of a chart. The details:
 
-| Problem | Why |
-|---------|-----|
-| The last result is out | Nothing shows that the line comes back |
-| They are 5% of the results of the line or more | Too many to be an accident. `"tolerance": 10` in `expected` changes this part, in percents |
-| One of them is 3 times worse than expected, or more | Too bad to be an accident. A result with errors does not count here, it is in the filter `Test errors` already |
-| The glitches are a third of the results or more | The line is not stable |
-
-A point that is just out of the zone, by a tenth of the threshold or less, does not count: up to 22% with a threshold of 20%. But 3 or
-more points out in a row always count, because a small change that stays is real.
-
-`"tolerance": 0` makes each point out of the zone a problem, also a glitch, for example for a chart of lost data. `zero`, `below-X`,
-`above-X`, `limit` and `speedup` have glitches too.
-
-**A chart that the suite expects nothing from** is not forgotten: if it has at least 6 results, and the last one is 2 times worse than the
-line before it and worse than each result before it, this jump is a problem of the check `Volume scale`.
+- A point is just out of the zone if it is out by a tenth of the threshold or less: up to 22% with a threshold of 20%.
+- A result with errors does not count as 3 times worse than expected, it is in the filter `Test errors` already.
+- `"tolerance": 10` in `expected` allows 10% of the results of the line in place of 5%. With `"tolerance": 0` a glitch is a problem too, for
+  example for a chart of lost data.
+- `zero`, `below-X`, `above-X`, `limit` and `speedup` have glitches too.
+- In a chart that the suite expects nothing from, the last result is checked if there are at least 6. It is a problem of the check
+  `Volume scale` if it is 2 times worse than the line before it, and worse than each result before it.
 
 The filter `To check` of the page of a job has the charts with such problems. A chart with a problem has its points out of the zone
 marked, and a dashed line shows the border that they crossed, only this side of the zone and only near these points: a tenth of the
@@ -451,8 +426,8 @@ All this does not change the errors and the status of the tests. perftrackerlib 
 and `tolerance` since 0.22.0, see `ptTest` and `ptStep`. `GET /api/v1.0/<project id>/results/?jobs=<job id>` has them in `expected`
 of each line: the zone, the numbers of the points that are a problem in `out`, and the ones of the tolerated points in `tolerated`.
 
-A test can also say how much better it must be with more workers than with one: `"speedup": {"8": 4, "64": 12}` is at least 4 times
-better with 8 workers, and 12 times with 64. The tests of a chart differ only by this number: `Read, 1 worker` and `Read, 8 workers`.
+A test can also say [how much better it must be with more workers](tutorial/README.md#3-what-more-workers-give) than with one: `"speedup": {"8": 4, "64": 12}`
+is at least 4 times better with 8 workers, and 12 times with 64. The tests of a chart differ only by this number: `Read, 1 worker` and `Read, 8 workers`.
 Threads, clients, users and so on work too. The server compares them at each point of the X axis, and the points that are not good
 enough are in the filter `To check`. There is no default, it depends on the test. The results are in `speedup` of each line of
 `/results/`. The page always shows `×9.5` next to a result with more workers: it is 9.5 times the result with one.
@@ -482,8 +457,8 @@ results is not valid, and the list of the expectations in the details of a test.
 no `speedup` and no `expectations`.
 
 A guard with `"unsure": true` is softer: if it is disproved, the result stays valid for all other checks, and only the load client or the
-test env is unsure. One such result of a chart is enough. perftrackerlib uses it since 0.28.0 for a container that is above 80% of its CPU,
-memory or disk limit while more than 40% of the same resource is free around it. The reason of the worst result is shown, so it can tell
+test env is unsure. One such result of a chart is enough. perftrackerlib uses it since 0.28.0 for
+[a limit that holds the product back](tutorial/README.md#a-limit-that-holds-the-product-back). The reason of the worst result is shown, so it can tell
 which container it is.
 
 In `/results/`, a cell has two more items: the counts of its test `{"proved", "disproved", "not_measured", "not_valid"}` or null,
@@ -498,7 +473,7 @@ A test can also say in numbers what its results must be. This is `"rules"`, each
 
 | Field | Meaning |
 |-------|---------|
-| `slower` | At these places of the X axis a request may be so many percents slower than at the start. The start is the median of the first 3 results, and the result at a place is the median of the 3 nearest ones. A rate that falls to a half is 100% slower, as a latency that doubles. Up to 10 points over the bound are unsure |
+| `slower` | At these places of the X axis a request may be [so many percents slower](tutorial/README.md#2-how-much-slower-with-more-data) than at the start. The start is the median of the first 3 results, and the result at a place is the median of the 3 nearest ones |
 | `scaling` | The rate with N workers is at least the rate of one, `min(N, until)` times, multiplied by `efficiency` |
 | `connections` | `hold`: so many connections must be open without a failed one |
 | `errors_allowed` | Percents of the requests that may fail, 0.01 without it |
@@ -546,8 +521,6 @@ The tab `Charts` of the page of a job has a small card for each chart, five in a
 result, the chart, how it changed, and its problems. `Group by workers` makes one card of a family of charts, for example of 1, 8 and
 64 workers. A click on the icon next to `Grafana` enlarges a chart: there is a table of what is expected from each line, with its zone and
 its result, a switch that shows the zone of one line or of all, and the buttons `Bug`, `Accept` and `Rerun`.
-
-The arrow of a chart tells which results are better: up is higher, down is lower. It explains itself under the mouse.
 
 The page of a job puts its charts into panels by the beginning of their names, up to two levels, and a click on the name of a panel closes it.
 `Filler, fixed load: create a task, rate` is in the panel `Filler`, and there in `Filler, fixed load`. A comma, a colon and a
@@ -597,15 +570,16 @@ two people can share results without a common server.
   are counted for the job and its tests by the time of their lines, a time without a zone is in UTC
 - jobs and comparisons can be deleted from the lists and from their pages, and restored on their pages
 
-A problem is what people decided about the results of some tests: a bug, an expected change or a request to run the tests
-again. It has a description, links to issue trackers and a list of tests of jobs.
+A problem is [what people decided](tutorial/README.md#what-to-do-with-a-problem) about the results of some tests. It has a description, links to issue
+trackers and a list of tests of jobs.
 
 Jobs, comparisons and regressions can be downloaded as Excel files from their menus, or by adding `?as_xlsx=1` to the
 address of their page.
 
 ### REST API
 
-The pages take the data from these addresses, `<project id>` 0 means all projects where it makes sense:
+The site has the reference of all addresses at `/docs`, and the guide has [examples](tutorial/README.md#examples). The pages take the data from these
+addresses, `<project id>` 0 means all projects where it makes sense:
 
 | Method and address after `/api/v1.0/<project id>/` | What |
 |---|---|
@@ -654,24 +628,14 @@ The registry of the types refuses values with the version 0, so it has only the 
 
 ### MCP, for AI assistants
 
-The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp` (Streamable HTTP), so an assistant can
-find jobs, compare results, read the verdicts and the output of a job, and pause, resume or stop it. For example, in Claude Code:
+The server speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp` (Streamable HTTP). The guide tells
+[how to connect an assistant](tutorial/README.md#connect-your-assistant), [what you can ask](tutorial/README.md#what-you-can-ask), and what [the tools](tutorial/README.md#the-tools) do. This
+repository has `.mcp.json`, `.cursor/mcp.json` and `.codex/config.toml` for the server on `localhost:8033`: an assistant that starts here
+finds it, and asks you before the first use.
 
-```
-claude mcp add --transport http perftracker http://localhost:8033/mcp
-```
-
-The [guide](tutorial/README.md#mcp-for-ai-assistants) (on the site: the button `?`) has the settings for other assistants, and the list of the tools. This repository has
-`.mcp.json`, `.cursor/mcp.json` and `.codex/config.toml` for the server on `localhost:8033`: an assistant that starts here finds
-it, and asks you before the first use.
-
-The usual questions have their own tools: `list_jobs`, `get_job_summary`, `get_verdicts`, `get_results`, `list_suites`,
-`get_job_load` and others. Everything else in the REST API is available with three more: `list_api` finds an address, `read_api`
-reads it, and `change_api` changes something. Only the login, and files with raw bytes, are not available.
-
-A program can also find the server without settings: `/.well-known/ai-catalog.json` has the address of its card,
-`/mcp/server-card`. Both are public, even when `allow_anonymous` is off, and have no data. The server supports the versions of
-the protocol from `2024-11-05` to `2026-07-28`.
+The tools can use everything in the REST API, only the login and files with raw bytes are not available. The addresses by which
+[programs find the server](tutorial/README.md#how-programs-find-it) are public, even when `allow_anonymous` is off, and have no data. The server supports the
+versions of the protocol from `2024-11-05` to `2026-07-28`.
 
 Without [users](#users), which is the default, an assistant can use all the tools at once. With `USERS=true` reading works as in the REST API:
 without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`, `pause_job`, `resume_job`, `stop_job`,
@@ -686,8 +650,7 @@ tokens:
       token_scopes: ["*"]
 ```
 
-Then give it to the client: `--header "Authorization: Bearer <token>"`. The assistant sees and may do only what the API allows to
-this token.
+Then [give it to the client](tutorial/README.md#tools-that-change-something). The assistant sees and may do only what the API allows to this token.
 
 ### Production notes
 
@@ -931,15 +894,15 @@ docker exec -it perftracker-demo sh compose/demo/run.sh changepassword admin
 | `cargo test` | The tests of the server on this computer, with SQLite. `TEST_POSTGRES=postgres://user:password@host:port` adds PostgreSQL (its user must be able to create databases), `TEST_LDAP` the login via a directory, see `docker-compose.test.yml`. One of them needs Node.js 24 and `npm ci` in `tests/ui` |
 | `cd tests/ui && npm ci && npm test` | The tests of the pages on this computer, with Node.js 24 |
 
+`crates/perftracker-server/tests/e2e` starts the server for every test, with a database of its own, and sends requests to it. There is a
+file for each category: jobs, comparisons, hosts, the runner and so on.
+
 ### The guide
 
 The text of the guide is [tutorial/README.md](tutorial/README.md). GitHub shows it, and the server makes the page of the button `?` from
 it. The comment at the top of the file explains its marks. The data of the charts is `tutorial/charts.json`. `make tutorial` makes the
 pictures, the contents and the numbers next to the charts, and
 `UPDATE_TUTORIAL=1 cargo test -p perftracker-gear --lib guide` the list of the tools of MCP. The tests fail if something of it is old.
-
-`crates/perftracker-server/tests/e2e` starts the server for every test, with a database of its own, and sends requests to it. There is a
-file for each category: jobs, comparisons, hosts, the runner and so on.
 
 ### How it is made
 
