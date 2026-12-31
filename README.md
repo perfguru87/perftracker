@@ -57,7 +57,7 @@ Versions after 1.0 will guarantee backward compatibility and upgrade steps
 ## Requirements
 
 - Docker with Docker Compose v2 to run the whole stack, or
-- Rust 1.95+ and `protoc` and `cmake` to build and run the server on its own
+- Rust 1.95.0 and `protoc` and `cmake` to build and run the server on its own
 - PostgreSQL 14+ (16 is recommended) or SQLite
 
 ## Installation
@@ -709,7 +709,9 @@ this token.
 
 ### Install Rust, protoc and cmake
 
-Rust 1.95 or newer comes from [rustup](https://rustup.rs). `protoc` with its standard files, `cmake` and a C++ compiler are needed for the build.
+The build needs Rust 1.95.0. Install [rustup](https://rustup.rs): `rust-toolchain.toml` of this repository selects this version, and rustup installs it at the
+first build, also if another version is the default one. So `cargo` is enough here, without `+1.95.0`. An older Rust refuses to build, and without
+rustup any Rust from 1.95.0 on works. `protoc` with its standard files, `cmake` and a C++ compiler are needed for the build too.
 
 Debian/Ubuntu:
 ```

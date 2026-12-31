@@ -1,4 +1,4 @@
-FROM rust:1.95-trixie AS tools
+FROM rust:1.95.0-trixie AS tools
 
 RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev cmake
 

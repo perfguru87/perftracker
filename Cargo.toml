@@ -5,6 +5,7 @@ resolver = "3"
 [workspace.package]
 version = "1.0.0-alpha.24"
 edition = "2024"
+rust-version = "1.95.0"
 license = "MIT"
 publish = false
 
