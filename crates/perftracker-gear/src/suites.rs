@@ -33,15 +33,15 @@ use crate::rules::{ERRORS_ALLOWED, Rules};
 use crate::{env_node as env, hosts, obj, problem as problems, project as projects};
 
 // The checks, in the order of the strip
-const CLIENT: usize = Check::Client as usize;
 const ENV: usize = Check::Environment as usize;
+const BACKGROUND: usize = Check::BackgroundLoad as usize;
+const CLIENT: usize = Check::Client as usize;
 const ERRORS: usize = Check::Errors as usize;
 const VOLUME: usize = Check::Volume as usize;
 const WORKERS: usize = Check::Workers as usize;
 const CONNECTIONS: usize = Check::Connections as usize;
-const BACKGROUND: usize = Check::BackgroundLoad as usize;
-const OWN: usize = Check::Own as usize;
 const VARIATION: usize = Check::Variation as usize;
+const CUSTOM: usize = Check::Custom as usize;
 const CHECKS: usize = Check::ALL.len();
 
 // The answers
@@ -527,7 +527,7 @@ impl<'a> Facts<'a> {
         }
         let is_expected = zone.get("growth").as_str() != Some(growth::NO_JUMP);
         let out = numbers(zone.get("out"));
-        let check = if expected.growth == "zero" && !counts_connections(&family.metrics) { ERRORS } else { self.main.unwrap_or(OWN) };
+        let check = if expected.growth == "zero" && !counts_connections(&family.metrics) { ERRORS } else { self.main.unwrap_or(CUSTOM) };
         let unit = unit_of(&family.metrics);
         let limit = |side: &str, n: usize| zone.get(side).as_list().and_then(|l| l.get(n)).filter(|v| !v.is_null()).map(py::number);
         // How far a point is out of the zone, and the border of it
@@ -1098,7 +1098,7 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     facts.named("connections", Facts::connections);
     facts.named("quiet", Facts::background_load);
     facts.named("variation", Facts::variation);
-    let own: Vec<J> = facts.load.iter().filter(|l| [OWN, ERRORS].contains(&check_of_load(l))).cloned().collect();
+    let own: Vec<J> = facts.load.iter().filter(|l| [CUSTOM, ERRORS].contains(&check_of_load(l))).cloned().collect();
     for load in &own {
         let answer = load.get("answer").as_str().and_then(|a| Verdict::of(a.chars().next()?)).unwrap_or(NONE);
         facts.add(load_fact(check_of_load(load), answer, load));
@@ -1605,7 +1605,7 @@ impl<'a> RunDifference<'a> {
     fn judge(&self, line: &Line) -> Answers {
         let mut ret = line.answers;
         if let Some(run_difference) = self.lines.get(&key(line)).filter(|_| self.is_exact) {
-            for check in [VOLUME, WORKERS, CONNECTIONS, OWN] {
+            for check in [VOLUME, WORKERS, CONNECTIONS, CUSTOM] {
                 if ret[check] == DISPROVED && line.excess[check] <= *run_difference {
                     ret[check] = UNSURE;
                 }
@@ -1665,7 +1665,7 @@ fn check_of_load(load: &J) -> usize {
 fn check_of(is_guard: bool, what: &str) -> usize {
     let what = what.to_lowercase();
     if !is_guard {
-        if what.starts_with("errors: ") { ERRORS } else { OWN }
+        if what.starts_with("errors: ") { ERRORS } else { CUSTOM }
     } else if what.contains("client") {
         CLIENT
     } else {
@@ -1799,7 +1799,7 @@ impl<'a> Report<'a> {
                 }
             }
         }
-        ret.sort_by_key(|c| (c.check != OWN, std::cmp::Reverse(c.lines.len())));
+        ret.sort_by_key(|c| (c.check != CUSTOM, std::cmp::Reverse(c.lines.len())));
         let json = |mut c: Cause| {
             let all = self.lines();
             c.lines.sort_by(|a, b| b.0.total_cmp(&a.0));

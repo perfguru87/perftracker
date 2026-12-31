@@ -178,15 +178,15 @@ words! {
 words! {
     // In the order of the pages: `answers` of the API has a letter for each of them
     Check {
-        Client "client" "Load client" "The load client had room, so the results are about the product",
         Environment "environment" "Test env" "The environment had free resources, so the results are about the product",
+        BackgroundLoad "background_load" "Background load" "No leftover or background work was running before each test",
+        Client "client" "Load client" "The load client had room, so the results are about the product",
         Errors "errors" "Errors" "Almost no requests fail",
         Volume "volume" "Volume scale" "It is not slower than allowed with more data",
-        Workers "workers" "Concurrency scale" "More workers give the gain that they should",
+        Workers "workers" "Concurrency" "More workers give the gain that they should",
         Connections "connections" "Connections" "It holds the open connections without a failed one",
-        BackgroundLoad "background_load" "Background load" "No leftover or background work was running before each test",
-        Own "own" "Own checks" "The load of the product, for example its disk, is as the suite expects",
-        Variation "variation" "Variation" "The results follow a smooth trend and do not jump up and down. Growth is not variation",
+        Variation "variation" "Variations" "The results follow a smooth trend and do not jump up and down. Growth is not variation",
+        Custom "custom" "Custom check" "The load of the product, for example its disk, is as the suite expects",
     }
 }
 
@@ -1189,7 +1189,7 @@ mod tests {
         assert_eq!(codes(&Verdict::ALL.map(Verdict::word)), "disproved not_valid unsure proved not_measured no_answer");
         assert_eq!(
             codes(&Check::ALL.map(Check::word)),
-            "client environment errors volume workers connections background_load own variation"
+            "environment background_load client errors volume workers connections variation custom"
         );
         assert_eq!(codes(&Measure::ALL.map(Measure::word)), "rate latency errors open_connections failed_connections");
         assert_eq!(codes(&Decision::ALL.map(Decision::word)), "bug expected rerun");

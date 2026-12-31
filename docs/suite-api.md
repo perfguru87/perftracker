@@ -120,15 +120,15 @@ show the checks as letters:
 
 | Letter | Check | Fields |
 |--------|-------|--------|
-| C | Load client | The `guard` items of `expectations` about the load client |
 | T | Test env | The other `guard` items of `expectations` |
+| B | Background load | `background_load` |
+| C | Load client | The `guard` items of `expectations` about the load client |
 | E | Errors | `errors_allowed` of `rules`, and the items of `expectations` that begin with `Errors: `, for example lines in the logs |
 | V | Volume scale | `slower` of `rules`, and `expected` |
-| W | Concurrency scale | `scaling` of `rules`, and `speedup` |
+| W | Concurrency | `scaling` of `rules`, and `speedup` |
 | N | Connections | `connections` of `rules` |
-| B | Background load | `background_load` |
-| O | Own checks | The other items of `expectations`: CPU, disk, rows that are read, temporary files |
-| S | Variation | `variation` of `rules` |
+| S | Variations | `variation` of `rules` |
+| U | Custom check | The other items of `expectations`: CPU, disk, rows that are read, temporary files |
 
 ### `expected`: the shape of a chart
 

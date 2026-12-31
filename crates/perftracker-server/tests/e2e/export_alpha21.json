@@ -4,7 +4,7 @@
    {
     "group": "orders",
     "title": "Create an order",
-    "answers": "pepepmede",
+    "answers": "eeppepmed",
     "charts": [
      [
       "orders",
@@ -19,7 +19,7 @@
     ],
     "facts": [
      {
-      "check": 0,
+      "check": 2,
       "what": "CPU: client < 70%",
       "real": "At most 12% at 1 worker",
       "answer": "p",
@@ -57,7 +57,7 @@
       "background_load": null
      },
      {
-      "check": 2,
+      "check": 3,
       "what": "No request fails",
       "real": "No errors in 1 result",
       "answer": "p",
@@ -73,7 +73,7 @@
       "background_load": null
      },
      {
-      "check": 2,
+      "check": 3,
       "what": "At most 0.01% of the requests fail",
       "real": "No errors in 1 result",
       "answer": "p",
@@ -89,7 +89,7 @@
       "background_load": null
      },
      {
-      "check": 4,
+      "check": 5,
       "what": "It stays flat, within 20%, and is at most 50 ms",
       "real": "1.5 ms",
       "answer": "p",
@@ -105,7 +105,7 @@
       "background_load": null
      },
      {
-      "check": 4,
+      "check": 5,
       "what": "At 500000 worker a request is at most 60.5% slower than at the start",
       "real": "Not reached, the last result is at 1 worker",
       "answer": "e",
@@ -121,7 +121,7 @@
       "background_load": null
      },
      {
-      "check": 4,
+      "check": 5,
       "what": "At 1000000 worker a request is at most 130% slower than at the start",
       "real": "Not reached, the last result is at 1 worker",
       "answer": "e",
@@ -137,7 +137,7 @@
       "background_load": null
      },
      {
-      "check": 4,
+      "check": 5,
       "what": "At least 3 loops/sec",
       "real": "5 loops/sec",
       "answer": "p",
@@ -153,7 +153,7 @@
       "background_load": null
      },
      {
-      "check": 5,
+      "check": 6,
       "what": "50000 connections stay open, none fails",
       "real": "The number of the open connections is not known",
       "answer": "m",
@@ -169,7 +169,7 @@
       "background_load": null
      },
      {
-      "check": 7,
+      "check": 8,
       "what": "Disk: reads <= 501",
       "real": "700 at 1 worker. Out of the bound in 1 of 1 results",
       "answer": "d",
@@ -207,7 +207,7 @@
       "background_load": null
      },
      {
-      "check": 7,
+      "check": 8,
       "what": "Locks = 0",
       "real": "Not measured",
       "answer": "m",
@@ -240,9 +240,9 @@
     ],
     "problems": [
      {
-      "check": 7,
+      "check": 8,
       "answer": "d",
-      "reason": "7",
+      "reason": "8",
       "text": "Disk: reads is 700, expected <= 501",
       "tag": "Create an order, latency",
       "kind": "first",
@@ -272,19 +272,19 @@
   "variation": null
  },
  "verdicts": {
-  "strip": "pepepmede",
+  "strip": "eeppepmed",
   "groups": [
    {
     "group": "orders",
-    "strip": "pepepmede",
+    "strip": "eeppepmed",
     "lines": 2
    }
   ],
   "problems": [
    {
     "group": "orders",
-    "check": 7,
-    "reason": "7",
+    "check": 8,
+    "reason": "8",
     "answer": "d",
     "kind": "first",
     "tag": "Create an order, latency",
@@ -309,8 +309,8 @@
   "scaling": null,
   "causes": [
    {
-    "reason": "7:Disk: reads",
-    "check": 7,
+    "reason": "8:Disk: reads",
+    "check": 8,
     "what": "Disk: reads",
     "op": "<=",
     "bound": 500.5,

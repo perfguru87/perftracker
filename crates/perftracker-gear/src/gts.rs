@@ -262,7 +262,7 @@ mod tests {
     fn pages() {
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../static/js/pt_new.js");
         let script = std::fs::read_to_string(file).unwrap();
-        let line = |name: &str| script.lines().skip_while(|l| !l.starts_with(name)).take(6).collect::<String>();
+        let line = |name: &str| script.lines().skip_while(|l| !l.starts_with(name)).take(9).collect::<String>();
         let checks: Vec<String> = Check::ALL.iter().map(|c| format!("['{}', ", c.word().title)).collect();
         let places: Vec<_> = checks.iter().map(|c| line("const CHECKS = ").find(c)).collect();
         assert!(places.iter().all(Option::is_some) && places.is_sorted(), "{checks:?} {places:?}");

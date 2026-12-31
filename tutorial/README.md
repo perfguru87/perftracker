@@ -1240,11 +1240,11 @@ A **verdict** is the answer of PerfTracker: is this test as expected? You see th
 each column is a check:
 
 <!-- class: pn tw mock, label: Example of the summary of a job -->
-| Test | Load client | Test env | Errors | Volume scale | Concurrency scale | Connections | Background load | Own checks | Variation |
+| Test | Test env | Background load | Load client | Errors | Volume scale | Concurrency | Connections | Variations | Custom check |
 |---|---|---|---|---|---|---|---|---|---|
-| Add orders | ✓ | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ |
-| Find an order | ! warning | ✓ | ✓ | ✓ | ? unsure | – | ✓ | ✓ | ✓ |
-| Search orders | ✓ | ✓ | ✓ | ✕ fail | ✓ | – | ✓ | ✕ fail | ✓ |
+| Add orders | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
+| Find an order | ✓ | ✓ | ! warning | ✓ | ✓ | ? unsure | – | ✓ | ✓ |
+| Search orders | ✓ | ✓ | ✓ | ✓ | ✕ fail | ✓ | – | ✓ | ✕ fail |
 
 How to read this example: "Add orders" is fine. "Find an order" is not clear, because the load client was too busy. "Search orders" has a real
 problem: it becomes too slow with more data. Click a row to see what was expected, what was measured, and the reason.
@@ -1265,19 +1265,19 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
 <!-- id: checks -->
 ### The nine checks
 
-First look at the two left columns. If they have a warning, do not trust the others.
+First look at the three left columns. If they have a warning, do not trust the others.
 
 | Check | The question | Without your help | What you can add |
 |---|---|---|---|
-| **Load client** | Could the load client send enough load? | Its CPU and memory, see [Guards](#guards-can-i-trust-the-result) | Your own guards |
 | **Test env** | Did the environment have free resources? | CPU and memory around the containers, and [limits that are too low](#a-limit-that-holds-the-product-back) | Your own guards |
+| **Background load** | Was something else running before the test? | With profiles, each step waits until the containers of the product are quiet, and tells if they were not | `quiet` in `suite.run()` |
+| **Load client** | Could the load client send enough load? | Its CPU and memory, see [Guards](#guards-can-i-trust-the-result) | Your own guards |
 | **Errors** | Did the requests succeed? | Not more than 0.01% of the requests fail. No errors in the logs, no stopped containers | `errors_allowed` |
 | **Volume scale** | Is it still fast with more data? | Up to 20% slower than at the start is OK, more is unsure | `expected`, `slower`, limits |
-| **Concurrency scale** | Do more workers do more work? | More workers must not lower the rate by more than 10%. If 8 workers give less than 2 times the rate of one, it is unsure | `scaling`, `speedup` |
+| **Concurrency** | Do more workers do more work? | More workers must not lower the rate by more than 10%. If 8 workers give less than 2 times the rate of one, it is unsure | `scaling`, `speedup` |
 | **Connections** | How many clients can stay connected? | No connection fails | `connections` |
-| **Background load** | Was something else running before the test? | With profiles, each step waits until the containers of the product are quiet, and tells if they were not | `quiet` in `suite.run()` |
-| **Own checks** | Did the product work inside as you think? | Nothing | `expect` |
-| **Variation** | Do the results follow a trend, or do they jump? | Up to 10% from the trend is OK, up to 20% is unsure, more is a warning. See [Variation](#variation) | `variation` |
+| **Variations** | Do the results follow a trend, or do they jump? | Up to 10% from the trend is OK, up to 20% is unsure, more is a warning. See [Variation](#variation) | `variation` |
+| **Custom check** | Did the product work inside as you think? | Nothing | `expect` |
 
 Your own guards and `expect` on the load of the product need [metrics](#metrics-and-grafana). Without metrics they are not measured.
 
@@ -1473,7 +1473,7 @@ It does not become slower, but you do not know the next result. Variation tells 
 
 | | The results follow the trend | The results jump |
 |---|---|---|
-| **Flat with more data** | All is fine | `Variation` has a warning |
+| **Flat with more data** | All is fine | `Variations` has a warning |
 | **Slower with more data** | `Volume scale` tells it | Both tell it |
 
 <!-- id: variation-measure -->
@@ -1487,7 +1487,7 @@ line, in percent. So growth does not count, a bend does not count, and one glitc
 - If a line jumps, a small step out of its zone can be a chance. Then `Volume scale` is **unsure** and not a fail. A step that is bigger than the
   variation is still a fail.
 
-You see it in the column `Variation` of the summary, in the card `Tests metrics`, and for each line of a chart when you open a test.
+You see it in the column `Variations` of the summary, in the card `Tests metrics`, and for each line of a chart when you open a test.
 
 <!-- id: variation-less -->
 ### How to make it smaller
@@ -1745,7 +1745,7 @@ suite.addDashboard("grafana/my-product.json")
 <!-- id: after-run -->
 ### After a run
 
-- [ ] The columns `Load client` and `Test env` have no warnings. If they have, stop here and fix this first
+- [ ] The columns `Test env`, `Background load` and `Load client` have no warnings. If they have, stop here and fix this first
 - [ ] The column `Errors` is OK. An error page can be very fast, so a good rate with errors means nothing
 - [ ] I opened each ✕ and chose `Bug`, `Accept`, or `Rerun`
 
@@ -1885,7 +1885,7 @@ and `get_type` it learns the format of the results, so it can write a correct up
 | `list_jobs` | Jobs, the newest first: title, status, suite, product, host, and numbers of tests and errors. | No |
 | `get_job` | One job: its status and progress, versions, command line, links, log files, the environment where it ran, the deployment of the product and the list of its configurations. The results are in get\_results. | No |
 | `get_results` | The scores of the tests of a job, or of several jobs side by side. The first job is the baseline: change\_percent is the difference from it, and 'worse' tells if it is in the wrong direction. With several jobs, 'differences' tells what was not the same in their environment, deployment and configuration: it can be the reason of other scores. | No |
-| `get_job_summary` | The tests of a job with the answer of each check: load client, test environment, errors, more data, more workers, connections, background load, own checks, variation. Each expectation has what was expected, what was measured, and the reason. By default only the tests with a problem are here, so an empty list is good news. | No |
+| `get_job_summary` | The tests of a job with the answer of each check: test environment, background load, load client, errors, more data, more workers, connections, variations, custom check. Each expectation has what was expected, what was measured, and the reason. By default only the tests with a problem are here, so an empty list is good news. | No |
 | `get_verdicts` | What some jobs say about the product, in short: the problems, and if they are new or typical for the suite. | No |
 | `list_suites` | The test suites: what they test, their versions, the profiles and the deployments they ran with, and the verdicts of their latest main runs. | No |
 | `get_suite` | What a suite is: its description, source code, command line options, profiles, deployments and tests. And what its runs say together: the problems with their history, and the runs. | No |

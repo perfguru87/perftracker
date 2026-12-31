@@ -1,0 +1,9 @@
+-- depends: perftracker_rust.0021_env_node_disk_reads_and_writes perftracker_rust.0014_problem_reason
+-- A decision keeps the place of its check in `reason`, and the checks have a new order. The letters are there for a moment, because
+-- a test can have decisions about several checks, and two of them can't have the same place
+--- up
+UPDATE "perftracker_problemtestmodel" SET "reason" = CASE substr("reason", 1, 1) WHEN '0' THEN 'C' WHEN '1' THEN 'A' WHEN '2' THEN 'D' WHEN '3' THEN 'E' WHEN '4' THEN 'F' WHEN '5' THEN 'G' WHEN '6' THEN 'B' WHEN '7' THEN 'I' WHEN '8' THEN 'H' END || substr("reason", 2) WHERE substr("reason", 1, 1) IN ('0', '1', '2', '3', '4', '5', '6', '7', '8') AND substr("reason", 2, 1) IN ('', ':');
+UPDATE "perftracker_problemtestmodel" SET "reason" = CASE substr("reason", 1, 1) WHEN 'A' THEN '0' WHEN 'B' THEN '1' WHEN 'C' THEN '2' WHEN 'D' THEN '3' WHEN 'E' THEN '4' WHEN 'F' THEN '5' WHEN 'G' THEN '6' WHEN 'H' THEN '7' WHEN 'I' THEN '8' END || substr("reason", 2) WHERE substr("reason", 1, 1) IN ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I') AND substr("reason", 2, 1) IN ('', ':');
+--- down
+UPDATE "perftracker_problemtestmodel" SET "reason" = CASE substr("reason", 1, 1) WHEN '0' THEN 'B' WHEN '1' THEN 'G' WHEN '2' THEN 'A' WHEN '3' THEN 'C' WHEN '4' THEN 'D' WHEN '5' THEN 'E' WHEN '6' THEN 'F' WHEN '7' THEN 'I' WHEN '8' THEN 'H' END || substr("reason", 2) WHERE substr("reason", 1, 1) IN ('0', '1', '2', '3', '4', '5', '6', '7', '8') AND substr("reason", 2, 1) IN ('', ':');
+UPDATE "perftracker_problemtestmodel" SET "reason" = CASE substr("reason", 1, 1) WHEN 'A' THEN '0' WHEN 'B' THEN '1' WHEN 'C' THEN '2' WHEN 'D' THEN '3' WHEN 'E' THEN '4' WHEN 'F' THEN '5' WHEN 'G' THEN '6' WHEN 'H' THEN '7' WHEN 'I' THEN '8' END || substr("reason", 2) WHERE substr("reason", 1, 1) IN ('A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I') AND substr("reason", 2, 1) IN ('', ':');

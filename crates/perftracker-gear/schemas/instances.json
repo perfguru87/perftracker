@@ -48,66 +48,66 @@
     "rank": 5
   },
   {
-    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.client.v0",
-    "code": "client",
-    "title": "Load client",
-    "description": "The load client had room, so the results are about the product",
-    "number": 0
-  },
-  {
     "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.environment.v0",
     "code": "environment",
     "title": "Test env",
     "description": "The environment had free resources, so the results are about the product",
-    "number": 1
-  },
-  {
-    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.errors.v0",
-    "code": "errors",
-    "title": "Errors",
-    "description": "Almost no requests fail",
-    "number": 2
-  },
-  {
-    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.volume.v0",
-    "code": "volume",
-    "title": "Volume scale",
-    "description": "It is not slower than allowed with more data",
-    "number": 3
-  },
-  {
-    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.workers.v0",
-    "code": "workers",
-    "title": "Concurrency scale",
-    "description": "More workers give the gain that they should",
-    "number": 4
-  },
-  {
-    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.connections.v0",
-    "code": "connections",
-    "title": "Connections",
-    "description": "It holds the open connections without a failed one",
-    "number": 5
+    "number": 0
   },
   {
     "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.background_load.v0",
     "code": "background_load",
     "title": "Background load",
     "description": "No leftover or background work was running before each test",
-    "number": 6
+    "number": 1
   },
   {
-    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.own.v0",
-    "code": "own",
-    "title": "Own checks",
-    "description": "The load of the product, for example its disk, is as the suite expects",
-    "number": 7
+    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.client.v0",
+    "code": "client",
+    "title": "Load client",
+    "description": "The load client had room, so the results are about the product",
+    "number": 2
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.errors.v0",
+    "code": "errors",
+    "title": "Errors",
+    "description": "Almost no requests fail",
+    "number": 3
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.volume.v0",
+    "code": "volume",
+    "title": "Volume scale",
+    "description": "It is not slower than allowed with more data",
+    "number": 4
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.workers.v0",
+    "code": "workers",
+    "title": "Concurrency",
+    "description": "More workers give the gain that they should",
+    "number": 5
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.connections.v0",
+    "code": "connections",
+    "title": "Connections",
+    "description": "It holds the open connections without a failed one",
+    "number": 6
   },
   {
     "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.variation.v0",
     "code": "variation",
-    "title": "Variation",
+    "title": "Variations",
     "description": "The results follow a smooth trend and do not jump up and down. Growth is not variation",
+    "number": 7
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.custom.v0",
+    "code": "custom",
+    "title": "Custom check",
+    "description": "The load of the product, for example its disk, is as the suite expects",
     "number": 8
   },
   {
