@@ -28,6 +28,7 @@ Version 1.0.0-alpha.24 (current):
 - a summary of a job: a row for each test, with its answers about the load client, errors, more data, more workers, connections and background load, and all its expectations next to the real data
 - a warning if a limit holds the product back: a container is at its CPU, memory or disk limit while the computer around it has much left
 - problems: what people decided about the results of tests
+- notes about a suite, a job or a test, from people, AI models and the suites themselves
 - the three things about where a job ran, each on the page of the job: the environment (computers, containers, limits), the deployment (the parts of the product, their instances and modes) and the configuration (the settings of each part, as PostgreSQL or the server itself). A comparison tells what differs in each of them
 - export of a job as one file with its results, logs, output, metrics and Grafana dashboards, and import of it on another PerfTracker
 - download of jobs, comparisons and regressions as Excel files
@@ -305,6 +306,20 @@ results or more. If many charts have a glitch at the same place of the X axis, t
 The page can hide lines: `Lines` above the charts hides a number of workers in all of them, and the enlarged chart has a checkbox for each
 line. The Y axis is then only for the lines that are left.
 
+**Notes** are texts in Markdown about a suite, a job, a test, or one point of a test. A person leaves them on the pages, an AI model with
+the tool `add_note` of MCP, a script with the REST API, and a suite in its upload:
+
+```bash
+curl -H 'Content-Type: application/json' -d '{"suite": "Shop", "text": "Runs each night"}' http://localhost:8080/api/v1.0/1/note/
+curl -H 'Content-Type: application/json' -d '{"job": 42, "group": "Disk", "tag": "Read, latency", "text": "The cache was cold"}' http://localhost:8080/api/v1.0/1/note/
+curl 'http://localhost:8080/api/v1.0/1/note/?suite=Shop&with_jobs=1'
+```
+
+`note/<id>` reads, changes (`PATCH`) or deletes (`DELETE`) one, the last two need a login. A note about a test of the job can have its
+`category`, then it is about this point only. `notes` of a job and of a test in an upload is a list of texts, `suite.addNote()` and
+`test.addNote()` of perftracker-lib fill it. The next upload of the job replaces only such notes, the ones of people and models stay. An
+exported job has its notes, and their texts say who has written them. The notes about a suite are not in the file.
+
 **A run that broke** is one problem. If the server dies, all tests after that have errors. When a run ends with errors in at least 10
 charts, and at least 80% of the results from the first of them are bad, the page of the job tells where it began. These results are not
 compared with the expected zones, and the number on a card is the last result without errors.
@@ -320,8 +335,9 @@ the code was not committed and can differ between the runs, so the variation is 
 
 The page 'Suites' has a row for each suite, with its profiles, its deployments and the verdicts of the latest main run. The page of a suite
 has its description, versions, source code, last jobs, command line options, and all its profiles and deployments. The panel
-`Verdict trends` shows how many tests fail, are unsure or have no answer in each of the last jobs. A table has its
-tests: the command lines, the expectations (own, or a standard rule of PerfTracker) and the last jobs of each one. The verdicts, charts and runs
+`Verdict trends` shows how much of its tests each of the last jobs has done, and what part of the done ones fail, are unsure or have no
+answer. It is in percent, so a job that was interrupted can be compared with a full one. A job that still runs is there too, its bars are
+striped. A table has its tests: the command lines, the expectations (own, or a standard rule of PerfTracker) and the last jobs of each one. The verdicts, charts and runs
 there are of one environment, because runs with another profile, deployment or host can't be compared. The page
 says if a problem is new, typical (in at least a half of the last 8 main runs), unstable: it comes and goes, or fixed. It also shows
 what each chart expects, and which checks the suite does not have.
@@ -650,14 +666,15 @@ it, and asks you before the first use.
 
 The usual questions have their own tools: `list_jobs`, `get_job_summary`, `get_verdicts`, `get_results`, `list_suites`,
 `get_job_load` and others. Everything else in the REST API is available with three more: `list_api` finds an address, `read_api`
-reads it, and `change_api` changes something. Only the login, and files with raw bytes, are not available.
+reads it, and `change_api` changes something. Only the login, and files with raw bytes, are not available. `list_types` and `get_type`
+have the [types](#types-of-the-uploads) of the uploads and of the events, so an assistant can write a correct upload.
 
 A program can also find the server without settings: `/.well-known/ai-catalog.json` has the address of its card,
 `/mcp/server-card`. Both are public, even when `allow_anonymous` is off, and have no data. The server supports the versions of
 the protocol from `2024-11-05` to `2026-07-28`.
 
 Without [users](#users), which is the default, an assistant can use all the tools at once. With `USERS=true` reading works as in the REST API:
-without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`, `pause_job`, `resume_job`, `stop_job`,
+without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`, `add_note`, `pause_job`, `resume_job`, `stop_job`,
 `change_api`) need a token then. Add it to `static-authn-plugin` in `config/perftracker.yaml`:
 
 ```yaml

@@ -73,6 +73,11 @@ A color is never the only sign: add a word or an icon (`✓`, `✕`, `!`, `?`).
 Sizes come from variables too: `--cr` and `--cp` are the corners and the padding of cards, `--ch` is the height of buttons and fields,
 `--r` is the corner of a control.
 
+## Menus
+
+Every command in a menu has an icon on the left: `mIcon(name)`, the icons are in `MENU`. They have one color, the one of the text, so a
+dangerous command has a red one. Add the icon of a new command there, 16 by 16 with lines and no fill.
+
 ## Badges
 
 - `.v` is a badge with words: `.v.w` is a problem, `.v.g` is fine, `.v.n` needs attention, `.v` alone is neutral.

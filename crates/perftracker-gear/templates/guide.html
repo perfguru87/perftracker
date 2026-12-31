@@ -463,7 +463,9 @@ Every suite checks this by itself, for the CPU, the memory and the disk:</p>
   <li>a container uses more than <b>80%</b> of its limit,</li>
   <li>and more than <b>40%</b> of the same resource is free in the environment around it.</li>
 </ul>
-<p>Then <code>Test env</code> is <b>unsure</b>, and it tells which limit to raise. The result stays valid. If you want to test exactly this limit, turn the check off:</p>
+<p>Then <code>Test env</code> is <b>unsure</b>. The page says <code>The CPU limit does not hold the product back</code> as the expectation, and <code>Held back in 5 of 7 results</code> as the real data.
+Below it you see which container it is, and which limit to raise. The small chart shows how much CPU was free around the container. It is 0% if no container was at its limit.
+The result stays valid. If you want to test exactly this limit, turn the check off:</p>
 <pre data-lang="python">from perftrackerlib.guards import GUARDS, LIMITS
 
 suite.run(tests, guards=[g for g in GUARDS if g not in LIMITS])</pre>
@@ -532,6 +534,16 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
 </table></div>
 <p>Your decision gets a number and is saved on the page <a href="/{{ project.id }}/problem/">Problems</a>. While the problem is open, later runs show your decision, so nobody has to decide
 it again. <code>Rerun</code> does not start the test: run the suite yourself.</p>
+<h3 id="notes">Notes</h3>
+<p>A <b>note</b> is a short text about a suite, a job or one test. Write what other people should know: "The database was new", or "The network was slow
+this day". It is not a decision, and it changes no answer.</p>
+<ul>
+  <li><b>You</b> click <code>Add a note</code> on the page of a suite, in the menu <code>Actions</code> of a job, or in the details of a test.</li>
+  <li><b>An AI assistant</b> can leave a note too, see <a href="#mcp">MCP</a>. The page says that an AI model has written it.</li>
+  <li><b>A suite</b> can send notes with its results: <code>suite.addNote("The database was new")</code> or <code>test.addNote("The cache was cold")</code>.
+    It needs a perftracker-lib that has <code>addNote</code>.</li>
+</ul>
+<p>The page of a suite shows the notes about the suite and about all its jobs.</p>
 
 <h2 id="background-load">Background load</h2>
 <p>A test must measure only its own work. If something else runs at the same time, the result is about both. This other work is the
@@ -764,6 +776,7 @@ url = "{{ mcp }}"</pre>
   <li>"Compare the jobs 41 and 42. What became slower by more than 10%?"</li>
   <li>"Why did the job 40 fail? Read its output."</li>
   <li>"Was the load client too busy in the job 42?"</li>
+  <li>"Find out why the job 42 is slower, and leave a note about it."</li>
 </ul>
 <h3 id="mcp-tools">The tools</h3>
 <p>The assistant chooses the tools itself. The three tools with <code>api</code> in their names can use every address of the REST API.</p>

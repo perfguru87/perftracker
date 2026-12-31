@@ -37,6 +37,7 @@ mod locks;
 mod mcp;
 mod metrics;
 mod migrations;
+mod note;
 mod output;
 mod page_token;
 mod pages;

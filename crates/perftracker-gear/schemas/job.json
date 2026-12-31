@@ -522,6 +522,18 @@
       ],
       "description": "The size of the data in the product, as the suite has measured it"
     },
+    "notes": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "maxLength": 10000
+      },
+      "description": "What the suite has to say about this run, Markdown. A new upload replaces the notes of the suite, and keeps the ones of people",
+      "maxItems": 20
+    },
     "planned_tests": {
       "type": [
         "array",

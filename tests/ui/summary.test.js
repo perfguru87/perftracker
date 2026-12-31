@@ -78,9 +78,10 @@ test('nothing is selected in a row where all is OK', async t => {
 });
 
 test('a limit that is too low makes the test env unsure, and the page tells what to do', async t => {
-  const f = fact({check: 1, answer: 'u', what: 'Free while a limit is reached: CPU <= 40%', real: '75% at 2000 events', because: 'server uses 99% of its limit', load: load({what: 'Free while a limit is reached: CPU', op: '<=', bound: 40, unsure: true, answer: 'u'})});
+  const f = fact({check: 1, answer: 'u', what: 'The CPU limit does not hold the product back', real: 'Held back in 2 of 4 results, for example at 2000 events', at: '2000 events', because: 'server uses 99% of its limit', load: load({what: 'Free while a limit is reached: CPU', op: '<=', bound: 40, unsure: true, answer: 'u'})});
   const p = await open(t, {summary: {rows: [{...WRITE, answers: 'pupppeee', problems: [], facts: [f]}]}}); await row(p);
-  const why = p.text(p.d.querySelector('.srx .why.open')); assert.ok(['server uses 99% of its limit', 'Raise this limit', 'turn the check off'].every(x => why.includes(x)), why); assert.deepEqual(p.errors, []);
+  const why = p.text(p.d.querySelector('.srx .why.open')); assert.ok(['At 2,000 events: server uses 99% of its limit', 'must not use over 80% of its CPU limit while over 40% of the CPU around it is free', 'raise this limit', 'turn the check off'].every(x => why.includes(x)), why); assert.ok(!why.includes('From the suite'), why);
+  const chart = p.text(p.d.querySelector('.open .srp')); assert.match(chart, /Free CPU around a container at its limit.*Over 40%: the limit holds the product back/); assert.deepEqual(p.errors, []);
 });
 
 test('the table of the lines: the change, the expected range and the result', async t => {

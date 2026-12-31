@@ -393,6 +393,18 @@
         }
       },
       "description": "How the page draws the line. A newer client can send more fields, they are ignored"
+    },
+    "notes": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "maxLength": 10000
+      },
+      "description": "What the suite has to say about this result, Markdown. A new upload replaces the notes of the suite, and keeps the ones of people",
+      "maxItems": 20
     }
   },
   "required": [
