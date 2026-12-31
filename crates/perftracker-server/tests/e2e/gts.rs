@@ -29,7 +29,7 @@ fn types() {
             if d["kind"] == "type" { format!("gts://{id}") } else { id.into() }
         );
     }
-    t.get(&format!("!/api/v1.0/schema/{CORE}nothing.v1~")).is(404);
+    t.get(&format!("!/api/v1.0/schema/{CORE}nothing.v0~")).is(404);
     t.get("!/api/v1.0/schema/job").is(404);
 }
 
@@ -105,9 +105,9 @@ fn uploads() {
         json!({"begin": "2024-04-30T10:00:00+00:00", "end": "2024-04-30T10:00:05Z", "duration_sec": 5, "attribs": {"a": 1}, "links": {}}),
         json!({"expected": {"growth": "flat", "threshold": 10}, "rules": {"errors_allowed": 1}, "speedup": {"8": 4, "64": 12.5}}),
         json!({"expectations": [{"what": "CPU: client", "op": "<", "bound": 70, "guard": true, "value": 12, "verdict": "proved"}]}),
-        json!({"noise": {"quiet": true, "wait": 0.8, "after": "write", "limit": {"cpu": 0.3, "disk": 6000000}, "samples": [[0, 1.5, 4]]}}),
+        json!({"background_load": {"quiet": true, "wait": 0.8, "after": "write", "limit": {"cpu": 0.3, "disk": 6000000}, "samples": [[0, 1.5, 4]]}}),
         json!({"style": {"line": "dashed", "shading": false, "shading_color": "#1767ab", "background_transparency": 50, "new": 1}}),
-        json!({"expected": null, "expectations": null, "rules": null, "speedup": null, "noise": null, "style": null}),
+        json!({"expected": null, "expectations": null, "rules": null, "speedup": null, "background_load": null, "style": null}),
     ] {
         compare(test(fields), true);
     }
@@ -122,9 +122,9 @@ fn uploads() {
         json!({"rules": {"faster": 1}}),
         json!({"speedup": {"1": 1}}),
         json!({"speedup": {"8": 0}}),
-        json!({"noise": {"loud": true}}),
-        json!({"noise": {"samples": [[0, 1]]}}),
-        json!({"noise": {"limit": {"cpu": 1}}}),
+        json!({"background_load": {"loud": true}}),
+        json!({"background_load": {"samples": [[0, 1]]}}),
+        json!({"background_load": {"limit": {"cpu": 1}}}),
         json!({"style": {"line": "wavy"}}),
         json!({"style": {"background": "red"}}),
     ] {
@@ -165,8 +165,9 @@ fn responses() {
 #[test]
 fn parts() {
     let t = T::new();
-    let noise = json!({"quiet": true, "wait": 5.0, "after": "write", "limit": {"cpu": 0.5, "disk": 1.0}, "samples": [[0, 1, 2.5]]});
-    let test = json!({"noise": noise, "style": {"line": "dotted", "shading_transparency": 50}, "speedup": {"8": 4, "64": 12.5}});
+    let background_load =
+        json!({"quiet": true, "wait": 5.0, "after": "write", "limit": {"cpu": 0.5, "disk": 1.0}, "samples": [[0, 1, 2.5]]});
+    let test = json!({"background_load": background_load, "style": {"line": "dotted", "shading_transparency": 50}, "speedup": {"8": 4, "64": 12.5}});
     let volume = json!({"at": "2024-04-30T10:00:00+00:00", "values": [{"name": "Tasks", "value": 5, "unit": ""}, {"name": "Size", "value": "1.5", "unit": "GB"}]});
     let planned = json!([{"tag": "read", "group": "", "categories": ["1"]}]);
     let node = json!({"uuid": uuid(), "name": "host", "version": "1", "ip": "::1", "hostname": "h", "params": "p", "cpus": 8, "cpus_topology": "t",

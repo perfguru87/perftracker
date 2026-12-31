@@ -10,8 +10,8 @@ use schemars::JsonSchema;
 use serde_json::{Value, json};
 
 use crate::contract::{
-    self, Config, Contract, Deployment, Expected, Link, LoadExpectation, Noise, PlannedTest, Profile, Speedup, Style, SuiteInfo, TestRules,
-    Volume,
+    self, BackgroundLoad, Config, Contract, Deployment, Expected, Link, LoadExpectation, PlannedTest, Profile, Speedup, Style, SuiteInfo,
+    TestRules, Volume,
 };
 use crate::dbtypes::Uuid;
 use crate::drf::Validator;
@@ -493,7 +493,7 @@ fields! {
         #[schemars(with = "Option<Link<TestRules>>")]
         rules: Option<TestRules> = |j: &PtJson, key: &str| rules::parse(&j.name, j.data.get(key)),
         speedup: Option<Speedup> = part,
-        noise: Option<Noise> = |j: &PtJson, key: &str| rules::parse_noise(&j.name, j.data.get(key)),
+        background_load: Option<BackgroundLoad> = |j: &PtJson, key: &str| rules::parse_background_load(&j.name, j.data.get(key)),
         style: Option<Style> = |j: &PtJson, key: &str| Ok::<_, Error>(part(j, key)?.filter(|s| *s != Style::default())),
     }
 }

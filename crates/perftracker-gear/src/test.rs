@@ -177,7 +177,7 @@ pub fn new(uuid: Uuid, seq_num: i32, job_id: i32) -> Model {
         speedup: None,
         expectations: None,
         rules: None,
-        noise: None,
+        background_load: None,
         errors: 0,
         warnings: 0,
         begin: None,
@@ -230,7 +230,7 @@ pub fn update(t: &mut Model, new: &TestUpload) -> Res<()> {
     t.expectations = column(&new.expectations)?;
     t.rules = column(&new.rules)?;
     t.speedup = column(&new.speedup)?;
-    t.noise = column(&new.noise)?;
+    t.background_load = column(&new.background_load)?;
     t.style = column(&new.style)?;
     (t.begin, t.end, t.loops) = (new.begin, new.end, Some(new.loops));
     (t.errors, t.warnings) = (new.errors, new.warnings);
@@ -419,7 +419,7 @@ fn all_fields(t: &Model, nested: bool) -> Dict {
         "expected" => expected(t).map(|e| e.json()),
         "style" => t.style.as_ref().map(J::from), "speedup" => t.speedup.as_ref().map(J::from),
         "expectations" => t.expectations.as_ref().map(J::from), "rules" => t.rules.as_ref().map(J::from),
-        "noise" => t.noise.as_ref().map(J::from), "errors" => t.errors,
+        "background_load" => t.background_load.as_ref().map(J::from), "errors" => t.errors,
         "warnings" => t.warnings, "begin" => t.begin.as_ref().map(time_drf), "end" => t.end.as_ref().map(time_drf), "loops" => t.loops,
         "duration" => if nested { J::Str(py::duration_string(&py::parse_interval(&t.duration))) } else { rounded_duration(t) },
         "status" => &t.status,

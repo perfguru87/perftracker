@@ -21,7 +21,7 @@ use crate::entity::job;
 use crate::web::Cx;
 
 pub const TOPIC: &str = gts_id!("cf.core.events.topic.v1~pt.perftracker.core.jobs.v1");
-pub const JOB_ENDED: &str = gts_id!("cf.core.events.event.v1~pt.perftracker.core.job_ended.v1~");
+pub const JOB_ENDED: &str = gts_id!("cf.core.events.event.v1~pt.perftracker.core.job_ended.v0~");
 const JOB: &str = gts_id!("pt.perftracker.core.job.v0~");
 
 /// A person can upload a file with the results of the last year
@@ -42,7 +42,7 @@ gts_instance! {
 #[gts_type_schema(
     dir_path = "schemas",
     base = EventV1,
-    type_id = gts_id!("cf.core.events.event.v1~pt.perftracker.core.job_ended.v1~"),
+    type_id = gts_id!("cf.core.events.event.v1~pt.perftracker.core.job_ended.v0~"),
     description = "A job has ended: it is completed, aborted or cancelled.",
     properties = "job_id,project_id,title,suite,status,tests,errors,duration",
     traits = EventV1Traits::builder()
@@ -50,7 +50,7 @@ gts_instance! {
         .with_allowed_subject_types([gts_id!("pt.perftracker.core.job.v0~")])
         .build(),
 )]
-pub struct JobEndedV1 {
+pub struct JobEndedV0 {
     pub job_id: i32,
     pub project_id: i32,
     pub title: String,
@@ -64,9 +64,9 @@ pub struct JobEndedV1 {
     pub duration: i64,
 }
 
-impl JobEndedV1 {
+impl JobEndedV0 {
     fn new(job: &job::Model) -> Self {
-        JobEndedV1 {
+        JobEndedV0 {
             job_id: job.id,
             project_id: job.project_id,
             title: job.title.clone(),
@@ -115,7 +115,7 @@ impl Events {
         Ok(producer)
     }
 
-    async fn publish(&self, tenant: Uuid, uuid: Uuid, job: JobEndedV1) -> anyhow::Result<()> {
+    async fn publish(&self, tenant: Uuid, uuid: Uuid, job: JobEndedV0) -> anyhow::Result<()> {
         let event = EventV1::builder(job.clone())
             .id(uuid)
             .subject_tenant(tenant)
@@ -153,7 +153,7 @@ async fn notify(cx: &Cx, id: i32, only_fresh: bool) {
     };
     let job = match job.await {
         Ok(Some(job)) if only_fresh && job.end.is_none_or(|end| end < crate::py::now() - FRESH) => return,
-        Ok(Some(job)) => JobEndedV1::new(&job),
+        Ok(Some(job)) => JobEndedV0::new(&job),
         Ok(None) => return,
         Err(e) => return tracing::warn!("no notification about the end of the job {id}: {e}"),
     };

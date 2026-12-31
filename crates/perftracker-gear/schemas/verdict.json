@@ -1,5 +1,5 @@
 {
-  "$id": "gts://gts.pt.perftracker.core.verdict.v1~",
+  "$id": "gts://gts.pt.perftracker.core.verdict.v0~",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Verdict",
   "description": "What a run says about an expectation, or about a check of a job",

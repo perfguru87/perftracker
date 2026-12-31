@@ -4,7 +4,7 @@ import test from 'node:test';
 import {makeJob, openJob} from './page.js';
 
 const layout = p => p.d.defaultView.Object.defineProperties(p.d.defaultView.HTMLElement.prototype, {clientWidth: {get: () => 800, configurable: true}, clientHeight: {get: () => 300, configurable: true}});
-const fact = more => ({check: 3, what: 'It stays flat, within 20%', real: '400 events/sec at 2000 events, expected at most 360', answer: 'd', own: true, because: 'an <index>', at: '2000 events', group: 'Write group', tag: 'Write, 8 workers', metrics: 'events/sec', lines: 3, bad: 1, load: null, noise: null, ...more});
+const fact = more => ({check: 3, what: 'It stays flat, within 20%', real: '400 events/sec at 2000 events, expected at most 360', answer: 'd', own: true, because: 'an <index>', at: '2000 events', group: 'Write group', tag: 'Write, 8 workers', metrics: 'events/sec', lines: 3, bad: 1, load: null, background_load: null, ...more});
 const load = more => ({what: 'CPU: client', op: '<', bound: 90, unit: '%', because: '', guard: true, value: 98.7654, test: 3, at: '1000 events', answer: 'd', failed: 1, of: 2, near: false, points: [['1000 events', 98.7654, 3, 1], ['2000 events', 31, 4, 0]], ...more});
 const decision = more => ({check: 3, answer: 'd', reason: '3', text: '400 at 2000 events', tag: 'Write, 8 workers', kind: 'first', tests: [['Write group', 'Write, 8 workers'], ['Write group', 'Write, 64 workers']], since: {job: 5, ver: 'v1'}, open: true, problem: null, ...more});
 const WRITE = {group: 'Write group', title: 'Write', answers: 'npddpeee', charts: [['Write group', 'Write', 'events/sec']], problems: [decision()], facts: [
@@ -12,14 +12,14 @@ const WRITE = {group: 'Write group', title: 'Write', answers: 'npddpeee', charts
   fact({check: 1, what: 'Memory < 90%', real: 'At most 10% at 1000 events', answer: 'p', own: false, because: ''}), fact({check: 2, what: 'At most 0.01% of the requests fail', real: '3 of 100 requests', own: false, because: ''}), fact(),
   fact({check: 4, what: 'With 8 workers at least 4 times the rate', real: 'With 8 workers it is 4.2 times', answer: 'p', own: false, because: ''})]};
 const quiet = {quiet: false, wait: 4, after: 'Write', limit: {cpu: .2, disk: 5e6}, samples: [[.3, 1.5, 0], [.6, .1, 0]], at: '2000 events', test: 8};
-const READ = {group: 'Read group', title: 'Read', answers: 'ppppeenu', charts: [['Read group', 'Read', 'ms, p95']], problems: [], facts: [fact({check: 6, what: 'Quiet before each test', real: '1 of 2 tests started in noise', answer: 'n', group: 'Read group', tag: 'Read', lines: 1, noise: [quiet]}), fact({check: 7, what: 'Disk', real: 'Not measured', answer: 'm', at: null, group: 'Read group', tag: 'Read', lines: 1})]};
+const READ = {group: 'Read group', title: 'Read', answers: 'ppppeenu', charts: [['Read group', 'Read', 'ms, p95']], problems: [], facts: [fact({check: 6, what: 'Quiet before each test', real: '1 of 2 tests started too early', answer: 'n', group: 'Read group', tag: 'Read', lines: 1, background_load: [quiet]}), fact({check: 7, what: 'Disk', real: 'Not measured', answer: 'm', at: null, group: 'Read group', tag: 'Read', lines: 1})]};
 const summary = more => ({rows: [WRITE, READ], broken: null, to_decide: 1, moments: [], runs: [7, 5], ...more});
 const open = async (t, o = {}) => { const p = await openJob(t, makeJob({id: 7}), {summary: summary(o.summary), ...o.page}); layout(p); return p; };
 const shown = p => p.texts('.srr .nm'), row = (p, id = 'Write group|Write') => p.click(`.srr .nm[data-x="${id}"]`), status = p => [...p.d.querySelectorAll('.srx tbody tr[data-r]')].map(r => [...r.cells].map(p.text));
 
 test('the summary opens first: a row for each test, and a badge for each answer', async t => {
   const p = await open(t); assert.deepEqual(p.texts('[data-a=tab][aria-pressed=true]'), ['Summary']); assert.equal(p.hash(), '');
-  assert.deepEqual(p.texts('.srt > thead tr:first-child th'), ['Test', 'Load client', 'Test env', 'Errors', 'Volume scale', 'Concurrency scale', 'Connections', 'Noise', 'Own checks']);
+  assert.deepEqual(p.texts('.srt > thead tr:first-child th'), ['Test', 'Load client', 'Test env', 'Errors', 'Volume scale', 'Concurrency scale', 'Connections', 'Background load', 'Own checks']);
   assert.deepEqual([...p.d.querySelectorAll('.srr')].map(r => [...r.cells].slice(1).map(p.text)), [['! warning', '✓', '✕ fail', '✕ fail', '✓', '–', '–', '–'], ['✓', '✓', '✓', '✓', '–', '–', '! warning', '? unsure']]);
   assert.deepEqual(p.texts('[data-a=show]'), ['All tests 2', 'Failed 1', 'Failed or warning 2', 'Unsure 1']);
   assert.equal(p.d.querySelector('.vcard'), null); assert.equal(p.d.querySelector('.pc'), null); assert.deepEqual(p.errors, []);   // no cards of the verdicts
@@ -29,7 +29,7 @@ test('the verdicts by check: how many tests fail, are unsure or have no answer, 
   const p = await open(t), rows = () => [...p.d.querySelectorAll('.vsum tbody tr')].map(r => [...r.cells].map(p.text));
   assert.equal(p.text(p.d.querySelector('.vsum h3')), 'Verdicts by check 2 tests'); assert.deepEqual(p.texts('.vsum thead th'), ['#', 'Expectation', 'Fails', 'Unsure', 'No answer']);
   assert.deepEqual(rows(), [['1', 'Load client', '150%', '0', '0'], ['2', 'Test env', '0', '0', '0'], ['3', 'Errors', '150%', '0', '0'], ['4', 'Volume scale', '150%', '0', '0'],
-    ['5', 'Concurrency scale', '0', '0', '150%'], ['6', 'Connections', '0', '0', '2100%'], ['7', 'Noise', '150%', '0', '150%'], ['8', 'Own checks', '0', '150%', '150%']]);
+    ['5', 'Concurrency scale', '0', '0', '150%'], ['6', 'Connections', '0', '0', '2100%'], ['7', 'Background load', '150%', '0', '150%'], ['8', 'Own checks', '0', '150%', '150%']]);
   for (const [k, cls] of [['w', 'a-d'], ['u', 'a-u'], ['e', 'a-e']]) { const all = [...p.d.querySelectorAll(`.vsum [data-x$=".${k}"]`)]; assert.ok(all.length && all.every(e => e.classList.contains(cls)), k); }   // the colors of the answers
   await p.click('.vsum [data-x="7.u"]'); assert.deepEqual(shown(p), ['Read']); assert.match(p.hash(), /cols=\.{7}u/);
   await p.click('.vsum [data-x="3.w"]'); assert.deepEqual(shown(p), ['Write']); assert.deepEqual(p.errors, []);   // only the last click counts
@@ -51,7 +51,7 @@ test('each column has a filter, and a link keeps it', async t => {
 test('an opened row has the worst problem, the chart and all expectations', async t => {
   const p = await open(t); await row(p); assert.match(p.hash(), /row=Write/); assert.equal(p.text(p.d.querySelector('.srh h3')), 'Write');
   assert.deepEqual(status(p).map(r => [r[0], r[1], r[4]]), [['1', 'Load client', '! warning'], ['2', 'Test env', '✓'], ['3', 'Errors', '✕ fail'], ['4', 'Volume scale', '✕ fail'], ['5', 'Concurrency scale', '✓']]);
-  assert.deepEqual(p.texts('.srq2 h3'), ['Expectations: 2 of 5 are OK']); assert.equal(p.text(p.d.querySelector('.srn')), 'Not checked: Connections, Noise');
+  assert.deepEqual(p.texts('.srq2 h3'), ['Expectations: 2 of 5 are OK']); assert.equal(p.text(p.d.querySelector('.srn')), 'Not checked: Connections, Background load');
   assert.equal(p.hint('.srn span'), 'This test does not keep connections open');
   assert.deepEqual([p.texts('.srx tr.on .nm'), p.text(p.d.querySelector('.srx .why.open')).startsWith('PerfTracker default')], [['Errors'], true]);   // the worst one is selected
   await p.click('[data-a=fact][data-x="3"]');              // the selected expectation is on the chart, and says where it is from
@@ -137,7 +137,7 @@ test('the chart of a row can hide lines, and can be split by workers', async t =
   assert.deepEqual(p.errors, []);
 });
 
-test('the load of the client and the noise between the tests have their own charts', async t => {
+test('the load of the client and the background load between the tests have their own charts', async t => {
   const p = await open(t); await p.click('.srr [data-a=scell][data-x="0.Write group|Write"]'); assert.deepEqual(p.texts('.srx tr.on .nm'), ['Load client']); assert.equal(p.d.querySelectorAll('.open .srp').length, 1); assert.ok(p.text(p.d.querySelector('.srp')).includes('it must be under 90%'));
   assert.equal(p.d.querySelectorAll('.srp .ch circle').length, 2); assert.equal(p.d.querySelectorAll('.srp .ch .evb').length, 1);
   await p.click('.srr [data-a=scell][data-x="6.Read group|Read"]'); assert.equal(p.d.querySelectorAll('.srd').length, 1);

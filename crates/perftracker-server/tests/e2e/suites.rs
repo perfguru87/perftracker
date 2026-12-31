@@ -42,12 +42,12 @@ fn a_new_problem_of_a_job() {
     let first = s.run("1", FLAT, json!({}));
     s.run("2", FLAT, json!({}));
     let last = s.run("3", SLOW, json!({}));
-    // Load client, Test env, Errors, Volume scale, Concurrency scale, Connections, Noise, Own checks
+    // Load client, Test env, Errors, Volume scale, Concurrency scale, Connections, Background load, Own checks
     eq!(pick(&s.verdict(first), "strip problems to_decide lines expects"), ["eeppeeee", [], 0, 1, 1]);
     let v = s.verdict(last);
     eq!(pick(&v, "strip to_decide suite groups"), ["eepdeeee", 1, first, [{"group": "Orders", "strip": "eepdeeee", "lines": 1}]]);
     eq!(
-        s.problem(last, "check answer kind tag tags history open problem noise"),
+        s.problem(last, "check answer kind tag tags history open problem variation"),
         [3, "d", "new", "Read", ["Read"], "dpp", true, null, null]
     );
     eq!(s.problem(last, "since")[0], {"job": last, "ver": "3"});
@@ -75,22 +75,22 @@ fn a_typical_problem() {
 }
 
 #[test]
-fn the_noise_belongs_to_a_job() {
+fn the_variation_belongs_to_a_job() {
     let s = S::new();
-    // Nobody knows the noise: there is no other run of this version, so a small problem is a problem
+    // Nobody knows the variation: there is no other run of this version, so a small problem is a problem
     let small = [100.0, 100.0, 100.0, 100.0, 100.0, 113.0];
     s.run("1", FLAT, json!({}));
     let job = s.run("2", small, json!({}));
-    eq!(pick(&s.verdict(job), "strip noise"), ["eepdeeee", {"jobs": [], "typical": null, "worst": null, "worst_tag": null, "exact": true}]);
+    eq!(pick(&s.verdict(job), "strip variation"), ["eepdeeee", {"jobs": [], "typical": null, "worst": null, "worst_tag": null, "exact": true}]);
     // The same version again: the points go up and down by a quarter, and that is more than the problem
     let again = s.run("2", [80.0, 125.0, 80.0, 125.0, 80.0, 125.0], json!({}));
     let v = s.verdict(job);
     eq!(pick(&v, "strip to_decide"), ["eepueeee", 0]);
-    eq!(v["noise"]["jobs"], [again]);
-    assert!((0.2..=0.25).contains(&v["noise"]["typical"].as_f64().unwrap()), "{v}");
-    eq!(s.problem(job, "kind answer open"), ["noise", "u", false]);
-    // For a comparison: the noise of each line
-    let lines = s.t.json(&format!("/verdicts/?noise=1&jobs={job}"))[job.to_string()]["lines_noise"].clone();
+    eq!(v["variation"]["jobs"], [again]);
+    assert!((0.2..=0.25).contains(&v["variation"]["typical"].as_f64().unwrap()), "{v}");
+    eq!(s.problem(job, "kind answer open"), ["unstable", "u", false]);
+    // For a comparison: the variation of each line
+    let lines = s.t.json(&format!("/verdicts/?variation=1&jobs={job}"))[job.to_string()]["lines_variation"].clone();
     eq!([&only(&lines)[0], &only(&lines)[1]], ["Orders", "Read"]);
     // A big problem is still a problem
     let big = s.run("2", SLOW, json!({}));
@@ -98,7 +98,7 @@ fn the_noise_belongs_to_a_job() {
 }
 
 #[test]
-fn the_noise_needs_the_same_environment_and_product() {
+fn the_variation_needs_the_same_environment_and_product() {
     let s = S::new();
     let job = s.run("2", SLOW, json!({}));
     let env = |name: &str| json!([{"name": name, "uuid": uuid(), "cpus": 8, "ram_mb": 16384}]);
@@ -107,9 +107,9 @@ fn the_noise_needs_the_same_environment_and_product() {
     s.run("2", FLAT, json!({"product_name": "another"}));
     s.run("2", FLAT, json!({"suite_name": "another"}));
     s.run("3", FLAT, json!({}));
-    eq!(s.verdict(job)["noise"]["jobs"], []);
+    eq!(s.verdict(job)["variation"]["jobs"], []);
     let same = s.run("2", FLAT, json!({}));
-    eq!(s.verdict(job)["noise"]["jobs"], [same]);
+    eq!(s.verdict(job)["variation"]["jobs"], [same]);
     // A suite is one row with all its profiles and hosts
     let all = s.t.json("/suite/");
     eq!(all["total"], 2);
@@ -122,29 +122,29 @@ fn the_noise_needs_the_same_environment_and_product() {
 }
 
 #[test]
-fn the_noise_of_code_that_is_not_committed_excuses_nothing() {
+fn the_variation_of_code_that_is_not_committed_excuses_nothing() {
     let s = S::new();
     let job = s.run("ab12+changes", [100.0, 100.0, 100.0, 100.0, 100.0, 113.0], json!({}));
     let again = s.run("ab12+changes", [80.0, 125.0, 80.0, 125.0, 80.0, 125.0], json!({}));
     let v = s.verdict(job);
-    eq!([&v["strip"], &v["noise"]["jobs"], &v["noise"]["exact"]], [json!("eepdeeee"), json!([again]), json!(false)]);
-    eq!(s.t.json(&format!("/verdicts/?noise=1&jobs={job}"))[job.to_string()]["lines_noise"], []);
+    eq!([&v["strip"], &v["variation"]["jobs"], &v["variation"]["exact"]], [json!("eepdeeee"), json!([again]), json!(false)]);
+    eq!(s.t.json(&format!("/verdicts/?variation=1&jobs={job}"))[job.to_string()]["lines_variation"], []);
 }
 
 #[test]
-fn one_odd_run_is_not_the_noise() {
+fn one_odd_run_is_not_the_variation() {
     let s = S::new();
     let job = s.run("1", FLAT, json!({}));
     for level in [101.0, 102.0, 300.0] {
         s.run("1", [level; 6], json!({}));
     }
-    let noise = s.t.json(&format!("/verdicts/?noise=1&jobs={job}"))[job.to_string()]["noise"].clone();
-    assert!(noise["worst"].as_f64().unwrap() < 0.03, "{noise}");
-    // A run without a common test tells nothing about the noise
+    let variation = s.t.json(&format!("/verdicts/?variation=1&jobs={job}"))[job.to_string()]["variation"].clone();
+    assert!(variation["worst"].as_f64().unwrap() < 0.03, "{variation}");
+    // A run without a common test tells nothing about the variation
     let other = json!([{"tag": "Write", "group": "Orders", "scores": [1]}]);
     let alone = s.run("2", FLAT, json!({}));
     s.run("2", FLAT, json!({"tests": other}));
-    eq!(s.t.json(&format!("/verdicts/?noise=1&jobs={alone}"))[alone.to_string()]["noise"]["jobs"], []);
+    eq!(s.t.json(&format!("/verdicts/?variation=1&jobs={alone}"))[alone.to_string()]["variation"]["jobs"], []);
 }
 
 #[test]
@@ -637,7 +637,7 @@ fn told(table: &Value, check: usize) -> Value {
 
 impl S {
     fn table(&self, tests: Vec<Value>) -> Value {
-        // Each version is another product, so no run is the noise of another one
+        // Each version is another product, so no run is the variation of another one
         let job = self.run(uuid().as_str(), FLAT, json!({"tests": tests}));
         self.t.json(&format!("/verdicts/{job}/summary/"))
     }
@@ -775,17 +775,17 @@ fn open_connections() {
 }
 
 #[test]
-fn the_noise_between_the_tests() {
+fn the_background_load_between_the_tests() {
     let s = S::new();
-    let noise = |quiet: Value, wait: f64| json!({"quiet": quiet, "wait": wait, "after": "Write", "limit": {"cpu": 0.2, "disk": 5e6}, "samples": [[0, 2, 1e8], [wait, 1, 5e7]]});
+    let background_load = |quiet: Value, wait: f64| json!({"quiet": quiet, "wait": wait, "after": "Write", "limit": {"cpu": 0.2, "disk": 5e6}, "samples": [[0, 2, 1e8], [wait, 1, 5e7]]});
     let of = |list: Vec<Value>| {
         let tests = list.into_iter().enumerate().map(
-            |(n, noise)| json!({"tag": "Read", "group": "Orders", "category": format!("{n}00 orders"), "scores": [5], "noise": noise}),
+            |(n, background_load)| json!({"tag": "Read", "group": "Orders", "category": format!("{n}00 orders"), "scores": [5], "background_load": background_load}),
         );
         s.table(tests.collect())
     };
-    let fine = || noise(json!(true), 0.5);
-    let bad = || noise(json!(false), 30.0);
+    let fine = || background_load(json!(true), 0.5);
+    let bad = || background_load(json!(false), 30.0);
     eq!(
         told(&of(vec![fine(), fine()]), 6),
         ["p", [["The system is quiet before each test starts", "Quiet after 0.5 s, the longest wait was 0.5 s", "p", false]]]
@@ -794,9 +794,9 @@ fn the_noise_between_the_tests() {
     eq!(told(&table, 6)[1][0][1], "Not quiet in 1 of 2 tests, after a wait of 30 s after \"Write\", at 100 orders");
     let row = only(&table["rows"]);
     eq!([&row["answers"], &row["problems"][0]["open"]], [&json!("eepeeene"), &json!(false)]);
-    let chart = only(&row["facts"].as_array().unwrap().last().unwrap()["noise"]).clone();
+    let chart = only(&row["facts"].as_array().unwrap().last().unwrap()["background_load"]).clone();
     eq!(pick(&chart, "after at samples"), ["Write", "100 orders", [[0, 2, 1e8], [30.0, 1, 5e7]]]);
     eq!(told(&of(vec![fine(), fine(), fine(), bad()]), 6)[0], "p"); // one of many
-    eq!(told(&of(vec![noise(Value::Null, 0.0)]), 6)[0], "m");
+    eq!(told(&of(vec![background_load(Value::Null, 0.0)]), 6)[0], "m");
     eq!(told(&of(vec![Value::Null]), 6)[0], "e");
 }

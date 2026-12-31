@@ -24,8 +24,8 @@ Version 1.0.0-alpha.24 (current):
 - automated regressions
 - hardware locking
 - home page with what needs attention, and the jobs of the last days on each host
-- verdicts of jobs, comparisons and suites: what is a problem, is it new or typical, and is it more than the noise
-- a summary of a job: a row for each test, with its answers about the load client, errors, more data, more workers, connections and noise, and all its expectations next to the real data
+- verdicts of jobs, comparisons and suites: what is a problem, is it new or typical, and is it more than the variation between runs
+- a summary of a job: a row for each test, with its answers about the load client, errors, more data, more workers, connections and background load, and all its expectations next to the real data
 - a warning if a limit holds the product back: a container is at its CPU, memory or disk limit while the computer around it has much left
 - problems: what people decided about the results of tests
 - the three things about where a job ran, each on the page of the job: the environment (computers, containers, limits), the deployment (the parts of the product, their instances and modes) and the configuration (the settings of each part, as PostgreSQL or the server itself). A comparison tells what differs in each of them
@@ -265,11 +265,11 @@ job has them for each test. There are eight checks:
 | V | Volume scale | With more data a request is not slower than `slower` says, and the results are in the zone of `expected` |
 | W | Concurrency scale | More workers give the gain of `scaling` or `speedup`, and never lower the rate by more than 10% |
 | N | Connections | The connections of `connections` are open, and none has failed |
-| Q | Noise | The system was quiet before each test, see `noise` |
+| B | Background load | No leftover or background work was running before each test, see `background_load` |
 | O | Own checks | The other items of `expectations`: CPU, disk, rows that are read, temporary files |
 
 **The answers** are OK, unsure, warning, fail, and "–": the test can't answer this question, for example it runs with one number of workers. A
-warning is only for the load client, the test env and the noise: the result can be about the computer and not about the product.
+warning is only for the load client, the test env and the background load: the result can be about the test setup and not about the product.
 Without a rule of the suite the answer is unsure if a request is more than 20% slower than at the start, or if 8 workers give less than 2 times
 the rate of one. It is unsure too if a result is close to its bound, or if the suite expects something that the run has not measured. A
 group of tests has the worst verdict of its charts, and a job has the worst one of its groups. A problem waits for a decision until
@@ -313,17 +313,17 @@ compared with the expected zones, and the number on a card is the last result wi
 such that no bigger one gives 25% more throughput, if the tests have at least twice as many. The latency next to it is from the test
 with the same name: `Create a task, rate` and `Create a task, latency`. This is not a problem by itself, so nobody has to decide about it.
 
-**The noise** belongs to a job. It is how much its charts differ from other main runs of the same suite, profile, host, product and
+**The variation** belongs to a job. It is how much its charts differ from other main runs of the same suite, profile, host, product and
 version. A main run has at least a third of the tests of the biggest one of the last 10 runs. It can have ended early: a long run that
 broke says more than a short one that did not. If the version ends with `+changes`,
-the code was not committed and can differ between the runs, so the noise is only shown and does not make a problem unsure.
+the code was not committed and can differ between the runs, so the variation is only shown and does not make a problem unsure.
 
 The page 'Suites' has a row for each suite, with its profiles, its deployments and the verdicts of the latest main run. The page of a suite
 has its description, versions, source code, last jobs, command line options, and all its profiles and deployments. The panel
 `Verdict trends` shows how many tests fail, are unsure or have no answer in each of the last jobs. A table has its
 tests: the command lines, the expectations (own, or a standard rule of PerfTracker) and the last jobs of each one. The verdicts, charts and runs
 there are of one environment, because runs with another profile, deployment or host can't be compared. The page
-says if a problem is new, typical (in at least a half of the last 8 main runs), a noise that comes and goes, or fixed. It also shows
+says if a problem is new, typical (in at least a half of the last 8 main runs), unstable: it comes and goes, or fixed. It also shows
 what each chart expects, and which checks the suite does not have.
 
 The column 'Status' of the page 'Jobs' shows which jobs are running, their progress and the remaining time. The client sends
@@ -412,7 +412,7 @@ problem if at least one of these is true:
 |---------|-----|
 | The last result is out | Nothing shows that the line comes back |
 | They are 5% of the results of the line or more | Too many to be an accident. `"tolerance": 10` in `expected` changes this part, in percents |
-| One of them is 3 times worse than expected, or more | Too bad to be noise. A result with errors does not count here, it is in the filter `Test errors` already |
+| One of them is 3 times worse than expected, or more | Too bad to be an accident. A result with errors does not count here, it is in the filter `Test errors` already |
 | The glitches are a third of the results or more | The line is not stable |
 
 A point that is just out of the zone, by a tenth of the threshold or less, does not count: up to 22% with a threshold of 20%. But 3 or
@@ -489,9 +489,9 @@ A test can also say in numbers what its results must be. This is `"rules"`, each
 | `dimension` | What grows along the X axis if its unit does not tell it: `data`, `workers` or `connections` |
 | `because` | The reasons of `slower`, `scaling`, `connections` and `errors_allowed`, up to 500 characters each |
 
-And `"noise"` tells if the tested system was quiet when the test started:
+And `"background_load"` tells if the tested system was quiet when the test started:
 
-    "noise": {"quiet": false, "wait": 30, "after": "Write, 64 workers", "limit": {"cpu": 0.3, "disk": 5000000}, "samples": [[0.25, 1.8, 90000000]]}
+    "background_load": {"quiet": false, "wait": 30, "after": "Write, 64 workers", "limit": {"cpu": 0.3, "disk": 5000000}, "samples": [[0.25, 1.8, 90000000]]}
 
 `wait` is the time in seconds from the end of the test before it, which is `after`. `limit` is the CPU cores and the bytes per second of
 the disk that are still quiet, and a sample has the seconds, the cores and the bytes per second. perftrackerlib sends both since 0.24.0, see
@@ -601,7 +601,7 @@ The pages take the data from these addresses, `<project id>` 0 means all project
 | `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
 | `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page` |
 | `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests`. A test can have a `reason`, which the decision covers: a check, `3`, or one measured thing of it, `7:CPU`. Without it the decision covers the whole chart |
-| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `noise=1` adds the noise of each line. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
+| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `variation=1` adds the variation of each line. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
 | `GET verdicts/<job id>/summary/` | The table of the page of a job: each test with its answers, its problems, and all its expectations with what was measured. It works for a running job too |
 | `GET suite/?search=words&page=1`, `GET suite/<id>` | The suites with the verdicts of their latest full runs, and one suite with its lines and runs |
 | `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones, unless `HOST_BOOKING` is `false` |
@@ -621,9 +621,9 @@ The formats of the uploads and the words of PerfTracker are types of the [Global
 
 - `job.v0~` is the upload of a job, `test.v0~` a test in it. They have `profile.v0~` and the types of `expectation.v0~`: the expected shape or
   level of a chart, the load, and the rules in numbers. `job_export.v0~` is `manifest.json` of an exported job.
-- `verdict.v1~`, `check.v1~`, `measure.v1~` and `decision.v1~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
+- `verdict.v0~`, `check.v0~`, `measure.v0~` and `decision.v0~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
 
-The version 0 means that a format can still change. The types are types of Rust, a field is written only there: a job, its nodes and its tests in
+All types have the version 0: they can still change, also in a way that is not compatible. The types are types of Rust, a field is written only there: a job, its nodes and its tests in
 `crates/perftracker-gear/src/job_upload.rs`, the others in `contract.rs` next to it. The server reads an upload into the type, stores it and
 returns it. An import checks `manifest.json` in the same way. After a change there, `UPDATE_SCHEMAS=1 cargo test -p perftracker-gear --lib gts`
 writes the files in `crates/perftracker-gear/schemas` for other languages.
@@ -633,7 +633,7 @@ that. `crates/perftracker-server/tests/e2e/uploads.json` has all such forms and 
 change it, `UPDATE_UPLOADS=1 cargo test -p perftracker-server uploads` writes the file.
 
 The vendor of these types is `pt`. `registration_policy` in `config/perftracker.yaml` allows it: a server with an own copy of this file needs it too.
-A `v1~` type can only accept more than before: the server does not start with a stricter one, so then make `v2~`.
+The registry of the types refuses values with the version 0, so it has only the types. The values of the fixed lists are in `/api/v1.0/schema/`.
 
 ### MCP, for AI assistants
 
@@ -932,7 +932,7 @@ A request goes through the API gateway to the gear `perftracker` (`crates/perftr
 #### Notifications
 
 A view that ends a job (its last heartbeat, a new upload without heartbeats, or a stop of a silent job) publishes the event
-`gts.cf.core.events.event.v1~pt.perftracker.core.job_ended.v1~` to the gear `event-broker`, which works in the same process.
+`gts.cf.core.events.event.v1~pt.perftracker.core.job_ended.v0~` to the gear `event-broker`, which works in the same process.
 `static/js/pt_notify.js` reads the events from the API of the broker, `/event-broker/v1`, and shows them. A browser is one
 consumer group and its visible tabs are the members. Other gears and services can subscribe to the same topic.
 

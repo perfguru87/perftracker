@@ -913,7 +913,7 @@ pub mod test {
         pub speedup: Option<Json>,
         pub expectations: Option<Json>,
         pub rules: Option<Json>,
-        pub noise: Option<Json>,
+        pub background_load: Option<Json>,
         pub errors: i32,
         pub warnings: i32,
         pub begin: Option<crate::dbtypes::Time>,

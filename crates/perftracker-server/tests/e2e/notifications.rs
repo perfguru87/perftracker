@@ -142,7 +142,7 @@ fn the_types_of_an_event() {
     t.upload(json!({"begin": time(-60), "end": time(0)})).ok();
     let event = stream.event();
     let types = [&page.topic, &page.kind, event["type"].as_str().unwrap(), event["subject_type"].as_str().unwrap()];
-    let ended = "gts.cf.core.events.event.v1~pt.perftracker.core.job_ended.v1~";
+    let ended = "gts.cf.core.events.event.v1~pt.perftracker.core.job_ended.v0~";
     assert_eq!(types, ["gts.cf.core.events.topic.v1~pt.perftracker.core.jobs.v1", ended, ended, "gts.pt.perftracker.core.job.v0~"]);
     eq!(pick(&event, "source subject"), ["perftracker", t.last("jobmodel").to_string()]);
     // The properties of the type, no more and no less

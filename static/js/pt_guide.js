@@ -51,7 +51,7 @@
   });
 
   /* ===== The charts ===== */
-  // A noise that is the same at each visit
+  // A deviation that is the same at each visit
   const wave = [.2, -.5, .6, -.1, -.7, .4, .1, -.3, .7, -.6, .3, 0, -.4, .5, -.2, .6, -.5, .2, .4, -.3];
   const make = (n, f, part = .04) => Array.from({length: n}, (_, i) => +(f(i) * (1 + wave[i % wave.length] * part)).toPrecision(3));
   const orders = (n, step) => Array.from({length: n}, (_, i) => (i + 1) * step);
@@ -73,7 +73,7 @@
     's-stick': small('Flat, then grows', make(12, i => i < 6 ? 15 : 15 + (i - 6) * 7, .03), 'Something is full after 350,000 orders. For example the data does not fit in the memory any more.'),
     's-glitch': small('One bad point', flat.map((v, i) => i === 5 ? 48 : v), 'The line came back. This is an accident, a glitch. Usually you can ignore it.'),
     's-end': small('The last point is bad', flat.map((v, i) => i === 11 ? 52 : v), 'Nobody knows if the line comes back. Run a longer test.'),
-    's-noisy': small('Jumps up and down', make(12, () => 28, .75), 'Too much noise. You can\'t trust it. Make the test longer, and close other programs.'),
+    's-jumps': small('Jumps up and down', make(12, () => 28, .75), 'Too much variation. You can\'t trust it. Make the test longer, and close other programs.'),
     compare: {title: 'Search orders, latency', unit: 'ms', less: true, x: orders(12, 50000), xname: ORD, h: 220, series: [{name: '#41, version 1.0, the baseline', data: make(12, i => 20 + i * 1.5, .03), color: 'var(--bs)'}, {name: '#42, version 1.1', data: make(12, i => 20 + i * 3.1, .03), color: BLUE}], diff: true,
       say: 'At the start both versions are equal. With 600,000 orders the new version is about 50% slower. A test with little data does not show this.'},
     filler: {title: 'Filler: add orders, rate', unit: 'orders per second', x: orders(10, 100000), xname: ORD, h: 170, series: [{name: 'Rate', data: make(10, () => 4200), color: BLUE}], say: 'Adding orders is as fast as at the start.'},
@@ -84,7 +84,7 @@
     problem: {title: 'The line does not come back: a problem', unit: 'ms', less: true, x: orders(12, 50000), xname: ORD, h: 170, top: 45, series: [{name: 'Latency', data: late, color: BLUE}], zone: zone(12, 20), say: 'The last points are out of the zone, and each one is worse.'},
     slower: {title: 'Search orders, latency', unit: 'ms', less: true, x: orders(10, 100000), xname: ORD, h: 220, top: 60, series: [{name: 'Latency', data: [20, 21, 22.6, 24.5, 26, 29.5, 34, 40, 48, 55], color: BLUE}], zone: {lo: same(10, 0), hi: [32, 32, 32, 32, 32, 46, 46, 46, 46, 46], step: true}, say: 'The start is about 20 ms. So the limit is 32 ms up to 500,000 orders, and 46 ms up to 1 million. The search is too slow from 900,000 orders on.'},
     scaling: {title: 'Find an order, rate', unit: 'requests per second', x: W, xname: 'workers', even: true, h: 220, series: [{name: 'Measured rate', data: rates, color: BLUE}, {name: 'The lowest rate that is fine', data: [500, 1000, 2000, 4000, 4000, 4000, 4000], color: 'var(--bs)', dash: true}], say: 'The measured rate is always above the dashed line, so the check is OK.'},
-    noise: {title: 'CPU of the database', unit: 'CPUs in use', x: Array.from({length: 21}, (_, i) => i), xname: 'seconds', h: 200, top: 4.5, series: [{name: 'CPU', data: [.1, .1, 3.4, 3.6, 3.5, 3.7, 3.5, 3.6, 2.2, 1.8, 1.9, 1.6, 1.2, .5, .1, .1, .1, .1, .1, .1, .1], color: BLUE}], spans: [{from: 2, to: 7, text: 'Test 1 writes'}, {from: 7, to: 14, text: 'Still working', bad: true}, {from: 14, to: 20, text: 'Quiet: start test 2'}],
+    background: {title: 'CPU of the database', unit: 'CPUs in use', x: Array.from({length: 21}, (_, i) => i), xname: 'seconds', h: 200, top: 4.5, series: [{name: 'CPU', data: [.1, .1, 3.4, 3.6, 3.5, 3.7, 3.5, 3.6, 2.2, 1.8, 1.9, 1.6, 1.2, .5, .1, .1, .1, .1, .1, .1, .1], color: BLUE}], spans: [{from: 2, to: 7, text: 'Test 1 writes'}, {from: 7, to: 14, text: 'Still working', bad: true}, {from: 14, to: 20, text: 'Quiet: start test 2'}],
       say: 'Test 1 ends after 7 seconds, but the database is busy for 7 seconds more. If test 2 starts too early, it looks slow, and it is not its fault.'},
     'own-flat': {title: 'Find an order by its number', unit: 'ms', less: true, x: orders(10, 40000), xname: ORD, h: 170, top: .01, series: [{name: 'Latency', data: make(10, () => .004, .08), color: BLUE}], say: 'With a key: always the same time.'},
     'own-grow': {title: 'Find the orders of a customer', unit: 'ms', less: true, x: orders(10, 40000), xname: ORD, h: 170, series: [{name: 'Latency', data: make(10, i => 1.6 * (i + 1), .03), color: BLUE}], say: 'Without an index: slower and slower. The values depend on your computer.'},

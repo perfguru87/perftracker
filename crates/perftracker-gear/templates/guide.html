@@ -71,7 +71,7 @@ the requests only wait longer. In the cafe: with one barista, 50 customers do no
 <ol>
   <li><b>Test.</b> Run the suite on the current version of the product. This run is your <a href="#compare">baseline</a>.</li>
   <li><b>Know what you test.</b> Check which operations the suite runs, with how much data and how many workers, and on what environment.</li>
-  <li><b>Check that you can trust the results.</b> There are no errors, repeated runs give close numbers (see <a href="#noise">Noise</a>),
+  <li><b>Check that you can trust the results.</b> There are no errors, repeated runs give close numbers (see <a href="#variation">Variation</a>),
     and the test client machine is not the limit.</li>
   <li><b>Find what is wrong.</b> Read the <a href="#verdicts">verdicts</a> and the charts.</li>
   <li><b>Improve.</b> Change the product, preferably one thing at a time.</li>
@@ -127,7 +127,7 @@ suite.upload()                           # sends the results to PerfTracker</pre
 <p>If there is an error about the project, look at the name of your project on this site, and add <code>--pt-project="Its name"</code>.</p>
 <h3 id="first-look">Step 4. Look at the result</h3>
 <p>Open the page <a href="/{{ project.id }}/job/">Jobs</a>. Your run is the first one in the table. Click on its title. Then run the suite again and
-compare the two numbers. They are not equal, although nothing has changed. This difference is the <a href="#noise">noise</a>.</p>
+compare the two numbers. They are not equal, although nothing has changed. This difference is the <a href="#variation">variation</a>.</p>
 </section>
 
 <section data-part="Read the results">
@@ -180,7 +180,7 @@ compare the two numbers. They are not equal, although nothing has changed. This 
 <p>The shape of a line often tells more than its numbers. These charts show a latency, so lower is better.</p>
 <div class="three">
   <figure data-chart="s-flat"></figure><figure data-chart="s-grow"></figure><figure data-chart="s-stick"></figure>
-  <figure data-chart="s-glitch"></figure><figure data-chart="s-end"></figure><figure data-chart="s-noisy"></figure>
+  <figure data-chart="s-glitch"></figure><figure data-chart="s-end"></figure><figure data-chart="s-jumps"></figure>
 </div>
 
 <h2 id="compare">Compare two runs</h2>
@@ -198,7 +198,7 @@ compare the two numbers. They are not equal, although nothing has changed. This 
   <li><b>The deployment and the settings must be the same too.</b> Open the list of the jobs at the top of the comparison. It shows what
   <a href="#where-differs">differs</a> between the jobs.</li>
   <li><b>Compare at the same volume.</b> The number at 200,000 orders and the number at 1 million orders are different questions.</li>
-  <li><b>The difference must be bigger than the noise.</b> If two equal runs differ by 5%, then a change of 3% means nothing.</li>
+  <li><b>The difference must be bigger than the variation.</b> If two equal runs differ by 5%, then a change of 3% means nothing.</li>
 </ul>
 <p>To keep a comparison and send its link to other people, use <code>Actions</code>, <code>New comparison</code>.</p>
 </section>
@@ -479,7 +479,7 @@ suite.run(tests, guards=[g for g in GUARDS if g not in LIMITS])</pre>
 <p>A <b>verdict</b> is the answer of PerfTracker: is this test as expected? You see the verdicts on the tab <code>Summary</code> of a job. Each row is a test, and
 each column is a check:</p>
 <div class="pn tw mock"><table aria-label="Example of the summary of a job">
-  <tr><th>Test</th><th>Load client</th><th>Test env</th><th>Errors</th><th>Volume scale</th><th>Concurrency scale</th><th>Connections</th><th>Noise</th><th>Own checks</th></tr>
+  <tr><th>Test</th><th>Load client</th><th>Test env</th><th>Errors</th><th>Volume scale</th><th>Concurrency scale</th><th>Connections</th><th>Background load</th><th>Own checks</th></tr>
   <tr><td>Add orders</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td></tr>
   <tr><td>Find an order</td><td>{{ va('n') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('u') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td></tr>
   <tr><td>Search orders</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('p') }}</td><td>{{ va('d') }}</td><td>{{ va('p') }}</td><td>{{ va('e') }}</td><td>{{ va('p') }}</td><td>{{ va('d') }}</td></tr>
@@ -491,7 +491,7 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><th>Answer</th><th>What it means</th><th>What to do</th></tr>
   <tr><td>{{ va('p') }}</td><td>OK, it was checked and it is as expected</td><td>Nothing</td></tr>
   <tr><td>{{ va('d') }}</td><td>The product is not as expected</td><td>Open the row and <a href="#decide">decide</a> what it is</td></tr>
-  <tr><td>{{ va('n') }}</td><td>The results can't be trusted: the load client or the environment was at its limit, or the system was not quiet. The product is not to blame</td><td>Fix the reason, then run again</td></tr>
+  <tr><td>{{ va('n') }}</td><td>The results can't be trusted: the load client or the environment was at its limit, or something else was running before the tests. The product is not to blame</td><td>Fix the reason, then run again</td></tr>
   <tr><td>{{ va('u') }}</td><td>PerfTracker can't decide. The test was too short, the value is very close to the limit, or nobody said what is fine</td><td>Read the reason in the row. Often you need a longer test or an expectation</td></tr>
   <tr><td>{{ va('e') }}</td><td>This test can't answer this question, or there is no data</td><td>Nothing, if this is what you want</td></tr>
 </table></div>
@@ -506,11 +506,11 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><td><b>Volume scale</b></td><td>Is it still fast with more data?</td><td>Up to 20% slower than at the start is OK, more is unsure</td><td><code>expected</code>, <code>slower</code>, limits</td></tr>
   <tr><td><b>Concurrency scale</b></td><td>Do more workers do more work?</td><td>More workers must not lower the rate by more than 10%. If 8 workers give less than 2 times the rate of one, it is unsure</td><td><code>scaling</code>, <code>speedup</code></td></tr>
   <tr><td><b>Connections</b></td><td>How many clients can stay connected?</td><td>No connection fails</td><td><code>connections</code></td></tr>
-  <tr><td><b>Noise</b></td><td>Was it quiet before the test?</td><td>With profiles, each step waits until the containers of the product are quiet, and tells if they were not</td><td><code>quiet</code> in <code>suite.run()</code></td></tr>
+  <tr><td><b>Background load</b></td><td>Was something else running before the test?</td><td>With profiles, each step waits until the containers of the product are quiet, and tells if they were not</td><td><code>quiet</code> in <code>suite.run()</code></td></tr>
   <tr><td><b>Own checks</b></td><td>Did the product work inside as you think?</td><td>Nothing</td><td><code>expect</code></td></tr>
 </table></div>
 <p>Your own guards and <code>expect</code> on the load of the product need <a href="#grafana">metrics</a>. Without metrics they are not measured.</p>
-<h3 id="new-typical">New, typical, or noise?</h3>
+<h3 id="new-typical">New, typical, or unstable?</h3>
 <p>On the page of a suite, the tab <code>Problems</code> looks at its last big runs together. Each problem has a label:</p>
 <div class="tw"><table>
   <tr><th>Label</th><th>What it means</th></tr>
@@ -519,7 +519,7 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><td><span class="v w">Typical</span></td><td>It is in at least half of the last runs. It is not new, but it is still a problem</td></tr>
   <tr><td><span class="v w">Critical</span></td><td>From one moment to the end, almost all results have errors. The product or the test broke</td></tr>
   <tr><td><span class="v n">Not valid</span></td><td>The test had a problem, so the results can't be trusted</td></tr>
-  <tr><td><span class="v n">Noise</span></td><td>It comes and goes, it is smaller than the usual difference between runs, or the last run is unsure about it</td></tr>
+  <tr><td><span class="v n">Unstable</span></td><td>It comes and goes, it is smaller than the usual difference between runs, or the last run is unsure about it</td></tr>
   <tr><td><span class="v g">Fixed</span></td><td>It is fine in the last two runs</td></tr>
 </table></div>
 <h3 id="decide">What to do with a problem</h3>
@@ -533,22 +533,35 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
 <p>Your decision gets a number and is saved on the page <a href="/{{ project.id }}/problem/">Problems</a>. While the problem is open, later runs show your decision, so nobody has to decide
 it again. <code>Rerun</code> does not start the test: run the suite yourself.</p>
 
-<h2 id="noise">Noise</h2>
-<p>Run the same test two times. The numbers are a little different, for example 100 and 103. Nothing is wrong. This difference is the <b>noise</b>. If the
-noise is 5%, you can't see a change of 2%.</p>
-<h3 id="noise-reasons">Where it comes from</h3>
+<h2 id="background-load">Background load</h2>
+<p>A test must measure only its own work. If something else runs at the same time, the result is about both. This other work is the
+<b>background load</b>.</p>
+<h3 id="background-reasons">Where it comes from</h3>
 <ul>
-  <li>Other programs on the same computer: a browser, a backup, another test.</li>
-  <li>The test is too short. Measure for at least 5 seconds.</li>
-  <li>The test before it. After many writes, a database still works in the background. The next test then looks slow.</li>
+  <li>The test before. After many writes, a database still works: it writes its files and cleans up. The next test then looks slow.</li>
+  <li>Jobs on the server side: a backup, a scheduled task, a rebuild of an index.</li>
+  <li>Other programs on the same nodes, for example another test.</li>
 </ul>
-<figure data-chart="noise"></figure>
-<h3 id="noise-less">How to get less noise</h3>
+<figure data-chart="background"></figure>
+<h3 id="background-check">What PerfTracker checks</h3>
+<p>The suite measures the CPU and the disk of the containers of the product before the first test. Before each next test it waits until they are back
+near this level: at most 0.2 CPU cores and 5 MB per second more. If they are still busy after 30 seconds, the test starts anyway, and the check
+<code>Background load</code> counts it. It is a <b>warning</b> if this is so for a third of the tests or more, and <b>unsure</b> if it is less, but more than one test.</p>
+<p>A suite with <a href="#profiles">profiles</a> does it without your help. In another one, give the names of the containers:</p>
+<pre data-lang="python">suite.run(tests, quiet=["shop_server", "shop_database"])</pre>
+<p class="note"><b>The check looks only between the tests, and only at these containers.</b> It does not see a backup that starts in the middle of a test, and work
+that already runs before the first test counts as the normal level. Do not run anything else on the nodes of the test environment during a run.</p>
+
+<h2 id="variation">Variation between runs</h2>
+<p>Run the same test two times. The numbers are a little different, for example 100 and 103. Nothing is wrong. This difference is the <b>variation</b>. If
+the variation is 5%, you can't see a change of 2%.</p>
+<p>PerfTracker measures it from runs of the same suite and the same version of the product in the same environment. It is shown under the summary of a job and
+on the page of a suite. A problem that is smaller than the variation is <b>unsure</b> and not a fail.</p>
+<h3 id="variation-less">How to make it smaller</h3>
 <ul>
-  <li>Do not run anything else on the nodes of the test environment during a run.</li>
-  <li>Let the suite wait until the containers are quiet, instead of a fixed pause. Use the names of your containers.
-<pre data-lang="python">suite.run(tests, quiet=["shop_server", "shop_database"])</pre></li>
-  <li>Run the suite two times without any change. Then you know your noise. PerfTracker finds such pairs and shows it on the page of the job.</li>
+  <li>Remove the <a href="#background-load">background load</a>. It is one of the reasons, but not the only one.</li>
+  <li>Make the tests longer. Measure for at least 5 seconds.</li>
+  <li>Run the suite two times without any change. Then you know your variation.</li>
 </ul>
 </section>
 
@@ -698,7 +711,7 @@ there for a resource that is full.</p>
 <ul>
   <li><b>Testing an empty database.</b> Everything is fast when there is no data.</li>
   <li><b>Looking only at the average.</b> Look at p95 too.</li>
-  <li><b>One very short test.</b> A test of one second shows mostly noise.</li>
+  <li><b>One very short test.</b> A test of one second shows mostly accidents.</li>
   <li><b>Work without a name.</b> If the suite deletes data between two tests, make it a test too. Otherwise the next test pays for it.</li>
 </ul>
 </section>
@@ -780,13 +793,14 @@ before you allow it.</p>{% endif %}
 <h3 id="faq-faster">The new version is much faster. Good?</h3>
 <p>Maybe. First check the column <code>Errors</code>, and check that the test still does its work. A search that finds nothing is very fast.</p>
 <h3 id="faq-different">Two runs of the same version are very different</h3>
-<p>See <a href="#noise">Noise</a>. Compare the profile and the card <code>Environment</code> of both jobs.</p>
+<p>See <a href="#variation">Variation between runs</a> and <a href="#background-load">Background load</a>. Compare the profile and the card <code>Environment</code> of both jobs.</p>
 <h3 id="faq-old">An option from this guide does not work</h3>
 <p>Your library can be older than this guide. This command shows its version:</p>
 <pre data-lang="bash">python3 -c "import perftrackerlib; print(perftrackerlib.__version__)"</pre>
 
 <h2 id="glossary">List of words</h2>
 <dl class="gloss">
+  <dt>Background load</dt><dd>Work that is not a part of the test: of the test before, of a backup, or of other programs.</dd>
   <dt>Baseline</dt><dd>The job that you compare others with.</dd>
   <dt>Batch</dt><dd>The number of items that a filler adds in one round.</dd>
   <dt>CPU</dt><dd>The processor of a computer. It does the work.</dd>
@@ -800,13 +814,13 @@ before you allow it.</p>{% endif %}
   <dt>Latency</dt><dd>How long one request takes.</dd>
   <dt>Load</dt><dd>The work that the test gives to the product.</dd>
   <dt>Load client</dt><dd>The program that sends the requests.</dd>
-  <dt>Noise</dt><dd>The difference between two equal runs.</dd>
   <dt>p95</dt><dd>95 of 100 requests were faster than this time.</dd>
   <dt>Probe</dt><dd>A test that measures and does not noticeably change the amount of data.</dd>
   <dt>Profile</dt><dd>A named set of limits for the containers: CPU, memory, disk.</dd>
   <dt>Rate</dt><dd>How many items or requests per second.</dd>
   <dt>Regression</dt><dd>The product became worse than it was before.</dd>
   <dt>Round</dt><dd>One pass through all tests of a suite.</dd>
+  <dt>Variation</dt><dd>The difference between two equal runs.</dd>
   <dt>Verdict</dt><dd>The answer of PerfTracker about a test: OK, fail, warning, or unsure.</dd>
   <dt>Volume</dt><dd>How much data the product has.</dd>
   <dt>Worker</dt><dd>A program that acts like one user.</dd>

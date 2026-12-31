@@ -24,7 +24,7 @@ use crate::page_token;
 use crate::security;
 use crate::web::{Req, Resp, User};
 
-const RESULTS: ResourceType = ResourceType::from_static("gts.cf.perftracker.core.results.v1~", &[pep_properties::OWNER_TENANT_ID]);
+const RESULTS: ResourceType = ResourceType::from_static("gts.cf.perftracker.core.results.v0~", &[pep_properties::OWNER_TENANT_ID]);
 
 pub struct Identity {
     pub user: Option<User>,

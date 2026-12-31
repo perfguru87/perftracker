@@ -263,24 +263,24 @@ const TESTS: &str = r##"
 "style": {"shading_transparency": "5"}
 "style": []
 "style": "None"
-"noise": {}
-"noise": null
-"noise": {"quiet": null, "wait": null, "after": null, "limit": null, "samples": null}
-"noise": {"quiet": true, "wait": 5, "after": " a ", "limit": {"cpu": 1, "disk": 2.5, "new": 1}, "samples": [[0, 1, 2.5], []]}
-"noise": {"quiet": true, "wait": 5, "after": " a ", "limit": {"cpu": 1, "disk": 2.5, "new": 1}, "samples": [[0, 1, 2.5], [1, 2, 3]]}
-"noise": {"quiet": 0}
-"noise": {"wait": -0.1}
-"noise": {"wait": 1e13}
-"noise": {"wait": "5"}
-"noise": {"limit": {}}
-"noise": {"limit": {"cpu": 1, "disk": null}}
-"noise": {"limit": {"cpu": 1, "disk": Infinity}}
-"noise": {"samples": [[1, 2, 3, 4]]}
-"noise": {"samples": [[1, 2, -3]]}
-"noise": {"samples": [[1, 2, NaN]]}
-"noise": {"new": 1}
-"noise": []
-"noise": "None"
+"background_load": {}
+"background_load": null
+"background_load": {"quiet": null, "wait": null, "after": null, "limit": null, "samples": null}
+"background_load": {"quiet": true, "wait": 5, "after": " a ", "limit": {"cpu": 1, "disk": 2.5, "new": 1}, "samples": [[0, 1, 2.5], []]}
+"background_load": {"quiet": true, "wait": 5, "after": " a ", "limit": {"cpu": 1, "disk": 2.5, "new": 1}, "samples": [[0, 1, 2.5], [1, 2, 3]]}
+"background_load": {"quiet": 0}
+"background_load": {"wait": -0.1}
+"background_load": {"wait": 1e13}
+"background_load": {"wait": "5"}
+"background_load": {"limit": {}}
+"background_load": {"limit": {"cpu": 1, "disk": null}}
+"background_load": {"limit": {"cpu": 1, "disk": Infinity}}
+"background_load": {"samples": [[1, 2, 3, 4]]}
+"background_load": {"samples": [[1, 2, -3]]}
+"background_load": {"samples": [[1, 2, NaN]]}
+"background_load": {"new": 1}
+"background_load": []
+"background_load": "None"
 "new": 1
 "##;
 

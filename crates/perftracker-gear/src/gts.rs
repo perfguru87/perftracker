@@ -1,12 +1,13 @@
 //! The types of the Global Type System: what a suite uploads, and the words of the domain: verdicts, checks, measures, decisions.
 //!
 //! The schemas are made from the types of Rust in `contract.rs` and `job_upload.rs`. `schemas` has a copy of all types, and `instances.json` with all values of the fixed lists, for
-//! the other languages. They go to the registry of the types, and `/api/v1.0/schema/` gives them to the suites.
+//! the other languages. The types go to the registry of the types, and `/api/v1.0/schema/` gives all of them to the suites.
 //!
 //! - Our own types have the vendor `pt`. `cf` belongs to Constructor Fabric. `registration_policy` in the config allows ours.
-//! - The formats have the version 0: they still change. The registry accepts any change of such a type. A new revision of `v1~`
-//!   must accept all that the old one did, or the server does not start: then make `v2~`.
-//! - An instance can't belong to a type with the version 0, so the fixed lists have the version 1.
+//! - All types have the version 0: they still change, and the registry accepts any change of such a type.
+//! - The registry takes no instance with the version 0, and no instance of such a type. So it gets only the types, and the values
+//!   of the fixed lists are only in `/api/v1.0/schema/`. The topic of the events and the plugin of the page tokens
+//!   must be in the registry, so they have the version 1.
 //! - The registry refuses `if` in a type with a parent, because it can't compare the two. `anyOf` says the same.
 //! - The server also takes what the old suites send, for example a number in a text, see `job_upload.rs`. The schemas do not
 //!   describe that.
@@ -113,9 +114,9 @@ fn is_type(id: &str) -> bool {
     id.ends_with('~')
 }
 
-/// For the registry of the types
+/// For the registry of the types. It refuses the instances of the version 0
 pub fn publication(_: &GtsPublicationInputs<'_>) -> anyhow::Result<Vec<(GtsId, Value)>> {
-    DOCUMENTS.iter().map(|(id, d)| Ok((GtsId::try_new(id)?, d.clone()))).collect()
+    DOCUMENTS.iter().filter(|(id, _)| is_type(id)).map(|(id, d)| Ok((GtsId::try_new(id)?, d.clone()))).collect()
 }
 
 pub fn list_json() -> J {
@@ -234,13 +235,13 @@ mod tests {
                 assert!(jsonschema::validator_for(&bundle).is_ok(), "{id}");
                 assert!(!bundle.to_string().contains(URI), "{id}");
             } else {
-                let kind = id.split_once(".v1~").unwrap().0.strip_prefix(CORE).unwrap();
-                assert!(validator(&format!("{kind}.v1~")).is_valid(document), "{id}");
-                assert!(id.ends_with(&format!(".{}.v1", document["code"].as_str().unwrap())), "{id}");
+                let kind = id.split_once(".v0~").unwrap().0.strip_prefix(CORE).unwrap();
+                assert!(validator(&format!("{kind}.v0~")).is_valid(document), "{id}");
+                assert!(id.ends_with(&format!(".{}.v0", document["code"].as_str().unwrap())), "{id}");
             }
         }
-        assert!(get("gts.pt.perftracker.core.nothing.v1~").is_none());
-        assert!(bundle("gts.pt.perftracker.core.nothing.v1~").is_none());
+        assert!(get("gts.pt.perftracker.core.nothing.v0~").is_none());
+        assert!(bundle("gts.pt.perftracker.core.nothing.v0~").is_none());
     }
 
     #[test]

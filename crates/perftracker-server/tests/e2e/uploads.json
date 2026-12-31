@@ -1252,10 +1252,10 @@
     "status": 400,
     "error": "read: 'style': \"None\" is not of type \"object\". It must be like {'line': 'dashed', 'shading': false, 'shading_color': '#1767ab', 'shading_transparency': 50}, where the line is solid, dashed or dotted"
   },
-  "test: \"noise\": {}": {
+  "test: \"background_load\": {}": {
     "tests": [
       {
-        "noise": {
+        "background_load": {
           "quiet": null,
           "wait": null,
           "after": "",
@@ -1265,11 +1265,11 @@
       }
     ]
   },
-  "test: \"noise\": null": {},
-  "test: \"noise\": {\"quiet\": null, \"wait\": null, \"after\": null, \"limit\": null, \"samples\": null}": {
+  "test: \"background_load\": null": {},
+  "test: \"background_load\": {\"quiet\": null, \"wait\": null, \"after\": null, \"limit\": null, \"samples\": null}": {
     "tests": [
       {
-        "noise": {
+        "background_load": {
           "quiet": null,
           "wait": null,
           "after": "",
@@ -1279,14 +1279,14 @@
       }
     ]
   },
-  "test: \"noise\": {\"quiet\": true, \"wait\": 5, \"after\": \" a \", \"limit\": {\"cpu\": 1, \"disk\": 2.5, \"new\": 1}, \"samples\": [[0, 1, 2.5], []]}": {
+  "test: \"background_load\": {\"quiet\": true, \"wait\": 5, \"after\": \" a \", \"limit\": {\"cpu\": 1, \"disk\": 2.5, \"new\": 1}, \"samples\": [[0, 1, 2.5], []]}": {
     "status": 400,
-    "error": "read: 'noise': 'samples/1': [] has less than 3 items. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'samples/1': [] has less than 3 items. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"quiet\": true, \"wait\": 5, \"after\": \" a \", \"limit\": {\"cpu\": 1, \"disk\": 2.5, \"new\": 1}, \"samples\": [[0, 1, 2.5], [1, 2, 3]]}": {
+  "test: \"background_load\": {\"quiet\": true, \"wait\": 5, \"after\": \" a \", \"limit\": {\"cpu\": 1, \"disk\": 2.5, \"new\": 1}, \"samples\": [[0, 1, 2.5], [1, 2, 3]]}": {
     "tests": [
       {
-        "noise": {
+        "background_load": {
           "quiet": true,
           "wait": 5.0,
           "after": " a ",
@@ -1310,57 +1310,57 @@
       }
     ]
   },
-  "test: \"noise\": {\"quiet\": 0}": {
+  "test: \"background_load\": {\"quiet\": 0}": {
     "status": 400,
-    "error": "read: 'noise': 'quiet': 0 is not of types \"null\", \"boolean\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'quiet': 0 is not of types \"null\", \"boolean\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"wait\": -0.1}": {
+  "test: \"background_load\": {\"wait\": -0.1}": {
     "status": 400,
-    "error": "read: 'noise': 'wait': -0.1 is less than the minimum of 0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'wait': -0.1 is less than the minimum of 0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"wait\": 1e13}": {
+  "test: \"background_load\": {\"wait\": 1e13}": {
     "status": 400,
-    "error": "read: 'noise': 'wait': 10000000000000.0 is greater than the maximum of 1000000000000.0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'wait': 10000000000000.0 is greater than the maximum of 1000000000000.0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"wait\": \"5\"}": {
+  "test: \"background_load\": {\"wait\": \"5\"}": {
     "status": 400,
-    "error": "read: 'noise': 'wait': \"5\" is not of types \"null\", \"number\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'wait': \"5\" is not of types \"null\", \"number\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"limit\": {}}": {
+  "test: \"background_load\": {\"limit\": {}}": {
     "status": 400,
-    "error": "read: 'noise': 'limit': \"cpu\" is a required property. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'limit': \"cpu\" is a required property. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"limit\": {\"cpu\": 1, \"disk\": null}}": {
+  "test: \"background_load\": {\"limit\": {\"cpu\": 1, \"disk\": null}}": {
     "status": 400,
-    "error": "read: 'noise': 'limit/disk': null is not of type \"number\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'limit/disk': null is not of type \"number\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"limit\": {\"cpu\": 1, \"disk\": Infinity}}": {
+  "test: \"background_load\": {\"limit\": {\"cpu\": 1, \"disk\": Infinity}}": {
     "status": 400,
-    "error": "read: 'noise': infinity and NaN are not allowed. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': infinity and NaN are not allowed. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"samples\": [[1, 2, 3, 4]]}": {
+  "test: \"background_load\": {\"samples\": [[1, 2, 3, 4]]}": {
     "status": 400,
-    "error": "read: 'noise': 'samples/0': [1,2,3,4] has more than 3 items. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'samples/0': [1,2,3,4] has more than 3 items. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"samples\": [[1, 2, -3]]}": {
+  "test: \"background_load\": {\"samples\": [[1, 2, -3]]}": {
     "status": 400,
-    "error": "read: 'noise': 'samples/0/2': -3 is less than the minimum of 0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': 'samples/0/2': -3 is less than the minimum of 0. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"samples\": [[1, 2, NaN]]}": {
+  "test: \"background_load\": {\"samples\": [[1, 2, NaN]]}": {
     "status": 400,
-    "error": "read: 'noise': infinity and NaN are not allowed. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': infinity and NaN are not allowed. It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": {\"new\": 1}": {
+  "test: \"background_load\": {\"new\": 1}": {
     "status": 400,
-    "error": "read: 'noise': Additional properties are not allowed ('new' was unexpected). It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': Additional properties are not allowed ('new' was unexpected). It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": []": {
+  "test: \"background_load\": []": {
     "status": 400,
-    "error": "read: 'noise': [] is not of type \"object\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': [] is not of type \"object\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
-  "test: \"noise\": \"None\"": {
+  "test: \"background_load\": \"None\"": {
     "status": 400,
-    "error": "read: 'noise': \"None\" is not of type \"object\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
+    "error": "read: 'background_load': \"None\" is not of type \"object\". It must be like {'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, where a sample is [seconds, CPU cores, bytes per second of the disk]"
   },
   "test: \"new\": 1": {},
   "node: \"new\": 1": {},
@@ -1653,7 +1653,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -1693,7 +1693,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -1753,7 +1753,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -1793,7 +1793,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -1839,7 +1839,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -1879,7 +1879,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -1949,7 +1949,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -1989,7 +1989,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -2037,7 +2037,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -2077,7 +2077,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -2124,7 +2124,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,
@@ -2164,7 +2164,7 @@
         "speedup": null,
         "expectations": null,
         "rules": null,
-        "noise": null,
+        "background_load": null,
         "errors": 0,
         "warnings": 0,
         "begin": null,

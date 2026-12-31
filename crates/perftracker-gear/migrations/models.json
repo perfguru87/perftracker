@@ -2383,10 +2383,10 @@
     "blank": true
    },
    {
-    "name": "noise",
-    "column": "noise",
+    "name": "background_load",
+    "column": "background_load",
     "type": "JSONField",
-    "verbose": "noise",
+    "verbose": "background load",
     "help": "If the environment was quiet before the test: {'quiet': true, 'wait': 0.8, 'after': 'the test before', 'limit': {'cpu': 0.3, 'disk': 6000000}, 'samples': [[0, 1.5, 40000000]]}",
     "null": true,
     "blank": true

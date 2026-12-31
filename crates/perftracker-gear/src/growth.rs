@@ -545,7 +545,7 @@ mod tests {
         let squares: Vec<f64> = (0..10).map(|n| f64::from(n * n)).collect();
         assert!(out("linear-growing", 20.0, &x(10), &squares).contains(&9));
         assert!(!out("linear-growing", 20.0, &x(5), &[500.0, 400.0, 300.0, 200.0, 100.0]).is_empty());
-        // It can cross zero with a small noise there
+        // It can cross zero with a small variation there
         assert_eq!(out("linear-growing", 20.0, &x(5), &[0.5, 100.0, 200.0, 300.0, 400.0]), [0; 0]);
     }
 
