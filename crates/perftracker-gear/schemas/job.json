@@ -275,6 +275,25 @@
             "maximum": 2147483647
           },
           "disk_iops": {
+            "description": "The limit of the reads and of the writes each, in operations per second",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "disk_read_iops": {
+            "description": "The limit of the reads, `disk_iops` if it is not there. Of a host it is what its disk can do",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "disk_write_iops": {
+            "description": "The limit of the writes, `disk_iops` if it is not there. Of a host it is what its disk can do",
             "type": [
               "integer",
               "null"
@@ -391,6 +410,25 @@
                   "maximum": 2147483647
                 },
                 "disk_iops": {
+                  "description": "The limit of the reads and of the writes each, in operations per second",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "disk_read_iops": {
+                  "description": "The limit of the reads, `disk_iops` if it is not there. Of a host it is what its disk can do",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -2147483648,
+                  "maximum": 2147483647
+                },
+                "disk_write_iops": {
+                  "description": "The limit of the writes, `disk_iops` if it is not there. Of a host it is what its disk can do",
                   "type": [
                     "integer",
                     "null"

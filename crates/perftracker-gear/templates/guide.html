@@ -297,6 +297,8 @@ docker = ptDocker()
 docker.check(suite.profile)                 # stops if a container needs more than Docker has
 with open("limits.json", "w") as file:      # the limits for Docker Compose
     json.dump(suite.profile.composeFile(docker.dataDisk("postgres:18")), file)</pre>
+<p><code>disk_iops</code> is how many times per second the container may read from the disk, and also how many times it may write. If your disk has two
+different limits, use <code>disk_read_iops</code> and <code>disk_write_iops</code> instead (perftrackerlib 0.31.0).</p>
 <p>Start your containers with these limits, and choose the profile when you run the suite:</p>
 <pre data-lang="bash">docker compose -f compose.yaml -f limits.json up -d</pre>
 <pre data-lang="bash">python3 shop_suite.py --profile medium --pt-url={{ site }}</pre>
@@ -324,8 +326,9 @@ with open("limits.json", "w") as file:      # the limits for Docker Compose
 <ul>
   <li>The card <code>Environment</code> under the title names the host, the infra profile and the deployment. A click on the name of a profile or a
   deployment opens it on the page of the suite.</li>
-  <li>The lower card <code>Environment</code> shows how much CPU and memory the containers got, and how much they used. Click its title to see a table
-  of all hosts, virtual machines and containers, also with disk IO. A switch shows charts of the load over the time of the job.</li>
+  <li>The lower card <code>Environment</code> shows how much CPU and memory the containers got, and how much they used. It also shows the requests to the
+  disk per second: reads go up from the middle, writes go down. <code>Unlim</code> means that there is no limit. Click the title to see a table
+  of all hosts, virtual machines and containers. A switch shows charts of the load over the time of the job.</li>
   <li><code>Actions</code>, <code>Job details</code> opens a panel. Its section <code>Deployment and configuration</code> has a block for each part of the
   product: its software, mode, instances, where it runs, what it uses, and its configurations. The button <code>Settings</code> opens all settings of one
   configuration. You can search them, and <code>Not default</code> shows only the changed ones, if the suite knows the defaults. The section

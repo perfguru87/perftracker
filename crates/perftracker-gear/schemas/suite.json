@@ -158,6 +158,22 @@
                   ],
                   "minimum": 0.0
                 },
+                "disk_read_iops": {
+                  "description": "For the reads, if the writes have another limit. Then there is no `disk_iops`",
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0.0
+                },
+                "disk_write_iops": {
+                  "description": "For the writes, if the reads have another limit",
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0.0
+                },
                 "disk_mbps": {
                   "description": "10^6 bytes per second, for the reads and for the writes each",
                   "type": [

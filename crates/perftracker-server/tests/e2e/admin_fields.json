@@ -2,7 +2,7 @@
   "/admin/auth/group/": ["name", "permissions"],
   "/admin/auth/user/": ["password1", "password2", "username"],
   "/admin/perftracker/comparisonmodel/": ["_job_ids", "_jobs", "author", "baseline", "charts_type", "deleted", "is_public", "project", "tables_type", "tests_type", "title", "updated", "values_type"],
-  "/admin/perftracker/envnodemodel/": ["cpus", "cpus_topology", "disk_gb", "disk_iops", "disk_mbps", "hostname", "hw_chassis", "hw_node", "ip", "job", "links", "name", "node_type", "params", "parent", "ram_mb", "software", "uuid", "version"],
+  "/admin/perftracker/envnodemodel/": ["cpus", "cpus_topology", "disk_gb", "disk_iops", "disk_mbps", "disk_read_iops", "disk_write_iops", "hostname", "hw_chassis", "hw_node", "ip", "job", "links", "name", "node_type", "params", "parent", "ram_mb", "software", "uuid", "version"],
   "/admin/perftracker/envnodetypemodel/": ["css", "name"],
   "/admin/perftracker/hwfarmnodelockmodel/": ["begin", "deleted", "end", "hw_nodes", "manual", "owner", "planned_dur_hrs", "title"],
   "/admin/perftracker/hwfarmnodelocktypemodel/": ["bg_color", "fg_color", "name"],
