@@ -29,7 +29,7 @@ bottom, it takes about 10 minutes. Come back to the other parts when you need th
 becomes slower</b>.</p>
 <p>There are two parts:</p>
 <ul>
-  <li><b>perftracker-lib</b> is a Python library. You use it to write performance tests. It runs the tests and sends the results.</li>
+  <li><b>perftracker-lib</b> is a Python library. You use it to write or just report performance tests written on whatever other framework like <a href="https://k6.io/">k6</a> and such. It runs the tests and sends the results.</li>
   <li><b>PerfTracker</b> is this web site. It keeps the results, draws charts, compares runs, and tells you what looks wrong.</li>
 </ul>
 <ol class="flow" aria-label="From a test to an answer">
@@ -54,24 +54,33 @@ becomes slower</b>.</p>
   <tr><td><b>Rate</b></td><td>How many coffees per hour</td><td>How many requests per second</td><td>Higher ↑</td></tr>
   <tr><td><b>Latency</b></td><td>How long one customer waits</td><td>How long one request takes, in milliseconds (ms)</td><td>Lower ↓</td></tr>
 </table></div>
-<p>1,000 milliseconds are 1 second. In PerfTracker, each chart has an arrow: <b>↑</b> means higher is better, <b>↓</b> means lower is better.</p>
+<p>In PerfTracker, each chart has an arrow: <b>↑</b> means higher is better, <b>↓</b> means lower is better.</p>
 <h3 id="p95">What is p95?</h3>
 <p>Not all requests take the same time. Most are fast, and a few are slow. The average hides the slow ones. So we use <b>p95</b>: 95 of 100
 requests were faster than this time, and 5 were slower.</p>
 <figure data-chart="p95"></figure>
 <p>In the same way, <b>p50</b> is the middle: half of the requests were faster. <b>p99</b> shows the slowest 1 of 100.</p>
 <h3 id="workers">Workers, and the limit of a product</h3>
-<p>A <b>worker</b> is a program that acts like one user: it sends a request, waits for the answer, and sends the next one. With 8 workers,
+<p>A <b>worker</b> is a program that acts like one user or API client: it sends a request, waits for the answer, and sends the next one. With 8 workers,
 8 requests are in work at the same time.</p>
-<p>More workers give a higher rate, but not forever. One day the product is full. After this point, the rate stays the same, and
+<p>More workers give a higher rate, but not forever. One day the product gets saturated. After this point, the rate stays the same, and
 the requests only wait longer. In the cafe: with one barista, 50 customers do not get coffee faster than 10. They only stand in a longer line.</p>
 <div class="two"><figure data-chart="knee-rate"></figure><figure data-chart="knee-latency"></figure></div>
-<h3 id="same-conditions">The most important rule</h3>
-<p class="note"><b>Change only one thing.</b> If you change the product <i>and</i> the computer, you can't know which of them changed the result.
-Keep the computer, the settings, and the amount of data the same. Change only what you want to test.</p>
+<h3 id="typical-flow">The typical flow</h3>
+<p>Performance work is usually a loop:</p>
+<ol>
+  <li><b>Test.</b> Run the suite on the current version of the product. This run is your <a href="#compare">baseline</a>.</li>
+  <li><b>Know what you test.</b> Check which operations the suite runs, with how much data and how many workers, and on what environment.</li>
+  <li><b>Check that you can trust the results.</b> There are no errors, repeated runs give close numbers (see <a href="#noise">Noise</a>),
+    and the test client machine is not the limit.</li>
+  <li><b>Find what is wrong.</b> Read the <a href="#verdicts">verdicts</a> and the charts.</li>
+  <li><b>Improve.</b> Change the product, preferably one thing at a time.</li>
+  <li><b>Test again.</b> Use the same suite, computers, settings, and amount of data.</li>
+  <li><b>Compare</b> with the baseline. Did it get better? Did something else get worse? Then continue from step 4.</li>
+</ol>
 
-<h2 id="words">The main words</h2>
-<p>You will see these words on every page.</p>
+<h2 id="words">The glossary</h2>
+<p>You will see these terms on every page.</p>
 <div class="tw"><table>
   <tr><th>Word</th><th>What it means</th><th>Example</th></tr>
   <tr><td><b>Suite</b></td><td>A Python file with tests of one product</td><td>Tests of an online shop</td></tr>
@@ -123,34 +132,42 @@ compare the two numbers. They are not equal, although nothing has changed. This 
 
 <section data-part="Read the results">
 <h2 id="job-page">The page of a job</h2>
-<p>Go from top to bottom. The page answers these questions in this order:</p>
+<p>The top of the page describes the run and sums up the answers. The results are below, in tabs.</p>
 <div class="tw"><table>
   <tr><th>Look at</th><th>What it tells you</th></tr>
-  <tr><td><b>The four cards under the title</b></td><td><code>Configuration</code>: the product, the suite and perftracker-lib, with their versions. <code>Environment</code>: the
-    computer, the <a href="#profiles">profile</a> and the deployment. <code>Tests metrics</code>: the tests and the errors. <code>Execution</code>: the time, the size of the database and
-    the number of requests. Put the mouse on a bold name to see more, for example all profiles that the suite has</td></tr>
-  <tr><td><b>Environment</b></td><td>How busy the computers were: the processor (CPU) and the memory (RAM) of the client, the server, and the database</td></tr>
-  <tr><td><b>Actions, Job details</b></td><td>A panel on the right: the deployment, the settings of each part of the product, the computers, the files and the command line. A click
-    on a title closes or opens a section. See <a href="#where">Where a job ran</a></td></tr>
-  <tr><td><b>Summary</b></td><td>One row for each test, with the answers of all checks. Start here. See <a href="#verdicts">Verdicts</a></td></tr>
-  <tr><td><b>Charts</b></td><td>All results as charts. The button <code>To check</code> shows only the charts that need your attention</td></tr>
-  <tr><td><b>Data view</b></td><td>The same results as a table with numbers</td></tr>
-  <tr><td><b>Test log</b></td><td>All tests in the order of time, with their begin and end</td></tr>
-  <tr><td><b>Test output</b></td><td>The text that the suite has printed. You can read it while the job runs</td></tr>
-  <tr><td><b>Actions</b></td><td>Compare with another job, save as a file, edit, pause, stop, or delete</td></tr>
+  <tr><td><b>Four cards under the title</b></td><td><code>Configuration</code>: the product, the suite and perftracker-lib, with their versions.
+    <code>Environment</code>: the host, the infra <a href="#profiles">profile</a> and the deployment. <code>Tests metrics</code>: the tests, the failed ones,
+    the 5xx API errors and the server errors. <code>Execution</code>: the duration, the DB volume and the number of API requests. Put the mouse on a
+    value to see more</td></tr>
+  <tr><td><b>Verdicts by check</b></td><td>How many tests fail each check, are unsure, or have no answer. Click a number to see these tests.
+    See <a href="#verdicts">Verdicts</a></td></tr>
+  <tr><td><b>Environment</b></td><td>The hosts, virtual machines and containers, with their CPU, memory and disk limits and their load during
+    the job</td></tr>
+  <tr><td><b>Tab Summary</b></td><td>One row for each test, with the answers of all checks. Start here. Click an answer to see why. The
+    buttons above the table show only the failed or unsure tests</td></tr>
+  <tr><td><b>Tab Charts</b></td><td>All results as charts. The button <code>To check</code> shows only the charts with points out of the expected
+    zone</td></tr>
+  <tr><td><b>Tab Data view</b></td><td>The same results as a table with numbers</td></tr>
+  <tr><td><b>Tab Test log</b></td><td>The executed tests, the newest first</td></tr>
+  <tr><td><b>Tab Test output</b></td><td>The text that the suite has printed. You can read it while the job runs</td></tr>
+  <tr><td><b>Actions</b></td><td>Compare with another job, export, edit, pause, stop, or delete. Open the server log, if the job has one</td></tr>
+  <tr><td><b>Actions, Job details</b></td><td>A panel on the right: the data volume, the parameters, the files, the command line, the comparisons
+    with this job, the deployment and its settings, the environment and the open problems. See <a href="#where">Where a job ran</a></td></tr>
 </table></div>
 <h3 id="job-status">The status of a job</h3>
 <div class="tw"><table>
   <tr><th>Status</th><th>What it means</th></tr>
   <tr><td>Running</td><td>The suite works now. You see the progress and the time that is left</td></tr>
-  <tr><td>Stale</td><td>The suite does not answer. Maybe its computer sleeps, or the network is down</td></tr>
+  <tr><td>No heartbeat</td><td>The suite does not answer. Maybe its computer sleeps, or the network is down</td></tr>
+  <tr><td>Paused</td><td>A person paused it. You can resume it from <code>Actions</code></td></tr>
+  <tr><td>Waiting for a lock</td><td>It waits until another job frees its host or its suite</td></tr>
   <tr><td>Completed</td><td>The suite has finished. This does <b>not</b> mean that the results are good</td></tr>
   <tr><td>Aborted</td><td>The suite stopped because of an error. Look at the tab <code>Test output</code></td></tr>
   <tr><td>Cancelled</td><td>A person stopped it</td></tr>
 </table></div>
 
 <h2 id="charts">How to read a chart</h2>
-<p>A chart shows how one number changes. Move the mouse over a chart in this guide to see the values.</p>
+<p>A chart shows how one tested metric changes. Move the mouse over a chart in this guide to see the values.</p>
 <figure data-chart="anatomy"></figure>
 <ol class="keys">
   <li><b>The arrow.</b> ↓ means that lower is better. Always look at it first: a line that goes up is bad here, but it is good for a rate.</li>
@@ -176,7 +193,8 @@ compare the two numbers. They are not equal, although nothing has changed. This 
 <figure data-chart="compare"></figure>
 <h3 id="compare-rules">Before you believe the difference</h3>
 <ul>
-  <li><b>The profile and the computer must be the same.</b> A bigger computer is faster, and your change did nothing.</li>
+  <li><b>The profile and the hardware/infrastructure must be the same.</b> Otherwise the difference can come from them and not from
+  your change.</li>
   <li><b>The deployment and the settings must be the same too.</b> Open the list of the jobs at the top of the comparison. It shows what
   <a href="#where-differs">differs</a> between the jobs.</li>
   <li><b>Compare at the same volume.</b> The number at 200,000 orders and the number at 1 million orders are different questions.</li>
@@ -187,7 +205,7 @@ compare the two numbers. They are not equal, although nothing has changed. This 
 
 <section data-part="The main ideas">
 <h2 id="fillers">Fillers and probes</h2>
-<p>Many products are fast when they are empty. The problems come later, when there is a lot of data. So a good suite does two things again and
+<p>Many products are fast when they have small volume of data. The problems come later, when there is a lot of data. So a good suite does two things again and
 again: it <b>adds data</b>, and it <b>measures</b>.</p>
 <div class="tw"><table>
   <tr><th></th><th>Filler</th><th>Probe</th></tr>
@@ -209,7 +227,8 @@ times slower".</p>
 <div class="two"><figure data-chart="filler"></figure><figure data-chart="probe"></figure></div>
 <h3 id="filler-rules">Rules</h3>
 <ul>
-  <li>A probe must leave the volume as it was. If it creates something, it must also remove it.</li>
+  <li>A probe should not change the volume noticeably. If it creates data, it is better to remove it, but a small leftover that does
+  not affect the results is fine.</li>
   <li>You choose the order of the tests. A usual order is: fillers first, then probes.</li>
   <li>There can also be a test that <b>deletes</b> data. Put a filler after it, to bring the data back.</li>
   <li>A small batch gives more points, but the run takes longer.</li>
@@ -231,9 +250,9 @@ Probe, progressive load: search, latency, 5% of all customers</pre>
 <p>Do not change a name without a reason. If a name changes, PerfTracker can't compare this test with old jobs.</p>
 
 <h2 id="profiles">Profiles</h2>
-<p>The same product is fast on a big server and slow on a small laptop. So a number alone says little. We also need to know <b>how much computer</b> the
-product had.</p>
-<p>A <b>profile</b> is a named set of limits for the containers of the test: how many processors (CPU), how much memory, and how fast the disk is. For
+<p>Throughput and latency of a web service depend on the resources of its servers and database. So results are meaningful only together with
+these resources, and two runs are comparable only if the resources match.</p>
+<p>A <b>profile</b> is a named set of limits for the containers of the test environment: how many processors (CPU), how much memory, and how fast the disk is. For
 example, the profile <code>small</code> can mean:</p>
 <div class="tw"><table>
   <tr><th>Container</th><th>CPU</th><th>Memory</th><th>Disk</th></tr>
@@ -245,12 +264,13 @@ example, the profile <code>small</code> can mean:</p>
 <h3 id="why-profiles">Why we need them</h3>
 <ul>
   <li><b>Every run is the same.</b> A strong computer does not hide a problem, because the product gets only its limits.</li>
-  <li><b>A laptop acts like a small server.</b> You can test at home what your customers will have.</li>
+  <li><b>You can model the target deployment.</b> Give the containers the resources that the product has in production.</li>
   <li><b>You learn what more power gives.</b> Run the suite with <code>small</code>, then with <code>medium</code>, and look at the difference.</li>
 </ul>
 <figure data-chart="profiles"></figure>
-<p class="note"><b>Compare only jobs with the same profile and the same computer,</b> unless the profile itself is your question. PerfTracker also does this: on the
-page <a href="/{{ project.id }}/suite/">Suites</a>, runs with another profile or on another computer have their own history and their own verdicts.</p>
+<p class="note"><b>Compare only jobs with the same profile and the same environment,</b> unless one of them is what you study. An environment can be
+of any scale: from one machine that runs the client and the server in Docker to a fleet of client and server nodes. PerfTracker also separates them: on the
+page <a href="/{{ project.id }}/suite/">Suites</a>, runs with another profile or in another environment have their own history and their own verdicts.</p>
 <h3 id="use-profiles">Use profiles in a suite</h3>
 <p>Give the list of profiles to the suite. Then it has the option <code>--profile</code>, and the page of the job shows the profile:</p>
 <pre data-lang="python">import json
@@ -284,25 +304,33 @@ with open("limits.json", "w") as file:      # the limits for Docker Compose
 <pre data-lang="python">suite.env_profile = {"name": "small", "about": "2 CPUs and 8 GB"}</pre>
 <h3 id="profile-mistakes">Common mistakes</h3>
 <ul>
-  <li><b>The load client is too small.</b> Then you measure the client and not the product. Give it more than it needs.</li>
+  <li><b>The load client is the bottleneck.</b> It does not have enough resources, or it has limits of its own, and can't load the server well. The product
+  is underloaded, and the results describe the client. Give the client spare resources, and check that it can send more load.</li>
   <li><b>All limits together are bigger than the computer.</b> Then the containers take the CPU from each other.</li>
-  <li><b>The name stays, but the limits change.</b> Old and new jobs look the same, but they are not. Use a new name.</li>
+  <li><b>The profile keeps its name, but its limits change.</b> Old and new jobs look comparable, but they are not. Give the changed profile a new name.</li>
 </ul>
 
 <h2 id="where">Where a job ran</h2>
 <p>A result is true only for the place where the test ran. PerfTracker keeps three things about this place. Each of them can change every result.</p>
 <div class="tw"><table>
   <tr><th>Thing</th><th>The question</th><th>Example</th></tr>
-  <tr><td><b>Environment</b></td><td>What do the computers and the containers have?</td><td>A host with 16 CPUs. The database has a limit of 2 CPUs and 8 GB</td></tr>
+  <tr><td><b>Environment</b></td><td>Which hosts, virtual machines and containers ran the test, and with which resources?</td><td>A host with 16 CPUs. The database has a limit of 2 CPUs and 8 GB</td></tr>
   <tr><td><b>Deployment</b></td><td>Which parts does the product have, and how many of each?</td><td>3 servers, and a database with 2 replicas</td></tr>
   <tr><td><b>Configuration</b></td><td>Which settings does each part have?</td><td>PostgreSQL has <code>shared_buffers</code> of 2 GB</td></tr>
 </table></div>
 <p>The <a href="#profiles">profile</a> is a part of the environment: it is the name of the limits.</p>
 <h3 id="where-see">See them</h3>
-<p>On the page of a job, the card <code>Environment</code> shows the computers and the containers. To see the
-deployment, click <code>Actions</code> and then <code>Job details</code>. The section <code>Deployment and configuration</code> has a block for each part of the
-product: its software, how many instances run, on which containers, and its configurations. The button <code>Settings</code> opens all settings of one configuration. There you can search by name, and
-the button <code>Not default</code> shows only the settings that somebody has changed.</p>
+<p>On the page of a job:</p>
+<ul>
+  <li>The card <code>Environment</code> under the title names the host, the infra profile and the deployment. A click on the name of a profile or a
+  deployment opens it on the page of the suite.</li>
+  <li>The lower card <code>Environment</code> shows how much CPU and memory the containers got, and how much they used. Click its title to see a table
+  of all hosts, virtual machines and containers, also with disk IO. A switch shows charts of the load over the time of the job.</li>
+  <li><code>Actions</code>, <code>Job details</code> opens a panel. Its section <code>Deployment and configuration</code> has a block for each part of the
+  product: its software, mode, instances, where it runs, what it uses, and its configurations. The button <code>Settings</code> opens all settings of one
+  configuration. You can search them, and <code>Not default</code> shows only the changed ones, if the suite knows the defaults. The section
+  <code>Environment</code> has all that is known about each node: the system, the software, the hardware and the files.</li>
+</ul>
 <h3 id="where-differs">See what differs</h3>
 <p>A comparison shows what differs between its jobs in each of the three things. If the jobs differ, the closed list of the jobs says it, for example
 <code>! Differs: configuration 2</code>. Open the list of the jobs, then click <code>Environment</code>, <code>Deployment</code> or
@@ -312,12 +340,13 @@ the button <code>Not default</code> shows only the settings that somebody has ch
 <p>On the page <a href="/{{ project.id }}/suite/">Suites</a>, runs with another deployment have their own history, like runs with another
 profile.</p>
 <h3 id="suite-page">See what a suite can do</h3>
-<p>The page <a href="/{{ project.id }}/suite/">Suites</a> has one row for each suite. Click a suite. You see its description, its version, its source code, its last jobs, all its
-profiles and deployments next to each other, and the options of its command line. Under them is a table of its tests. Click a test to see its command line, everything that is
-expected from it, and its last jobs. An expectation is <code>Own</code> if the author of the suite has written it, and <code>Standard</code> if it is a rule of PerfTracker.</p>
-<p class="note"><b>The suite tells all this itself,</b> with perftracker-lib 0.28.0 or newer. For an older suite you see only what its jobs had.</p>
+<p>The page <a href="/{{ project.id }}/suite/">Suites</a> has one row for each suite: its infra profiles, deployments, verdicts, the main problem and the
+last job. Click a suite. At the top are its description, version, source code and last jobs, then all its infra profiles and deployments next to each
+other, and the options of its command line. Below are the tabs <code>Tests</code>, <code>Problems</code>, <code>Charts</code>, <code>Coverage</code> and
+<code>Runs</code>. In <code>Tests</code>, click a test to see its command line, everything that is expected from it, and its last jobs. An expectation is
+<code>Own</code> if the author of the suite has written it, and <code>Standard</code> if it is a rule of PerfTracker.</p>
+<p class="note"><b>The suite tells all this itself.</b> If it has not, you see only what its jobs had.</p>
 <h3 id="where-send">Send them from a suite</h3>
-<p class="ver">Needs perftrackerlib 0.27 or newer</p>
 <p>A <code>ptGrowthSuite</code> with profiles sends the environment and a simple deployment itself: each container is one part. For another
 deployment, describe it:</p>
 <pre data-lang="python">from perftrackerlib.deployment import ptDeployment
@@ -335,7 +364,7 @@ suite.addConfig(ptConfig.fromDict({"pool": {"size": 20}}, "server", "Connection 
 for config in stack.configs(suite.nodes):                            # ptDockerStack: each container, and the kernel
     suite.addConfig(config)</pre>
 <p>There are also readers for MySQL, Redis, the variables of a process, one container, and the kernel of Linux.</p>
-<p class="note"><b>Passwords stay on your computer.</b> The library sends <code>***</code> in place of the value of a setting with a name like
+<p class="note"><b>Passwords are not sent.</b> The library sends <code>***</code> in place of the value of a setting with a name like
 <code>password</code>, <code>secret</code>, <code>token</code> or <code>key</code>. Use <code>skip=["tokens.*"]</code> to leave settings out.</p>
 
 <h2 id="expectations">Expectations</h2>
@@ -360,26 +389,30 @@ in the suite. Then PerfTracker checks it in every run, and you do not need to lo
   <tr><td><code>"zero"</code></td><td>Always be 0, for example lost orders</td></tr>
   <tr><td><code>"below-100"</code>, <code>"above-100"</code></td><td>Be 100 or less, or 100 or more. You choose the number</td></tr>
 </table></div>
-<p><code>threshold</code> is how far a point can be from the expected line, in percent. For the first three shapes it is 20 if you do not set it.</p>
+<p><code>threshold</code> is how far a point can be from the expected line, in percent. For the first three shapes it is 20 if you do not set it, for the others it is 0. For the first three shapes, a result that is better than
+expected is fine, unless you set <code>strict=True</code>.</p>
 <h3 id="exp-tolerance">When is a point out of the zone a problem?</h3>
-<p>One bad point can be an accident: the computer did something else for a second. So PerfTracker looks at the whole line:</p>
+<p>One bad point can be an accident: something else took the resources for a second. So PerfTracker looks at the whole line:</p>
 <div class="two"><figure data-chart="tolerated"></figure><figure data-chart="problem"></figure></div>
 <ul>
-  <li><b>Not a problem:</b> one bad point with a good point after it. This is a <b>glitch</b>.</li>
+  <li><b>Not a problem:</b> one bad point with a good point after it. This is a <b>glitch</b>. But if there are many of them, a third of the line or
+  more, the line is not stable, and that is a problem.</li>
   <li><b>A problem:</b> the last point is clearly out of the zone, because nothing shows that the line comes back.</li>
   <li><b>A problem:</b> the last three points are out, even a little.</li>
-  <li><b>A problem:</b> several bad points together, if they are 5% of the line or more, or three times worse than expected.</li>
+  <li><b>A problem:</b> bad points that are not glitches, if they are 5% of the line or more. Points just out of the zone count only in a row of three.</li>
+  <li><b>A problem:</b> points that are not glitches and are three times worse than expected.</li>
 </ul>
+<p>You can change the 5% with <code>tolerance</code>. With <code>tolerance=0</code> every bad point is a problem. A line without any expectation is
+a problem too, if its last result is suddenly two times worse than the steady results before it.</p>
 <h3 id="exp-slower">2. How much slower with more data</h3>
-<p class="ver">Needs perftrackerlib 0.24 or newer</p>
 <p>Sometimes slower is fine, but not too much. Say it for the volumes that matter to you:</p>
 <pre data-lang="python">yield ptStep("Search orders", self.measure, charts=[...],
              slower={500_000: 60, 1_000_000: 130},      # in percent, compared with the start
              because="the page has 50 rows, only the index gets bigger")</pre>
-<p>This means: with 500,000 orders, a request may be 60% slower than at the start. With 1 million orders, 130% slower.</p>
+<p>This means: with 500,000 orders, a request may be 60% slower than at the start. With 1 million orders, 130% slower. A rate that is two times
+lower is 100% slower. Up to 10 points over the number is <b>unsure</b>, more is a <b>fail</b>.</p>
 <figure data-chart="slower"></figure>
 <h3 id="exp-scaling">3. What more workers give</h3>
-<p class="ver">Needs perftrackerlib 0.24 or newer</p>
 <pre data-lang="python">from perftrackerlib.rules import ptScaling
 
 yield ptStep("Find an order", self.measure, charts=[...],
@@ -387,11 +420,11 @@ yield ptStep("Find an order", self.measure, charts=[...],
 <p>Up to 8 workers, each worker must give at least half of the rate of a single worker. After 8 workers, the rate must not fall below this level.
 Example: one worker makes 1,000 requests per second. Then 8 workers must make 1,000 × 8 × 0.5 = 4,000 or more.</p>
 <figure data-chart="scaling"></figure>
-<p>The test must also run with <b>one</b> worker, or there is nothing to compare with.</p>
+<p>The test must also run with <b>one</b> worker, or there is nothing to compare with. Instead of a formula, you can give the numbers:
+<code>speedup={8: 4}</code> means that 8 workers give at least 4 times the rate of one. A result up to 10% below what is needed is <b>unsure</b>.</p>
 <h3 id="exp-limit">4. The worst result that is still fine</h3>
-<p class="ver">Needs perftrackerlib 0.24 or newer</p>
-<p>A flat line can still be too slow. If you have a requirement, write it as a limit. A good limit for a big server is wrong for a laptop, so
-limits can depend on the <a href="#profiles">profile</a> and on the computer:</p>
+<p>A flat line can still be too slow. If you have a requirement, write it as a limit. A good limit for a big server is wrong for a small one, so
+limits can depend on the <a href="#profiles">profile</a> and on the environment. A result over the limit is a problem, unless it is a glitch:</p>
 <pre data-lang="python">from perftrackerlib.limits import ptResultLimits
 
 suite = ptGrowthSuite(..., profiles=profiles, limits=ptResultLimits({
@@ -399,7 +432,7 @@ suite = ptGrowthSuite(..., profiles=profiles, limits=ptResultLimits({
     "profiles": {"small": {"*find an order, latency*": 100}},     # only with this profile
 }))</pre>
 <h3 id="exp-load">5. What happens inside the product</h3>
-<p class="ver">Needs perftrackerlib 0.24 or newer, and <a href="#grafana">metrics</a></p>
+<p class="ver">Needs <a href="#grafana">metrics</a></p>
 <p>You can also say what the server and the database should do during a test:</p>
 <pre data-lang="python">from perftrackerlib.expect import ptExpect
 
@@ -408,9 +441,19 @@ yield ptStep("Find an order", self.measure, charts=[...], expect=[
     ptExpect("Rows read", "scanned", "&lt;", 10, per_request=True, because="it is found by its number"),
 ])</pre>
 <h3 id="guards">Guards: can I trust the result?</h3>
-<p>A <b>guard</b> is an expectation about the test itself, and not about the product. If a guard fails, the result says nothing about the product. Do not judge it.
-Fix the test and run it again.</p>
-<pre data-lang="python">suite.run(tests, guards=[
+<p>A <b>guard</b> is an expectation about the test itself, and not about the product. If a guard fails, the result says nothing about the product.
+A <code>ptGrowthSuite</code> has standard guards without your help, and they need no metrics. The ones for the load client need a container of the
+load client in the profile:</p>
+<ul>
+  <li><b>Load client:</b> its CPU is below 80% of its limit, it is stopped by the limit less than 5% of the time, its memory is below 90%.</li>
+  <li><b>Test environment:</b> the Docker host has its CPU below 90% and its memory below 95%. The machine around Docker has its CPU below 90%.</li>
+</ul>
+<p>A guard that fails in a third of the results or more gives the answer <b>warning</b>. Fix the reason and run again. The answer is <b>unsure</b> if a
+third of the results are close to the bound, or if the load ran for less than 3 seconds.</p>
+<p>Add your own guards to the standard ones. A list without <code>GUARDS</code> replaces them:</p>
+<pre data-lang="python">from perftrackerlib.guards import GUARDS
+
+suite.run(tests, guards=GUARDS + [
     ptExpect("CPU: client", "throttled", "&lt;", 1, because="a client at its limit sends too little"),
 ])</pre>
 <h3 id="low-limits">A limit that holds the product back</h3>
@@ -418,7 +461,7 @@ Fix the test and run it again.</p>
 Every suite checks this by itself, for the CPU, the memory and the disk:</p>
 <ul>
   <li>a container uses more than <b>80%</b> of its limit,</li>
-  <li>and more than <b>40%</b> of the same resource is free on the computer around it.</li>
+  <li>and more than <b>40%</b> of the same resource is free in the environment around it.</li>
 </ul>
 <p>Then <code>Test env</code> is <b>unsure</b>, and it tells which limit to raise. The result stays valid. If you want to test exactly this limit, turn the check off:</p>
 <pre data-lang="python">from perftrackerlib.guards import GUARDS, LIMITS
@@ -457,16 +500,16 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
 <p>First look at the two left columns. If they have a warning, do not trust the others.</p>
 <div class="tw"><table>
   <tr><th>Check</th><th>The question</th><th>Without your help</th><th>What you can add</th></tr>
-  <tr><td><b>Load client</b></td><td>Was the program that sends the requests fast enough?</td><td>Its CPU limit and its memory</td><td>Your own guards</td></tr>
-  <tr><td><b>Test env</b></td><td>Was the computer free?</td><td>If programs had to wait for the CPU or for memory</td><td>Your own guards</td></tr>
-  <tr><td><b>Errors</b></td><td>Did the requests succeed?</td><td>Not more than 0.01% may fail</td><td><code>errors_allowed</code></td></tr>
-  <tr><td><b>Volume scale</b></td><td>Is it still fast with more data?</td><td>Only a hint, if it is more than 20% slower</td><td><code>expected</code>, <code>slower</code>, limits</td></tr>
-  <tr><td><b>Concurrency scale</b></td><td>Do more workers do more work?</td><td>More workers must not make the rate lower</td><td><code>scaling</code>, <code>speedup</code></td></tr>
+  <tr><td><b>Load client</b></td><td>Could the load client send enough load?</td><td>Its CPU and memory, see <a href="#guards">Guards</a></td><td>Your own guards</td></tr>
+  <tr><td><b>Test env</b></td><td>Did the environment have free resources?</td><td>CPU and memory around the containers, and <a href="#low-limits">limits that are too low</a></td><td>Your own guards</td></tr>
+  <tr><td><b>Errors</b></td><td>Did the requests succeed?</td><td>Not more than 0.01% of the requests fail. No errors in the logs, no stopped containers</td><td><code>errors_allowed</code></td></tr>
+  <tr><td><b>Volume scale</b></td><td>Is it still fast with more data?</td><td>Up to 20% slower than at the start is OK, more is unsure</td><td><code>expected</code>, <code>slower</code>, limits</td></tr>
+  <tr><td><b>Concurrency scale</b></td><td>Do more workers do more work?</td><td>More workers must not lower the rate by more than 10%. If 8 workers give less than 2 times the rate of one, it is unsure</td><td><code>scaling</code>, <code>speedup</code></td></tr>
   <tr><td><b>Connections</b></td><td>How many clients can stay connected?</td><td>No connection fails</td><td><code>connections</code></td></tr>
-  <tr><td><b>Noise</b></td><td>Was it quiet before the test?</td><td>Nothing, the suite has to look at it</td><td><code>quiet</code> in <code>suite.run()</code></td></tr>
+  <tr><td><b>Noise</b></td><td>Was it quiet before the test?</td><td>With profiles, each step waits until the containers of the product are quiet, and tells if they were not</td><td><code>quiet</code> in <code>suite.run()</code></td></tr>
   <tr><td><b>Own checks</b></td><td>Did the product work inside as you think?</td><td>Nothing</td><td><code>expect</code></td></tr>
 </table></div>
-<p>The checks of the load client and of the computer need <a href="#grafana">metrics</a>. Without metrics, these columns can't answer.</p>
+<p>Your own guards and <code>expect</code> on the load of the product need <a href="#grafana">metrics</a>. Without metrics they are not measured.</p>
 <h3 id="new-typical">New, typical, or noise?</h3>
 <p>On the page of a suite, the tab <code>Problems</code> looks at its last big runs together. Each problem has a label:</p>
 <div class="tw"><table>
@@ -502,7 +545,7 @@ noise is 5%, you can't see a change of 2%.</p>
 <h3 id="noise-less">How to get less noise</h3>
 <ul>
   <li>Close other programs. Do not use the computer during a run.</li>
-  <li>Let the suite wait until the containers are quiet, instead of a fixed pause. Use the names of your containers. It needs perftrackerlib 0.24 or newer:
+  <li>Let the suite wait until the containers are quiet, instead of a fixed pause. Use the names of your containers.
 <pre data-lang="python">suite.run(tests, quiet=["shop_server", "shop_database"])</pre></li>
   <li>Run the suite two times without any change. Then you know your noise. PerfTracker finds such pairs and shows it on the page of the job.</li>
 </ul>
@@ -758,7 +801,7 @@ before you allow it.</p>{% endif %}
   <dt>Load client</dt><dd>The program that sends the requests.</dd>
   <dt>Noise</dt><dd>The difference between two equal runs.</dd>
   <dt>p95</dt><dd>95 of 100 requests were faster than this time.</dd>
-  <dt>Probe</dt><dd>A test that measures and does not change the amount of data.</dd>
+  <dt>Probe</dt><dd>A test that measures and does not noticeably change the amount of data.</dd>
   <dt>Profile</dt><dd>A named set of limits for the containers: CPU, memory, disk.</dd>
   <dt>Rate</dt><dd>How many items or requests per second.</dd>
   <dt>Regression</dt><dd>The product became worse than it was before.</dd>
