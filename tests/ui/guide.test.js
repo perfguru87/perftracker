@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
-import {build, groups, open as start, read, sections} from './tutorial.js';
+import {build, groups, open as start, read, sections, slugs} from './tutorial.js';
 
 const README = read('tutorial/README.md'), open = () => start(README);
 
@@ -29,10 +29,12 @@ test('the links in README.md lead to the titles of the chapters: some viewers of
   assert.ok(!/<a (id|name)=/.test(text));
 });
 
-test('the links from the main README.md to the chapters of the guide are correct', () => {
-  const links = [...read('README.md').matchAll(/\]\(tutorial\/README\.md#([^)]*)\)/g)].map(m => m[1]), known = sections(README).flatMap(p => p.heads.map(h => h.link));
-  assert.ok(links.length > 20);
-  assert.deepEqual(links.filter(link => !known.includes(link)), []);
+test('README.md, docs/ and the guide link to chapters that exist', () => {
+  const files = ['README.md', 'docs/suite-api.md', 'tutorial/README.md'], text = Object.fromEntries(files.map(f => [f, read(f).replace(/^```[\s\S]*?^```$/gm, '')])), known = {};
+  for (const f of files) { const slug = slugs(); known[f] = [...text[f].matchAll(/^#{1,6} (.*)$/gm)].map(m => slug(m[1].replace(/\]\([^)]*\)/g, ']'))); }
+  const links = files.flatMap(f => [...text[f].replace(/^<!--[\s\S]*?-->/, '').matchAll(/\]\(([\w./-]*)#([^)]*)\)/g)].map(m => [f, m[1] ? new URL(m[1], `http://x/${f}`).pathname.slice(1) : f, m[2]])).filter(([, to]) => files.includes(to));
+  assert.ok(links.length > 100);
+  assert.deepEqual(links.filter(([, to, chapter]) => !known[to].includes(chapter)), []);
 });
 
 test('the contents have every heading, and every link leads somewhere', () => {

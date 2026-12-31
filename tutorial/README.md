@@ -50,10 +50,11 @@ bottom, it takes about 10 minutes. Come back to the other parts when you need th
 
 **Read the results**
 
+- [The page Home](#the-page-home)
 - [The page of a job](#the-page-of-a-job)<br>
   [The status of a job](#the-status-of-a-job)
 - [How to read a chart](#how-to-read-a-chart)<br>
-  [Common shapes and what they mean](#common-shapes-and-what-they-mean)
+  [Common shapes and what they mean](#common-shapes-and-what-they-mean) · [Change how the charts look](#change-how-the-charts-look)
 - [Compare two runs](#compare-two-runs)<br>
   [Before you believe the difference](#before-you-believe-the-difference)
 
@@ -68,7 +69,7 @@ bottom, it takes about 10 minutes. Come back to the other parts when you need th
 - [Expectations](#expectations)<br>
   [1. The shape of a chart](#1-the-shape-of-a-chart) · [When is a point out of the zone a problem?](#when-is-a-point-out-of-the-zone-a-problem) · [2. How much slower with more data](#2-how-much-slower-with-more-data) · [3. What more workers give](#3-what-more-workers-give) · [4. The worst result that is still fine](#4-the-worst-result-that-is-still-fine) · [5. What happens inside the product](#5-what-happens-inside-the-product) · [6. How much the results may jump](#6-how-much-the-results-may-jump) · [Guards: can I trust the result?](#guards-can-i-trust-the-result) · [A limit that holds the product back](#a-limit-that-holds-the-product-back) · [How to choose the numbers](#how-to-choose-the-numbers)
 - [Verdicts](#verdicts)<br>
-  [The answers](#the-answers) · [The nine checks](#the-nine-checks) · [New, typical, or unstable?](#new-typical-or-unstable) · [What to do with a problem](#what-to-do-with-a-problem)
+  [The answers](#the-answers) · [The nine checks](#the-nine-checks) · [New, typical, or unstable?](#new-typical-or-unstable) · [A run that broke](#a-run-that-broke) · [Where more workers stop to help](#where-more-workers-stop-to-help) · [What to do with a problem](#what-to-do-with-a-problem)
 - [Background load](#background-load)<br>
   [Where it comes from](#where-it-comes-from) · [What PerfTracker checks](#what-perftracker-checks)
 - [Variation](#variation)<br>
@@ -320,6 +321,19 @@ compare the two numbers. They are not equal, although nothing has changed. It is
 
 <!-- part: Read the results -->
 
+<!-- id: home -->
+## The page Home
+
+The page [Home](http://localhost:8033/0/home/) shows what needs attention:
+
+- jobs that crashed, hang or have errors,
+- regressions with tests that became worse,
+- results that wait for a [decision](#what-to-do-with-a-problem), and open bugs,
+- hosts that somebody has locked for longer than planned.
+
+It also has the jobs of the last 7 days on each host, and the latest comparisons and jobs. If the same suite ran several times with the same title and
+profile, only the last run counts. So a successful run removes the failed one from the list.
+
 <!-- id: job-page -->
 ## The page of a job
 
@@ -337,6 +351,10 @@ The top of the page describes the run and sums up the answers. The results are b
 | **Tab Test output** | The text that the suite has printed. You can read it while the job runs |
 | **Actions** | Compare with another job, export, edit, pause, stop, or delete. Open the server log, if the job has one |
 | **Actions, Job details** | A panel on the right: the data volume, the parameters, the files, the command line, the comparisons with this job, the deployment and its settings, the environment and the open problems. See [Where a job ran](#where-a-job-ran) |
+
+In the tab `Summary`, each column has a filter, for example all tests with a fail in `Volume scale`. Click a test to open it. The charts are on
+the left. All expectations are on the right: what was expected, what was measured, and the answer. The address of the page remembers the filters and the
+opened test, so you can send a link to them.
 
 <!-- id: job-status -->
 ### The status of a job
@@ -557,6 +575,18 @@ This is a big variation. You can't trust it. Make the test longer, and close oth
 </tr>
 </table>
 <!-- /charts -->
+
+<!-- id: chart-settings -->
+### Change how the charts look
+
+The tab `Charts` has a small card for each chart. You can change what you see:
+
+- **One chart:** click the icon next to `Grafana` to make it big. There you see what is expected from each line, and you can hide lines.
+- **`Lines` above the charts** hides a number of workers in all charts.
+- **The gear** has the settings: the lines, the colors under them, how many charts are in a row, and what is on a card. `Show expected range` shows the
+  green zones. `Group by workers` puts the charts for 1, 8 and 64 workers on one card.
+
+After a change of the settings, PerfTracker asks where to keep it: for you, for this job, or for everyone.
 
 <!-- id: compare -->
 ## Compare two runs
@@ -881,7 +911,8 @@ profile.
 
 The page [Suites](http://localhost:8033/0/suite/) has one row for each suite: its infra profiles, deployments, verdicts, the main problem and the
 last job. Click a suite. At the top are its description, version, source code and last jobs, then all its infra profiles and deployments next to each
-other, and the options of its command line. Below are the tabs `Tests`, `Problems`, `Charts`, `Coverage` and
+other, and the options of its command line. The panel `Verdict trends` shows how many tests fail,
+are unsure or have no answer in each of the last jobs. Below are the tabs `Tests`, `Problems`, `Charts`, `Coverage` and
 `Runs`. In `Tests`, click a test to see its command line, everything that is expected from it, and its last jobs. An expectation is
 `Own` if the author of the suite has written it, and `Standard` if it is a rule of PerfTracker.
 
@@ -1258,6 +1289,18 @@ On the page of a suite, the tab `Problems` looks at its last big runs together. 
 | <span class="v n">Unstable</span> | It comes and goes, it is smaller than the usual [difference between runs](#difference-between-runs), or the last run is unsure about it |
 | <span class="v g">Fixed</span> | It is fine in the last two runs |
 
+<!-- id: broken-run -->
+### A run that broke
+
+Sometimes the server dies in the middle of a run. Then all tests after that have errors. This is one problem, and not a hundred. The page of the job tells
+where it began, and does not compare these results with what is expected.
+
+<!-- id: enough-workers -->
+### Where more workers stop to help
+
+More workers help only until the product is [saturated](#workers-and-the-limit-of-a-product). The page of a job tells this number of workers next to the
+verdicts, also if the suite expects nothing. It is not a problem by itself, so nobody has to decide about it.
+
 <!-- id: decide -->
 ### What to do with a problem
 
@@ -1271,6 +1314,8 @@ PerfTracker finds problems, but a person decides. There are three buttons:
 
 Your decision gets a number and is saved on the page [Problems](http://localhost:8033/0/problem/). While the problem is open, later runs show your decision, so nobody has to decide
 it again. `Rerun` does not start the test: run the suite yourself.
+
+If many charts are over the same limit of the load, for example the CPU of the client, it is one problem, and one decision covers all of them.
 
 <!-- id: background-load -->
 ## Background load
@@ -1658,6 +1703,13 @@ The library has a full example with the script `get.js`: `examples/pt_suite_exam
 PerfTracker can also show what happened inside of the test environment during a test: CPU, memory, disk, and network. The suite sends these **metrics** if you
 give it the option `--metrics-url`. Then each chart has a link to [Grafana](http://localhost:8033/grafana/), a tool that shows them over time. If a test is slow, look
 there for a resource that is full.
+
+A suite can also bring its own dashboard of Grafana, with the numbers that are important for your product. The page of the job has a link to it in
+`Actions`:
+
+```python
+suite.addDashboard("grafana/my-product.json")
+```
 
 <!-- id: checklist -->
 ## Checklist

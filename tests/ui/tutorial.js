@@ -13,7 +13,7 @@ const FONT = 'system-ui, -apple-system, &quot;Segoe UI&quot;, sans-serif';
 const ID = /^<!-- id: ([\w-]+) -->$/, HEADING = /^(#{1,3}) (.*)$/;
 const plain = md => md.replace(/[*`]/g, '');
 /** The address of a heading on GitHub, it is made from its title. guide.rs has the same */
-function slugs() {
+export function slugs() {
   const seen = {};
   return title => {
     const slug = title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replace(/ /g, '-'), n = seen[slug] = (seen[slug] ?? -1) + 1;
