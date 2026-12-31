@@ -167,7 +167,7 @@ words! {
     // From the worst one. A group of tests has the worst verdict of its tests
     Verdict {
         Disproved "disproved" "Fail" "The run is valid, and it does not agree with the expectation",
-        NotValid "not_valid" "Warning" "A check of the test itself has failed, for example the load client was at its limit. The result says nothing about the product",
+        NotValid "not_valid" "Warning" "A check of the test itself has failed, for example the load client was at its limit, or the results jump too much. The result says nothing about the product",
         Unsure "unsure" "Unsure" "The suite does not say what is fine here, or the result is too close to the bound",
         Proved "proved" "OK" "The run agrees with the expectation",
         NotMeasured "not_measured" "Not measured" "The run has no data for it",
@@ -186,6 +186,7 @@ words! {
         Connections "connections" "Connections" "It holds the open connections without a failed one",
         BackgroundLoad "background_load" "Background load" "No leftover or background work was running before each test",
         Own "own" "Own checks" "The load of the product, for example its disk, is as the suite expects",
+        Variation "variation" "Variation" "The results follow a smooth trend and do not jump up and down. Growth is not variation",
     }
 }
 
@@ -804,6 +805,9 @@ pub struct Reasons {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[schemars(length(max = 500))]
     pub errors_allowed: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 500))]
+    pub variation: String,
 }
 
 /// What the suite expects in numbers that do not depend on the points of the chart
@@ -828,6 +832,10 @@ pub struct TestRules {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 0, max = 100))]
     pub errors_allowed: Option<f64>,
+    /// By how many % a typical result may be away from the trend of its line
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(max = 1000), extend("exclusiveMinimum" = 0))]
+    pub variation: Option<f64>,
     /// What the X axis is about, if its unit does not tell it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dimension: Option<Dimension>,
@@ -839,7 +847,7 @@ upload!(
     "gts.pt.perftracker.core.expectation.v0~pt.perftracker.expectation.rules.v0~",
     EXPECTATION,
     "{'slower': {'500000': 60, '1000000': 130}, 'scaling': {'until': 8, 'efficiency': 0.5}, 'connections': {'hold': 50000}, \
-     'errors_allowed': 0.01, 'dimension': 'workers', 'because': {'slower': 'the index gets deeper'}}, all of them are optional"
+     'errors_allowed': 0.01, 'variation': 15, 'dimension': 'workers', 'because': {'slower': 'the index gets deeper'}}, all of them are optional"
 );
 
 /// How many times better than one worker so many of them must be: {"8": 4}
@@ -1171,7 +1179,10 @@ mod tests {
     fn published_words() {
         let codes = |list: &[Word]| list.iter().map(|w| w.code).collect::<Vec<_>>().join(" ");
         assert_eq!(codes(&Verdict::ALL.map(Verdict::word)), "disproved not_valid unsure proved not_measured no_answer");
-        assert_eq!(codes(&Check::ALL.map(Check::word)), "client environment errors volume workers connections background_load own");
+        assert_eq!(
+            codes(&Check::ALL.map(Check::word)),
+            "client environment errors volume workers connections background_load own variation"
+        );
         assert_eq!(codes(&Measure::ALL.map(Measure::word)), "rate latency errors open_connections failed_connections");
         assert_eq!(codes(&Decision::ALL.map(Decision::word)), "bug expected rerun");
         for v in Verdict::ALL {

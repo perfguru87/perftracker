@@ -28,7 +28,7 @@ const FACTS = [fact(), fact({check: 2, what: 'Almost no request fails', own: fal
 async function open(t, {code = CODE, hash = '', cmdline = "docker exec -e A=1 perf_client k6 run -e URL=http://x/a.js /scripts/create.js", ...more} = {}) {
   const job = makeJob({change: {4: {binary: '', cmdline}}});
   if (code) { job.meta.artifacts = [{uuid: 'src', filename: 'code.json', kind: 'source', mime: 'application/json', size: 9, description: '', uploaded_dt: 'a'}]; job.files.src = JSON.stringify(code); }
-  const p = await openJob(t, job, {hash, summary: {rows: [{group: 'Write group', title: 'Write', answers: 'peepdeee', charts: [['Write group', 'Write', 'events/sec']], problems: [], facts: FACTS}], broken: null, to_decide: 0, moments: [], runs: []}, ...more});
+  const p = await openJob(t, job, {hash, summary: {rows: [{group: 'Write group', title: 'Write', answers: 'peepdeeee', charts: [['Write group', 'Write', 'events/sec']], problems: [], facts: FACTS}], broken: null, to_decide: 0, moments: [], runs: []}, ...more});
   return p;
 }
 const rule = async (p, n) => { await p.click('[data-a=srow]'); await p.click(`[data-a=rcode][data-x="${n}"]`); };

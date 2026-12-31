@@ -11,7 +11,7 @@
     "id": "gts.pt.perftracker.core.verdict.v0~pt.perftracker.verdict.not_valid.v0",
     "code": "not_valid",
     "title": "Warning",
-    "description": "A check of the test itself has failed, for example the load client was at its limit. The result says nothing about the product",
+    "description": "A check of the test itself has failed, for example the load client was at its limit, or the results jump too much. The result says nothing about the product",
     "letter": "n",
     "rank": 1
   },
@@ -102,6 +102,13 @@
     "title": "Own checks",
     "description": "The load of the product, for example its disk, is as the suite expects",
     "number": 7
+  },
+  {
+    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.variation.v0",
+    "code": "variation",
+    "title": "Variation",
+    "description": "The results follow a smooth trend and do not jump up and down. Growth is not variation",
+    "number": 8
   },
   {
     "id": "gts.pt.perftracker.core.measure.v0~pt.perftracker.measure.rate.v0",

@@ -1125,7 +1125,7 @@
   "test: \"rules\": {}": {},
   "test: \"rules\": \"None\"": {
     "status": 400,
-    "error": "read: 'rules': \"None\" is not of type \"object\". It must be like {'slower': {'500000': 60, '1000000': 130}, 'scaling': {'until': 8, 'efficiency': 0.5}, 'connections': {'hold': 50000}, 'errors_allowed': 0.01, 'dimension': 'workers', 'because': {'slower': 'the index gets deeper'}}, all of them are optional"
+    "error": "read: 'rules': \"None\" is not of type \"object\". It must be like {'slower': {'500000': 60, '1000000': 130}, 'scaling': {'until': 8, 'efficiency': 0.5}, 'connections': {'hold': 50000}, 'errors_allowed': 0.01, 'variation': 15, 'dimension': 'workers', 'because': {'slower': 'the index gets deeper'}}, all of them are optional"
   },
   "test: \"speedup\": {}": {},
   "test: \"speedup\": null": {},
