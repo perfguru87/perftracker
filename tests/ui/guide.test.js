@@ -37,14 +37,17 @@ test('README.md, docs/ and the guide link to chapters that exist', () => {
   assert.deepEqual(links.filter(([, to, chapter]) => !known[to].includes(chapter)), []);
 });
 
-test('the contents have every heading, and every link leads somewhere', () => {
+test('the contents have the headings, and every link leads somewhere', () => {
   const p = open(), heads = p.all('#text h2, #text h3'), ids = p.all('[id]').map(e => e.id);
   assert.deepEqual(p.errors, []);
   assert.ok(heads.length > 30);
-  assert.deepEqual(p.all('#toc a').map(a => a.getAttribute('href')), heads.map(h => `#${h.id}`));
+  // The menu has all of them, but not the only section of a chapter
+  const alone = heads.filter((h, i) => h.tagName === 'H3' && heads[i - 1].tagName === 'H2' && (heads[i + 1] || {}).tagName !== 'H3');
+  assert.ok(alone.length); assert.ok(p.all('#toc .gd-sub').every(d => d.children.length !== 1));
+  assert.deepEqual(p.all('#toc a').map(a => a.getAttribute('href')), heads.filter(h => !alone.includes(h)).map(h => `#${h.id}`));
   assert.equal(new Set(ids).size, ids.length);
   for (const a of p.all('a[href^="#"]')) assert.ok(ids.includes(a.getAttribute('href').slice(1)), a.outerHTML);
-  for (const word of ['Fillers and probes', 'Profiles', 'Expectations', 'Verdicts', 'REST API', 'MCP, for AI assistants']) assert.ok(p.all('#toc > a').some(a => a.textContent === word), word);
+  for (const word of ['Fillers and probes', 'Profiles', 'Expectations', 'Verdicts', 'REST API', 'MCP, for AI assistants']) assert.ok(p.all('#toc .gd-part > a').some(a => a.textContent === word), word);
 });
 
 test('every chart is drawn, says that it is an example, and has its numbers in a table', () => {
