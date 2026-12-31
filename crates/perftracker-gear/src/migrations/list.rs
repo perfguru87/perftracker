@@ -109,4 +109,5 @@
     migration!("perftracker_rust/0016_job_profiles"),
     migration!("perftracker_rust/0017_job_suite_info"),
     migration!("perftracker_rust/0018_test_background_load"),
+    migration!("perftracker_rust/0019_env_node_disk_reads_and_writes"),
 ]

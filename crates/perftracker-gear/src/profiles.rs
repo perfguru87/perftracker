@@ -289,7 +289,13 @@ impl Tree<'_> {
                 node.ram_mb.filter(|r| *r > 0).map(|r| format!("{} GB", amount(f64::from(r) / 1024.0))).unwrap_or_default(),
             );
             facts.add(what, "Disk", node.disk_gb.filter(|d| *d > 0).map(|d| format!("{d} GB")).unwrap_or_default());
-            facts.add(what, "Disk limit, iops", node.disk_iops.map(|l| l.to_string()).unwrap_or_default());
+            let iops = |l: Option<i32>| l.map(|l| l.to_string()).unwrap_or_default();
+            if node.disk_read_iops == node.disk_write_iops {
+                facts.add(what, "Disk limit, iops", iops(node.disk_read_iops));
+            } else {
+                facts.add(what, "Disk limit, read iops", iops(node.disk_read_iops));
+                facts.add(what, "Disk limit, write iops", iops(node.disk_write_iops));
+            }
             facts.add(what, "Disk limit, MB/sec", node.disk_mbps.map(|l| l.to_string()).unwrap_or_default());
             if let Some(software) = node.software.as_object() {
                 for (name, version) in software {

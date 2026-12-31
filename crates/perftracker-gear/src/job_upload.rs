@@ -282,6 +282,11 @@ fn number(v: Node, key: &str) -> Res<Option<i32>> {
     Ok(v.int(key))
 }
 
+/// The suites that do not tell the reads from the writes send one limit for both
+fn one_of_iops(v: Node, key: &str) -> Res<Option<i32>> {
+    number(v, if v.data.has(key) { key } else { "disk_iops" })
+}
+
 /// The names of the installed software
 fn software(v: Node, key: &str) -> Res<J> {
     let given = match v.data.get(key) {
@@ -344,7 +349,12 @@ fields! {
         cpus_topology: Option<String> = |v: Node, key: &str| Ok::<_, Error>(v.nullable(key, 128)),
         ram_mb: Option<i32> = number,
         disk_gb: Option<i32> = number,
+        /// The limit of the reads and of the writes each, in operations per second
         disk_iops: Option<i32> = number,
+        /// The limit of the reads, `disk_iops` if it is not there. Of a host it is what its disk can do
+        disk_read_iops: Option<i32> = |v: Node, key: &str| one_of_iops(v, key),
+        /// The limit of the writes, `disk_iops` if it is not there. Of a host it is what its disk can do
+        disk_write_iops: Option<i32> = |v: Node, key: &str| one_of_iops(v, key),
         disk_mbps: Option<i32> = number,
         #[schemars(with = "Option<String>", length(max = 512), extend("type" = "string"))]
         links: String = |v: Node, key: &str| Ok::<_, Error>(v.optional(key, 512).unwrap_or_default()),
@@ -380,6 +390,8 @@ impl NodeUpload {
         if let Err(e) = v.finish() {
             return suspicious(format!("{e}, original json: {}", own()));
         }
+        // One number for both only if it is true for both
+        ret.disk_iops = ret.disk_read_iops.filter(|_| ret.disk_read_iops == ret.disk_write_iops);
         for child in children {
             let J::Dict(child) = child else { return Err(Error::Value("a child of a node must be an object".into())) };
             ret.children.push(Self::of(child, depth + 1)?);

@@ -159,9 +159,26 @@ fn limits_and_software_of_the_nodes() {
         pick(only(&children[0]["files"]), "uuid filename description"),
         [t.uuid_of("artifactmetamodel", config), "postgresql.conf", "Settings"]
     );
+    // One number is for the reads and for the writes. It is not shown if it is not true for both
+    let names = "disk_iops disk_read_iops disk_write_iops";
+    for (sent, shown) in [
+        (json!({"disk_iops": 6000}), json!([6000, 6000, 6000])),
+        (json!({"disk_read_iops": 500, "disk_write_iops": 200}), json!([null, 500, 200])),
+        (json!({"disk_read_iops": 300, "disk_write_iops": 300}), json!([300, 300, 300])),
+        (json!({"disk_iops": 100, "disk_write_iops": null}), json!([null, 100, null])),
+        (json!({"disk_write_iops": 200}), json!([null, null, 200])),
+    ] {
+        let job = t.job(json!({"env_nodes": [docker("db", sent)]}));
+        eq!(pick(&env_node(&t, job), names), shown);
+        let saved = t.json(&format!("~/job/{job}?as_json=1"));
+        let copy =
+            t.job(json!({"env_nodes": [merge(saved["env_nodes"][0].clone(), json!({"uuid": uuid(), "node_type": "Docker container"}))]}));
+        eq!(pick(&env_node(&t, copy), names), shown);
+    }
     let long = "x".repeat(129);
     for wrong in [
         json!({"disk_iops": "fast"}),
+        json!({"disk_read_iops": "fast"}),
         json!({"software": "PostgreSQL 18"}),
         json!({"software": {"PostgreSQL": {"major": 18}}}),
         json!({"software": {long: "1"}}),
