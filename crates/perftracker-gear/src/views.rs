@@ -7,7 +7,7 @@ use sea_orm::sea_query::{CaseStatement, Expr, ExprTrait, SimpleExpr};
 use sea_orm::{ColumnTrait, Condition, Order, QuerySelect};
 use toolkit_db::secure::{AccessScope, DBRunner};
 
-use crate::db::{Q, Set, all_of, contains, in_select, int4};
+use crate::db::{Q, Set, all_of, contains, in_select, int4, is_any};
 use crate::entity::{
     comparison as cmp_entity, env_node, host, job as job_entity, lock as lock_entity, regression as regr_entity, test, test_group,
 };
@@ -930,7 +930,7 @@ pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
     let running = q.count::<job_entity::Entity>(cond.clone().add(C::Status.is_in(jobs_db::BEGUN)).add(C::Heartbeat.gt(alive))).await?;
     let waiting = q.count::<job_entity::Entity>(cond.add(C::Status.eq(jobs_db::WAITING)).add(C::Heartbeat.gt(alive))).await?;
     // A comparison can have jobs of several projects
-    let cond = all_of().add(C::Deleted.eq(false)).add(C::Id.is_in(ids.into_iter().map(int4)));
+    let cond = all_of().add(C::Deleted.eq(false)).add(is_any(C::Id, ids.into_iter().map(int4)));
     let list = q.all::<job_entity::Entity>(cond, &[(C::Id, Order::Asc)]).await?;
     let rows = list.iter().map(jobs_db::changes_json).collect();
     let rows = server_log::add_log_errors(&cx.app, q, &list, rows).await?;

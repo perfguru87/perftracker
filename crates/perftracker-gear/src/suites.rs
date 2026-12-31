@@ -21,7 +21,7 @@ use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
 use crate::contract::{self, Check, Dimension, LoadExpectation, Measure, Op, SuiteInfo, Verdict};
-use crate::db::{Q, all_of, in_select, int4};
+use crate::db::{Q, all_of, in_select, int4, is_any};
 use crate::entity::{artifact, job, test};
 use crate::error::{Error, Res};
 use crate::growth;
@@ -1298,7 +1298,7 @@ fn of_names(names: &BTreeSet<Name>) -> Condition {
 async fn of_jobs<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, ids: impl IntoIterator<Item = i32>) -> Res<Vec<Suite>> {
     use job::Column as C;
     let found: Vec<(i32, String, String)> =
-        q.columns::<job::Entity, _>(all_of().add(C::Id.is_in(ids)), |s| s.columns([C::ProjectId, C::SuiteName, C::Title])).await?;
+        q.columns::<job::Entity, _>(all_of().add(is_any(C::Id, ids)), |s| s.columns([C::ProjectId, C::SuiteName, C::Title])).await?;
     let names = found.into_iter().map(|(project, suite, title)| (project, if suite.is_empty() { title } else { suite })).collect();
     all(app, q, project, Some(&names)).await
 }
@@ -2090,7 +2090,7 @@ pub async fn list_json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, page: 
 
 /// The newest job that says what its suite is. The jobs of a library before 0.28.0 do not
 async fn info_of<R: DBRunner>(q: Q<'_, R>, ids: Vec<i32>) -> Res<Option<job::Model>> {
-    let cond = all_of().add(job::Column::Id.is_in(ids)).add(job::Column::SuiteInfo.is_not_null());
+    let cond = all_of().add(is_any(job::Column::Id, ids)).add(job::Column::SuiteInfo.is_not_null());
     q.first::<job::Entity>(cond, job::Column::Id, Order::Desc).await
 }
 

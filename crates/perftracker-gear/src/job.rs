@@ -8,7 +8,7 @@ use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
 use crate::contract::{Profile, Upload, column};
-use crate::db::{NotSet, Q, Set, all_of, int4};
+use crate::db::{NotSet, Q, Set, all_of, int4, is_any};
 use crate::dbtypes::Uuid;
 use crate::entity::job::{ActiveModel, Column, Entity, Model};
 use crate::entity::{env_node, project, regression, test as test_entity};
@@ -129,7 +129,7 @@ async fn id_by_uuid<R: DBRunner>(q: Q<'_, R>, uuid: Uuid) -> Res<Option<i32>> {
 
 /// The jobs in the order of the ids. Unknown ids are skipped
 pub async fn by_ids<R: DBRunner>(q: Q<'_, R>, project: i64, ids: &[i64]) -> Res<Vec<Model>> {
-    let mut cond = all_of().add(Column::Id.is_in(ids.iter().map(|id| int4(*id))));
+    let mut cond = all_of().add(is_any(Column::Id, ids.iter().map(|id| int4(*id))));
     if project != 0 {
         cond = cond.add(Column::ProjectId.eq(int4(project)));
     }

@@ -7,7 +7,7 @@ use toolkit_db::secure::DBRunner;
 use uuid::Uuid;
 
 use crate::app::App;
-use crate::db::{NotSet, Q, Set, all_of, contains, in_select, int4};
+use crate::db::{NotSet, Q, Set, all_of, contains, in_select, int4, is_any};
 use crate::entity::comparison::{Column, Entity, Model};
 use crate::entity::{comparison_job as link, env_node, job, project, test};
 use crate::error::{Error, Res, suspicious};
@@ -294,7 +294,7 @@ pub async fn table<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, req: &Req)
     for part in all.chunks(1000) {
         use job::Column as C;
         let rows: Vec<Brief> = q
-            .models::<job::Entity, _>(all_of().add(C::Id.is_in(part.iter().copied())), |s| {
+            .models::<job::Entity, _>(all_of().add(is_any(C::Id, part.iter().copied())), |s| {
                 s.columns([C::Id, C::SuiteName, C::SuiteVer, C::TestsTotal, C::TestsErrors, C::TestcasesTotal, C::TestcasesErrors])
                     .into_model()
             })

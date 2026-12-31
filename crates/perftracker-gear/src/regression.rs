@@ -5,7 +5,7 @@ use sea_orm::{ColumnTrait, FromQueryResult, Order, QueryOrder, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
-use crate::db::{Q, Set, all_of};
+use crate::db::{Q, Set, all_of, is_any};
 use crate::entity::regression::{ActiveModel, Column, Entity, Model};
 use crate::entity::{job, project, test};
 use crate::error::Res;
@@ -103,7 +103,7 @@ pub async fn simple_json<R: DBRunner>(app: &App, q: Q<'_, R>, list: &[Model]) ->
     let ids: Vec<i32> = list.iter().flat_map(|r| [r.first_job_id, r.last_job_id]).flatten().collect();
     let mut found: HashMap<i32, job::Model> = HashMap::new();
     for part in ids.chunks(1000) {
-        let cond = all_of().add(job::Column::Id.is_in(part.iter().copied()));
+        let cond = all_of().add(is_any(job::Column::Id, part.iter().copied()));
         found.extend(q.all::<job::Entity>(cond, &[]).await?.into_iter().map(|j| (j.id, j)));
     }
     let related = jobs::Related::load(q, found.values()).await?;
