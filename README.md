@@ -33,7 +33,7 @@ Version 1.0.0-alpha.24 (current):
 - download of jobs, comparisons and regressions as Excel files
 - REST API to read the results and to edit, delete and restore jobs and comparisons
 - MCP server for AI assistants, with all of the REST API
-- a guide for newcomers, with examples of code and charts: the button `?` in the right top corner of each page
+- a [guide for newcomers](tutorial/README.md), with examples of code and charts. It is also on the site: the button `?` in the right top corner of each page
 - admin panel, and optional users with a login, also via Active Directory
 - links to Grafana, with the dashboards that the test suites upload
 - ...
@@ -661,7 +661,7 @@ find jobs, compare results, read the verdicts and the output of a job, and pause
 claude mcp add --transport http perftracker http://localhost:8033/mcp
 ```
 
-The guide of the site (the button `?`) has the settings for other assistants, and the list of the tools. This repository has
+The [guide](tutorial/README.md#mcp-for-ai-assistants) (on the site: the button `?`) has the settings for other assistants, and the list of the tools. This repository has
 `.mcp.json`, `.cursor/mcp.json` and `.codex/config.toml` for the server on `localhost:8033`: an assistant that starts here finds
 it, and asks you before the first use.
 
@@ -930,6 +930,13 @@ docker exec -it perftracker-demo sh compose/demo/run.sh changepassword admin
 | `make test` | All tests in docker, with PostgreSQL, SQLite, OpenLDAP and Node.js |
 | `cargo test` | The tests of the server on this computer, with SQLite. `TEST_POSTGRES=postgres://user:password@host:port` adds PostgreSQL (its user must be able to create databases), `TEST_LDAP` the login via a directory, see `docker-compose.test.yml`. One of them needs Node.js 24 and `npm ci` in `tests/ui` |
 | `cd tests/ui && npm ci && npm test` | The tests of the pages on this computer, with Node.js 24 |
+
+### The guide
+
+The text of the guide is [tutorial/README.md](tutorial/README.md). GitHub shows it, and the server makes the page of the button `?` from
+it. The comment at the top of the file explains its marks. The data of the charts is `tutorial/charts.json`. `make tutorial` makes the
+pictures, the contents and the numbers next to the charts, and
+`UPDATE_TUTORIAL=1 cargo test -p perftracker-gear --lib guide` the list of the tools of MCP. The tests fail if something of it is old.
 
 `crates/perftracker-server/tests/e2e` starts the server for every test, with a database of its own, and sends requests to it. There is a
 file for each category: jobs, comparisons, hosts, the runner and so on.

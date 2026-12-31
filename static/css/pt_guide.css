@@ -57,6 +57,7 @@ html:has(.gd) {height: auto; scroll-padding-top: 16px}
 .flow li {position: relative; background: var(--pn); border: 1px solid var(--lk); border-radius: var(--cr); padding: 12px 14px; font-size: 14px; line-height: 1.4; margin: 0}
 .flow li:not(:last-child)::after {content: "→"; position: absolute; right: -21px; top: 50%; translate: 0 -50%; color: var(--mu); font-size: 16px}
 .flow b, .flow span {display: block}
+.flow br {display: none}      /* it is for GitHub */
 .flow span {color: var(--mu); margin-top: 3px}
 
 .rounds {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; font-size: 13.5px; line-height: 1.4}

@@ -119,7 +119,7 @@ pub async fn suites(cx: Arc<Cx>, args: Args) -> Answer {
     page(&cx, args.project, "suites", SUITES, None).await
 }
 
-/// The guide for newcomers: its text is in the template, its charts are drawn by `static/js/pt_guide.js`
+/// The guide for newcomers: its text is `tutorial/README.md`, its charts are drawn by `static/js/pt_guide.js`
 pub async fn guide(cx: Arc<Cx>, args: Args) -> Answer {
     let conn = cx.conn()?;
     let q = cx.q(&conn);

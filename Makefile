@@ -6,7 +6,7 @@ TEST_COMPOSE  = $(COMPOSE) -f docker-compose.test.yml
 port = $$($(COMPOSE) port $(1) $(2) | head -n 1 | sed 's/.*://')
 
 .DEFAULT_GOAL := help
-.PHONY: help build run stop status logs urls test test-server test-ui
+.PHONY: help build run stop status logs urls test test-server test-ui tutorial
 
 help: ## Show this help
 	@echo "Usage: make <target>"
@@ -47,6 +47,10 @@ test-server: ## Run the tests of the server and the REST API, on PostgreSQL and 
 test-ui: ## Run the tests of the pages of the UI
 	$(DOCKER) build -f tests/ui/Dockerfile -t perftracker-test-ui .
 	$(DOCKER) run --rm --network none perftracker-test-ui
+
+tutorial: ## Update the pictures, contents and numbers of tutorial/README.md
+	$(DOCKER) build -f tests/ui/Dockerfile -t perftracker-test-ui .
+	$(DOCKER) run --rm --network none --user $$(id -u):$$(id -g) -v "$(CURDIR)/tutorial:/app/tutorial" perftracker-test-ui node tutorial.js
 
 # Settings and random passwords, created once
 .env:

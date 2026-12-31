@@ -60,6 +60,7 @@ mimalloc = "0.1"
 mime_guess = "2"
 minijinja = { version = "2", features = ["builtins"] }
 multer = "3.1"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 rand = "0.9"
 regex = "1"
 # The same one as the gears have, so it adds nothing to the build
