@@ -97,10 +97,10 @@
     "number": 6
   },
   {
-    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.variation.v0",
-    "code": "variation",
-    "title": "Variations",
-    "description": "The results follow a smooth trend and do not jump up and down. Growth is not variation",
+    "id": "gts.pt.perftracker.core.check.v0~pt.perftracker.check.noise.v0",
+    "code": "noise",
+    "title": "Noise",
+    "description": "The results follow a smooth trend and do not jump up and down. Growth is not noise",
     "number": 7
   },
   {

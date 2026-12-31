@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="192" viewBox="0 0 300 192" role="img" aria-label="Jumps up and down. This is a big variation. You can't trust it. Make the test longer, and close other programs.">
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="192" viewBox="0 0 300 192" role="img" aria-label="Jumps up and down. This is a lot of noise. You can't trust it. Make the test longer, and close other programs.">
 <style>text {font: 12px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #59656e} .say {fill: #1d252b; font-weight: 600} .t {font-size: 14px; font-weight: 700; fill: #1d252b}</style>
 <rect x=".5" y=".5" width="299" height="191" rx="8" fill="#fff" stroke="#dfe4e8"/>
 <text class="t" x="14" y="24">Jumps up and down</text><text x="286" y="24" text-anchor="end" style="font-size:14px;font-weight:700;fill:#7a2fa0">↓</text><text x="268" y="24" text-anchor="end">Example</text><text x="14" y="42" style="font-size:12.5px">ms</text>

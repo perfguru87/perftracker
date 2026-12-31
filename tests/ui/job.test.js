@@ -275,7 +275,7 @@ check('the title and the status are on one line, the cards are below, and all ac
   const ended = new Date(job.meta.end).toLocaleString('sv-SE').slice(0, 16);   // in the time zone of this computer
   assert.deepEqual(p.texts('.jtops h2'), ['Configuration', 'Environment', 'Tests metrics', 'Execution']);
   assert.deepEqual(cardOf(p, 'Configuration'), ['Target: product 2', 'Suite: suite, v1', 'perftracker-lib: not known']);
-  assert.deepEqual(cardOf(p, 'Tests metrics'), ['8 tests, 2 errors', '– 5xx API errors', '5 Server log errors', '– variation']);
+  assert.deepEqual(cardOf(p, 'Tests metrics'), ['8 tests, 2 errors', '– 5xx API errors', '5 Server log errors', '– noise']);
   assert.deepEqual(cardOf(p, 'Execution'), [`${p.text(p.d.querySelector('[data-live="7.duration"]'))}, last results at ${ended}`, '– DB volume', '– API requests total']);
   assert.deepEqual(p.texts('.jtops .jbad'), ['2 errors', '5 Server log errors']);                // only errors have a red badge
   assert.equal(p.d.querySelector('.jtops [data-a=log]').dataset.x, 'a1');                       // the server errors open the server log
@@ -1061,7 +1061,7 @@ check('the cards tell all that the suite can run with, the errors of the API and
   const p = await open(job);
   assert.equal(cardOf(p, 'Configuration')[2], 'perftracker-lib: v0.28.0');
   assert.deepEqual(cardOf(p, 'Environment'), ['lab - 8 CPU, 16 GB', 'Small infra limits - 2 CPU, 4 GB', 'Single <node> deployment - 1 docker container']);
-  assert.deepEqual(cardOf(p, 'Tests metrics').slice(1), ['2 5xx API errors', '0 Server log errors', '– variation']);
+  assert.deepEqual(cardOf(p, 'Tests metrics').slice(1), ['2 5xx API errors', '0 Server log errors', '– noise']);
   assert.deepEqual(cardOf(p, 'Execution').slice(1), ['12 GB DB volume', '6,100 API requests total']);
   assert.ok(p.texts('.jtops .jbad').includes('2 5xx API errors') && !p.texts('.jtops .jbad').includes('0 Server log errors'));
   const bold = p.texts('.jtops b'); for (const v of ['8 tests', '0 Server log errors', '12 GB', '6,100']) assert.ok(bold.includes(v), v);

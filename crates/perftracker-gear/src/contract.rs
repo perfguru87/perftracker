@@ -185,7 +185,7 @@ words! {
         Volume "volume" "Volume scale" "It is not slower than allowed with more data",
         Workers "workers" "Concurrency" "More workers give the gain that they should",
         Connections "connections" "Connections" "It holds the open connections without a failed one",
-        Variation "variation" "Variations" "The results follow a smooth trend and do not jump up and down. Growth is not variation",
+        Noise "noise" "Noise" "The results follow a smooth trend and do not jump up and down. Growth is not noise",
         Custom "custom" "Custom check" "The load of the product, for example its disk, is as the suite expects",
     }
 }
@@ -1189,7 +1189,7 @@ mod tests {
         assert_eq!(codes(&Verdict::ALL.map(Verdict::word)), "disproved not_valid unsure proved not_measured no_answer");
         assert_eq!(
             codes(&Check::ALL.map(Check::word)),
-            "environment background_load client errors volume workers connections variation custom"
+            "environment background_load client errors volume workers connections noise custom"
         );
         assert_eq!(codes(&Measure::ALL.map(Measure::word)), "rate latency errors open_connections failed_connections");
         assert_eq!(codes(&Decision::ALL.map(Decision::word)), "bug expected rerun");

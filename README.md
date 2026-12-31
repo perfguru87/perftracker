@@ -29,7 +29,7 @@ Version 1.0.0-alpha.24 (current):
 - hardware locking
 - home page with what needs attention, and the jobs of the last days on each host
 - verdicts of jobs, comparisons and suites: what is a problem, is it new or typical, and is it more than the usual difference between runs
-- a summary of a job: a row for each test, with its answers about the test environment, background load, the load client, errors, more data, more workers, connections and variations, and all its expectations next to the real data
+- a summary of a job: a row for each test, with its answers about the test environment, background load, the load client, errors, more data, more workers, connections and noise, and all its expectations next to the real data
 - a warning if a limit holds the product back: a container is at its CPU, memory or disk limit while the computer around it has much left
 - problems: what people decided about the results of tests
 - notes about a suite, a job or a test, from people, AI models and the suites themselves

@@ -40,7 +40,7 @@ const ERRORS: usize = Check::Errors as usize;
 const VOLUME: usize = Check::Volume as usize;
 const WORKERS: usize = Check::Workers as usize;
 const CONNECTIONS: usize = Check::Connections as usize;
-const VARIATION: usize = Check::Variation as usize;
+const NOISE: usize = Check::Noise as usize;
 const CUSTOM: usize = Check::Custom as usize;
 const CHECKS: usize = Check::ALL.len();
 
@@ -636,7 +636,7 @@ impl<'a> Facts<'a> {
         let few = if answer == UNSURE && count < SURE { format!(". It needs {SURE} results to be sure") } else { String::new() };
         let real = format!("{}% from the trend, in {}{few}", percent(value), plural(count as f64, "result"));
         let at = self.family.numbers.as_ref().and_then(|x| x.iter().position(|x| *x == found.worst)).map(|n| self.family.x[n].clone());
-        let mut fact = Fact::new(VARIATION, answer, what, real).at(&at.unwrap_or_default(), value);
+        let mut fact = Fact::new(NOISE, answer, what, real).at(&at.unwrap_or_default(), value);
         if own.is_some() {
             fact = fact.own(self.rules.because("variation"));
         }
@@ -2035,7 +2035,7 @@ impl<'a> Report<'a> {
                 // That the client was busy is said once, and not for each check that it makes not valid
                 if kind.is_empty()
                     || (kind == "unstable" && now == PROVED)
-                    || (now == NOT_VALID && ![CLIENT, ENV, BACKGROUND, VARIATION].contains(&check))
+                    || (now == NOT_VALID && ![CLIENT, ENV, BACKGROUND, NOISE].contains(&check))
                 {
                     continue;
                 }

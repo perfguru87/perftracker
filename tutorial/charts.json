@@ -71,7 +71,7 @@
     "unit": "ms", "less": true, "xname": "orders in the database", "h": 130, "top": 60,
     "x": [50000, 100000, 150000, 200000, 250000, 300000, 350000, 400000, 450000, 500000, 550000, 600000],
     "series": [{"name": "Latency", "data": [32.2, 17.5, 40.6, 25.9, 13.3, 36.4, 30.1, 21.7, 42.7, 15.4, 34.3, 28], "color": "blue"}],
-    "say": "This is a big variation. You can't trust it. Make the test longer, and close other programs."
+    "say": "This is a lot of noise. You can't trust it. Make the test longer, and close other programs."
   },
   "compare": {
     "title": "Search orders, latency",
@@ -143,18 +143,18 @@
     "say": "The measured rate is always above the dashed line, so the check is OK."
   },
   "v-trend": {
-    "title": "Degradation without variation",
+    "title": "Degradation without noise",
     "unit": "ms", "less": true, "xname": "orders in the database", "h": 130, "top": 60,
     "x": [50000, 100000, 150000, 200000, 250000, 300000, 350000, 400000, 450000, 500000, 550000, 600000],
     "series": [{"name": "Latency", "data": [10, 13.4, 16.8, 20.2, 23.6, 27, 30.4, 33.8, 37.2, 40.6, 44, 47.4], "color": "blue"}],
     "say": "It becomes slower with more data, but each result is where you expect it. Volume scale tells it."
   },
   "v-jumps": {
-    "title": "Variation without degradation",
+    "title": "Noise without degradation",
     "unit": "ms", "less": true, "xname": "orders in the database", "h": 130, "top": 60,
     "x": [50000, 100000, 150000, 200000, 250000, 300000, 350000, 400000, 450000, 500000, 550000, 600000],
     "series": [{"name": "Latency", "data": [32.2, 17.5, 40.6, 25.9, 13.3, 36.4, 30.1, 21.7, 42.7, 15.4, 34.3, 28], "color": "blue"}],
-    "say": "It does not become slower, but you do not know the next result. Variation tells it."
+    "say": "It does not become slower, but you do not know the next result. Noise tells it."
   },
   "background": {
     "title": "CPU of the database",

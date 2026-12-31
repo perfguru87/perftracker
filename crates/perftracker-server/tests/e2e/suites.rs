@@ -42,7 +42,7 @@ fn a_new_problem_of_a_job() {
     let first = s.run("1", FLAT, json!({}));
     s.run("2", FLAT, json!({}));
     let last = s.run("3", SLOW, json!({}));
-    // Test env, Background load, Load client, Errors, Volume scale, Concurrency, Connections, Variations, Custom check
+    // Test env, Background load, Load client, Errors, Volume scale, Concurrency, Connections, Noise, Custom check
     eq!(pick(&s.verdict(first), "strip problems to_decide lines expects"), ["eeeppeepe", [], 0, 1, 1]);
     let v = s.verdict(last);
     eq!(pick(&v, "strip to_decide suite groups"), ["eeepdeepe", 1, first, [{"group": "Orders", "strip": "eeepdeepe", "lines": 1}]]);
@@ -876,9 +876,9 @@ fn the_page_of_suites_without_a_search() {
     eq!(s.t.json("/suite/?page=1")["total"], 1);
 }
 
-/// Growth is the trend of a line, and variation is the distance of its results from this trend
+/// Growth is the trend of a line, and noise is the distance of its results from this trend
 #[test]
-fn variation_is_not_degradation() {
+fn noise_is_not_degradation() {
     let s = S::new();
     let of = |values: &[f64], rules: Value| {
         let table = s.table(growing("Read, latency", "ms", values, rules));
@@ -942,9 +942,9 @@ fn a_small_change_of_a_line_that_jumps() {
     eq!(volume(&jumps.map(|v| if v > 14.0 || v == 12.0 { v * 5.0 } else { v }), 20)[0], "d");
 }
 
-/// The variation is known as soon as a line has three results, the job does not need to end
+/// The noise is known as soon as a line has three results, the job does not need to end
 #[test]
-fn the_variation_of_a_running_job() {
+fn the_noise_of_a_running_job() {
     let s = S::new();
     let id = uuid();
     let send = |n: usize| {

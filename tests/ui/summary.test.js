@@ -19,7 +19,7 @@ const shown = p => p.texts('.srr .nm'), row = (p, id = 'Write group|Write') => p
 
 test('the summary opens first: a row for each test, and a badge for each answer', async t => {
   const p = await open(t); assert.deepEqual(p.texts('[data-a=tab][aria-pressed=true]'), ['Summary']); assert.equal(p.hash(), '');
-  assert.deepEqual(p.texts('.srt > thead tr:first-child th'), ['Test', 'Test env', 'Background load', 'Load client', 'Errors', 'Volume scale', 'Concurrency', 'Connections', 'Variations', 'Custom check']);
+  assert.deepEqual(p.texts('.srt > thead tr:first-child th'), ['Test', 'Test env', 'Background load', 'Load client', 'Errors', 'Volume scale', 'Concurrency', 'Connections', 'Noise', 'Custom check']);
   assert.deepEqual([...p.d.querySelectorAll('.srr')].map(r => [...r.cells].slice(1).map(p.text)), [['✓', '–', '! warning', '✕ fail', '✕ fail', '✓', '–', '–', '–'], ['✓', '! warning', '✓', '✓', '✓', '–', '–', '–', '? unsure']]);
   assert.deepEqual(p.texts('[data-a=show]'), ['All tests 2', 'Failed 1', 'Failed or warning 2', 'Unsure 1']);
   assert.equal(p.d.querySelector('.vcard'), null); assert.equal(p.d.querySelector('.pc'), null); assert.deepEqual(p.errors, []);   // no cards of the verdicts
@@ -29,7 +29,7 @@ test('the verdicts by check: how many tests fail, are unsure or have no answer, 
   const p = await open(t), rows = () => [...p.d.querySelectorAll('.vsum tbody tr')].map(r => [...r.cells].map(p.text));
   assert.equal(p.text(p.d.querySelector('.vsum h3')), 'Verdicts by check 2 tests'); assert.deepEqual(p.texts('.vsum thead th'), ['#', 'Expectation', 'Fails', 'Unsure', 'No answer']);
   assert.deepEqual(rows(), [['1', 'Test env', '0', '0', '0'], ['2', 'Background load', '150%', '0', '150%'], ['3', 'Load client', '150%', '0', '0'], ['4', 'Errors', '150%', '0', '0'],
-    ['5', 'Volume scale', '150%', '0', '0'], ['6', 'Concurrency', '0', '0', '150%'], ['7', 'Connections', '0', '0', '2100%'], ['8', 'Variations', '0', '0', '2100%'], ['9', 'Custom check', '0', '150%', '150%']]);
+    ['5', 'Volume scale', '150%', '0', '0'], ['6', 'Concurrency', '0', '0', '150%'], ['7', 'Connections', '0', '0', '2100%'], ['8', 'Noise', '0', '0', '2100%'], ['9', 'Custom check', '0', '150%', '150%']]);
   for (const [k, cls] of [['w', 'a-d'], ['u', 'a-u'], ['e', 'a-e']]) { const all = [...p.d.querySelectorAll(`.vsum [data-x$=".${k}"]`)]; assert.ok(all.length && all.every(e => e.classList.contains(cls)), k); }   // the colors of the answers
   await p.click('.vsum [data-x="8.u"]'); assert.deepEqual(shown(p), ['Read']); assert.match(p.hash(), /cols=\.{8}u/);
   await p.click('.vsum [data-x="4.w"]'); assert.deepEqual(shown(p), ['Write']); assert.deepEqual(p.errors, []);   // only the last click counts
@@ -51,7 +51,7 @@ test('each column has a filter, and a link keeps it', async t => {
 test('an opened row has the worst problem, the chart and all expectations', async t => {
   const p = await open(t); await row(p); assert.match(p.hash(), /row=Write/); assert.equal(p.text(p.d.querySelector('.srh h3')), 'Write');
   assert.deepEqual(status(p).map(r => [r[0], r[1], r[4]]), [['1', 'Test env', '✓'], ['2', 'Load client', '! warning'], ['3', 'Errors', '✕ fail'], ['4', 'Volume scale', '✕ fail'], ['5', 'Concurrency', '✓']]);
-  assert.deepEqual(p.texts('.srq2 h3'), ['Expectations: 2 of 5 are OK']); assert.equal(p.text(p.d.querySelector('.srn')), 'Not checked: Background load, Connections, Variations');
+  assert.deepEqual(p.texts('.srq2 h3'), ['Expectations: 2 of 5 are OK']); assert.equal(p.text(p.d.querySelector('.srn')), 'Not checked: Background load, Connections, Noise');
   assert.deepEqual([...p.d.querySelectorAll('.srn span')].map(e => p.hint(e)), ['The suite does not say if the system was quiet before the tests', 'This test does not keep connections open', 'It needs three results of one line, at three amounts of data']);
   assert.deepEqual([p.texts('.srx tr.on .nm'), p.text(p.d.querySelector('.srx .why.open')).startsWith('PerfTracker default')], [['Errors'], true]);   // the worst one is selected
   await p.click('[data-a=fact][data-x="3"]');              // the selected expectation is on the chart, and says where it is from
@@ -88,7 +88,7 @@ test('the table of the lines: the change, the expected range and the result', as
   const zone = {growth: 'flat', threshold: 20, strict: false, low: [90, 90], high: [110, 110], out: []}, job = makeJob({id: 7, expected: {'Write, 1 worker': zone, 'Write, 8 workers': {...zone, out: [1]}}});
   job.groups[0].flavours[0].grafana = ['http://localhost/g'];
   const p = await openJob(t, job, {summary: summary()}); layout(p); await row(p);
-  assert.deepEqual(p.texts('.srl th'), ['', '', 'Line', 'First to last', 'Variation', 'Grafana', 'Show range', 'Result']);
+  assert.deepEqual(p.texts('.srl th'), ['', '', 'Line', 'First to last', 'Noise', 'Grafana', 'Show range', 'Result']);
   assert.deepEqual([...p.d.querySelectorAll('.srl tbody tr')].map(r => [p.text(r.cells[2]), p.text(r.cells[7])]), [['1 worker', 'expected'], ['8 workers', '1 out of the range'], ['64 workers', '–']]);
   assert.equal(p.d.querySelectorAll('.srl a.gfl').length, 1); assert.equal(p.d.querySelectorAll('.srl tbody [data-set=rng]').length, 2);
   await p.click('.srl [data-k=rng0]'); assert.match(p.hash(), /norange=0/); assert.equal(p.d.querySelector('.srl [data-k=rng0]').checked, false); assert.equal(p.d.querySelector('.srl [data-k=rng1]').checked, true);
@@ -208,14 +208,14 @@ test('the popup of a verdict is a part of the page and is shown at once', async 
   p.d.dispatchEvent(new p.d.defaultView.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); assert.equal(tip.hidden, true); assert.deepEqual(p.errors, []);
 });
 
-test('the variation is a check of its own, and each line and the whole job have the number', async t => {
+test('the noise is a check of its own, and each line and the whole job have the number', async t => {
   const jumps = {...WRITE, answers: 'peppupene', problems: [decision({check: 7, answer: 'n', reason: '7', kind: 'not_valid', open: false, text: '28.6% from the trend, in 8 results'})], variation: [['Write group', 'Write, 1 worker', .034], ['Write group', 'Write, 8 workers', .286]],
     facts: [fact({check: 7, what: 'A typical result is within 10% of the trend', real: '28.6% from the trend, in 8 results', answer: 'n', own: false, because: '', lines: 3, bad: 1})]};
   const p = await open(t, {summary: {rows: [jumps, READ], variation: {typical: .034, worst: .286, worst_tag: 'Write, <8> workers', lines: 2}}});
-  assert.ok(p.texts('.jtop div').includes('3.4% variation, up to 29%')); assert.match(p.hint('.jtop:nth-child(3) > div:last-child > span'), /29% in "Write, <8> workers".*does not count/);
-  assert.ok(p.texts('.page p.sm').some(x => x.includes('Variation in this run: 3.4% in a typical chart, up to 29% in "Write, <8> workers"')));
+  assert.ok(p.texts('.jtop div').includes('3.4% noise, up to 29%')); assert.match(p.hint('.jtop:nth-child(3) > div:last-child > span'), /29% in "Write, <8> workers".*does not count/);
+  assert.ok(p.texts('.page p.sm').some(x => x.includes('Noise in this run: 3.4% in a typical chart, up to 29% in "Write, <8> workers"')));
   assert.deepEqual(p.texts('[data-k=col7] option'), ['All', 'OK', 'Unsure', 'Fail or warning', '–']); await p.set('[data-k=col7]', 'w'); assert.deepEqual(shown(p), ['Write']);
-  await row(p); assert.deepEqual(status(p).map(r => [r[1], r[3], r[4]]), [['Variations', '28.6% from the trend, in 8 results', '! warning']]);
+  await row(p); assert.deepEqual(status(p).map(r => [r[1], r[3], r[4]]), [['Noise', '28.6% from the trend, in 8 results', '! warning']]);
   assert.deepEqual([...p.d.querySelectorAll('.srl tbody tr')].map(r => p.text(r.cells[4])), ['3.4%', '29%', '–']);
   assert.match(p.text(p.d.querySelector('.srx .why.open')), /PerfTracker default.*In 1 of 3 lines.*write in the suite how much is fine/); assert.equal(p.d.querySelectorAll('.srd .ch .mkc').length, 1);   // the furthest result has a mark
   assert.deepEqual(p.errors, []);
