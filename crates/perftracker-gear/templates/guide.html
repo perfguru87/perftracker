@@ -519,7 +519,7 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><td><span class="v w">Typical</span></td><td>It is in at least half of the last runs. It is not new, but it is still a problem</td></tr>
   <tr><td><span class="v w">Critical</span></td><td>From one moment to the end, almost all results have errors. The product or the test broke</td></tr>
   <tr><td><span class="v n">Not valid</span></td><td>The test had a problem, so the results can't be trusted</td></tr>
-  <tr><td><span class="v n">Noise</span></td><td>It comes and goes, or it is smaller than the usual difference between runs</td></tr>
+  <tr><td><span class="v n">Noise</span></td><td>It comes and goes, it is smaller than the usual difference between runs, or the last run is unsure about it</td></tr>
   <tr><td><span class="v g">Fixed</span></td><td>It is fine in the last two runs</td></tr>
 </table></div>
 <h3 id="decide">What to do with a problem</h3>
@@ -530,7 +530,8 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
   <tr><td><code>Accept</code></td><td>The product is right, and the expectation was wrong. Then change the expectation in the suite</td></tr>
   <tr><td><code>Rerun</code></td><td>You do not trust this result. Run the test again</td></tr>
 </table></div>
-<p>Your decision gets a number and is saved on the page <a href="/{{ project.id }}/problem/">Problems</a>. Other people see it and do not do the same work again.</p>
+<p>Your decision gets a number and is saved on the page <a href="/{{ project.id }}/problem/">Problems</a>. While the problem is open, later runs show your decision, so nobody has to decide
+it again. <code>Rerun</code> does not start the test: run the suite yourself.</p>
 
 <h2 id="noise">Noise</h2>
 <p>Run the same test two times. The numbers are a little different, for example 100 and 103. Nothing is wrong. This difference is the <b>noise</b>. If the
