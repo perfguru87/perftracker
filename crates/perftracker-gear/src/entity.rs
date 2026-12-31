@@ -757,6 +757,36 @@ pub mod chart_settings {
     impl ActiveModelBehavior for ActiveModel {}
 }
 
+pub mod note {
+    use sea_orm::entity::prelude::*;
+    use toolkit_db::secure::Scopable;
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Scopable)]
+    #[sea_orm(table_name = "perftracker_notemodel")]
+    #[secure(tenant_col = "tenant_id", no_resource, no_owner, no_type)]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i32,
+        pub project_id: Option<i32>,
+        pub suite: String,
+        pub job_id: Option<i32>,
+        pub group: String,
+        pub tag: String,
+        pub category: String,
+        pub text: String,
+        pub author: String,
+        pub source: String,
+        pub created: crate::dbtypes::Time,
+        pub updated: crate::dbtypes::Time,
+        pub tenant_id: Uuid,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
 pub mod problem {
     use sea_orm::entity::prelude::*;
     use toolkit_db::secure::Scopable;

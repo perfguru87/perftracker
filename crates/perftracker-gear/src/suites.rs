@@ -991,8 +991,38 @@ fn speedup_of(speedup: &J) -> Option<&J> {
     speedup.as_list().and_then(|l| l.first()).filter(|s| !s.is_null())
 }
 
+/// perftrackerlib calls the free part of a resource around a container at its limit so, and it says this before the container
+const FREE_AT_LIMIT: &str = "Free while a limit is reached: ";
+const HELD_BACK: &str = "a limit that is reached while the computer around it has much left holds the product back";
+
+/// A limit that holds the product back. The name of the metric and its bound do not tell this rule, so it has its own words
+fn limit_fact(check: usize, answer: Verdict, load: &J) -> Option<Fact> {
+    let text = |k: &str| load.get(k).as_str().unwrap_or_default().to_owned();
+    let what = text("what");
+    let resource = what.strip_prefix(FREE_AT_LIMIT).filter(|_| load.get("unsure").is_true() && !load.get("value").is_null())?;
+    let count = |k: &str| load.get(k).as_int().unwrap_or(0);
+    let (failed, of, at) = (count("failed"), count("of"), text("at"));
+    let real = match failed {
+        0 => format!("Not held back in {of} of {of} results"),
+        _ if at.is_empty() => format!("Held back in {failed} of {of} results"),
+        _ => format!("Held back in {failed} of {of} results, for example at {at}"),
+    };
+    let mut fact = Fact::new(check, answer, format!("The {resource} limit does not hold the product back"), real).at(&at, f64::INFINITY);
+    if failed > 0 {
+        fact.text = format!("The {resource} limit holds the product back in {failed} of {of} results");
+    }
+    fact.load = load.clone();
+    fact.rule = format!("expect: {what}");
+    let because = text("because");
+    let container = because.strip_prefix(HELD_BACK).map_or(because.as_str(), |s| s.trim_start_matches(['.', ' ']));
+    Some(fact.own(container.to_owned()))
+}
+
 /// One measured thing of the load in words
 fn load_fact(check: usize, answer: Verdict, load: &J) -> Fact {
+    if let Some(fact) = limit_fact(check, answer, load) {
+        return fact;
+    }
     let text = |k: &str| load.get(k).as_str().unwrap_or_default().to_owned();
     let (what, op, unit) = (text("what"), text("op"), text("unit"));
     let bound = measured(py::number(load.get("bound")), &unit);
@@ -1402,9 +1432,29 @@ async fn page_of<R: DBRunner>(q: Q<'_, R>, project: i64, page: usize) -> Res<(BT
     Ok((names.into_iter().skip(page.saturating_sub(1).saturating_mul(PER_PAGE)).take(PER_PAGE).map(|n| n.1).collect(), total))
 }
 
+/// The jobs of the suite that have not ended, the newest first, and if each of them is in the same environment
+async fn running<R: DBRunner>(app: &App, q: Q<'_, R>, suite: &Suite) -> Res<Vec<(bool, job::Model)>> {
+    use job::Column as C;
+    let edge = py::now() - Duration::seconds(jobs::STALE_SEC);
+    let names = BTreeSet::from([(suite.project, suite.name.clone())]);
+    let alive = all_of().add(of_names(&names)).add(C::Deleted.eq(false)).add(C::Status.is_in(jobs::ALIVE)).add(C::Heartbeat.gt(edge));
+    let is_same = |s: &Suite| {
+        // The first run that describes its deployment belongs to the runs that did not, see `group`
+        let deployment = s.deployment == suite.deployment || suite.deployment.is_empty();
+        s.profile_name() == suite.profile_name() && s.host == suite.host && deployment
+    };
+    let mut ret = vec![];
+    for other in group(app, q, alive).await?.iter() {
+        for run in &other.runs {
+            ret.push((is_same(other), load(q, run.id).await?));
+        }
+    }
+    ret.sort_by_key(|(_, j)| std::cmp::Reverse(j.id));
+    Ok(ret)
+}
+
 /// The suites with the jobs that have ended, the one with the newest job first: only the ones with these names, or all
 async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, only: Option<&BTreeSet<Name>>) -> Res<Vec<Suite>> {
-    use job::Column as C;
     let mut cond = ended(q, project);
     if let Some(names) = only {
         if names.is_empty() {
@@ -1412,6 +1462,12 @@ async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, only: Option<&BT
         }
         cond = cond.add(of_names(names));
     }
+    group(app, q, cond).await
+}
+
+/// The suites with the jobs that match the condition
+async fn group<R: DBRunner>(app: &App, q: Q<'_, R>, cond: Condition) -> Res<Vec<Suite>> {
+    use job::Column as C;
     let mut runs: Vec<Run> = q
         .models::<job::Entity, _>(cond, |s| {
             s.columns([C::Id, C::ProjectId, C::SuiteName, C::Title, C::EnvProfile, C::Deployment, C::Status, C::End, C::TestsTotal])
@@ -2285,6 +2341,21 @@ pub async fn name<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
     Ok((suite.id(), suite.name))
 }
 
+/// A job in the trends of its suite: how far it is, and the answers of each of its tests
+fn trend_json(job: &job::Model, lines: &[Line], run_difference: &RunDifference<'_>, is_running: bool) -> J {
+    let answers = Report::operations(lines).into_iter().map(|(_, own)| {
+        let own: Vec<Answers> = own.iter().map(|n| run_difference.judge(&lines[*n])).collect();
+        J::from(letters(&std::array::from_fn(|c| worst(own.iter().map(|a| a[c])))))
+    });
+    let answers = J::List(answers.collect());
+    let mut row = job_json(job);
+    if let J::Dict(row) = &mut row {
+        row.set("running", is_running);
+        row.set("answers", answers);
+    }
+    row
+}
+
 /// Everything about one suite
 pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) -> Res<J> {
     let (suite, others) = find(app, q, project, id).await?;
@@ -2318,6 +2389,8 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
         row
     };
     ret.set("last_jobs", J::List(looked.iter().take(LAST).map(last).collect()));
+    let alive = running(app, q, &suite).await?;
+    ret.set("running", J::List(alive.iter().map(|(_, job)| last(job)).collect()));
     ret.set("tests", J::List(vec![]));
     let main = suite.main();
     let mut list = vec![];
@@ -2326,12 +2399,31 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
         row.set("main", main.contains(&run.id));
         list.push(J::Dict(row));
     }
+    let mut now = vec![];
+    // A job that waits for its hosts has no tests yet
+    for (_, job) in alive.into_iter().filter(|(is_same, job)| *is_same && jobs::BEGUN.contains(&job.status.as_str())) {
+        let own = lines(app, q, &job).await?;
+        now.push((job, own));
+    }
+    // The newest first. Nobody knows yet how big the difference between runs is while it goes on, so it is compared with the ones before
+    let trend_now =
+        |old: &[&Run1]| -> Vec<J> { now.iter().map(|(job, own)| trend_json(job, own, &RunDifference::of(job, own, old), true)).collect() };
     let Some(id) = main.first() else {
         ret.set("history", J::List(list));
+        ret.set("trend", J::List(trend_now(&[])));
         return Ok(J::Dict(ret));
     };
     let runs = runs_of(app, q, Some(&suite), load(q, *id).await?, true).await?;
     let report = Report::new(q, &runs).await?;
+    let mut trend = trend_now(&runs.list.iter().collect::<Vec<_>>());
+    trend.extend(
+        runs.list
+            .iter()
+            .zip(&report.run_difference)
+            .take(LAST)
+            .map(|((job, own), run_difference)| trend_json(job, own, run_difference, false)),
+    );
+    ret.set("trend", J::List(trend));
     for ((job, own), run_difference) in runs.list.iter().zip(&report.run_difference) {
         let answers: Vec<Answers> = own.iter().map(|l| run_difference.judge(l)).collect();
         if let Some(J::Dict(row)) = list.iter_mut().find(|r| r.get("id").as_int() == Some(job.id.into())) {

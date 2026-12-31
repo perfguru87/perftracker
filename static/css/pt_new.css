@@ -195,8 +195,9 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .menu > div {position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 190px; background: var(--pn); border: 1px solid var(--lk); border-radius: 6px; padding: 4px; box-shadow: 0 6px 20px #0002}
 .menu > div button, .m .menu > div > a {display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: 6px 10px; color: var(--ink); white-space: nowrap}
 .menu > div button:hover, .m .menu > div > a:hover {background: color-mix(in srgb, var(--mu) 10%, var(--pn)); text-decoration: none}
+.menu .mic {flex: none; margin-right: 9px; vertical-align: -3px; opacity: .75}
 .menu .mh {padding: 5px 10px 2px}
-.menu .mr::before {content: ""; display: inline-block; width: 18px}
+.menu .mr::before {content: ""; display: inline-block; width: 25px}
 .menu .mr[aria-checked=true] {font-weight: 600}
 .menu .mr[aria-checked=true]::before {content: "✓"; color: var(--ac)}
 .menu .del {color: var(--wo)}
@@ -223,6 +224,13 @@ a.b.pri, a.b.pri:hover {color: #fff}
 @container rt (max-width: 560px) {.jtops {grid-template-columns: minmax(0, 1fr)} .jtop.wide {grid-column: auto}}
 
 /* The page of a suite: its profiles and its deployments are next to each other, a test opens under its row */
+.nts.pn {margin: 12px 0}
+.nts .jt {margin-top: 0}
+.note {margin: 0 0 10px; padding-left: 10px; border-left: 2px solid var(--ln); overflow-wrap: anywhere}
+.ntx {max-width: 900px}
+.ntx p, .ntx ul, .ntx pre {margin: 4px 0 0}
+.ntx pre {overflow-x: auto}
+.m .fld textarea.ntt {font: inherit}
 .sud {max-width: 900px; margin: 6px 0 0; white-space: pre-line}
 /* On the left what the suite is and its jobs, on the right the trends of the verdicts, both of the same height */
 .sut {display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; margin: 12px 0}
@@ -230,7 +238,7 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .sut.no {grid-template-columns: minmax(0, 1fr)} .sut.no > .jtops {grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto}
 .ljt {width: 100%; margin-top: 4px} .ljt td {padding: 3px 12px 3px 0; border-top: 1px solid var(--ln); vertical-align: middle; line-height: 1.5} .ljt td:last-child {padding-right: 0; text-align: right}
 .sut > .vtr {margin: 0}
-.vtr table {width: 100%} .vsum.vtr :is(th, td) {vertical-align: middle} .vsum.vtr :is(th, td):nth-child(n+3) {padding-left: 16px} .vtr tbody th {white-space: nowrap}
+.vtr table {width: 100%; table-layout: fixed} .vtr thead th:first-child {width: 28px} .vtr thead th:nth-child(2) {width: 150px} .vsum.vtr :is(th, td) {vertical-align: middle} .vsum.vtr :is(th, td):nth-child(n+3) {padding-left: 16px} .vtr tbody th {white-space: nowrap}
 .trc {display: flex; align-items: center; gap: 8px}
 .trb {flex: 1; display: flex; gap: 2px; height: 22px; min-width: 40px; max-width: 190px; border-bottom: 1px solid var(--ln)}
 .trb a {flex: 1; min-width: 2px; max-width: 34px; display: flex; align-items: flex-end; border-radius: 2px 2px 0 0} .trb a:hover {background: color-mix(in srgb, var(--mu) 14%, var(--pn))}
@@ -238,14 +246,27 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .trb .t-w i {background: var(--wo)} .trb .t-u i {background: #e3b23c} .trb .t-e i {background: color-mix(in srgb, var(--mu) 45%, var(--pn))}
 .trc .vn {display: inline-block; flex: none}
 .m .vtr .vn.a-d {color: var(--wo)} .m .vtr .vn.a-u {color: #6b4700} .m .vtr .vn.a-e {color: var(--mu)}
-.trc .vn, .trc .vz {min-width: 30px} .trc .vz {text-align: center}
+/* As wide for '0%' as for '100%', so that the bars of all rows have the same width */
+.trc .vn, .trc .vz {flex: none; box-sizing: border-box; width: 50px; padding-left: 0; padding-right: 0; text-align: center}
+/* On the left how much each job has done, one bar for each of them. The bars of a job that still runs are striped */
+.trs {display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px}
+.trd {display: flex; flex-direction: column; min-width: 130px; padding-right: 20px; border-right: 1px solid var(--ln)} .trd h4 {margin: 0 0 8px; font-size: 13px; font-weight: 600} .trd p {margin: 6px 0 0}
+.tds {flex: 1; display: flex; gap: 6px; min-height: 130px}
+.tds a {flex: 1; min-width: 38px; max-width: 60px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--mu); font-size: 12px; font-variant-numeric: tabular-nums} .tds b {color: var(--ink); font-weight: 600}
+.tdb {flex: 1; width: 24px; display: flex; align-items: flex-end; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--mu) 11%, var(--pn))} .tdb i {width: 100%; border-radius: 3px 3px 0 0; background: var(--ac)}
+.tds .cut i {background: color-mix(in srgb, var(--mu) 60%, var(--pn))}
+.tds .run i, .trb .run i {-webkit-mask-image: repeating-linear-gradient(-45deg, #000 0 3px, #0005 3px 6px); mask-image: repeating-linear-gradient(-45deg, #000 0 3px, #0005 3px 6px)}
+/* The line is between the bars, so that this bar is as wide as the others */
+.trb .run {position: relative} .trb .run::before {content: ""; position: absolute; top: 0; bottom: 0; left: -2px; border-left: 1px dashed var(--mu)}
+.m .trn {margin-left: 6px; color: #2b4f80}
 /* The profiles and the deployments: optCards() tells how wide each table is */
 .opcs {display: grid; grid-template-columns: minmax(0, var(--a)) minmax(0, var(--b)); gap: 12px; margin: 0 0 14px}
 .opcs.one {grid-template-columns: minmax(0, 1fr)}
 .opc {min-width: 0} .opc h2 {margin: 0 0 6px; font-size: 14px} .opc h2 .mu {font-weight: 400; font-size: 13px} .opc p {margin: 0}
 .opc .pft td {font-variant-numeric: tabular-nums} .opc .pft thead td {vertical-align: bottom; border-top: 0} .opc .pft :is(th, td):last-child {padding-right: 0}
 @container rt (max-width: 1000px) {.sut, .opcs {grid-template-columns: minmax(0, 1fr)}}
-@container rt (max-width: 560px) {.sut.no > .jtops {grid-template-columns: minmax(0, 1fr)} .vtr .trb {display: none}}
+@container rt (max-width: 560px) {.sut.no > .jtops {grid-template-columns: minmax(0, 1fr)} .vtr .trb {display: none} .vtr table {table-layout: auto} .vtr thead th:nth-child(2) {width: auto} .vsum.vtr :is(th, td):nth-child(n+3) {padding-left: 4px} .trc {justify-content: center} .vtr thead th:nth-child(n+3) {text-align: center; white-space: normal}}
+@container rt (max-width: 860px) {.trs {grid-template-columns: minmax(0, 1fr)} .trd {padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--ln)}}
 .optd {margin: 18px 0}
 .optd > summary {font-size: 15px; font-weight: 600; cursor: pointer}
 .opts {margin-top: 10px; padding: 8px 16px}

@@ -140,6 +140,8 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/history/" views::history as "pt_history_json" [GET "The scores of some tests in the latest jobs"]
     "/api/v{v}/{p}/chart_settings/" views::chart_settings as "pt_chart_settings_json"
         [GET "How the pages draw the charts, for the user, for a job and for everybody", PATCH "Changes some of these settings"]
+    "/api/v{v}/{p}/note/" views::notes as "pt_note_all_json" [GET "A page of notes about suites, jobs and tests", POST "Leaves a note about a suite, a job or a test"]
+    "/api/v{v}/{p}/note/{n}" views::note as "pt_note_id_json" [GET "A note", PATCH "Changes the text of a note", DELETE "Deletes a note"]
     "/api/v{v}/{p}/problem/" views::problems as "pt_problem_all_json" [GET "A page of problems", POST "Creates a problem"]
     "/api/v{v}/{p}/problem/{n}" views::problem as "pt_problem_id_json" [GET "A problem", PATCH "Changes some fields of a problem"]
 

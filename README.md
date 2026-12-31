@@ -32,6 +32,7 @@ Version 1.0.0-alpha.24 (current):
 - a summary of a job: a row for each test, with its answers about the load client, errors, more data, more workers, connections, background load and variation, and all its expectations next to the real data
 - a warning if a limit holds the product back: a container is at its CPU, memory or disk limit while the computer around it has much left
 - problems: what people decided about the results of tests
+- notes about a suite, a job or a test, from people, AI models and the suites themselves
 - the three things about where a job ran, each on the page of the job: the environment (computers, containers, limits), the deployment (the parts of the product, their instances and modes) and the configuration (the settings of each part, as PostgreSQL or the server itself). A comparison tells what differs in each of them
 - export of a job as one file with its results, logs, output, metrics and Grafana dashboards, and import of it on another PerfTracker
 - download of jobs, comparisons and regressions as Excel files
@@ -252,7 +253,7 @@ The tools can use everything in the REST API, only the login and files with raw 
 versions of the protocol from `2024-11-05` to `2026-07-28`.
 
 Without [users](#users), which is the default, an assistant can use all the tools at once. With `USERS=true` reading works as in the REST API:
-without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`, `pause_job`, `resume_job`, `stop_job`,
+without a user, if `allow_anonymous` is on. The tools that change something (`create_problem`, `add_note`, `pause_job`, `resume_job`, `stop_job`,
 `change_api`) need a token then. Add it to `static-authn-plugin` in `config/perftracker.yaml`:
 
 ```yaml

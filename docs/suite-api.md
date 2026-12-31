@@ -255,6 +255,22 @@ The page of a job puts its charts into panels by the beginning of their names, u
 `Filler, fixed load: create a task, rate` is in the panel `Filler`, and there in `Filler, fixed load`. A comma, a colon and a
 dash between spaces end a part of a name. A panel needs at least two groups of tests.
 
+### Notes
+
+[Notes](../tutorial/README.md#notes) are texts in Markdown about a suite, a job, a test, or one point of a test. A person leaves them on the pages, an
+AI model with the tool `add_note` of MCP, a script with the REST API, and a suite in its upload:
+
+```bash
+curl -H 'Content-Type: application/json' -d '{"suite": "Shop", "text": "Runs each night"}' http://localhost:8033/api/v1.0/1/note/
+curl -H 'Content-Type: application/json' -d '{"job": 42, "group": "Disk", "tag": "Read, latency", "text": "The cache was cold"}' http://localhost:8033/api/v1.0/1/note/
+curl 'http://localhost:8033/api/v1.0/1/note/?suite=Shop&with_jobs=1'
+```
+
+`note/<id>` reads, changes (`PATCH`) or deletes (`DELETE`) one, the last two need a login. A note about a test of the job can have its
+`category`, then it is about this point only. `notes` of a job and of a test in an upload is a list of texts, `suite.addNote()` and
+`test.addNote()` of perftracker-lib fill it. The next upload of the job replaces only such notes, the ones of people and models stay. An
+exported job has its notes, and their texts say who has written them. The notes about a suite are not in the file.
+
 ## How the server decides
 
 An answer is also unsure if the suite expects something that the run has not measured. A group of tests has the worst verdict of its charts,

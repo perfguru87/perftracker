@@ -300,6 +300,27 @@ function cardBg(g, k) {
   return b.c || b.t ? ` style="background:color-mix(in srgb, ${b.c || 'var(--pn)'} ${100 - b.t}%, transparent)"` : '';
 }
 
+/* ================= Notes about a suite, a job or a test ================= */
+let NOTES = [], notesAll = false;
+const NBY = {model: ['AI model', 'An AI model has left this note'], suite: ['Suite', 'The suite has sent this note with its results. The next upload of the job replaces it']};
+// The place of a note in its job. No category: the note is about all points of the test
+const noteAt = n => [n.tag, n.category].filter(Boolean).map(esc).join(', ');
+function noteHtml(n, where) {
+  const by = NBY[n.source], j = B.page === 'suite' && n.job, at = where ? '' : [j ? `<a href="/${n.project}/job/${n.job}" title="${esc(n.job_title || '')}">#${n.job}</a>` : '', n.tag ? n.job && !j ? `<a href="/${n.project}/job/${n.job}#q=${encodeURIComponent(n.tag)}&tab=charts">${noteAt(n)}</a>` : noteAt(n) : ''].filter(Boolean).join(' ');
+  return `<div class="note" data-k="nt${n.id}"><div class="bar sm"><b>${esc(n.author || (by ? '' : 'Somebody'))}</b>${by ? `<span class="v"${hint(by[1])}>${by[0]}</span>` : ''}<span class="mu">${ago(n.created)}${n.updated !== n.created ? ', edited' : ''}</span>${at ? `<span>${at}</span>` : ''}${B.user && n.source !== 'suite' ? `<span class="sp bar">${btn('nedit', n.id, 'Edit', 'lnk')}${btn('ndel', n.id, 'Delete', 'lnk')}</span>` : ''}</div><div class="ntx">${md(n.text)}</div></div>`;
+}
+// x: the target of a new note, see ACT.nadd
+function noteList(list, x, where) {
+  const few = 3, some = where || notesAll ? list : list.slice(0, few);
+  return `${some.map(n => noteHtml(n, where)).join('')}<div class="bar">${btn('nadd', x, 'Add a note', 'b sml')}${some.length < list.length || !where && notesAll && list.length > few ? btn('nall', '', notesAll ? 'Show less' : `Show all ${plural(list.length, 'note')}`, 'lnk') : ''}</div>`;
+}
+const notesCard = x => `<div class="pn pd nts" data-k="nts"><h2 class="jt">Notes${NOTES.length ? ` <span class="mu">${num(NOTES.length)}</span>` : ''}</h2>${noteList(NOTES, x)}</div>`;
+const testNotes = (t, j) => NOTES.filter(n => n.job === j.id && n.tag === t.tag && n.group === (t.group || '') && (!n.category || n.category === t.category));
+async function loadNotes() {
+  const q = B.page === 'suite' ? META && `suite=${encodeURIComponent(META.name)}&with_jobs=1` : D && D.jobs.length ? `jobs=${D.jobs.map(j => j.id).join(',')}` : ''; if (!q) return;
+  try { const r = await api(`note/?per_page=200&${q}`); NOTES = r.notes || []; } catch (e) { NOTES = []; toast('The notes are not loaded: ' + e.message); } render();
+}
+
 /* ================= Problems of the results ================= */
 const KIND = {bug: 'Bug', expected: 'Accept', rerun: 'Rerun'};
 const probsOf = (g, k) => P.filter(p => p.tests.some(t => t.group === g.grp && D.jobs.some(j => j.id === t.job) && (k === undefined ? g.fl.some(f => f.tag === t.tag) : g.fl[k].tag === t.tag)));
@@ -331,10 +352,12 @@ const evChips = (g, ks) => {
 };
 // A guard that keeps the result valid: a container is at its limit while the computer around it has much left
 const isDoubt = e => e.guard && e.unsure && e.verdict === 'disproved';
+// The resource of this guard: 'CPU', 'memory' or 'disk'. Its value is the free part of it around the container, and 0 if no container is at its limit
+const limitOf = e => (e && e.unsure && (/^Free while a limit is reached: (.+)$/.exec(e.what) || [])[1]) || '', loadName = e => limitOf(e) ? `Free ${limitOf(e)} around a container at its limit` : e.what;
 const evNum = v => (+(+v).toPrecision(6)).toLocaleString('en-US', {maximumFractionDigits: 6}), evBound = e => `${esc(e.op)} ${evNum(e.bound)}${e.unit ? ' ' + esc(e.unit) : ''}`;
 function evTable(t, r) {
   const l = Array.isArray(t.expectations) ? t.expectations : []; if (!l.length) return '';
-  const part = (title, a, note) => a.length ? `<div class="abt"><h4>${title}</h4>${note}<div class="tw"><table class="evt"><tbody>${[...a].sort((x, y) => (y.verdict === 'disproved') - (x.verdict === 'disproved')).map(e => `<tr><td><b>${esc(e.what)}</b><div>${e.value === null || e.value === undefined ? 'not measured' : `${vval(e.value, e.unit)} measured`}, it must be ${vbound(e)}</div>${e.because ? `<div class="mu sm">${esc(cap(e.because))}</div>` : ''}</td><td><span class="v ${EVC[e.verdict] && !isDoubt(e) ? EVC[e.verdict] : ''}">${isDoubt(e) ? 'Unsure' : EVN[e.verdict] || esc(e.verdict)}</span></td></tr>`).join('')}</tbody></table></div></div>` : '';
+  const part = (title, a, note) => a.length ? `<div class="abt"><h4>${title}</h4>${note}<div class="tw"><table class="evt"><tbody>${[...a].sort((x, y) => (y.verdict === 'disproved') - (x.verdict === 'disproved')).map(e => `<tr><td><b>${esc(loadName(e))}</b><div>${e.value === null || e.value === undefined ? 'not measured' : `${vval(e.value, e.unit)} measured`}, it must be ${vbound(e)}</div>${e.because ? `<div class="mu sm">${esc(cap(e.because))}</div>` : ''}</td><td><span class="v ${EVC[e.verdict] && !isDoubt(e) ? EVC[e.verdict] : ''}">${isDoubt(e) ? 'Unsure' : EVN[e.verdict] || esc(e.verdict)}</span></td></tr>`).join('')}</tbody></table></div></div>` : '';
   return part('Expectations', l.filter(e => !e.guard), r.nv.length ? '<p class="mu sm">The result is not valid, so they say nothing about the product.</p>' : '') + part('Checks of the test itself', l.filter(e => e.guard), '');
 }
 const spOf = (g, k) => (B.page === 'job' && g.fl[k].sp[mine()]) || null;
@@ -880,7 +903,7 @@ function testPanel() {
     return `<div class="bar" style="margin:8px 0">${r.f ? '<span class="big c-w">Failed</span>' : r.v === null ? '<span class="big">No result</span>' : `<span class="big">${fmt(r.v)}</span>`}<span>${esc(g.metric)}<br><span class="mu sm">${[r.dev ? `±${r.dev.toFixed(1)}%` : '', c === null ? '' : `${pct(c)} to the baseline`].filter(Boolean).join(', ')}</span></span><span class="sp">${seg('json', [['', 'Fields'], ['1', 'Raw JSON']], S.json ? '1' : '')}</span></div>
     ${bad(r) ? `<div class="warn"><b class="c-w">${plural(r.e, 'error')}</b>, the status is ${esc(t.status)}</div>` : ''}
     ${r.nv.length ? `<div class="warn"><span class="v">Not valid</span> The result says nothing about the product, because a check of the test itself has failed: ${esc(r.nv.join('; '))}</div>` : ''}
-    ${descHtml(t.description, differs(o => o.description || ''))}${S.json ? '' : evTable(t, r)}
+    ${descHtml(t.description, differs(o => o.description || ''))}${S.json ? '' : `<div class="abt nts"><h4>Notes</h4>${noteList(testNotes(t, j), 'test', true)}</div>` + evTable(t, r)}
     ${S.json ? `<pre>${esc(JSON.stringify(t, null, 2))}</pre><div style="margin-top:8px">${btn('copy', 'json', 'Copy JSON', 'b sml')}</div>` : `
     ${sc.length ? `<div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Score</th>${sc.map((_, n) => `<th class="num">${n + 1}</th>`).join('')}</tr></thead><tbody><tr><td class="mu">${esc(g.metric)}</td>${sc.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join('')}</tr>${dv.some(Boolean) ? `<tr><td class="mu">Deviation</td>${sc.map((v, n) => `<td class="num mu">${dv[n] && v ? `±${Math.abs(dv[n] / v * 100).toFixed(1)}%` : ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>` : ''}
     <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${q === mine() && expOf(g, k) ? row('Expected', `${zoneOut(g, k).includes(i) ? '<b class="c-w">Out of expected zone.</b> ' : calm(g, k).includes(i) ? 'Out of expected zone, but tolerated. ' : ''}${esc([zoneText(expOf(g, k), i), `(${expText(expOf(g, k))})`].filter(Boolean).join(' '))}`) : ''}${q === mine() && timesOf(q, g, k, i) ? row(`Against ${esc(fname(g, oneK(g)))}`, `${timesHtml(g, k, i)}${spOf(g, k) ? ` <span class="mu">(expected ${spNeed(g, k)})</span>` : ''}`) : ''}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf), j)}${testLogs(t, j)}`; };
@@ -889,6 +912,18 @@ function testPanel() {
 }
 
 /* ================= Selector of a job, with a search in all jobs ================= */
+// The icons of the commands in the menus, by the name of the action. One color, the one of the text
+const MENU = {
+  pk: '<path d="M2.5 5.5h10M9.5 2.5l3 3-3 3M13.5 10.5h-10M6.5 7.5l-3 3 3 3"/>', cnew: '<rect x="2" y="3" width="4.5" height="10" rx="1"/><rect x="9.5" y="3" width="4.5" height="10" rx="1"/>',
+  jd: '<circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.7M8 4.9v.1"/>', log: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M4.8 6l2 2-2 2M8.8 10.3h2.6"/>',
+  export: '<path d="M8 2v8M5 7l3 3 3-3M2.5 11v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/>', excel: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 6.2h12M2 9.8h12M6.2 6.2v7.3"/>',
+  chart: '<path d="M2.5 2.5v11h11M5 10l2.5-3 2 1.7L13 4.5"/>', link: '<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8"/>',
+  jedit: '<path d="M10.8 2.7l2.5 2.5-7.6 7.6-3.2.7.7-3.2zM9.2 4.3l2.5 2.5"/>', pause: '<path d="M5.5 3.5v9M10.5 3.5v9"/>', resume: '<path d="M4.8 3l7.7 5-7.7 5z"/>', stop: '<rect x="3.5" y="3.5" width="9" height="9" rx="1"/>',
+  del: '<path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.6 9h6.8l.6-9M6.7 7v4M9.3 7v4"/>', restore: '<path d="M3 3v3.5h3.5M3.3 6.4A5.4 5.4 0 1 1 2.8 10"/>', cadd: '<path d="M8 3v10M3 8h10"/>',
+  nadd: '<path d="M2.5 3h11v7.5H7l-3 3v-3H2.5zM5 5.7h6M5 8h4"/>',
+}; MENU.tedit = MENU.jedit;
+const mIcon = k => `<svg class="mic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU[k]}</svg>`;
+const linkIcon = (t, u) => mIcon(/grafana|^\/d\//i.test(`${t} ${u}`) ? 'chart' : 'link');
 const PLUS = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
 function picker(x, text, icon) {
   const p = S.pk && S.pk.x === x ? S.pk : null;
@@ -1376,14 +1411,15 @@ function jobPage() {
   const env = withHosts(j.env_node), links = [...Object.entries(object(j.links)).filter(l => isUrl(l[1])), ...dashLinks(j.dashboards)], arts = (j.artifacts || []).filter(a => a.kind !== 'source');
   const log = arts.find(isLog), rows = envRows(env), errs = j.tests_errors || j.log_errors, st = j.status;
   // All that can be done with the job is in one menu
-  const mi = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`, base = b || (S.pk && S.pk.x === 'base');
+  const mi = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${mIcon(a)}${t}</button>`, base = b || (S.pk && S.pk.x === 'base');
   const menu = `<details class="menu" data-k="acts"><summary class="b" data-k="actb" aria-haspopup="menu">Actions</summary><div role="menu">${[
     mi('pk', 'base', b ? 'Compare with another job…' : 'Compare with…') + (j.tests_total ? mi('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison') : '') + mi('jd', '', S.jd && !(S.open && D.G.length) ? 'Hide job details' : 'Job details') + (log ? mi('log', log.uuid, `Server log${j.log_errors ? ` <b class="c-w">${num(j.log_errors)}</b>` : ''}`) : ''),
-    mi('export', '', 'Export…') + `<a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">Export as Excel</a>`,
-    links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${esc(t)} ↗</a>`).join(''),
-    mi('jedit', '', 'Edit') + (B.deleted ? '' : (isLive(st) && !st.stop_by ? st.pause_by ? mi('resume', B.id, 'Resume') : st.name === 'STALE' ? '' : mi('pause', B.id, 'Pause') : '') + (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
+    mi('export', '', 'Export…') + `<a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">${mIcon('excel')}Export as Excel</a>`,
+    links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${linkIcon(t, u)}${esc(t)} ↗</a>`).join(''),
+    mi('jedit', '', 'Edit') + mi('nadd', 'job', 'Add a note') + (B.deleted ? '' : (isLive(st) && !st.stop_by ? st.pause_by ? mi('resume', B.id, 'Resume') : st.name === 'STALE' ? '' : mi('pause', B.id, 'Pause') : '') + (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
   const params = env.filter(x => x.params).map(x => `${env.length > 1 ? `<div class="mu sm">${esc(x.display_name || x.name)}</div>` : ''}${paramLines(x.params)}`).join('');
   const probs = P.filter(p => p.tests.some(t => t.job === j.id)), dep = depOf(j);
+  const own = NOTES.filter(n => n.job === j.id);
   if (S.open) S.jt = false; if (S.open || S.jt || !(j.status.name === 'RUNNING' && j.status.current_test)) S.cur = false;
   const info = infoSec('vol', 'Data volume', j.volume ? live(j, 'volume', 'div') : '') + infoSec('par', 'Parameters', params) + infoSec('links', 'Links and files', links.map(([t, u]) => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></div>`).join('') + arts.map(a => { const l = logOf(a); return `<div>${isLog(a) ? btn('log', a.uuid, `${esc(a.filename)}${l && l.ls ? `, ${l.run ? `<b class="c-w">${plural(l.run, 'error')}</b> during the job` : 'no errors during the job'}` : ''}`, 'lnk') : `<a href="${artUrl(a)}">${esc(a.filename)}</a>`}</div>`; }).join('') + (isLive(j.status) && !log ? '<div class="mu">The server log is not uploaded yet. Some suites upload it only when the run ends</div>' : ''))
     + infoSec('cmd', 'Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + infoSec('cmps', 'In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + infoSec('dep', 'Deployment and configuration', depInfo(j), dep ? esc(dep.name) : '') + infoSec('env', 'Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envList(rows) : '') + infoSec('probs', 'Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
@@ -1393,7 +1429,7 @@ function jobPage() {
   const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}${T === 'charts' ? lineBar() : ''}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}${isLog1 ? '' : cfgMenu()}</span></div>`;
   const main = `<div class="page" data-k="m"><div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/job/">Jobs</a> / #${j.id}</div>${B.deleted ? `<div class="warn bar"><b>This job is deleted.</b> <span>The lists and the search do not show it</span>${btn('restore', '', 'Restore', 'b sml')}</div>` : ''}
    <div class="hdr jh"><h1>${esc(j.title)}</h1>${live(j, 'status')}<div class="bar acts">${base ? `<span class="mu">Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}` : ''}${menu}</div></div>
-   ${jobCards(j, rows, log)}<div class="vsenv">${checksCard()}${envCard(j, rows)}</div>${b && D.prof ? `<div class="pn pd pfb"><div class="mu sm">What differs from the baseline</div>${profDiff()}</div>` : ''}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Summary', '', isSum)}${btn('tab', 'charts', 'Charts', '', T === 'charts')}${btn('tab', 'data', 'Data view', '', T === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? isSum ? sumTable() : `${flt}${isLog1 ? logTable() : T === 'data' ? dataView(jobRows(all1)) : summary(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
+   ${jobCards(j, rows, log)}<div class="vsenv">${checksCard()}${envCard(j, rows)}</div>${b && D.prof ? `<div class="pn pd pfb"><div class="mu sm">What differs from the baseline</div>${profDiff()}</div>` : ''}${own.length ? `<div class="pn pd nts" data-k="nts"><h2 class="jt">Notes <span class="mu">${num(own.length)}</span></h2>${noteList(own, 'job')}</div>` : ''}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Summary', '', isSum)}${btn('tab', 'charts', 'Charts', '', T === 'charts')}${btn('tab', 'data', 'Data view', '', T === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? isSum ? sumTable() : `${flt}${isLog1 ? logTable() : T === 'data' ? dataView(jobRows(all1)) : summary(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
   // Charts on the left, the table in the middle, the test on the right
   const det = S.jd && !(S.open && D.G.length) ? aside('j', `<div class="ph"><h2>Job details</h2><span class="sp">${xBtn('jd')}</span></div><div class="jinfo">${info}</div>`) : '';
   return `<div class="shr">${main}${det}${S.open && D.G.length ? aside('a', groupPanel(), S.d) : ''}${(S.open && S.d || S.jt) && D.G.length ? aside('t', testPanel(), true) : ''}${S.cur ? aside('t', currentPanel(), true) : ''}</div>`;
@@ -1603,14 +1639,14 @@ const PANEL = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" strok
 const detBtn = g => { const on = S.open && S.g === g.id, t = `${on ? 'Hide' : 'Show'} the details of the test`; return `<button class="ic" data-a="rdet" data-x="${g.id}" data-k="rdet" aria-expanded="${on}" aria-label="${t}" title="${t}">${PANEL}</button>`; };
 // What was measured during the tests, or between them: a small chart with the bound. The points are [name at the X axis, value, id of a test, failed]
 function proofs(f) {
-  if (f.load && (f.load.points || []).length) return [{title: f.load.what, unit: f.load.unit, bound: f.load.bound, op: f.load.op, points: f.load.points, tag: f.tag}];
+  if (f.load && (f.load.points || []).length) return [{title: loadName(f.load), limit: limitOf(f.load), unit: f.load.unit, bound: f.load.bound, op: f.load.op, points: f.load.points, tag: f.tag}];
   return (f.background_load || []).flatMap(n => [['cpu', 1, 'CPU of the server and the database, in cores', ''], ['disk', 2, 'Disk of the server and the database', 'bytes per second']].filter(([k, i]) => n.samples.some(s => s[i] > n.limit[k])).map(([k, i, t, unit]) => (
     {title: `${t}, ${n.after ? `after "${n.after}"` : 'before the first test'}${n.at ? `, at ${vnum(n.at)}` : ''}`, unit, bound: n.limit[k], op: '<=', time: 1, points: n.samples.map(s => [`${+s[0].toFixed(1)} s`, s[i], n.test, +(s[i] > n.limit[k])])})));
 }
 let PROOFS = [];
 function proofPart(f, title) {
   const first = PROOFS.length, own = proofs(f); PROOFS.push(...own);
-  return own.map((p, i) => [p, first + i]).map(([p, n]) => `<div class="srp"><div class="bar sm"><b>${esc(p.title)}</b><span class="mu">${p.time ? 'the next test starts at the end' : `at each result of ${esc(after(p.tag, title))}`}, it must be ${vbound(p)}</span></div><div class="ch" data-ch="ev" data-x="${n}" data-k="ev${n}" style="height:150px" tabindex="0" role="img" aria-label="${esc(p.title)}"></div></div>`).join('');
+  return own.map((p, i) => [p, first + i]).map(([p, n]) => `<div class="srp"><div class="bar sm"><b>${esc(p.title)}</b><span class="mu">${p.time ? 'the next test starts at the end' : `at each result of ${esc(after(p.tag, title))}`}${p.limit ? `. Over ${vval(p.bound, p.unit)}: the limit holds the product back. 0%: no container is at its limit` : `, it must be ${vbound(p)}`}</span></div><div class="ch" data-ch="ev" data-x="${n}" data-k="ev${n}" style="height:150px" tabindex="0" role="img" aria-label="${esc(p.title)}"></div></div>`).join('');
 }
 function drawProof(p, w, h) {
   const L = 58, top = 10, bot = 20, ih = h - top - bot, v = p.points.map(q => q[1]), hi = (Math.max(...v, p.bound) || 1) * 1.12, lo = Math.min(0, ...v), y = a => top + ih - (a - lo) / (hi - lo) * ih, xs = v.map((_, i) => v.length === 1 ? (L + w) / 2 : L + 8 + i * (w - L - 22) / (v.length - 1)); let s = '';
@@ -1625,7 +1661,7 @@ const NOANSWER = ['The suite does not measure the load client', 'The suite does 
 // What to do next, for the selected expectation
 const nextStep = f => f.answer === 'd' ? 'Open a red point to see its load and its errors, then decide: it is a bug, it is expected, or the test must run again' : f.answer === 'n' ? f.check === 8 ? 'Look at the chart. Make the test longer and remove other work from the environment. If such jumps are normal for this test, write in the suite how much is fine' : 'The result can be about the computer or the load client, and not about the product. Give them more room or stop other programs, and run it again'
   : f.answer === 'm' ? 'The suite expects something here, but the run has no measurements. Look if the metrics were collected' : f.answer !== 'u' ? '' : f.check === 3 && !f.own ? 'Write in the suite how much slower it may be with more data' : f.check === 5 ? f.own ? 'Run it until it reaches this number' : 'Write in the suite how many connections it must hold'
-  : f.check === 8 ? 'More results, or a longer test, make it clear. The trend of a line that jumps is not clear too' : f.check === 4 && !f.own ? 'Write in the suite what more workers must give' : f.check < 2 ? f.load && f.load.unsure ? 'The product can probably do more. Raise this limit, and run it again. If you want to test exactly this limit, turn the check off in the suite' : f.load ? 'It is close to its bound. Give it more room, and run it again' : 'Make the test longer. Until then nobody knows if the load client and the computer had room' : 'It is too close to say. Run it again';
+  : f.check === 8 ? 'More results, or a longer test, make it clear. The trend of a line that jumps is not clear too' : f.check === 4 && !f.own ? 'Write in the suite what more workers must give' : f.check < 2 ? f.load && f.load.unsure ? 'What to do: raise this limit, and run it again. If you want to test exactly this limit, turn the check off in the suite' : f.load ? 'It is close to its bound. Give it more room, and run it again' : 'Make the test longer. Until then nobody knows if the load client and the computer had room' : 'It is too close to say. Run it again';
 function openedRow(r) {
   PROOFS = [];
   // The buttons stay if the user closes the selected expectation
@@ -1633,7 +1669,9 @@ function openedRow(r) {
   const gs = chartsOf(r), g = gs.length ? shownChart(r, gs, f) : null, many = g && g.fl.length > 1, on = many ? linesOn(g, 'all', 'row').map(x => x.k) : [0], by = g && g.fl.every(q => /worker/i.test(q.name)) ? 'workers' : 'lines';
   const since = p && p.since && (p.since.job !== B.id ? `Since job <a href="/${B.project}/job/${p.since.job}">#${p.since.job}</a>${p.since.ver ? `, version ${esc(p.since.ver)}` : ''}` : p.kind === 'new' ? 'New in this job' : '');
   // The selected expectation says where it is from, and what to do
-  const more = q => [q.own ? `From the suite${q.because ? `: ${esc(q.because)}` : ''}` : 'PerfTracker default', q.answer !== 'p' && q.lines > 1 && q.bad && q.bad < q.lines ? `In ${num(q.bad)} of ${plural(q.lines, 'line')} of the charts` : '', p && q.check === p.check && 'dn'.includes(q.answer) ? since || '' : '', nextStep(q)].filter(Boolean).map(t => `<div>${t}</div>`).join('');
+  const rule = q => { const l = limitOf(q.load); return l && [q.because && q.answer !== 'p' ? `${q.at ? `At ${esc(vnum(q.at))}: ` : ''}${esc(q.because)}` : '',
+    `The rule: a container must not use over 80% of its ${l} limit while over ${vval(q.load.bound, q.load.unit)} of the ${l} around it is free. Then the test measures the limit, and the product can probably do more`]; };
+  const more = q => [...rule(q) || [q.own ? `From the suite${q.because ? `: ${esc(q.because)}` : ''}` : 'PerfTracker default'], q.answer !== 'p' && q.lines > 1 && q.bad && q.bad < q.lines ? `In ${num(q.bad)} of ${plural(q.lines, 'line')} of the charts` : '', p && q.check === p.check && 'dn'.includes(q.answer) ? since || '' : '', nextStep(q)].filter(Boolean).map(t => `<div>${t}</div>`).join('');
   const order = CHECKS.flatMap((_, i) => r.facts.map((q, x) => [q, x]).filter(([q]) => q.check === i)), none = CHECKS.map((c, i) => [c[0], i]).filter(([, i]) => i !== 7 && !r.facts.some(q => q.check === i));
   // The part below an expectation is always there, so that it can open and close smoothly
   const sub = (i, n1, cells) => `<tr class="why${i === n ? ' on open' : ''}" data-k="why${n1}${i}">${cells}</tr>`, fold = html => `<div class="more"><div>${html}</div></div>`;
@@ -1735,16 +1773,22 @@ function optCards(i) {
     optCard({id: 'deployments', title: 'Deployments', list: i.deployments, parts: compsOf, name: c => c.role, cell: c => `${esc(compText(c)) || '1 instance'}${(c.uses || []).length ? `<div class="mu sm">uses ${c.uses.map(esc).join(', ')}</div>` : ''}`})];
   return `<div class="opcs${a.need + b.need > 13 ? ' one' : ''}" style="--a:${a.need.toFixed(1)}fr;--b:${b.need.toFixed(1)}fr">${a.html}${b.html}</div>`;
 }
-// How many tests of the last jobs fail, are unsure or have no answer, for each check. A job with less than a third of the tests says too little
+// How much of its tests each of the last jobs has done, and what part of the done ones fail, are unsure or have no answer, for each check.
+// All in percent: a job can be interrupted, or still run, so its numbers of tests say nothing next to the ones of a full run
+const doneOf = j => j.status && isNum(j.status.percent) ? j.status.percent : j.status && j.status.name === 'COMPLETED' ? 100 : null;
 function trendCard(s) {
-  const by = new Map(); for (const t of s.tests || []) for (const j of t.jobs) if (j.answers) { if (!by.has(j.id)) by.set(j.id, {id: j.id, end: j.end, ver: j.product_ver, all: []}); by.get(j.id).all.push(j.answers); }
-  const most = Math.max(0, ...[...by.values()].map(j => j.all.length)), js = [...by.values()].filter(j => j.all.length * 3 >= most).sort((x, y) => x.id - y.id); if (!js.length) return '';
-  const last = js[js.length - 1], count = (j, i, k) => j.all.filter(a => kindOfAnswer(a[i]) === k).length, CLS = {w: 'd', u: 'u', e: 'e'}, link = (j, i, k) => `/${B.project}/job/${j.id}#cols=${'.'.repeat(i)}${k}${'.'.repeat(CHECKS.length - 1 - i)}`;
-  const cell = (i, [k, name]) => { const ns = js.map(j => count(j, i, k)), now = ns[ns.length - 1];
-    const bars = js.map((j, n) => `<a class="${ns[n] ? `t-${k}` : ''}" tabindex="-1" aria-hidden="true" href="${link(j, i, k)}"${hint(`${num(ns[n])} of ${plural(j.all.length, 'test')}, ${share(ns[n] / j.all.length)}\n${[j.ver, time(j.end)].filter(Boolean).join(', ')}`, `#${j.id}: ${CHECKS[i][0]}, ${name.toLowerCase()}`)}><i style="height:${(ns[n] / j.all.length * 100).toFixed(1)}%"></i></a>`).join('');
-    return `<td><div class="trc"><span class="trb" role="img" aria-label="${esc(`${CHECKS[i][0]}, ${name}: ${js.map((j, n) => `#${j.id} ${ns[n]} of ${j.all.length}`).join(', ')}`)}">${bars}</span>${now ? `<a class="vn a-${CLS[k]}" href="${link(last, i, k)}" aria-label="${esc(`${CHECKS[i][0]}, ${name}: ${plural(now, 'test')} of the job #${last.id}`)}">${num(now)}</a>` : '<span class="mu vz">0</span>'}</div></td>`; };
-  return `<section class="pn vsum vtr"><h3${hint('How many tests have which answer, in each of the last jobs. The other tests are OK. The number is of the newest job. Click a bar or a number to see the tests', 'Verdict trends')}>Verdict trends <span class="mu">${js.length > 1 ? `${num(js.length)} last jobs, #${js[0].id} to #${last.id}` : `only the job #${last.id} yet`}</span></h3>
-   <table><thead><tr><th class="num">#</th><th>Expectation</th>${COUNTED.map(([, t, about]) => `<th${hint(about, t)}>${t}</th>`).join('')}</tr></thead><tbody>${CHECKS.map((c, i) => `<tr><td class="num mu">${i + 1}</td><th scope="row"${hint(c[2], c[0])}>${c[0]}</th>${COUNTED.map(q => cell(i, q)).join('')}</tr>`).join('')}</tbody></table></section>`;
+  const js = [...s.trend || []].filter(j => j.running || j.answers.length).sort((x, y) => x.running - y.running || x.id - y.id); if (!js.length) return '';
+  const ended = js.filter(j => !j.running), now1 = js.filter(j => j.running), last = ended[ended.length - 1] || js[js.length - 1], CLS = {w: 'd', u: 'u', e: 'e'};
+  const link = (j, i, k) => `/${B.project}/job/${j.id}#cols=${'.'.repeat(i)}${k}${'.'.repeat(CHECKS.length - 1 - i)}`, count = (j, i, k) => j.answers.filter(a => kindOfAnswer(a[i]) === k).length, part1 = (j, i, k) => j.answers.length ? count(j, i, k) / j.answers.length : 0;
+  const now2 = j => j.status && j.status.name === 'PAUSED' ? 'paused' : 'running', state = j => j.running ? `It is ${now2(j)}${doneOf(j) === null ? '' : `, ${doneOf(j)}% is done`}. The answers can still change` : doneOf(j) !== null && doneOf(j) < 100 ? `It ended early, ${doneOf(j)}% was done` : '', when = j => [j.product_ver, j.running ? '' : time(j.end)].filter(Boolean).join(', ');
+  const cell = (i, [k, name]) => { const now = part1(last, i, k), what = `${CHECKS[i][0]}, ${name}`;
+    const bars = js.map(j => { const n = count(j, i, k); return `<a class="${n ? `t-${k}` : ''}${j.running ? ' run' : ''}" tabindex="-1" aria-hidden="true" href="${link(j, i, k)}"${hint([j.answers.length ? `${share(part1(j, i, k))}: ${num(n)} of ${plural(j.answers.length, 'test')} with results` : 'No results yet', state(j), when(j)].filter(Boolean).join('\n'), `#${j.id}: ${CHECKS[i][0]}, ${name.toLowerCase()}`)}><i style="height:${(part1(j, i, k) * 100).toFixed(1)}%"></i></a>`; }).join('');
+    return `<td><div class="trc"><span class="trb" role="img" aria-label="${esc(`${what}: ${js.map(j => `#${j.id} ${share(part1(j, i, k))}${j.running ? `, ${now2(j)}` : ''}`).join('; ')}`)}">${bars}</span>${now ? `<a class="vn a-${CLS[k]}" href="${link(last, i, k)}" aria-label="${esc(`${what}: ${share(now)} of the tests of the job #${last.id}`)}">${share(now)}</a>` : '<span class="mu vz">0%</span>'}</div></td>`; };
+  const done = js.map(j => { const p = doneOf(j), st = j.status || {}; return `<a class="${j.running ? 'run' : p !== null && p < 100 ? 'cut' : ''}" href="/${B.project}/job/${j.id}" aria-label="${esc(`#${j.id}: ${p === null ? 'not known how much is done' : `${p}% done`}${j.running ? `, ${now2(j)}` : ''}`)}"${hint([p === null ? 'The suite did not say how many tests it has' : `${p}% done${isNum(st.done) && isNum(st.total) ? `: ${num(st.done)} of ${num(st.total)}` : ''}`, j.running ? `It is ${now2(j)} now` : p !== null && p < 100 ? 'It ended early' : '', when(j)].filter(Boolean).join('\n'), `#${j.id}: ${j.title}`)}><b>${p === null ? '–' : `${p}%`}</b><span class="tdb"><i style="height:${p || 0}%"></i></span><span class="nw">#${j.id}</span></a>`; }).join('');
+  const names = ended.length > 1 ? `${num(ended.length)} last jobs, #${ended[0].id} to #${last.id}` : ended.length ? `only the job #${last.id} yet` : '';
+  return `<section class="pn vsum vtr"><h3${hint('What part of the tests has which answer, in each of the last jobs. The other tests are OK. It is in percent of the tests that have results, because a job can be interrupted. The number is of the newest job that has ended. Click a bar or a number to see the tests', 'Verdict trends')}>Verdict trends <span class="mu">${names}</span>${now1.map(j => ` <a class="v trn" href="/${B.project}/job/${j.id}"><span${now2(j) === 'running' ? ' class="spin"' : ''}>#${j.id} is ${now2(j)}${doneOf(j) === null ? '' : `, ${doneOf(j)}%`}</span></a>`).join('')}</h3>
+   <div class="trs"><div class="trd"><h4${hint('How much of its tests each job has done. A low bar is a job that was stopped, or that still runs', 'Tests completed')}>Tests completed</h4><div class="tds">${done}</div>${now1.length ? '<p class="mu sm">Striped: not ended yet</p>' : ''}</div>
+   <table><thead><tr><th class="num">#</th><th>Expectation</th>${COUNTED.map(([, t, about]) => `<th${hint(about, t)}>${t}</th>`).join('')}</tr></thead><tbody>${CHECKS.map((c, i) => `<tr><td class="num mu">${i + 1}</td><th scope="row"${hint(c[2], c[0])}>${c[0]}</th>${COUNTED.map(q => cell(i, q)).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
 function optionsTable(list) {
   const by = new Map(); list.forEach(o => by.set(o.group || '', [...(by.get(o.group || '') || []), o]));
@@ -1765,12 +1809,13 @@ function suiteTests(s) {
    <div class="pn tw"><table class="stt"><thead><tr><th>Test</th><th class="hide1">Description</th><th>Expectations</th><th>Last job</th></tr></thead><tbody>${hit.map(row).join('') || '<tr><td colspan="4" class="mu">No tests match</td></tr>'}</tbody></table></div>`;
 }
 function suiteAbout(s) {
-  const i = s.suite || {options: [], profiles: [], deployments: []}, last = s.last_jobs || [], trend = trendCard(s), src = isUrl(i.source_url || '') ? `<a href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">Source code ↗</a>` : '';
+  const i = s.suite || {options: [], profiles: [], deployments: []}, now1 = s.running || [], last = [...now1, ...s.last_jobs || []], trend = trendCard(s), src = isUrl(i.source_url || '') ? `<a href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">Source code ↗</a>` : '';
   const view = i.code_job ? `<button class="lnk" data-a="sall" data-x="" data-k="sall"${hint(`The files that the suite has sent with the job #${i.code_job}`, 'Source code')}>View the code</button>` : '';
   return `${i.description ? `<p class="sud">${esc(i.description)}</p>` : '<p class="sud mu">The suite has no description. It is the text at the top of its Python file, and perftracker-lib sends it since 0.28.0.</p>'}
    <div class="sut${trend ? '' : ' no'}">${cards([['Suite', [`<span class="mu">Version:</span> ${i.suite_ver ? esc(verText(i.suite_ver)) : '<span class="mu">not known</span>'}`, `<span class="mu">perftracker-lib:</span> ${libText(i.lib_ver)}`, [src, view].filter(Boolean).join('<span class="mu"> · </span>') || '<span class="mu">Source code not known</span>']],
      ['Jobs', [`<a class="jcn" href="${esc(jobsOf(s))}">${plural(s.jobs || s.runs, 'job')} executed</a> <span class="mu">in ${plural((s.others || []).length + 1, 'environment')}</span>`,
-       last.length ? `<table class="ljt"><tbody>${last.map(j => `<tr><td><a href="/${B.project}/job/${j.id}" title="${esc(j.title)}">#${j.id}</a></td><td>${jobSt(j.status)}${j.tests_errors ? ` <b class="jbad">${plural(j.tests_errors, 'error')}</b>` : ''}</td><td class="mu sm">${[j.profile, j.deployment].filter(Boolean).map(esc).join(', ')}</td><td class="mu sm nw">${ago(j.end)}</td></tr>`).join('')}</tbody></table>` : '']]])}${trend}</div>
+       last.length ? `<table class="ljt"><tbody>${last.map(j => `<tr><td><a href="/${B.project}/job/${j.id}" title="${esc(j.title)}">#${j.id}</a></td><td>${jobSt(j.status)}${j.tests_errors ? ` <b class="jbad">${plural(j.tests_errors, 'error')}</b>` : ''}</td><td class="mu sm">${[j.profile, j.deployment].filter(Boolean).map(esc).join(', ')}</td><td class="mu sm nw">${now1.includes(j) ? 'now' : ago(j.end)}</td></tr>`).join('')}</tbody></table>` : '']]])}${trend}</div>
+   ${notesCard('suite')}
    ${optCards(i)}
    ${i.options.length ? `<details class="optd" data-k="opts"><summary>Command line options <span class="mu">${num(i.options.length)}</span></summary>${optionsTable(i.options)}</details>` : '<h2 class="jt">Command line options</h2><div class="pn pd mu">The suite has not told its options yet. It tells them with perftracker-lib 0.28.0 or newer.</div>'}`;
 }
@@ -1792,7 +1837,7 @@ function suitePage() {
   const problems = () => `<div class="pn tw"><table><thead><tr><th>Problem</th><th>Last ${plural(r.runs.length, 'main run')}, the newest on the right</th><th>Kind</th><th>Decision</th></tr></thead><tbody>${list.filter(p => p.kind !== 'fixed').map(row).join('') + causes.map(causeRow).join('') + list.filter(p => p.kind === 'fixed').map(row).join('') || '<tr><td colspan="4" class="mu">No problems in the last main runs</td></tr>'}</tbody></table></div>
    ${s.others.length ? `<h2 class="jt">The same suite in other environments</h2><div class="pn tw"><table><tbody>${s.others.map(o => `<tr class="rw" data-go="/${B.project}/suite/${o.id}"><td class="wrap">${envOf(o)}</td><td>${plural(o.runs, 'run')}</td><td>${o.job ? `<a href="${url(s.job.id)}#base=${o.job}" title="What another profile or host gives">Compare job #${s.job.id} with #${o.job}</a>` : '<span class="mu">No results</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   const words = S.sq.toLowerCase().split(/\s+/), f = SUF.find(x => x[0] === S.sf) || SUF[0], hit = L.filter(l => f[2](l) && words.every(w => `${l.group} ${l.tag} ${l.metrics}`.toLowerCase().includes(w)));
-  const load = e => `<div class="ld"><b>${esc(e.what)}</b> ${esc(e.op)} ${num(e.bound)} ${esc(e.unit)}${e.guard ? ' <span class="mu">(a check of the test)</span>' : ''}: <span class="${e.answer === 'd' ? 'c-w' : ''}">${{p: 'OK', d: 'no', u: 'unsure', m: 'not measured'}[e.answer] || ''}${isNum(e.value) ? `, ${about(e.value)} ${esc(e.unit)}${e.at ? ` at ${esc(e.at)}` : ''}` : ''}</span>${e.because ? `<div class="mu">Because ${esc(e.because.charAt(0).toLowerCase() + e.because.slice(1))}</div>` : ''}</div>`;
+  const load = e => `<div class="ld"><b>${esc(loadName(e))}</b> ${esc(e.op)} ${num(e.bound)} ${esc(e.unit)}${e.guard ? ' <span class="mu">(a check of the test)</span>' : ''}: <span class="${e.answer === 'd' ? 'c-w' : ''}">${{p: 'OK', d: 'no', u: 'unsure', m: 'not measured'}[e.answer] || ''}${isNum(e.value) ? `, ${about(e.value)} ${esc(e.unit)}${e.at ? ` at ${esc(e.at)}` : ''}` : ''}</span>${e.because ? `<div class="mu">Because ${esc(e.because.charAt(0).toLowerCase() + e.because.slice(1))}</div>` : ''}</div>`;
   const change = l => isNum(l.ratio) ? `<span class="${Math.abs(l.ratio - 1) <= Math.max(r.run_difference.exact && l.run_difference || 0, .1) ? 'mu' : l.ratio > 1 === l.less_better ? 'c-w' : 'c-b'}">${l.ratio >= 1 ? '+' : '−'}${share(Math.abs(l.ratio - 1))}</span>` : '<span class="mu">–</span>';
   const charts = () => `<div class="bar" style="margin-bottom:12px">${SUF.map(([k, t, has]) => btn('sf', k, `${t} ${num(L.filter(has).length)}`, 'b sml', S.sf === k)).join('')}<span class="sp">${search('sq', 'Filter tests', S.sq, 'width:180px')}</span></div>
    <div class="pn tw"><table class="sul"><thead><tr><th>Test</th><th>Expected</th><th>Verdicts</th><th>Last point, ${plural(r.runs.length, 'run')}</th><th class="num" title="The median change of all points to the main run before">Change</th><th class="num"${hint('How far a typical result is from the trend of its line, in the last run', 'Variation')}>Variation</th><th class="num"${hint('How much the line differs from other main runs of the same version in this environment', 'Between runs')}>Between runs</th></tr></thead><tbody>${hit.map(l => `<tr data-k="${esc(`${l.group}|${l.tag}|${l.metrics}`)}"><td class="wrap"><a class="nm" href="${url(s.job.id)}#q=${encodeURIComponent(l.tag)}">${esc(l.tag)}</a><div class="mu sm">${esc([l.group, l.metrics].filter(Boolean).join(', '))}${l.points ? `; ${l.points > 1 ? `${esc(l.from)} to ${esc(l.to)}, ${plural(l.points, 'point')}` : esc(l.from)}` : ''}</div>${l.texts.map((t, i) => t ? `<div class="sm"><b>${CHECKS[i][0]}:</b> ${esc(t)}</div>` : '').join('')}</td><td class="wrap sm">${esc(l.expected) || (l.expects ? '' : '<span class="mu">Nothing</span>')}${l.load.length ? `<details><summary>${plural(l.load.length, 'bound')} on the load</summary>${l.load.map(load).join('')}</details>` : ''}</td><td class="nw">${vdots(l.answers)}</td><td class="nw">${vSpark(l.values, /[d]/.test(l.answers))} ${isNum(l.values[0]) ? about(l.values[0]) : ''}</td><td class="num">${change(l)}</td>${[l.variation, l.run_difference].map(v => `<td class="num">${isNum(v) ? share(v) : '<span class="mu">–</span>'}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="7" class="mu">No tests</td></tr>'}</tbody></table></div>`;
@@ -1916,7 +1961,7 @@ function cmpJobs(tests, errs, ch) {
 // The dashboards of the suites in a menu of the comparison. A dashboard that can't show all jobs together has a link for each job
 const dashMenu = () => D.dash.map(d => { const one = dashLinks([d])[0], each = d.jobs.map((url, q) => [q, dashLinks([{url}])[0]]).filter(x => x[1]);
   const a = (u, t, more) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem" ${more}>${t}</a>`;
-  return one ? a(one[1], `${esc(d.title)} ↗`, 'title="All jobs of the comparison in Grafana"') : each.length ? `<div class="mdj"><span>${esc(d.title)}</span>${each.map(([q, l]) => a(l[1], jm(q), `title="${esc(label(q))} in Grafana" aria-label="${esc(d.title)}: ${esc(label(q))}"`)).join('')}</div>` : ''; }).join('');
+  return one ? a(one[1], `${mIcon('chart')}${esc(d.title)} ↗`, 'title="All jobs of the comparison in Grafana"') : each.length ? `<div class="mdj"><span>${mIcon('chart')}${esc(d.title)}</span>${each.map(([q, l]) => a(l[1], jm(q), `title="${esc(label(q))} in Grafana" aria-label="${esc(d.title)}: ${esc(label(q))}"`)).join('')}</div>` : ''; }).join('');
 // The versions of the library of all jobs: one if they are the same
 function libFact(js) {
   const all1 = [...new Set(js.map(j => j.lib_ver || ''))]; if (all1.length < 2) return `perftracker-lib ${libText(all1[0])}`;
@@ -1924,8 +1969,8 @@ function libFact(js) {
 }
 function topPanel() {
   const js = D.jobs, tests = all().map(q => sumOf(D.G.map(g => count(q, g).n))), errs = all().map(q => sumOf(D.G.map(g => count(q, g).e))), why = strength(tests, errs), ch = wins(), diff = ch.filter(w => w !== '=' && w !== '-').length;
-  const item = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`, dash = dashMenu();
-  const menu = `<details class="menu" data-k="cacts"><summary class="b" data-k="cactb">Actions</summary><div role="menu">${B.deleted ? '' : item('cadd', '', 'Add job')}${item('tedit', '', 'Rename')}<hr><div role="group" aria-label="View"><div class="mu sm mh">View</div>${Object.entries(VIEWS).map(([k, t]) => `<button class="mr" data-a="view" data-x="${k}" role="menuitemradio" aria-checked="${view() === k}">${t}</button>`).join('')}</div><hr><a role="menuitem" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Export as Excel</a>${dash ? `<hr>${dash}` : ''}<hr>${B.deleted ? item('restore', '', 'Restore') : item('del', B.id, 'Delete', 'del')}</div></details>`;
+  const item = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${mIcon(a)}${t}</button>`, dash = dashMenu();
+  const menu = `<details class="menu" data-k="cacts"><summary class="b" data-k="cactb">Actions</summary><div role="menu">${B.deleted ? '' : item('cadd', '', 'Add job')}${item('tedit', '', 'Rename')}<hr><div role="group" aria-label="View"><div class="mu sm mh">View</div>${Object.entries(VIEWS).map(([k, t]) => `<button class="mr" data-a="view" data-x="${k}" role="menuitemradio" aria-checked="${view() === k}">${t}</button>`).join('')}</div><hr><a role="menuitem" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">${mIcon('excel')}Export as Excel</a>${dash ? `<hr>${dash}` : ''}<hr>${B.deleted ? item('restore', '', 'Restore') : item('del', B.id, 'Delete', 'del')}</div></details>`;
   const uns = changed() ? `<span class="bar uns" title="The jobs or the baseline differ from the saved comparison. The address of this page keeps them"><span class="v n">Not saved</span>${btn('csave', '', 'Save', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</span>` : '';
   const facts = [plural(js.length, 'job'), ch.length ? plural(ch.length, 'chart') + (js.length > 1 ? `, ${num(diff)} different` : '') : '', why, D.base >= 0 ? `Baseline ${letter(D.base)} #${js[D.base].id}` : '', libFact(js), `Updated ${time(META.updated)}`].filter(Boolean);
   return `<div class="top ct"><div class="crumb mu sm"><a href="/${META.project.id}/comparison/">Comparisons</a> / #${META.id}</div>
@@ -2163,6 +2208,10 @@ const DLG = {
      ${d.id ? `<p class="mu" style="margin:0">Booked since ${time(d.begin)}${d.owner ? ` by ${esc(d.owner)}` : ''}</p>` : ''}<div class="fld"><span>Hosts</span>${hosts.map(h => `<label class="chk"><input type="checkbox" data-set="lhost" data-k="lh${h.id}" value="${h.id}" ${d.hosts.includes(h.id) ? 'checked' : ''} ${fixed}><span>${esc(h.name)} <span class="mu sm">${esc(h.purpose)}</span></span></label>`).join('') || '<span class="mu">All hosts are booked</span>'}</div>
      <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px"><button class="b pri" data-a="lsave" data-x="" ${off}>${d.id ? 'Save' : 'Book'}</button>${btn('cancel', '', 'Cancel')}${d.id && d.active ? `<button class="b sp" data-a="lfree" data-x="" ${off}>Release the hosts now</button>` : ''}</div>`;
   },
+  note: d => `<div class="ph"><h1>${d.id ? 'Edit the note' : 'Add a note'}</h1><span class="sp">${xBtn('cancel')}</span></div><p class="mu" style="margin:0">${esc(d.about)}. Everybody who opens the page sees it</p>
+   ${d.point ? `<label class="chkl" style="margin-top:10px"><input type="checkbox" data-set="npt" data-k="npt" ${d.one ? 'checked' : ''}> Only about the point ${esc(d.point)}</label>` : ''}
+   <label class="fld"><span>Note, Markdown</span><textarea class="ntt" data-k="ntt" data-f="dlg.text" maxlength="10000">${esc(d.text)}</textarea></label>
+   <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px">${btn('cancel', '', 'Cancel')}<button class="b pri sp" data-a="nsave" data-x="" ${d.busy ? 'disabled' : ''}>Save</button></div>`,
   log: d => logDlg(d), code: d => codeDlg(d), cfg: d => cfgDlg(d),
   stop: d => { const j = META, s = j.status, end = !isLive(s), off = end || !s.can_stop || s.stop_by, old = !end && !s.stop_by && !s.can_stop, host = (j.env_node || []).find(n => (n.node_type || {}).name === 'Host');
    return `<div class="ph"><h1>${end ? `The job #${j.id} has ended` : s.stop_by ? `The job #${j.id} is stopping` : old ? `The job #${j.id} can't be stopped from here` : `Stop the job #${j.id}?`}</h1><span class="sp">${xBtn('cancel')}</span></div>
@@ -2221,7 +2270,7 @@ function render(reset) {
   // The cards move when a sidebar opens or closes
   const wide = app.querySelectorAll('.side').length, on = app.querySelector('.page .pc.on, .page tr.on'); if (B.page === 'job' && wide !== S.wide && on) on.scrollIntoView({block: 'nearest'}); S.wide = wide;
   if (sel && !(ds && app.contains(a) && document.activeElement === a)) { const e = app.querySelector(sel); if (e) { e.focus({preventScroll: true}); if (pos && e.setSelectionRange) e.setSelectionRange(...pos); } }
-  const dlg = app.querySelector('.dlg'); if (dlg && !dlg.contains(document.activeElement)) { const e = dlg.querySelector(S.dlg.type === 'chart' ? '.ch' : 'input:not([type=radio]):not([type=checkbox]),button'); if (e) e.focus({preventScroll: true}); }
+  const dlg = app.querySelector('.dlg'); if (dlg && !dlg.contains(document.activeElement)) { const e = dlg.querySelector(S.dlg.type === 'chart' ? '.ch' : S.dlg.type === 'note' ? 'textarea' : 'input:not([type=radio]):not([type=checkbox]),button'); if (e) e.focus({preventScroll: true}); }
   if (shown && app.contains(shown.c) && shown.c._x && shown.c._x.xs[shown.i] !== undefined) point(shown.c, shown.i, shown.x, shown.y);
   if (address() !== location.pathname + location.search + location.hash) window.history.replaceState(null, '', address());
 }
@@ -2237,14 +2286,14 @@ const getResults = async (js, base) => model(await api(`results/?jobs=${js.join(
 const LOAD = {
   async home() { const r = await latest(() => api('home/summary/')); if (r) { META = r; render(); } },
   async suites() { const r = await latest(() => api(`suite/?page=${S.page}&search=${encodeURIComponent(S.find)}`)); if (r) { LIST = {rows: r.suites, total: r.total, per: r.per_page}; render(); } },
-  async suite() { const r = await latest(() => api('suite/' + B.id)); if (r) { META = r; const at = S.at; S.at = ''; render(); const e = at && document.getElementById(at); if (e && e.scrollIntoView) e.scrollIntoView(); } },   // a link from a job leads to its profile
+  async suite() { const r = await latest(() => api('suite/' + B.id)); if (r) { META = r; const at = S.at; S.at = ''; render(); loadNotes(); const e = at && document.getElementById(at); if (e && e.scrollIntoView) e.scrollIntoView(); } },   // a link from a job leads to its profile
   async jobs() {
     const d = S.sort[0] === '-', c = JC[S.sort.replace('-', '')] || 1, r = await latest(() => api(`job/?with_logs=1&with_filters=1${S.jsuite ? `&suite=${encodeURIComponent(S.jsuite)}` : ''}${S.jenv ? `&env=${encodeURIComponent(S.jenv)}` : ''}&start=${(S.page - 1) * PER}&length=${PER}&order%5B0%5D%5Bcolumn%5D=${c}&order%5B0%5D%5Bdir%5D=${d ? 'desc' : 'asc'}&q=${encodeURIComponent(S.find)}`));
     if (!r) return; LIST = {rows: remember(r.data), total: r.recordsFiltered, filters: r.filters}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.jobs(); } render(); loadVer(LIST.rows);
   },
   async job() {
     const js = S.base && S.base !== B.id ? [S.base, B.id] : [B.id], r = await latest(() => Promise.all([api('job/' + B.id), getResults(js, js.length > 1 ? S.base : 0)])); if (!r) return;
-    [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems(); loadVer(D.jobs.filter(j => j.id === B.id));
+    [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems(); loadNotes(); loadVer(D.jobs.filter(j => j.id === B.id));
     (META.artifacts || []).filter(a => isLog(a) && a.size < 1e6).slice(0, 3).forEach(readLog); loadUse();
   },
   async comparisons() {
@@ -2253,7 +2302,7 @@ const LOAD = {
   },
   async comparison() {
     const r = await latest(async () => { const m = META || await api('comparison/' + B.id); META = m; return getResults(ids(), baseId()); }); if (!r) return;
-    const first = !D && !/(^#|&)(g|i)=/.test(location.hash); D = r; remember(D.jobs); clamp(); if (first && D.G.length) openG(0); render(); loadProblems(); loadVer(D.jobs, '&run_difference=1');
+    const first = !D && !/(^#|&)(g|i)=/.test(location.hash); D = r; remember(D.jobs); clamp(); if (first && D.G.length) openG(0); render(); loadProblems(); loadNotes(); loadVer(D.jobs, '&run_difference=1');
   },
   async hosts() {
     const r = await latest(() => api('hw_farm/?start=0&length=5000')); if (!r) return; LIST = r.data; render(); if (S.h && (!META || META.id !== S.h)) ACT.host(S.h);
@@ -2402,6 +2451,20 @@ const ACT = {
   env: () => slideEnv(() => { S.env = !S.env; render(); }), renv: () => { S.renv = !S.renv; render(); }, sat: x => { S.sat = +x; render(); },
   ev: x => { S.ev = x === 'charts' ? 'charts' : 'bars'; memory.set('envview', S.ev); tp.hidden = true; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
+  nall: () => { notesAll = !notesAll; render(); },
+  // x: suite, job or test, the open one
+  nadd: x => {
+    const d = {type: 'note', id: 0, text: ''};
+    if (x === 'suite') Object.assign(d, {to: {suite: META.name}, project: (META.project || {}).id || B.project, about: `About the suite ${META.name}`});
+    else if (x === 'job') Object.assign(d, {to: {job: B.id}, project: 0, about: `About the job #${B.id}`});
+    else { const g = D.G[S.g], j = D.jobs[S.q], t = test(S.q, g, S.k, S.i); if (!t || !t.tag) return; Object.assign(d, {to: {job: j.id, group: t.group || '', tag: t.tag}, project: 0, about: `About the test ${t.tag} in the job #${j.id}`, category: t.category, point: g.n > 1 ? t.category : '', one: false}); }
+    S.dlg = d; render(); },
+  nedit: x => { const n = NOTES.find(q => q.id === +x); S.dlg = {type: 'note', id: n.id, text: n.text, project: 0, about: n.job ? `About ${n.tag ? `the test ${n.tag} in ` : ''}the job #${n.job}` : `About the suite ${n.suite}`}; render(); },
+  nsave: () => { const d = S.dlg; busy(d, async () => {
+    if (!d.text.trim()) throw new Error('Write a text');
+    if (d.id) await api(`${root(0)}/note/${d.id}`, 'PATCH', {text: d.text}); else await api(`${root(d.project)}/note/`, 'POST', {...d.to, ...(d.one ? {category: d.category} : {}), text: d.text});
+    S.dlg = null; toast('The note is saved'); loadNotes(); }); },
+  ndel: async x => { if (!confirm('Delete this note? It can\'t be restored.')) return; try { await api(`${root(0)}/note/${+x}`, 'DELETE'); toast('The note is deleted'); loadNotes(); } catch (e) { toast(e.message); } },
   jedit: () => { const j = META, l = Object.entries(object(j.links)).map(([a, u]) => [a, String(u)]); S.dlg = {type: 'job', title: j.title, product_name: j.product_name || '', product_ver: j.product_ver || '', suite_ver: j.suite_ver || '', rows: l.length ? l : [['', '']], was: JSON.stringify(l)}; render(); },
   ladd: () => { S.dlg.rows.push(['', '']); render(); app.querySelector(`[data-k=ln${S.dlg.rows.length - 1}]`).focus(); }, ldrop: x => { S.dlg.rows.splice(+x, 1); render(); },
   jsave: () => { const d = S.dlg; busy(d, async () => {
@@ -2487,7 +2550,7 @@ document.addEventListener('change', ev => {
   else if (k === 'jsuite' || k === 'jenv') { S[k] = v; S.page = 1; render(); return reload(); }
   else if (k === 'kind') { if (!leave()) return render(); S.kind = v; S.page = 1; return reload(); } else if (k === 'fkind') { S.form.kind = v; S.form.dirty = true; }
   else if (k === 'xall') d.all = v === 'all'; else if (k === 'xpart') d.on = e.checked ? [...d.on, v] : d.on.filter(x => x !== v);
-  else if (k === 'cmode') d.base = v === 'base' ? d.jobs[0] : 0; else if (k === 'cb') d.base = +v; else if (k === 'dk') d.ks = e.checked ? [...d.ks, +v].sort((a, b) => a - b) : d.ks.filter(x => x !== +v);
+  else if (k === 'npt') d.one = e.checked; else if (k === 'cmode') d.base = v === 'base' ? d.jobs[0] : 0; else if (k === 'cb') d.base = +v; else if (k === 'dk') d.ks = e.checked ? [...d.ks, +v].sort((a, b) => a - b) : d.ks.filter(x => x !== +v);
   render();
 });
 document.addEventListener('input', ev => {
@@ -2648,6 +2711,7 @@ async function follow(now) {
 setInterval(follow, 5000); setInterval(outPoll, 1500); setInterval(() => { if (B.page === 'job' && META && isLive(META.status) && !document.hidden && !S.dlg) loadUse(); }, 15000); document.addEventListener('visibilitychange', () => follow(true));
 document.querySelectorAll('.flash').forEach(e => { toast(e.textContent); });
 if (B.page === 'home') setInterval(() => { if (!document.hidden) reload(); }, 30000);
+if (B.page === 'suite') setInterval(() => { if (!document.hidden && !S.dlg && META && (META.running || []).length) reload(); }, 30000);   // the trends show how far it is
 load(); reload(); if (B.page === 'jobs' || B.page === 'hosts' || B.page === 'host') loadTL();
 if (B.page === 'job') api('comparison/?job=' + B.id).then(r => { CMPS = r.data; render(); }, () => {});
 })();

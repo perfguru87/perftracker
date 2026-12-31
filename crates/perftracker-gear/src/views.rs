@@ -20,9 +20,9 @@ use crate::upload::{self, Form};
 use crate::web::{Cx, Resp, SUCCESS, login_required};
 use crate::{
     analysis, artifact as artifacts_db, charts, comparison as cmps, dashboards as dashboards_db, django, events, export, grafana,
-    hosts as hosts_db, import, job as jobs_db, ldap, limits, locks as locks_db, obj, output, page_token, problem as problems_db,
-    project as projects_db, regression as regrs, results as results_db, run_lock, server_log, test as tests_db, train_data, transfers, tx,
-    usage,
+    hosts as hosts_db, import, job as jobs_db, ldap, limits, locks as locks_db, note as notes_db, obj, output, page_token,
+    problem as problems_db, project as projects_db, regression as regrs, results as results_db, run_lock, server_log, test as tests_db,
+    train_data, transfers, tx, usage,
 };
 
 type Answer = Res<Resp>;
@@ -1348,6 +1348,59 @@ pub async fn chart_settings(cx: Arc<Cx>, args: Args) -> Answer {
     };
     let conn = cx.conn()?;
     Ok(Resp::json(charts::settings(cx.q(&conn), cx.user.as_ref(), job).await?).never_cache())
+}
+
+// Notes ###
+
+async fn save_note(cx: &Cx, id: Option<i32>, project: i64) -> Answer {
+    let author = cx.user.as_ref().map_or("", |u| &u.name).to_owned();
+    let save = async {
+        let data = cx.req.safe_object()?;
+        let json = tx!(cx, |q| {
+            let id = match id {
+                Some(id) => notes_db::change(q, id, &data).await?,
+                None => notes_db::add(q, project, &author, &data).await?,
+            };
+            notes_db::one_json(q, id).await
+        })?;
+        Ok(Resp::json(json))
+    };
+    explained(save.await)
+}
+
+pub async fn notes(cx: Arc<Cx>, args: Args) -> Answer {
+    match cx.req.method {
+        Method::POST => save_note(&cx, None, args.project).await,
+        Method::GET => {
+            let conn = cx.conn()?;
+            Ok(Resp::json(notes_db::page(cx.q(&conn), args.project, &cx.req).await?))
+        }
+        _ => method_not_allowed(&cx),
+    }
+}
+
+/// Everybody can leave a note, like a problem. To change or to delete one needs a user
+pub async fn note(cx: Arc<Cx>, args: Args) -> Answer {
+    if [Method::PATCH, Method::DELETE].contains(&cx.req.method) && cx.user.is_none() {
+        return Ok(login_required());
+    }
+    let id = {
+        let conn = cx.conn()?;
+        let q = cx.q(&conn);
+        let Some(note) = notes_db::get(q, args.project, args.id(0)).await? else {
+            return Ok(Resp::message(404, format!("note {} doesn't exist", args.text(0))));
+        };
+        match cx.req.method {
+            Method::GET => return Ok(Resp::json(notes_db::one_json(q, note.id).await?)),
+            Method::DELETE => {
+                notes_db::delete(q, note.id).await?;
+                return Ok(Resp::json(obj! {"id" => note.id, "deleted" => true}));
+            }
+            Method::PATCH => note.id,
+            _ => return method_not_allowed(&cx),
+        }
+    };
+    save_note(&cx, Some(id), args.project).await
 }
 
 // Problems ###

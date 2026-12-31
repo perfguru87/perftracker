@@ -69,7 +69,7 @@ bottom, it takes about 10 minutes. Come back to the other parts when you need th
 - [Expectations](#expectations)<br>
   [1. The shape of a chart](#1-the-shape-of-a-chart) · [When is a point out of the zone a problem?](#when-is-a-point-out-of-the-zone-a-problem) · [2. How much slower with more data](#2-how-much-slower-with-more-data) · [3. What more workers give](#3-what-more-workers-give) · [4. The worst result that is still fine](#4-the-worst-result-that-is-still-fine) · [5. What happens inside the product](#5-what-happens-inside-the-product) · [6. How much the results may jump](#6-how-much-the-results-may-jump) · [Guards: can I trust the result?](#guards-can-i-trust-the-result) · [A limit that holds the product back](#a-limit-that-holds-the-product-back) · [How to choose the numbers](#how-to-choose-the-numbers)
 - [Verdicts](#verdicts)<br>
-  [The answers](#the-answers) · [The nine checks](#the-nine-checks) · [New, typical, or unstable?](#new-typical-or-unstable) · [A run that broke](#a-run-that-broke) · [Where more workers stop to help](#where-more-workers-stop-to-help) · [What to do with a problem](#what-to-do-with-a-problem)
+  [The answers](#the-answers) · [The nine checks](#the-nine-checks) · [New, typical, or unstable?](#new-typical-or-unstable) · [A run that broke](#a-run-that-broke) · [Where more workers stop to help](#where-more-workers-stop-to-help) · [What to do with a problem](#what-to-do-with-a-problem) · [Notes](#notes)
 - [Background load](#background-load)<br>
   [Where it comes from](#where-it-comes-from) · [What PerfTracker checks](#what-perftracker-checks)
 - [Variation](#variation)<br>
@@ -915,8 +915,9 @@ profile.
 
 The page [Suites](http://localhost:8033/0/suite/) has one row for each suite: its infra profiles, deployments, verdicts, the main problem and the
 last job. Click a suite. At the top are its description, version, source code and last jobs, then all its infra profiles and deployments next to each
-other, and the options of its command line. The panel `Verdict trends` shows how many tests fail,
-are unsure or have no answer in each of the last jobs. Below are the tabs `Tests`, `Problems`, `Charts`, `Coverage` and
+other, and the options of its command line. The panel `Verdict trends` shows how much of its tests each of the last
+jobs has done, and what part of the done ones fail, are unsure or have no answer. It is in percent, so you can compare a job that was interrupted with a
+full one. The bars of a job that still runs are striped. Below are the tabs `Tests`, `Problems`, `Charts`, `Coverage` and
 `Runs`. In `Tests`, click a test to see its command line, everything that is expected from it, and its last jobs. An expectation is
 `Own` if the author of the suite has written it, and `Standard` if it is a rule of PerfTracker.
 
@@ -1214,7 +1215,9 @@ Every suite checks this by itself, for the CPU, the memory and the disk:
 - a container uses more than **80%** of its limit,
 - and more than **40%** of the same resource is free in the environment around it.
 
-Then `Test env` is **unsure**, and it tells which limit to raise. The result stays valid. If you want to test exactly this limit, turn the check off:
+Then `Test env` is **unsure**. The page says `The CPU limit does not hold the product back` as the expectation, and `Held back in 5 of 7 results` as the real data.
+Below it you see which container it is, and which limit to raise. The small chart shows how much CPU was free around the container. It is 0% if no container was at its limit.
+The result stays valid. If you want to test exactly this limit, turn the check off:
 
 ```python
 from perftrackerlib.guards import GUARDS, LIMITS
@@ -1320,6 +1323,19 @@ Your decision gets a number and is saved on the page [Problems](http://localhost
 it again. `Rerun` does not start the test: run the suite yourself.
 
 If many charts are over the same limit of the load, for example the CPU of the client, it is one problem, and one decision covers all of them.
+
+<!-- id: notes -->
+### Notes
+
+A **note** is a short text about a suite, a job or one test. Write what other people should know: "The database was new", or "The network was slow
+this day". It is not a decision, and it changes no answer.
+
+- **You** click `Add a note` on the page of a suite, in the menu `Actions` of a job, or in the details of a test.
+- **An AI assistant** can leave a note too, see [MCP](#mcp-for-ai-assistants). The page says that an AI model has written it.
+- **A suite** can send notes with its results: `suite.addNote("The database was new")` or `test.addNote("The cache was cold")`.
+  It needs a perftracker-lib that has `addNote`.
+
+The page of a suite shows the notes about the suite and about all its jobs.
 
 <!-- id: background-load -->
 ## Background load
@@ -1854,11 +1870,13 @@ url = "http://localhost:8033/mcp"
 - "Compare the jobs 41 and 42. What became slower by more than 10%?"
 - "Why did the job 40 fail? Read its output."
 - "Was the load client too busy in the job 42?"
+- "Find out why the job 42 is slower, and leave a note about it."
 
 <!-- id: mcp-tools -->
 ### The tools
 
-The assistant chooses the tools itself. The three tools with `api` in their names can use every address of the REST API.
+The assistant chooses the tools itself. The three tools with `api` in their names can use every address of the REST API. With `list_types`
+and `get_type` it learns the format of the results, so it can write a correct upload.
 
 <!-- tools -->
 | Tool | What it does | Changes something |
@@ -1875,6 +1893,9 @@ The assistant chooses the tools itself. The three tools with `api` in their name
 | `list_api` | All operations of the REST API of PerfTracker. Use it if no other tool can answer. | No |
 | `read_api` | Sends GET to an address of the REST API, and changes nothing. {project\_id} 0 is all projects. | No |
 | `change_api` | Sends POST, PUT, PATCH or DELETE to an address of the REST API. It can overwrite and delete results: ask the person first. | **Yes** |
+| `list_types` | The types of the Global Type System (GTS): the formats of what a suite uploads, the events about the jobs, and the fixed lists of checks, verdicts, measures and decisions. | No |
+| `get_type` | One type of the Global Type System as a JSON Schema, or one value of a fixed list. Read it before you upload something with change\_api. | No |
+| `list_regressions` | The regressions: sets of jobs of the same kind over time, with the first and the last job. Compare these two with get\_results. | No |
 | `get_test` | One result with everything that the suite has told about it: description, command line, attributes, scores and links. | No |
 | `get_test_history` | The scores of the same test in the latest jobs of its suite, the oldest first. | No |
 | `get_job_output` | The last lines that the test suite has printed, also while it runs. | No |
@@ -1882,6 +1903,8 @@ The assistant chooses the tools itself. The three tools with `api` in their name
 | `list_hosts` | The computers of the test infrastructure, and who has booked them. | No |
 | `list_problems` | What people have decided about results of tests: bugs, expected changes and requests to run again. | No |
 | `create_problem` | Saves a decision about results of tests, other people see it. | **Yes** |
+| `list_notes` | What people, AI models and suites have written about a suite, a job or a test, the newest first. Read them before you judge a result: somebody can know the reason already. | No |
+| `add_note` | Leaves a note about a suite, a job or a test for people and other models: what you have found, or why a result is as it is. It is shown as written by an AI model. A decision about a bad result is not a note, use create\_problem for it. | **Yes** |
 | `pause_job` | The suite finishes the test that runs now, and waits before the next one. Its hosts stay locked. | **Yes** |
 | `resume_job` | A paused job goes on. | **Yes** |
 | `stop_job` | Ends the suite of a running job. It can't be continued, but its results stay. | **Yes** |

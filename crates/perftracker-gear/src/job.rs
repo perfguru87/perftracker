@@ -17,7 +17,7 @@ use crate::job_upload::{self, JobUpload, TestUpload};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J, Parsed, PtJson, Time, time_drf};
 use crate::test::{self, Counters, Unique};
-use crate::{artifact, env_node as env, obj, profiles, project as projects, regression as regr};
+use crate::{artifact, env_node as env, note, obj, profiles, project as projects, regression as regr};
 
 /// A running client reports every 5 seconds. A job without reports for this time is stale: killed, frozen or disconnected
 pub const STALE_SEC: i64 = 15;
@@ -358,6 +358,9 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
         _ => {}
     }
 
+    let notes = test_notes(&new.tests).chain(new.notes.map(|texts| (note::Place::default(), texts))).collect();
+    note::replace(q, job.id, notes, !keeps).await?;
+
     set_counters(&mut job, &test::count(tests.iter()));
     test::delete(q, &extra).await?;
     test::delete(q, &to_delete.values().map(|t| t.id).collect::<Vec<_>>()).await?;
@@ -387,6 +390,14 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
 
 pub fn new(uuid: Uuid) -> Model {
     blank(uuid)
+}
+
+/// What the suite says about its tests, only of the tests that tell it
+fn test_notes(tests: &[TestUpload]) -> impl Iterator<Item = (note::Place, Vec<String>)> + '_ {
+    tests.iter().filter_map(|t| {
+        let place = note::Place { group: t.group.clone(), tag: t.tag.clone(), category: t.category.clone() };
+        Some((place, t.notes.clone()?))
+    })
 }
 
 /// Adds new tests to the job, and updates the ones that it has, by their uuids. All other tests stay.
@@ -438,6 +449,11 @@ pub async fn patch_tests<R: DBRunner>(q: Q<'_, R>, project: i64, uuid: Uuid, dat
         (0..tests.len()).try_for_each(|n| unique.check(&tests, n))
     })?;
     test::save(q, changed.into_values().collect()).await?;
+    // It runs after each test, so an empty list costs nothing: the upload of the whole job removes old notes
+    let notes: Vec<_> = test_notes(&given).filter(|(_, texts)| !texts.is_empty()).collect();
+    if !notes.is_empty() {
+        note::replace(q, job.id, notes, false).await?;
+    }
 
     let now = py::now();
     let c = test::count(tests.iter());

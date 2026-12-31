@@ -124,18 +124,25 @@ test('the profiles and the deployments are laid out by how many there are', asyn
   const none = await at({profiles: [], deployments: []}); assert.ok(none.text(none.d.querySelector('#profiles')).includes('has not told its infra profiles yet'));
 });
 
-test('the trends count the answers of the tests in the last jobs', async t => {
-  const jobs = (...a) => a.map(([id, answers]) => ({id, end: ago(20 - id), product_ver: `v${id}`, errors: 0, answers})), row = (title, ...a) => ({...described().tests[0], title, jobs: jobs(...a)});
-  // The job 5 has one test of four, which says too little
-  const tests = [row('A', [9, 'upppppeee'], [8, 'pppdppeee'], [5, 'dddddddde']), row('B', [9, 'uppdppeee'], [8, 'pppdppeee']), row('C', [9, 'pppdpppee'], [8, 'mppnpppee']), row('D', [9, 'pppppppee'], [8, null])];
-  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({tests})}), says = p.d.querySelectorAll('.vtr .trb');
-  assert.equal(p.text(p.d.querySelector('.vtr h3')), 'Verdict trends 2 last jobs, #8 to #9'); assert.equal(says.length, 27);
-  const label = (i, k) => says[i * 3 + k].getAttribute('aria-label');
-  assert.equal(label(3, 0), 'Volume scale, Fails: #8 3 of 3, #9 2 of 4'); assert.equal(label(0, 1), 'Load client, Unsure: #8 1 of 3, #9 2 of 4');
-  assert.deepEqual([...says[9].querySelectorAll('i')].map(e => e.style.height), ['100%', '50%']);
-  assert.deepEqual([...p.d.querySelectorAll('.vtr .vn')].map(e => [p.text(e), e.className, e.getAttribute('href')]).slice(0, 2), [['2', 'vn a-u', '/1/job/9#cols=u........'], ['2', 'vn a-d', '/1/job/9#cols=...w.....']]);
-  assert.match(p.text(await p.hover('.vtr .trb .t-w')), /^#8: Volume scale, fails3 of 3 tests, 100%v8, \d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/);
-  const none = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({tests: []})}); assert.equal(none.d.querySelector('.vtr'), null); assert.deepEqual([...p.errors, ...none.errors], []);
+test('the trends are in percent, with the job that still runs', async t => {
+  const st = more => ({...IDLE, ...more}), job = (id, status, answers, more) => ({id, title: `Run ${id}`, end: ago(20 - id), product_ver: `v${id}`, status, running: false, answers, ...more});
+  const trend = [job(10, st({name: 'RUNNING', percent: 40, done: 4, total: 10}), ['pppdppeee', 'pppppppee'], {running: true}), job(9, st({name: 'CANCELLED', percent: 25, done: 1, total: 4}), ['uppdppeee']), job(8, IDLE, ['pppdppeee', 'pppdppeee', 'mppnpppee', 'pppppppee'])];
+  const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({trend})}), says = p.d.querySelectorAll('.vtr .trb'), label = (i, k) => says[i * 3 + k].getAttribute('aria-label');
+  assert.equal(p.text(p.d.querySelector('.vtr h3')), 'Verdict trends 2 last jobs, #8 to #9 #10 is running, 40%'); assert.equal(says.length, 27);
+  assert.equal(label(3, 0), 'Volume scale, Fails: #8 75%; #9 100%; #10 50%, running'); assert.equal(label(0, 1), 'Load client, Unsure: #8 25%; #9 100%; #10 0%, running');
+  assert.deepEqual([...says[9].querySelectorAll('a')].map(e => [e.firstChild.style.height, e.classList.contains('run')]), [['75%', false], ['100%', false], ['50%', true]]);
+  // The numbers are of the last job that has ended
+  assert.deepEqual([...p.d.querySelectorAll('.vtr .vn')].map(e => [p.text(e), e.className, e.getAttribute('href')]).slice(0, 2), [['100%', 'vn a-u', '/1/job/9#cols=u........'], ['100%', 'vn a-d', '/1/job/9#cols=...w.....']]);
+  assert.match(p.text(await p.hover('.vtr .trb .t-w')), /^#8: Volume scale, fails75%: 3 of 4 tests with resultsv8, \d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/);
+  assert.ok(p.hint('.vtr .trb .run.t-w').includes('It is running, 40% is done'));
+  // A job without a progress that has completed has done everything
+  assert.deepEqual([...p.d.querySelectorAll('.tds a')].map(e => [p.text(e), e.className, e.querySelector('i').style.height]), [['100%#8', '', '100%'], ['25%#9', 'cut', '25%'], ['40%#10', 'run', '40%']]);
+  const paused = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({trend: [{...trend[0], status: {...trend[0].status, name: 'PAUSED'}}]})}); assert.equal(paused.text(paused.d.querySelector('.trn')), '#10 is paused, 40%');
+  const busy = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({running: [{...described().last_jobs[0], id: 10, status: {...trend[0].status, name: 'PAUSED', pause_by: 'admin'}}]})});
+  assert.deepEqual([...busy.d.querySelectorAll('.ljt tr')].map(r => busy.text(r.cells[0])), ['#10', '#9', '#7']); assert.match(busy.text(busy.d.querySelector('.ljt tr')), /Paused, 40%.*now$/);
+  const none = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({trend: []})}); assert.equal(none.d.querySelector('.vtr'), null);
+  const first = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described({trend: [job(10, st({name: 'RUNNING', percent: 0}), [], {running: true})]})});
+  assert.deepEqual(first.texts('.tds a'), ['0%#10']); assert.deepEqual([...p.errors, ...none.errors, ...first.errors], []);
 });
 
 test('a test of a suite opens under its row, with its command lines, expectations and last jobs', async t => {

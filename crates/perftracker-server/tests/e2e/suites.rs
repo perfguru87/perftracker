@@ -451,7 +451,7 @@ fn a_limit_that_holds_the_product_back() {
     let job = |ver: &str, values: [i64; 4]| {
         let tests = values.iter().enumerate().map(|(n, v)| {
             let item = json!({"what": "Free while a limit is reached: CPU", "op": "<=", "bound": 40, "unit": "%", "guard": true, "unsure": true,
-                              "because": format!("server, {v}% free"), "value": v, "verdict": if *v > 40 { "disproved" } else { "proved" }});
+                              "because": format!("a limit that is reached while the computer around it has much left holds the product back. server, {v}% free"), "value": v, "verdict": if *v > 40 { "disproved" } else { "proved" }});
             json!({"tag": "Read", "group": "Read group", "category": format!("{} events", 1000 * (n + 1)), "scores": [100], "expectations": [item]})
         });
         let id = s.run(ver, FLAT, json!({"tests": tests.collect::<Vec<_>>()}));
@@ -462,7 +462,7 @@ fn a_limit_that_holds_the_product_back() {
     let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 1 && f["answer"] == "u").unwrap().clone();
     eq!(
         pick(&fact, "what real because"),
-        ["Free while a limit is reached: CPU <= 40%", "75% at 2000 events. Out of the bound in 2 of 4 results", "server, 75% free"]
+        ["The CPU limit does not hold the product back", "Held back in 2 of 4 results, for example at 2000 events", "server, 75% free"]
     );
     // It is no failed check of the load, and no result is left out
     eq!(s.verdict(id)["causes"], []);
@@ -812,6 +812,39 @@ fn the_background_load_between_the_tests() {
     eq!(told(&of(vec![fine(), fine(), fine(), bad()]), 6)[0], "p"); // one of many
     eq!(told(&of(vec![background_load(Value::Null, 0.0)]), 6)[0], "m");
     eq!(told(&of(vec![Value::Null]), 6)[0], "e");
+}
+
+#[test]
+fn a_running_job_is_in_the_trends() {
+    let s = S::new();
+    let first = s.run("1", FLAT, json!({}));
+    let last = s.run("2", SLOW, json!({}));
+    let now = s.run("3", SLOW, json!({}));
+    let other = s.run("3", SLOW, json!({"env_profile": {"name": "large"}}));
+    let stranger = s.run("3", SLOW, json!({"suite_name": "stranger"}));
+    let alive = |status: &str, age: i64| {
+        let (beat, jobs) = (time(-age), format!("{now}, {other}, {stranger}"));
+        s.t.exec(&format!(
+            "UPDATE perftracker_jobmodel SET status = '{status}', heartbeat = '{beat}', progress_done = 3, progress_total = 12 WHERE id IN ({jobs})"
+        ));
+        s.t.json(&format!("/suite/{first}"))
+    };
+    let d = alive("RUNNING", 0);
+    // The one with another profile is of another environment
+    eq!(each(&d["trend"], "id"), [now, last, first]);
+    eq!(each(&d["trend"], "running"), [true, false, false]);
+    // The card with the jobs is about all environments
+    eq!((each(&d["running"], "id"), each(&d["last_jobs"], "id")), (json!([other, now]), json!([last, first])));
+    eq!(pick(&d["running"][0], "profile"), ["large"]);
+    eq!(each(&d["trend"], "answers"), [["eepdeeeep"], ["eepdeeeep"], ["eeppeeeep"]]);
+    eq!(d["trend"][0]["status"]["percent"], 25);
+    // It says nothing about the suite yet
+    eq!((each(&d["history"], "id"), d["job"]["id"].clone()), (json!([last, first]), json!(last)));
+    // A job that waits has no tests, and a job without reports has ended
+    let waits = alive("WAITING", 0);
+    eq!((each(&waits["trend"], "id"), each(&waits["running"], "id")), (json!([last, first]), json!([other, now])));
+    let silent = alive("RUNNING", 60);
+    eq!((each(&silent["trend"], "running"), silent["running"].clone()), (json!([false, false, false]), json!([])));
 }
 
 #[test]

@@ -68,6 +68,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, co
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
       ...f, grafana: jobs.map(() => f.grafana[0]), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards}), ...(job.profiles && jobs.length > 1 && {profiles: job.profiles})};
     if (path.startsWith('/problem/')) return {problems: []};
+    if (path.startsWith('/note/')) { asked.push(path); return {notes: job.notes || [], count: (job.notes || []).length}; }   // job.notes, on all pages
     if (home && path === '/home/summary/') return home;
     if (/^\/verdicts\/\d+\/summary\/$/.test(path)) { asked.push(path); if (summary === 500) return null; return summary || {rows: [], broken: null, to_decide: 0, moments: [], runs: []}; }
     if (path.startsWith('/verdicts/')) return verdicts1 || {};
