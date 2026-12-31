@@ -22,7 +22,7 @@ b\`, 10 / 2, /a\\/b"/g); // the end
 const CODE = {version: 1, files: [{path: 'perf/suite.py', language: 'python', text: PY}, {path: 'perf/k6/create.js', language: 'javascript', text: JS}, {path: 'perf/k6/pt.js', language: 'javascript', text: 'export function run(a) {}\n'}],
   charts: [{group: 'Write group', tag: 'Write, 8 workers', rules: {test: [[0, 11, 11, '']], scaling: [[0, 2, 2, 'SCALING'], [0, 11, 11, '']], 'expect: CPU: client: throttled': [[0, 4, 4, '']]}}],
   scripts: [{container: 'perf_client', seen: '/scripts/create.js', file: 1}]};
-const fact = more => ({check: 4, what: 'at least 4 times', real: '2 times', answer: 'd', own: true, rule: 'scaling', because: '', at: null, group: 'Write group', tag: 'Write, 8 workers', metrics: 'events/sec', lines: 1, bad: 1, load: null, noise: null, ...more});
+const fact = more => ({check: 4, what: 'at least 4 times', real: '2 times', answer: 'd', own: true, rule: 'scaling', because: '', at: null, group: 'Write group', tag: 'Write, 8 workers', metrics: 'events/sec', lines: 1, bad: 1, load: null, background_load: null, ...more});
 const FACTS = [fact(), fact({check: 2, what: 'Almost no request fails', own: false, rule: 'errors_allowed'}), fact({check: 0, what: 'CPU: client: throttled < 1', rule: 'expect: CPU: client: throttled'})];
 
 async function open(t, {code = CODE, hash = '', cmdline = "docker exec -e A=1 perf_client k6 run -e URL=http://x/a.js /scripts/create.js", ...more} = {}) {

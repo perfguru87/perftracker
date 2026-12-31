@@ -118,7 +118,7 @@ struct Row {
     speedup: Option<sea_orm::JsonValue>,
     expectations: Option<sea_orm::JsonValue>,
     rules: Option<sea_orm::JsonValue>,
-    noise: Option<sea_orm::JsonValue>,
+    background_load: Option<sea_orm::JsonValue>,
     loops: Option<i32>,
     avg_score: Option<f64>,
     avg_dev: Option<f64>,
@@ -150,7 +150,7 @@ async fn rows<R: DBRunner>(q: Q<'_, R>, cond: Condition) -> Res<Vec<Row>> {
             T::Speedup,
             T::Expectations,
             T::Rules,
-            T::Noise,
+            T::BackgroundLoad,
             T::Loops,
             T::AvgScore,
             T::AvgDev,
@@ -182,8 +182,8 @@ pub struct Cell {
     pub not_valid: Vec<String>,
     /// As the suite has sent them
     pub expectations: Option<sea_orm::JsonValue>,
-    /// If the environment was quiet before the test, see `rules::parse_noise`
-    pub noise: Option<sea_orm::JsonValue>,
+    /// If the environment was quiet before the test, see `rules::parse_background_load`
+    pub background_load: Option<sea_orm::JsonValue>,
     /// The number of the requests, 0 if it is not known
     pub loops: i32,
     /// How long the test ran, in seconds. None if it is not known
@@ -214,7 +214,7 @@ impl Cell {
             verdicts,
             not_valid,
             expectations: t.expectations.clone(),
-            noise: t.noise.clone(),
+            background_load: t.background_load.clone(),
             loops: t.loops.unwrap_or(0),
             seconds: t.begin.zip(t.end).map(|(b, e)| (e - b).num_milliseconds() as f64 / 1000.0).filter(|s| *s > 0.0),
             broken: false,

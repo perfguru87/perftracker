@@ -5,12 +5,12 @@
 //! "connections": {"hold": 50000}, "errors_allowed": 0.01, "dimension": "connections", "because": {"slower": "the index gets
 //! deeper"}}`. All of them are optional.
 //!
-//! `noise` of a test: `{"quiet": true, "wait": 0.8, "after": "Create an order", "limit": {"cpu": 0.3, "disk": 6000000},
+//! `background_load` of a test: `{"quiet": true, "wait": 0.8, "after": "Create an order", "limit": {"cpu": 0.3, "disk": 6000000},
 //! "samples": [[0, 1.5, 40000000], [0.5, 0.1, 900000]]}`. A sample is the time in seconds since the test before has ended, the
 //! CPU cores and the bytes per second of the disk. `quiet` is null if it was not measured.
 use serde_json::Value;
 
-use crate::contract::{self, Dimension, Noise, Reasons, TestRules};
+use crate::contract::{self, BackgroundLoad, Dimension, Reasons, TestRules};
 use crate::error::Res;
 use crate::py::J;
 
@@ -71,9 +71,9 @@ pub fn parse(tag: &str, value: Option<&J>) -> Res<Option<TestRules>> {
     Ok((rules != TestRules::default()).then_some(rules))
 }
 
-/// The checked `noise` of a test
-pub fn parse_noise(tag: &str, value: Option<&J>) -> Res<Option<Noise>> {
-    value.filter(|v| !v.is_null()).map(|v| contract::read(&format!("{tag}: 'noise'"), v)).transpose()
+/// The checked `background_load` of a test
+pub fn parse_background_load(tag: &str, value: Option<&J>) -> Res<Option<BackgroundLoad>> {
+    value.filter(|v| !v.is_null()).map(|v| contract::read(&format!("{tag}: 'background_load'"), v)).transpose()
 }
 
 #[cfg(test)]
@@ -123,12 +123,12 @@ mod tests {
     }
 
     #[test]
-    fn noise() {
-        assert_eq!(parse_noise("t", None).unwrap(), None);
+    fn background_load() {
+        assert_eq!(parse_background_load("t", None).unwrap(), None);
         let all = r#"{"quiet": false, "wait": 30, "after": "Create", "limit": {"cpu": 0.3, "disk": 6000000}, "samples": [[0, 1.5, 4e7]]}"#;
-        let short = parse_noise("t", Some(&j(r#"{"quiet": null}"#))).unwrap().unwrap().json();
+        let short = parse_background_load("t", Some(&j(r#"{"quiet": null}"#))).unwrap().unwrap().json();
         assert_eq!(short, j(r#"{"quiet": null, "wait": null, "after": "", "limit": null, "samples": []}"#));
-        assert!(parse_noise("t", Some(&j(all))).unwrap().is_some());
+        assert!(parse_background_load("t", Some(&j(all))).unwrap().is_some());
         for text in [
             "true",
             r#"{"quiet": 1}"#,
@@ -139,9 +139,9 @@ mod tests {
             r#"{"samples": [[1, 2, "3"]]}"#,
             r#"{"loud": true}"#,
         ] {
-            assert!(parse_noise("t", Some(&j(text))).is_err(), "{text}");
+            assert!(parse_background_load("t", Some(&j(text))).is_err(), "{text}");
         }
         let many = format!(r#"{{"samples": [{}]}}"#, vec!["[0, 0, 0]"; 201].join(","));
-        assert!(parse_noise("t", Some(&j(&many))).is_err());
+        assert!(parse_background_load("t", Some(&j(&many))).is_err());
     }
 }

@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {makeJob, openJob, running, IDLE} from './page.js';
 
-const problem = more => ({group: 'Write group', check: 3, answer: 'd', reason: '3', kind: 'new', tag: 'Write, 8 workers', text: '40 <b>ms</b> at 2000 events, expected at most 30 ms', tags: ['Write, 8 workers'], noise: .021, history: 'dppp', since: {job: 7, ver: 'v2'}, open: true, problem: null, ...more});
+const problem = more => ({group: 'Write group', check: 3, answer: 'd', reason: '3', kind: 'new', tag: 'Write, 8 workers', text: '40 <b>ms</b> at 2000 events, expected at most 30 ms', tags: ['Write, 8 workers'], variation: .021, history: 'dppp', since: {job: 7, ver: 'v2'}, open: true, problem: null, ...more});
 const report = more => ({strip: 'pppdemee', groups: [{group: 'Write group', strip: 'pppdemee', lines: 3}, {group: 'Read group', strip: 'ppppeeee', lines: 1}], problems: [problem()], to_decide: 1, lines: 4, expects: 2,
-  noise: {jobs: [5], typical: .01, worst: .2, worst_tag: 'Read', exact: true}, runs: [7, 6, 5, 4], suite: 4, ...more});
+  variation: {jobs: [5], typical: .01, worst: .2, worst_tag: 'Read', exact: true}, runs: [7, 6, 5, 4], suite: 4, ...more});
 const good = {...report(), strip: 'pppppppp', groups: [{group: 'Write group', strip: 'pppppppp', lines: 3}], problems: [], to_decide: 0};
 const letters = e => [...e.querySelectorAll('i')].map(i => i.className.slice(2)).join('');
 
 test('the list of jobs has the eight checks and the first problem in words', async t => {
   const p = await openJob(t, makeJob({id: 7}), {list: [makeJob({id: 8}), makeJob({id: 9}), makeJob({id: 10, status: running(null)})], verdicts: {7: report(), 8: good}});
   const cell = id => p.d.querySelector(`[data-go="/1/job/${id}"]`).cells[3];
-  assert.equal(p.text(cell(7)), 'CTEVWNQOVolume scale: new'); assert.equal(letters(cell(7)), 'pppdemee');
-  assert.equal(p.text(cell(8)), 'CTEVWNQOOK'); assert.equal(p.text(cell(9)), ''); assert.equal(p.text(cell(10)), '');
+  assert.equal(p.text(cell(7)), 'CTEVWNBOVolume scale: new'); assert.equal(letters(cell(7)), 'pppdemee');
+  assert.equal(p.text(cell(8)), 'CTEVWNBOOK'); assert.equal(p.text(cell(9)), ''); assert.equal(p.text(cell(10)), '');
   assert.deepEqual(p.errors, []);
 });
 
@@ -21,10 +21,10 @@ const cause = more => ({check: 7, reason: '7:Temporary files', what: 'Temporary 
 const guard = cause({check: 0, what: 'CPU: client', op: '<', bound: 90, unit: '%', value: 98.7654, lines: [['Write group', 'Write, 8 workers', 1, 2, 98.7654, '2000 events', 0]], bad: 1, open: false});
 
 test('a comparison says what has changed between the checks', async t => {
-  const p = await openJob(t, makeJob({id: 7}), {comparison: {id: 3, title: 'Two', jobs: [makeJob({id: 8})]}, verdicts: {7: {...good, lines_noise: [['Write group', 'Write, 8 workers', .1], ['Read group', 'Read', .1]]}, 8: report()}});
+  const p = await openJob(t, makeJob({id: 7}), {comparison: {id: 3, title: 'Two', jobs: [makeJob({id: 8})]}, verdicts: {7: {...good, lines_variation: [['Write group', 'Write, 8 workers', .1], ['Read group', 'Read', .1]]}, 8: report()}});
   assert.deepEqual([...p.d.querySelectorAll('.cver .vds')].map(letters), ['pppppppp', 'pppdemee']);
   assert.deepEqual(p.texts('.cver .vsay').map(x => x.replace(/^\S+ /, '')), ['Worse: Write group, Volume scale. 40 <b>ms</b> at 2000 events, expected at most 30 ms']);
-  assert.ok(p.text(p.d.querySelector('.cver')).endsWith('B differs from A by less than the noise in 2 of 2 charts with a known noise'), p.text(p.d.querySelector('.cver')));
+  assert.ok(p.text(p.d.querySelector('.cver')).endsWith('B differs from A by less than the usual variation in 2 of 2 charts with a known variation'), p.text(p.d.querySelector('.cver')));
   assert.deepEqual(p.errors, []);
 });
 
@@ -36,7 +36,7 @@ test('all suites: the checks, the latest and the typical problem', async t => {
   const p = await openJob(t, makeJob(), {boot: {page: 'suites'}, suites: {suites: [suite({suite_ver: '2', description: 'Tests of orders', profiles: ['small', 'large'], deployments: [], jobs: 6, report: report({problems: [problem(), typical]})}), empty], total: 2, per_page: 50}});
   assert.deepEqual(p.texts('.sus th'), ['Suite', 'Infra profiles', 'Deployments', 'Verdicts', 'Problem', 'To decide', 'Jobs', 'Last job']);
   const [a, b] = p.rows();
-  assert.deepEqual(a, ['orders <i> v2Tests of orders', 'smalllarge', '–', 'CTEVWNQOThe last run, #9, ended early', 'Write group: Volume scalesince #7', '1', '6', '#91 h ago']);
+  assert.deepEqual(a, ['orders <i> v2Tests of orders', 'smalllarge', '–', 'CTEVWNBOThe last run, #9, ended early', 'Write group: Volume scalesince #7', '1', '6', '#91 h ago']);
   assert.deepEqual(b, ['new', '–', '–', 'No results yet', '–', '', '2', '#91 h ago']);
   assert.equal(p.d.querySelector('.sus a[href*="#type="]').getAttribute('href'), '/1/job/#type=orders%20%3Ci%3E');
   assert.equal(p.d.querySelector('.sus tbody a[href*="check="]').getAttribute('href'), '/1/job/7#check=3.Write%20group'); assert.deepEqual(p.errors, []);
@@ -44,17 +44,17 @@ test('all suites: the checks, the latest and the typical problem', async t => {
 
 test('the page of a suite: problems with their history, charts, coverage and runs', async t => {
   const line = more => ({group: 'Write group', tag: 'Write, 8 workers', metrics: 'ms', less_better: true, axis: 3, unit: 'events', answers: 'pppdemee', expects: true, expected: 'flat, within 10%', from: '1000 events', to: '2000 events', points: 2, texts: ['', '', '', '40 ms', '', '', '', ''],
-    load: [{what: 'CPU', op: '<', bound: 50, unit: '%', guard: false, answer: 'p', value: 31, because: 'Writes wait'}], history: ['pppdemee'], values: [40, 30], noise: .02, problem: null, ratio: 1.33, ...more});
-  const lines = [line(), line({tag: 'Read', group: 'Read group', answers: 'epeeeeee', expects: false, expected: '', load: [], ratio: 1, noise: null, texts: ['', '', '', '', '', '', '', '']})];
+    load: [{what: 'CPU', op: '<', bound: 50, unit: '%', guard: false, answer: 'p', value: 31, because: 'Writes wait'}], history: ['pppdemee'], values: [40, 30], variation: .02, problem: null, ratio: 1.33, ...more});
+  const lines = [line(), line({tag: 'Read', group: 'Read group', answers: 'epeeeeee', expects: false, expected: '', load: [], ratio: 1, variation: null, texts: ['', '', '', '', '', '', '', '']})];
   const run = (id, more) => ({id, title: `Run ${id}`, product_ver: 'v2', end: ago(40), duration: 60, tests_total: 5, tests_errors: 0, status: IDLE, main: true, ...more});
-  const data = {...suite(), others: [{id: 12, profile: {name: 'large'}, host: 'lab-2', about: '', runs: 1, job: 11}], lines, history: [run(7, {strip: 'pppdemee', noise: {jobs: [6], typical: .013}}), run(6, {strip: 'ppppemee', noise: {jobs: [], typical: null}}), run(5, {main: false})]};
+  const data = {...suite(), others: [{id: 12, profile: {name: 'large'}, host: 'lab-2', about: '', runs: 1, job: 11}], lines, history: [run(7, {strip: 'pppdemee', variation: {jobs: [6], typical: .013}}), run(6, {strip: 'ppppemee', variation: {jobs: [], typical: null}}), run(5, {main: false})]};
   const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: data, hash: '#tab=sum'}), body = () => p.text(p.d.querySelector('.page'));
   assert.deepEqual(p.texts('.tabsr button'), ['Tests 0', 'Problems, 1 chart to decide', 'Charts 2', 'Coverage', 'Runs 6']);
   assert.ok(body().includes('Decide in job #7') && body().includes('Compare job #7 with #11')); assert.equal(p.text(p.d.querySelector('td .vds')), '✓✓✓✕');   // the newest is on the right
   await p.click('[data-a=tab][data-x=charts]'); assert.ok(body().includes('+33%') && body().includes('CPU < 50 %: OK, 31 %'), body());
   await p.click('[data-a=sf][data-x=e]'); assert.deepEqual(p.texts('.sul .nm'), ['Read']);
   await p.click('[data-a=tab][data-x=cover]'); assert.ok(body().includes('Charts that expect nothing 1 of 2') && body().includes('Connections is expected, but the run has not measured it'), body());
-  await p.click('[data-a=tab][data-x=runs]'); assert.deepEqual(p.rows().map(r => r.slice(3, 5)), [['CTEVWNQO', '1.3%'], ['CTEVWNQO', 'not known'], ['Too few tests', '']]);
+  await p.click('[data-a=tab][data-x=runs]'); assert.deepEqual(p.rows().map(r => r.slice(3, 5)), [['CTEVWNBO', '1.3%'], ['CTEVWNBO', 'not known'], ['Too few tests', '']]);
   assert.deepEqual(p.errors, []);
 });
 
@@ -78,7 +78,7 @@ test('the page of a suite says where more workers stop to help, also without a p
   assert.ok(said.includes('With 64 workers the throughput is +10%, and the latency is 6.7 times as high, in a typical test. 1 more test stops at another number'), said);
   assert.ok(said.includes('so it can be the limit too') && said.includes('Create <i>, rate8 workers+14% with 64×6.5') && said.includes('−5% with 64'), said);
   assert.ok(p.texts('.vst .va').includes('? Concurrency scale: stops after 8 workers'));
-  const list = await openJob(t, makeJob({id: 7}), {list: [], verdicts: {7: report(none)}}); assert.equal(list.text(list.d.querySelector('[data-go="/1/job/7"]').cells[3]), 'CTEVWNQOStops scaling after 8 workers');
+  const list = await openJob(t, makeJob({id: 7}), {list: [], verdicts: {7: report(none)}}); assert.equal(list.text(list.d.querySelector('[data-go="/1/job/7"]').cells[3]), 'CTEVWNBOStops scaling after 8 workers');
   const sure = await suitePageWith(t, {...none, strip: 'ppeeeeee'}); assert.ok(sure.text(sure.d.querySelector('.vscale')).includes('The load client had room'));
   const unsure = await suitePageWith(t, {...none, strip: 'npeeeeee'}); assert.ok(unsure.text(unsure.d.querySelector('.vscale')).includes('Some checks of the load client or of the computer have failed'));
   const quiet = await suitePageWith(t, {scaling: {tests: 3, usual: null, stops: []}}); assert.equal(quiet.d.querySelector('.vscale'), null);
@@ -140,12 +140,12 @@ test('the trends count the answers of the tests in the last jobs', async t => {
 
 test('a test of a suite opens under its row, with its command lines, expectations and last jobs', async t => {
   const p = await openJob(t, makeJob(), {boot: {page: 'suite', id: 4}, suite: described()}), rows = () => [...p.d.querySelectorAll('.stt > tbody > tr:not(.stx)')].map(r => [...r.cells].map(p.text));
-  assert.deepEqual(rows(), [['Write <i>Write', 'Writes orders', '2 expectations1 own, 1 standard', 'CTEVWNQO#9 9 h ago'], ['Read', '', '0 expectations0 own, 0 standard', '']]);
+  assert.deepEqual(rows(), [['Write <i>Write', 'Writes orders', '2 expectations1 own, 1 standard', 'CTEVWNBO#9 9 h ago'], ['Read', '', '0 expectations0 own, 0 standard', '']]);
   assert.equal(p.d.querySelector('.stx'), null); await p.click('button[data-a=stest][data-x="0"]');
   const x = p.d.querySelector('.stx'); assert.equal(p.d.querySelector('.stt .tg').getAttribute('aria-expanded'), 'true'); assert.match(p.hash(), /test=/);
   assert.deepEqual([...x.querySelectorAll('.cmdl code')].map(p.text), ['k6 run write.js', 'k6 run write.js -e N=2']); assert.ok(p.text(x).includes('and 1 more'));
   assert.deepEqual([...x.querySelectorAll('table')[0].tBodies[0].rows].map(r => [...r.cells].map(p.text)), [['Errors', 'At most 1% of requests failBecause a client repeats them', 'Own', '✓ 0% failed'], ['Volume scale', 'No jumps', 'Standard', '✕ fail a jump at 2,000 events']]);
-  assert.deepEqual([...x.querySelectorAll('table')[1].tBodies[0].rows].map(r => p.text(r)), ['#9CTEVWNQOv39 h ago', '#7 2 errorsv21 day ago']);
+  assert.deepEqual([...x.querySelectorAll('table')[1].tBodies[0].rows].map(r => p.text(r)), ['#9CTEVWNBOv39 h ago', '#7 2 errorsv21 day ago']);
   await p.click('button[data-a=stest][data-x="0"]'); assert.equal(p.d.querySelector('.stx'), null);
   await p.type('[data-f=stq]', 'read'); assert.deepEqual(rows().map(r => r[0]), ['Read']); assert.deepEqual(p.errors, []);
 });

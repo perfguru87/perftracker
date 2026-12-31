@@ -184,7 +184,7 @@ words! {
         Volume "volume" "Volume scale" "It is not slower than allowed with more data",
         Workers "workers" "Concurrency scale" "More workers give the gain that they should",
         Connections "connections" "Connections" "It holds the open connections without a failed one",
-        Noise "noise" "Noise" "The system was quiet before each test",
+        BackgroundLoad "background_load" "Background load" "No leftover or background work was running before each test",
         Own "own" "Own checks" "The load of the product, for example its disk, is as the suite expects",
     }
 }
@@ -866,7 +866,7 @@ pub struct QuietLimit {
 /// What the environment did before the test
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Noise {
+pub struct BackgroundLoad {
     /// Null if it was not measured
     #[serde(default)]
     pub quiet: Option<bool>,
@@ -888,7 +888,7 @@ pub struct Noise {
     pub samples: Vec<[Number; 3]>,
 }
 upload!(
-    Noise,
+    BackgroundLoad,
     "{'quiet': true, 'wait': 0.8, 'after': 'Create an order', 'limit': {'cpu': 0.3, 'disk': 5000000}, 'samples': [[0, 1.5, 40000000]]}, \
      where a sample is [seconds, CPU cores, bytes per second of the disk]"
 );
@@ -1111,10 +1111,10 @@ mod tests {
     #[test]
     fn stored_parts_before() {
         same::<Speedup>(json!({"2": 1.5, "8": 4}));
-        same::<Noise>(json!({"quiet": null, "wait": null, "after": "", "limit": null, "samples": []}));
-        let noise: Noise =
+        same::<BackgroundLoad>(json!({"quiet": null, "wait": null, "after": "", "limit": null, "samples": []}));
+        let background_load: BackgroundLoad =
             same(json!({"quiet": true, "wait": 5.0, "after": " a ", "limit": {"cpu": 1.0, "disk": 2.5}, "samples": [[0, 1, 2.5]]}));
-        assert_eq!(noise.samples[0].each_ref().map(ToString::to_string), ["0", "1", "2.5"]);
+        assert_eq!(background_load.samples[0].each_ref().map(ToString::to_string), ["0", "1", "2.5"]);
         same::<Style>(json!({"line": "dashed", "shading": false, "shading_color": "#1767AB", "shading_transparency": 0,
             "background": "#000000", "background_transparency": 100}));
         same::<Volume>(json!({"at": "2024-04-30T08:00:00+00:00", "values": [{"name": "Tasks", "value": 5, "unit": ""},
@@ -1171,7 +1171,7 @@ mod tests {
     fn published_words() {
         let codes = |list: &[Word]| list.iter().map(|w| w.code).collect::<Vec<_>>().join(" ");
         assert_eq!(codes(&Verdict::ALL.map(Verdict::word)), "disproved not_valid unsure proved not_measured no_answer");
-        assert_eq!(codes(&Check::ALL.map(Check::word)), "client environment errors volume workers connections noise own");
+        assert_eq!(codes(&Check::ALL.map(Check::word)), "client environment errors volume workers connections background_load own");
         assert_eq!(codes(&Measure::ALL.map(Measure::word)), "rate latency errors open_connections failed_connections");
         assert_eq!(codes(&Decision::ALL.map(Decision::word)), "bug expected rerun");
         for v in Verdict::ALL {

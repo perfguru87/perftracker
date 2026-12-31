@@ -39,7 +39,7 @@ const ERRORS: usize = Check::Errors as usize;
 const VOLUME: usize = Check::Volume as usize;
 const WORKERS: usize = Check::Workers as usize;
 const CONNECTIONS: usize = Check::Connections as usize;
-const NOISE: usize = Check::Noise as usize;
+const BACKGROUND: usize = Check::BackgroundLoad as usize;
 const OWN: usize = Check::Own as usize;
 const CHECKS: usize = Check::ALL.len();
 
@@ -64,11 +64,11 @@ const TWICE: f64 = 2.0;
 const NEAR: f64 = 0.8;
 /// A shorter load says little, in seconds
 const SHORT: f64 = 3.0;
-/// So many charts of the noise are in the evidence
-const NOISY: usize = 3;
+/// So many charts of the background load are in the evidence
+const BUSY: usize = 3;
 /// The main runs that are compared, and all runs in the table of a suite
 const HISTORY: usize = 8;
-/// So many runs after a job are looked at to know its noise
+/// So many runs after a job are looked at to know its variation
 const LATER: usize = 4;
 const RUNS: usize = 30;
 /// The biggest run is looked for in the latest ones, so that a suite can become smaller
@@ -86,7 +86,7 @@ const MOMENT: usize = 3;
 const MOMENT_PART: f64 = 0.03;
 /// The results of one check of the load on the chart of an opened row
 const MAX_POINTS: usize = 200;
-/// A problem that comes and goes so many times is a noise
+/// A problem that comes and goes so many times is unstable
 const FLIPS: usize = 3;
 /// With less runs nothing is typical
 const TYPICAL_RUNS: usize = 3;
@@ -121,13 +121,13 @@ struct Fact {
     /// Its name in the code of the suite, see `perftrackerlib.code`: the page shows how it is configured
     rule: String,
     because: String,
-    /// How far it is out of what is expected, as a part of the expected value. Infinite if no noise can excuse it
+    /// How far it is out of what is expected, as a part of the expected value. Infinite if no variation can excuse it
     excess: f64,
     /// The place on the X axis
     at: Option<String>,
-    /// More to show: a measured thing of the load, or the noise before the tests
+    /// More to show: a measured thing of the load, or the background load before the tests
     load: J,
-    noise: J,
+    background_load: J,
 }
 
 impl Fact {
@@ -145,7 +145,7 @@ impl Fact {
             excess: 0.0,
             at: None,
             load: J::Null,
-            noise: J::Null,
+            background_load: J::Null,
         }
     }
     fn own(mut self, because: String) -> Self {
@@ -864,16 +864,16 @@ impl<'a> Facts<'a> {
     }
 
     /// Did the work of one test go into the next one
-    fn noise(&mut self) {
+    fn background_load(&mut self) {
         let all: Vec<(J, usize)> =
-            self.known.iter().filter_map(|n| Some((J::from(self.cells[*n].as_ref()?.noise.as_ref()?), *n))).collect();
+            self.known.iter().filter_map(|n| Some((J::from(self.cells[*n].as_ref()?.background_load.as_ref()?), *n))).collect();
         if all.is_empty() {
             return;
         }
         let what = "The system is quiet before each test starts";
         let known: Vec<&(J, usize)> = all.iter().filter(|n| !n.0.get("quiet").is_null()).collect();
         if known.is_empty() {
-            return self.add(Fact::new(NOISE, NOT_MEASURED, what, "The CPU and the disk were not measured between the tests"));
+            return self.add(Fact::new(BACKGROUND, NOT_MEASURED, what, "The CPU and the disk were not measured between the tests"));
         }
         let wait = |n: &(J, usize)| py::number(n.0.get("wait"));
         let mut bad: Vec<&(J, usize)> = known.iter().copied().filter(|n| !n.0.get("quiet").is_true()).collect();
@@ -892,20 +892,20 @@ impl<'a> Facts<'a> {
             } else {
                 PROVED
             };
-            Fact::new(NOISE, answer, what, real).at(place, 0.0)
+            Fact::new(BACKGROUND, answer, what, real).at(place, 0.0)
         } else {
-            Fact::new(NOISE, PROVED, what, format!("Quiet after {} s, the longest wait was {} s", short(typical), short(most)))
+            Fact::new(BACKGROUND, PROVED, what, format!("Quiet after {} s, the longest wait was {} s", short(typical), short(most)))
         };
         let has_chart = |n: &&&(J, usize)| n.0.get("samples").as_list().is_some_and(|l| l.len() > 1);
-        let evidence = bad.iter().filter(has_chart).take(NOISY).map(|(noise, n)| {
-            let mut noise = noise.clone();
-            if let J::Dict(noise) = &mut noise {
-                noise.set("at", self.family.x[*n].as_str());
-                noise.set("test", self.cells[*n].as_ref().map(|c| c.id));
+        let evidence = bad.iter().filter(has_chart).take(BUSY).map(|(background_load, n)| {
+            let mut background_load = background_load.clone();
+            if let J::Dict(background_load) = &mut background_load {
+                background_load.set("at", self.family.x[*n].as_str());
+                background_load.set("test", self.cells[*n].as_ref().map(|c| c.id));
             }
-            noise
+            background_load
         });
-        fact.noise = J::List(evidence.collect());
+        fact.background_load = J::List(evidence.collect());
         self.add(fact);
     }
 }
@@ -995,7 +995,7 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
         f.workers_on_axis();
     });
     facts.named("connections", Facts::connections);
-    facts.named("quiet", Facts::noise);
+    facts.named("quiet", Facts::background_load);
     let own: Vec<J> = facts.load.iter().filter(|l| [OWN, ERRORS].contains(&check_of_load(l))).cloned().collect();
     for load in &own {
         let answer = load.get("answer").as_str().and_then(|a| Verdict::of(a.chars().next()?)).unwrap_or(NONE);
@@ -1357,20 +1357,20 @@ async fn load<R: DBRunner>(q: Q<'_, R>, id: i32) -> Res<job::Model> {
 
 type Run1 = (job::Model, std::sync::Arc<Vec<Line>>);
 
-/// A job with the runs before it, the newest first, and later runs that are only for its noise
+/// A job with the runs before it, the newest first, and later runs that are only for its variation
 struct Runs {
     list: Vec<Run1>,
     later: Vec<Run1>,
 }
 
-/// The noise of one job: how much its lines differ from other main runs of the same suite, environment and version of the
+/// The variation of one job: how much its lines differ from other main runs of the same suite, environment and version of the
 /// product. Nothing has changed between them, so a problem that is smaller than that can be a chance
-struct Noise<'a> {
+struct Variation<'a> {
     lines: HashMap<Key<'a>, f64>,
     /// The runs it is measured with. Without them it is not known
     peers: Vec<i32>,
     /// The product was built from committed code. If not, its code can differ between the runs with the same version, and a part
-    /// of the noise can be a change of the product: it is only shown, and no problem is excused with it
+    /// of the variation can be a change of the product: it is only shown, and no problem is excused with it
     is_exact: bool,
 }
 
@@ -1385,9 +1385,9 @@ fn is_same_product(a: &job::Model, b: &job::Model) -> bool {
     version(a).is_some() && version(a) == version(b) && a.product_name == b.product_name
 }
 
-impl<'a> Noise<'a> {
+impl<'a> Variation<'a> {
     fn of(job: &job::Model, own: &'a [Line], others: &[&Run1]) -> Self {
-        let mut ret = Noise { lines: HashMap::new(), peers: vec![], is_exact: !has_changes(job) };
+        let mut ret = Variation { lines: HashMap::new(), peers: vec![], is_exact: !has_changes(job) };
         let mut found: HashMap<Key<'a>, Vec<f64>> = HashMap::new();
         for (other, lines) in others.iter().filter(|o| o.0.id != job.id && is_same_product(job, &o.0)) {
             let old = index(lines);
@@ -1402,26 +1402,26 @@ impl<'a> Noise<'a> {
                 ret.peers.push(other.id);
             }
         }
-        // The typical difference from the other runs, so that one odd run does not make everything a noise
+        // The typical difference from the other runs, so that one odd run does not make everything a variation
         for (key, mut all) in found {
             all.sort_by(f64::total_cmp);
             ret.lines.insert(key, all[all.len() / 2]);
         }
         ret
     }
-    /// The answers of a line. A small problem in a line with a big noise is not a problem yet
+    /// The answers of a line. A small problem in a line with a big variation is not a problem yet
     fn judge(&self, line: &Line) -> Answers {
         let mut ret = line.answers;
-        if let Some(noise) = self.lines.get(&key(line)).filter(|_| self.is_exact) {
+        if let Some(variation) = self.lines.get(&key(line)).filter(|_| self.is_exact) {
             for check in [VOLUME, WORKERS, CONNECTIONS, OWN] {
-                if ret[check] == DISPROVED && line.excess[check] <= *noise {
+                if ret[check] == DISPROVED && line.excess[check] <= *variation {
                     ret[check] = UNSURE;
                 }
             }
         }
         ret
     }
-    /// The same for the list of the problems. A line that is unsure without the noise only needs more data or an expectation: this is
+    /// The same for the list of the problems. A line that is unsure without the variation only needs more data or an expectation: this is
     /// not a problem of the product
     fn problems(&self, line: &Line) -> Answers {
         let mut ret = self.judge(line);
@@ -1448,7 +1448,7 @@ fn kind(history: &[Option<Verdict>]) -> &'static str {
     if now == NOT_VALID {
         "not_valid"
     } else if known.windows(2).filter(|w| w[0] != w[1]).count() >= FLIPS || now == UNSURE {
-        "noise"
+        "unstable"
     } else if now == DISPROVED {
         if known.len() < 2 {
             "first"
@@ -1485,7 +1485,7 @@ fn check_of(is_guard: bool, what: &str) -> usize {
 struct Report<'a> {
     runs: &'a [Run1],
     /// Of each run
-    noise: Vec<Noise<'a>>,
+    variation: Vec<Variation<'a>>,
     /// Of the lines of the newest run
     answers: Vec<Answers>,
     decided: problems::Decisions,
@@ -1495,8 +1495,8 @@ impl<'a> Report<'a> {
     async fn new<R: DBRunner>(q: Q<'_, R>, runs: &'a Runs) -> Res<Report<'a>> {
         let everything: Vec<&Run1> = runs.list.iter().chain(&runs.later).collect();
         let runs = runs.list.as_slice();
-        let noise: Vec<Noise> = runs.iter().map(|r| Noise::of(&r.0, &r.1, &everything)).collect();
-        let answers: Vec<Answers> = runs.first().map(|r| r.1.iter().map(|l| noise[0].judge(l)).collect()).unwrap_or_default();
+        let variation: Vec<Variation> = runs.iter().map(|r| Variation::of(&r.0, &r.1, &everything)).collect();
+        let answers: Vec<Answers> = runs.first().map(|r| r.1.iter().map(|l| variation[0].judge(l)).collect()).unwrap_or_default();
         let decided = match runs
             .first()
             .filter(|r| answers.iter().any(|a| a.contains(&DISPROVED) || a.contains(&NOT_VALID)) || r.1.iter().any(|l| l.broken.is_some()))
@@ -1504,7 +1504,7 @@ impl<'a> Report<'a> {
             Some((job, _)) => problems::decisions(q, job.id, job.project_id).await?,
             None => HashMap::new(),
         };
-        Ok(Report { runs, noise, answers, decided })
+        Ok(Report { runs, variation, answers, decided })
     }
     fn lines(&self) -> &'a [Line] {
         self.runs.first().map_or(&[], |r| r.1.as_slice())
@@ -1565,7 +1565,7 @@ impl<'a> Report<'a> {
         let history = self.runs.iter().map(|r| if r.1.iter().any(|l| l.broken.is_some()) { 'd' } else { 'p' });
         Some(obj! {
             "group" => &line.group, "check" => ERRORS as i64, "reason" => problems::reason(ERRORS, None), "answer" => "d", "kind" => "broken", "tag" => &line.tag, "text" => text,
-            "tags" => vec![line.tag.clone()], "noise" => J::Null, "history" => history.collect::<String>(),
+            "tags" => vec![line.tag.clone()], "variation" => J::Null, "history" => history.collect::<String>(),
             "since" => self.runs.first().map(|r| obj! {"job" => r.0.id, "ver" => r.0.product_ver.clone()}),
             "open" => decision.is_none(), "problem" => decision.map(problems::Decision::json),
         })
@@ -1664,7 +1664,7 @@ impl<'a> Report<'a> {
             fact: &'a Fact,
             answer: Verdict,
             line: &'a Line,
-            is_noise: bool,
+            is_variation: bool,
             lines: i64,
             bad: i64,
         }
@@ -1673,30 +1673,30 @@ impl<'a> Report<'a> {
         for n in own {
             let line = &self.lines()[*n];
             for fact in &line.facts {
-                // The answer of the check can be excused by the noise
-                let is_noise = fact.answer == DISPROVED && self.answers[*n][fact.check] == UNSURE;
-                let answer = if is_noise { UNSURE } else { fact.answer };
+                // The answer of the check can be excused by the variation
+                let is_variation = fact.answer == DISPROVED && self.answers[*n][fact.check] == UNSURE;
+                let answer = if is_variation { UNSURE } else { fact.answer };
                 let is_bad = i64::from([DISPROVED, NOT_VALID, UNSURE].contains(&answer));
                 match found.iter_mut().find(|f| (f.fact.check, f.fact.own, &f.fact.what) == (fact.check, fact.own, &fact.what)) {
                     Some(f) => {
                         (f.lines, f.bad) = (f.lines + 1, f.bad + is_bad);
                         let is_worse = place(answer) < place(f.answer) || answer == f.answer && fact.excess > f.fact.excess;
                         if is_worse {
-                            (f.fact, f.answer, f.line, f.is_noise) = (fact, answer, line, is_noise);
+                            (f.fact, f.answer, f.line, f.is_variation) = (fact, answer, line, is_variation);
                         }
                     }
-                    None => found.push(Found { fact, answer, line, is_noise, lines: 1, bad: is_bad }),
+                    None => found.push(Found { fact, answer, line, is_variation, lines: 1, bad: is_bad }),
                 }
             }
         }
         found.sort_by_key(|f| f.fact.check);
         let json = |f: Found| {
-            let more = if f.is_noise { ". It is less than the noise between the runs" } else { "" };
+            let more = if f.is_variation { ". It is less than the variation between the runs" } else { "" };
             obj! {
                 "check" => f.fact.check as i64, "what" => &f.fact.what, "real" => format!("{}{more}", f.fact.real),
                 "answer" => f.answer.letter().to_string(), "own" => f.fact.own, "rule" => &f.fact.rule, "because" => &f.fact.because, "at" => f.fact.at.clone(),
                 "group" => &f.line.group, "tag" => &f.line.tag, "metrics" => &f.line.metrics, "lines" => f.lines, "bad" => f.bad,
-                "load" => f.fact.load.clone(), "noise" => f.fact.noise.clone(),
+                "load" => f.fact.load.clone(), "background_load" => f.fact.background_load.clone(),
             }
         };
         found.into_iter().map(json).collect()
@@ -1709,7 +1709,7 @@ impl<'a> Report<'a> {
             let n = self.runs.iter().position(|r| r.0.id == id)?;
             let lines = &self.runs[n].1;
             let mut found = Self::operations(lines).into_iter().filter(|(k, _)| k == key);
-            let same: Vec<Answers> = found.next()?.1.iter().map(|n1| self.noise[n].judge(&lines[*n1])).collect();
+            let same: Vec<Answers> = found.next()?.1.iter().map(|n1| self.variation[n].judge(&lines[*n1])).collect();
             Some(letters(&std::array::from_fn(|c| worst(same.iter().map(|a| a[c])))))
         };
         let row = |(key, lines): ((String, String), Vec<usize>)| {
@@ -1740,7 +1740,7 @@ impl<'a> Report<'a> {
                     let mut f = f.clone();
                     if let J::Dict(fact) = &mut f {
                         // The words say it, and the page of the job has the charts
-                        fact.0.retain(|(key, _)| !["load", "noise", "at", "metrics"].contains(&key.as_str()));
+                        fact.0.retain(|(key, _)| !["load", "background_load", "at", "metrics"].contains(&key.as_str()));
                     }
                     f
                 })
@@ -1758,10 +1758,10 @@ impl<'a> Report<'a> {
         let old: Vec<HashMap<(String, String), Answers>> = self
             .runs
             .iter()
-            .zip(&self.noise)
-            .map(|((_, lines), noise)| {
+            .zip(&self.variation)
+            .map(|((_, lines), variation)| {
                 let answers = |own: Vec<usize>| {
-                    let all: Vec<Answers> = own.iter().map(|n| noise.problems(&lines[*n])).collect();
+                    let all: Vec<Answers> = own.iter().map(|n| variation.problems(&lines[*n])).collect();
                     std::array::from_fn(|c| worst(all.iter().map(|a| a[c])))
                 };
                 Self::operations(lines).into_iter().map(|(key, own)| (key, answers(own))).collect()
@@ -1814,25 +1814,29 @@ impl<'a> Report<'a> {
         let old: Vec<HashMap<&str, Answers>> = self
             .runs
             .iter()
-            .zip(&self.noise)
-            .map(|((_, lines), noise)| {
+            .zip(&self.variation)
+            .map(|((_, lines), variation)| {
                 let mut found: HashMap<&str, Answers> = HashMap::new();
                 for line in lines.iter() {
-                    let own = noise.problems(line);
+                    let own = variation.problems(line);
                     let all = found.entry(&line.group).or_insert([NONE; CHECKS]);
                     (0..CHECKS).for_each(|c| all[c] = worst([all[c], own[c]].into_iter()));
                 }
                 found
             })
             .collect();
-        let answers: Vec<Answers> = self.noise.first().map(|n| self.lines().iter().map(|l| n.problems(l)).collect()).unwrap_or_default();
+        let answers: Vec<Answers> =
+            self.variation.first().map(|n| self.lines().iter().map(|l| n.problems(l)).collect()).unwrap_or_default();
         for (group, lines) in &groups {
             for check in 0..CHECKS {
                 let now = worst(lines.iter().map(|n| answers[*n][check]));
                 let history: Vec<Option<Verdict>> = old.iter().map(|r| r.get(group).map(|a| a[check])).collect();
                 let kind = kind(&history);
                 // That the client was busy is said once, and not for each check that it makes not valid
-                if kind.is_empty() || (kind == "noise" && now == PROVED) || (now == NOT_VALID && ![CLIENT, ENV, NOISE].contains(&check)) {
+                if kind.is_empty()
+                    || (kind == "unstable" && now == PROVED)
+                    || (now == NOT_VALID && ![CLIENT, ENV, BACKGROUND].contains(&check))
+                {
                     continue;
                 }
                 let own: Vec<usize> = lines.iter().copied().filter(|n| answers[*n][check] == now && now != PROVED).collect();
@@ -1850,7 +1854,7 @@ impl<'a> Report<'a> {
                     "group" => *group, "check" => check as i64, "reason" => problems::reason(check, None), "answer" => now.letter().to_string(), "kind" => kind,
                     "tag" => first.map(|n| all[n].tag.clone()), "text" => first.map(|n| all[n].texts[check].clone()),
                     "tags" => own.iter().map(|n| all[*n].tag.clone()).collect::<Vec<_>>(),
-                    "noise" => first.filter(|_| (VOLUME..=CONNECTIONS).contains(&check)).and_then(|n| self.noise[0].lines.get(&key(&all[n])).copied()),
+                    "variation" => first.filter(|_| (VOLUME..=CONNECTIONS).contains(&check)).and_then(|n| self.variation[0].lines.get(&key(&all[n])).copied()),
                     "history" => history.iter().map(text).collect::<String>(),
                     "since" => self.runs.get(same.saturating_sub(1)).map(|r| obj! {"job" => r.0.id, "ver" => r.0.product_ver.clone()}),
                     "open" => is_open, "problem" => decision.map(problems::Decision::json),
@@ -1859,8 +1863,9 @@ impl<'a> Report<'a> {
         }
         // The new ones first, and the ones that nobody has decided about before the other ones
         let rank = |p: &J| {
-            let place =
-                ["broken", "new", "first", "typical", "not_valid", "noise", "fixed"].iter().position(|k| p.get("kind").as_str() == Some(k));
+            let place = ["broken", "new", "first", "typical", "not_valid", "unstable", "fixed"]
+                .iter()
+                .position(|k| p.get("kind").as_str() == Some(k));
             (!p.get("open").is_true(), place)
         };
         problems.sort_by_key(rank);
@@ -1873,7 +1878,7 @@ impl<'a> Report<'a> {
             "to_decide" => self.open() as i64, "lines" => self.lines().len() as i64,
             "expects" => self.lines().iter().filter(|l| l.expects).count() as i64,
             "limits" => self.lines().iter().filter(|l| l.has_limit).count() as i64, "scaling" => scaling(self.lines()),
-            "causes" => J::List(self.causes()), "moments" => J::List(self.moments()), "noise" => self.noise.first().map(Noise::json),
+            "causes" => J::List(self.causes()), "moments" => J::List(self.moments()), "variation" => self.variation.first().map(Variation::json),
             "runs" => self.runs.iter().map(|r| r.0.id).collect::<Vec<_>>(),
         }
     }
@@ -1895,7 +1900,7 @@ async fn runs_of<R: DBRunner>(app: &App, q: Q<'_, R>, suite: Option<&Suite>, job
             let own = lines(app, q, &job).await?;
             ret.list.push((job, own));
         }
-        // A new run of the same version tells how big the noise was
+        // A new run of the same version tells how big the variation was
         for id in suite.main().into_iter().filter(|id| same.contains(id)).rev().take(LATER) {
             let job = load(q, id).await?;
             if is_same_product(&job, &ret.list[0].0) {
@@ -1907,20 +1912,20 @@ async fn runs_of<R: DBRunner>(app: &App, q: Q<'_, R>, suite: Option<&Suite>, job
     Ok(ret)
 }
 
-/// The verdicts of some jobs: `{"7": {...}}`. A job that has not ended or that has no results has none. With the noise
+/// The verdicts of some jobs: `{"7": {...}}`. A job that has not ended or that has no results has none. With the variation
 /// of each line for a comparison, and the job is read with its older ones then, also if it has no problem
-pub async fn verdicts<R: DBRunner>(app: &App, q: Q<'_, R>, ids: &[i64], with_noise: bool) -> Res<J> {
+pub async fn verdicts<R: DBRunner>(app: &App, q: Q<'_, R>, ids: &[i64], with_variation: bool) -> Res<J> {
     let suites = all(app, q, 0).await?;
     let mut ret = crate::py::Dict::default();
     for id in ids {
         let Some(suite) = suites.iter().find(|s| s.runs.iter().any(|r| i64::from(r.id) == *id && r.tests_total > 0)) else { continue };
         let job = load(q, i32::try_from(*id).map_err(|_| Error::Http404)?).await?;
-        let runs = runs_of(app, q, Some(suite), job, with_noise).await?;
+        let runs = runs_of(app, q, Some(suite), job, with_variation).await?;
         let report = Report::new(q, &runs).await?;
         let J::Dict(mut found) = report.json() else { continue };
-        if with_noise {
-            let list = report.noise.first().filter(|n| n.is_exact).into_iter().flat_map(|n| &n.lines);
-            found.set("lines_noise", J::List(list.map(|(k, v)| J::List(vec![k.0.into(), k.1.into(), (*v).into()])).collect()));
+        if with_variation {
+            let list = report.variation.first().filter(|n| n.is_exact).into_iter().flat_map(|n| &n.lines);
+            found.set("lines_variation", J::List(list.map(|(k, v)| J::List(vec![k.0.into(), k.1.into(), (*v).into()])).collect()));
         }
         found.set("suite", suite.id());
         ret.set(&id.to_string(), J::Dict(found));
@@ -2177,25 +2182,25 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
     };
     let runs = runs_of(app, q, Some(&suite), load(q, *id).await?, true).await?;
     let report = Report::new(q, &runs).await?;
-    for ((job, own), noise) in runs.list.iter().zip(&report.noise) {
-        let answers: Vec<Answers> = own.iter().map(|l| noise.judge(l)).collect();
+    for ((job, own), variation) in runs.list.iter().zip(&report.variation) {
+        let answers: Vec<Answers> = own.iter().map(|l| variation.judge(l)).collect();
         if let Some(J::Dict(row)) = list.iter_mut().find(|r| r.get("id").as_int() == Some(job.id.into())) {
             row.set("strip", Report::job_strip(own, &answers));
-            row.set("noise", noise.json());
+            row.set("variation", variation.json());
         }
     }
     let indexes: Vec<_> = runs.list.iter().map(|r| index(&r.1)).collect();
     let rows = report.lines().iter().zip(&report.answers).map(|(line, answers)| {
         let text = letters;
         let old = |n: usize| indexes[n].get(&key(line)).copied();
-        let history = (0..indexes.len()).map(|n| J::from(old(n).map(|l| text(&report.noise[n].judge(l))))).collect();
+        let history = (0..indexes.len()).map(|n| J::from(old(n).map(|l| text(&report.variation[n].judge(l))))).collect();
         let values = (0..indexes.len()).map(|n| J::from(old(n).and_then(|l| l.points.last()).map(|p| p.1))).collect();
         obj! {
             "group" => &line.group, "tag" => &line.tag, "metrics" => &line.metrics, "less_better" => line.less_better,
             "axis" => line.axis.map(|a| a as i64), "unit" => &line.unit, "answers" => text(answers), "expects" => line.expects,
             "expected" => &line.expected, "from" => line.points.first().map(|p| p.0.clone()), "to" => line.points.last().map(|p| p.0.clone()),
             "points" => line.points.len() as i64, "texts" => line.texts.to_vec(), "load" => J::List(line.load.iter().map(without_points).collect()),
-            "history" => J::List(history), "values" => J::List(values), "noise" => report.noise[0].lines.get(&key(line)).copied(),
+            "history" => J::List(history), "values" => J::List(values), "variation" => report.variation[0].lines.get(&key(line)).copied(),
             "problem" => report.line_decision(line, answers).map(problems::Decision::json),
             "ratio" => (indexes.len() > 1).then(|| old(1)).flatten().and_then(|old| ratio(line, old)),
         }
@@ -2227,8 +2232,8 @@ mod tests {
         assert_eq!(of("d--"), "first");
         // It has never been good
         assert_eq!(of("dd"), "typical");
-        assert_eq!(of("dpdpdppp"), "noise");
-        assert_eq!(of("up"), "noise");
+        assert_eq!(of("dpdpdppp"), "unstable");
+        assert_eq!(of("up"), "unstable");
         assert_eq!(of("ndd"), "not_valid");
         assert_eq!(of("ppd"), "fixed");
         assert_eq!(of("pd"), "");

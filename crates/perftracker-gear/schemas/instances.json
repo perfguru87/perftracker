@@ -90,10 +90,10 @@
     "number": 5
   },
   {
-    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.noise.v1",
-    "code": "noise",
-    "title": "Noise",
-    "description": "The system was quiet before each test",
+    "id": "gts.pt.perftracker.core.check.v1~pt.perftracker.check.background_load.v1",
+    "code": "background_load",
+    "title": "Background load",
+    "description": "No leftover or background work was running before each test",
     "number": 6
   },
   {
