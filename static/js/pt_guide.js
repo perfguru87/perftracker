@@ -51,46 +51,10 @@
   });
 
   /* ===== The charts ===== */
-  // A deviation that is the same at each visit
-  const wave = [.2, -.5, .6, -.1, -.7, .4, .1, -.3, .7, -.6, .3, 0, -.4, .5, -.2, .6, -.5, .2, .4, -.3];
-  const make = (n, f, part = .04) => Array.from({length: n}, (_, i) => +(f(i) * (1 + wave[i % wave.length] * part)).toPrecision(3));
-  const orders = (n, step) => Array.from({length: n}, (_, i) => (i + 1) * step);
-  const same = (n, v) => Array(n).fill(v);
-  const BLUE = 'var(--c3)', GREEN = 'var(--c2)', ORANGE = 'var(--c1)';
-  const ORD = 'orders in the database', flat = make(12, () => 20), glitch = flat.map((v, i) => i === 6 ? 39 : v), late = flat.map((v, i) => i > 8 ? v + (i - 8) * 6 : v);
-  const zone = (n, mid, part = .2) => ({lo: same(n, 0), hi: same(n, mid * (1 + part))});
-  const small = (title, data, say) => ({title, unit: 'ms', less: true, x: orders(12, 50000), xname: ORD, h: 130, series: [{name: 'Latency', data, color: BLUE}], say, top: 60});
-  const W = [1, 2, 4, 8, 16, 32, 64], rates = [1000, 1900, 3500, 5200, 5600, 5700, 5600];
-
-  const CHARTS = {
-    p95: {title: 'How long 100 requests took', unit: 'Number of requests', xname: 'ms', bars: true, x: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], series: [{name: 'Requests', data: [8, 24, 29, 18, 10, 4, 2, 2, 2, 1], color: BLUE}],
-      marks: [{at: 2, text: 'p50 = 30 ms'}, {at: 6, text: 'p95 = 70 ms'}], say: '95 requests took 70 ms or less. The other 5 were slower, up to 100 ms. The average is about 35 ms, and it does not show the slow ones.'},
-    'knee-rate': {title: 'Rate', unit: 'requests per second', x: W, xname: 'workers', even: true, h: 170, series: [{name: 'Rate', data: rates, color: BLUE}], marks: [{at: 3, text: 'full'}], say: 'Up to 8 workers the rate grows. After that the product is full.'},
-    'knee-latency': {title: 'Latency', unit: 'ms', less: true, x: W, xname: 'workers', even: true, h: 170, series: [{name: 'Latency', data: [1, 1.05, 1.14, 1.54, 2.86, 5.6, 11.4], color: BLUE}], marks: [{at: 3, text: 'full'}], say: 'After 8 workers the requests only wait longer.'},
-    anatomy: {title: 'Find an order, latency', unit: 'ms', less: true, x: orders(12, 50000), xname: ORD, h: 250, top: 45, series: [{name: 'Latency', data: [20, 19.6, 20.5, 20.1, 19.4, 20.6, 20.2, 19.9, 21, 24.8, 29, 34], color: BLUE}], zone: zone(12, 20), keys: true, say: 'Up to 450,000 orders the time stays the same. Then it grows. This needs attention: something works differently when there is more data.'},
-    's-flat': small('Flat', flat, 'More data, the same time. Very good.'),
-    's-grow': small('Grows evenly', make(12, i => 8 + i * 3.6, .03), 'Two times more data takes about two times longer. Often the product reads all data. Maybe an index is missing.'),
-    's-stick': small('Flat, then grows', make(12, i => i < 6 ? 15 : 15 + (i - 6) * 7, .03), 'Something is full after 350,000 orders. For example the data does not fit in the memory any more.'),
-    's-glitch': small('One bad point', flat.map((v, i) => i === 5 ? 48 : v), 'The line came back. This is an accident, a glitch. Usually you can ignore it.'),
-    's-end': small('The last point is bad', flat.map((v, i) => i === 11 ? 52 : v), 'Nobody knows if the line comes back. Run a longer test.'),
-    's-jumps': small('Jumps up and down', make(12, () => 28, .75), 'This is a big variation. You can\'t trust it. Make the test longer, and close other programs.'),
-    compare: {title: 'Search orders, latency', unit: 'ms', less: true, x: orders(12, 50000), xname: ORD, h: 220, series: [{name: '#41, version 1.0, the baseline', data: make(12, i => 20 + i * 1.5, .03), color: 'var(--bs)'}, {name: '#42, version 1.1', data: make(12, i => 20 + i * 3.1, .03), color: BLUE}], diff: true,
-      say: 'At the start both versions are equal. With 600,000 orders the new version is about 50% slower. A test with little data does not show this.'},
-    filler: {title: 'Filler: add orders, rate', unit: 'orders per second', x: orders(10, 100000), xname: ORD, h: 170, series: [{name: 'Rate', data: make(10, () => 4200), color: BLUE}], say: 'Adding orders is as fast as at the start.'},
-    probe: {title: 'Probe: search, latency', unit: 'ms', less: true, x: orders(10, 100000), xname: ORD, h: 170, series: [{name: 'Latency', data: make(10, i => 6 + i * 6, .02), color: GREEN}], say: 'But the search is slower in each round.'},
-    profiles: {title: 'Find an order, rate, with three profiles', unit: 'requests per second', x: W, xname: 'workers', even: true, h: 230, series: [{name: 'large, 8 CPUs', data: [1050, 2000, 3900, 7400, 12500, 14800, 15000], color: BLUE}, {name: 'medium, 4 CPUs', data: [1030, 1950, 3700, 6600, 8000, 8100, 8050], color: GREEN}, {name: 'small, 2 CPUs', data: [1000, 1850, 3400, 4200, 4300, 4300, 4250], color: ORANGE}],
-      say: 'With 1 worker all profiles are equal: one request can\'t use more than one CPU. With many workers, two times more CPUs give almost two times more requests. So the CPU is the limit of this product.'},
-    tolerated: {title: 'A glitch: not a problem', unit: 'ms', less: true, x: orders(12, 50000), xname: ORD, h: 170, top: 45, series: [{name: 'Latency', data: glitch, color: BLUE}], zone: zone(12, 20), calm: true, say: 'One point is out of the zone, and the next one is fine again.'},
-    problem: {title: 'The line does not come back: a problem', unit: 'ms', less: true, x: orders(12, 50000), xname: ORD, h: 170, top: 45, series: [{name: 'Latency', data: late, color: BLUE}], zone: zone(12, 20), say: 'The last points are out of the zone, and each one is worse.'},
-    slower: {title: 'Search orders, latency', unit: 'ms', less: true, x: orders(10, 100000), xname: ORD, h: 220, top: 60, series: [{name: 'Latency', data: [20, 21, 22.6, 24.5, 26, 29.5, 34, 40, 48, 55], color: BLUE}], zone: {lo: same(10, 0), hi: [32, 32, 32, 32, 32, 46, 46, 46, 46, 46], step: true}, say: 'The start is about 20 ms. So the limit is 32 ms up to 500,000 orders, and 46 ms up to 1 million. The search is too slow from 900,000 orders on.'},
-    scaling: {title: 'Find an order, rate', unit: 'requests per second', x: W, xname: 'workers', even: true, h: 220, series: [{name: 'Measured rate', data: rates, color: BLUE}, {name: 'The lowest rate that is fine', data: [500, 1000, 2000, 4000, 4000, 4000, 4000], color: 'var(--bs)', dash: true}], say: 'The measured rate is always above the dashed line, so the check is OK.'},
-    'v-trend': small('Degradation without variation', make(12, i => 10 + i * 3.4, 0), 'It becomes slower with more data, but each result is where you expect it. Volume scale tells it.'),
-    'v-jumps': small('Variation without degradation', make(12, () => 28, .75), 'It does not become slower, but you do not know the next result. Variation tells it.'),
-    background: {title: 'CPU of the database', unit: 'CPUs in use', x: Array.from({length: 21}, (_, i) => i), xname: 'seconds', h: 200, top: 4.5, series: [{name: 'CPU', data: [.1, .1, 3.4, 3.6, 3.5, 3.7, 3.5, 3.6, 2.2, 1.8, 1.9, 1.6, 1.2, .5, .1, .1, .1, .1, .1, .1, .1], color: BLUE}], spans: [{from: 2, to: 7, text: 'Test 1 writes'}, {from: 7, to: 14, text: 'Still working', bad: true}, {from: 14, to: 20, text: 'Quiet: start test 2'}],
-      say: 'Test 1 ends after 7 seconds, but the database is busy for 7 seconds more. If test 2 starts too early, it looks slow, and it is not its fault.'},
-    'own-flat': {title: 'Find an order by its number', unit: 'ms', less: true, x: orders(10, 40000), xname: ORD, h: 170, top: .01, series: [{name: 'Latency', data: make(10, () => .004, .08), color: BLUE}], say: 'With a key: always the same time.'},
-    'own-grow': {title: 'Find the orders of a customer', unit: 'ms', less: true, x: orders(10, 40000), xname: ORD, h: 170, series: [{name: 'Latency', data: make(10, i => 1.6 * (i + 1), .03), color: BLUE}], say: 'Without an index: slower and slower. The values depend on your computer.'},
-  };
+  // Their data is tutorial/charts.json. 'make tutorial' draws the same charts as the pictures of tutorial/README.md
+  const COLORS = {blue: 'var(--c3)', green: 'var(--c2)', orange: 'var(--c1)', grey: 'var(--bs)'};
+  const CHARTS = JSON.parse(document.getElementById('chart-data').textContent);
+  Object.values(CHARTS).forEach(c => c.series.forEach(s => { s.color = COLORS[s.color]; }));
 
   function ticks(top) {
     const raw = top / 4, pow = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(s => s * pow).find(s => s >= raw * .999), ret = [];

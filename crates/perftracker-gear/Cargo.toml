@@ -45,6 +45,7 @@ ldap3 = { workspace = true }
 mime_guess = { workspace = true }
 minijinja = { workspace = true }
 multer = { workspace = true }
+pulldown-cmark = { workspace = true }
 rand = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true, features = ["stream"] }

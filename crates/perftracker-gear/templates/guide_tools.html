@@ -1,0 +1,5 @@
+<div class="tw"><table id="mcp-table">
+  <tr><th>Tool</th><th>What it does</th><th>Changes something</th></tr>
+  {% for t in tools %}<tr><td><code>{{ t.name }}</code></td><td>{{ t.about }}</td><td>{% if t.changes %}<b>Yes</b>{% if users %}, needs a token{% endif %}{% else %}No{% endif %}</td></tr>
+  {% endfor %}
+</table></div>

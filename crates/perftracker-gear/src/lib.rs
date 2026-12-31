@@ -25,6 +25,7 @@ mod gear;
 mod grafana;
 mod growth;
 mod gts;
+mod guide;
 mod home;
 mod hosts;
 mod identity;

@@ -19,6 +19,8 @@ FROM tools AS builder
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+# The text of the guide
+COPY tutorial ./tutorial
 # "dev" is much faster to build, and has all checks
 ARG PROFILE=release
 ARG TARGETARCH
