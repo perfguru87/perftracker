@@ -172,11 +172,11 @@ check('the Environment card has a line for each node, with its limits', async op
     node('perf_database', 'Docker container', {cpus: 2, ram_mb: 8192, disk_iops: 3600, software: {PostgreSQL: '18.7'}, files: [{uuid: 'f1', filename: 'postgresql.conf', description: 'Settings'}]}),
     node('perf_client', 'KVM VM', {ram_mb: 2048}), node('perf_redis', 'Component')));
   // The names are without their common beginning. A limit that is not set is 'unlim' for a node that can have limits
-  assert.deepEqual(environment(p), ['VMApple M5 Pro815.6', 'ServerDocker4166,000145 MB/sec', 'DatabasePostgreSQL 18.7, Docker283,600', 'ClientVMUnlim2 cap2', 'RedisComponent']);
+  assert.deepEqual(environment(p), ['VMApple M5 Pro815.6Unlim', 'ServerDocker4166,000145 MB/sec', 'DatabasePostgreSQL 18.7, Docker283,600', 'ClientVMUnlim2 cap2Unlim', 'RedisComponent']);
   // A closed card has all nodes with their limits in one row
   assert.deepEqual([...p.d.querySelectorAll('.envc > .elm > div')].map(e => [p.text(e.querySelector('b')), p.text(e.querySelector('span'))]), [['VM', '8 CPU, 15.6 GB'], ['Server', '4 CPU, 16 GB, IO 6,000 iops, 145 MB/sec'], ['Database', '2 CPU, 8 GB, IO 3,600 iops, unlim MB/sec'], ['Client', '2 GB'], ['Redis', 'no limits']]);
   // The bars: a container with a limit is as wide as its part of the virtual machine, the other ones share the rest
-  assert.deepEqual(p.texts('.envc .gr'), ['CPU4 CPUServer2 CPUDatabaseUnlimClient75%6 of 8 given', 'RAM16 GBServer8 GBDatabase2 GBClient167%26 of 15.6 GB given']);
+  assert.deepEqual(p.texts('.envc .gr'), ['CPU4 CPUServer2 CPUDatabaseUnlimClient75%6 of 8 given', 'RAM16 GBServer8 GBDatabase2 GBClient167%26 of 15.6 GB given', 'Diskiops6,000Server3,600DatabaseUnlimClient']);
   assert.deepEqual([...p.d.querySelectorAll('.gr:first-child .sg')].map(e => e.style.getPropertyValue('--w')), ['50.00', '25.00', '25.00']);
   assert.equal(p.d.querySelectorAll('.envc .fr').length, 0);   // nothing is left: the containers together have more memory than the machine
   assert.match(p.text(p.d.querySelector('.envc > .bar')), /limits only, no load metrics/);
@@ -201,16 +201,16 @@ check('the environment can be a host, a host with containers, or a host with a v
   // Nothing to show in the bars, so the table is always open
   assert.equal(alone.d.querySelector('.envc .bars, .envc .tg'), null); assert.ok(alone.d.querySelector('.envc.open'));
   job.meta.env_node = [node('mac', 'Host', {...mac, children: [docker('eb_perf_server')]})];
-  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro1864', 'eb_perf_serverDocker28']);
+  assert.deepEqual(environment(await open(job)), ['HostApple M5 Pro1864', 'eb_perf_serverDocker28Unlim']);
   job.meta.env_node = [node('mac', 'Host', {...mac, children: [node('colima', 'Docker VM', {cpus: 16, ram_mb: 40027, children: [docker('eb_perf_server'), docker('eb_perf_client')]})]})];
   const p = await open(job);
-  assert.deepEqual(environment(p), ['HostApple M5 Pro1864', 'VMColima1639.1', 'ServerDocker28', 'ClientDocker28']);
+  assert.deepEqual(environment(p), ['HostApple M5 Pro1864', 'VMColima1639.1Unlim', 'ServerDocker28Unlim', 'ClientDocker28Unlim']);
   // The lines of the tree: a node hangs on its parent, and the last one ends the line
   assert.deepEqual([...p.d.querySelectorAll('.envc tbody tr')].map(r => [r.style.getPropertyValue('--d'), [...r.querySelectorAll('.eln, .eel')].map(e => e.className.replace('eln', '|').replace('eel', '-') + e.style.getPropertyValue('--x')).join(' ')]),
     [['0', '| dn0'], ['1', '| up0 -0 | dn1'], ['2', '|1 -1'], ['2', '| up1 -1']]);
   // Two hosts have their names
   job.meta.env_node = [node('mac1', 'Host', mac), node('mac2', 'Host', {...mac, children: [docker('db')]})];
-  assert.deepEqual(environment(await open(job)), ['mac1Host, Apple M5 Pro1864', 'mac2Host, Apple M5 Pro1864', 'dbDocker28']);
+  assert.deepEqual(environment(await open(job)), ['mac1Host, Apple M5 Pro1864', 'mac2Host, Apple M5 Pro1864', 'dbDocker28Unlim']);
 });
 
 check('a virtual machine of a registered host is shown inside of this host', async open => {
@@ -219,7 +219,7 @@ check('a virtual machine of a registered host is shown inside of this host', asy
   Object.assign(job.meta.env_node[0], {name: 'colima on mac', display_name: 'colima on mac', hw_node: 7, version: 'Ubuntu 24.04', host: {id: 7, name: 'mac', hostname: 'mac.local', ip: '', os: 'macOS 26.5',
     vendor: 'Apple Inc.', model: 'Mac17,8', cpus_count: 18, cpu_info: 'Apple M5 Pro', ram_gb: 64, ram_info: '', storage_tb: 0.99, storage_info: ''}});
   const p = await open(job);
-  assert.deepEqual(environment(p), ['HostApple M5 Pro, 990 GB disk1864', 'VMColima, Ubuntu 24.04815.6', 'ServerDocker28', 'ClientDockerUnlim6 capUnlim7.6 cap']);
+  assert.deepEqual(environment(p), ['HostApple M5 Pro, 990 GB disk1864', 'VMColima, Ubuntu 24.04815.6Unlim', 'ServerDocker28Unlim', 'ClientDockerUnlim6 capUnlim7.6 capUnlim']);
   assert.equal(p.d.querySelector('.envc a[href="/1/hw_farm/7"]').textContent, 'Host');
   await p.click('.menu [data-a=jd]');
   const nodes = details(p);
@@ -240,19 +240,19 @@ check('the profile is next to the host, and at the node that has the containers'
   let p = await open(job);
   assert.deepEqual(facts(p), ['mac - 18 CPU, 64 GB', 'Small infra limits - unlim CPU, unlim RAM', 'Deployment not described - 3 docker containers']);
   assert.match(p.text(await p.hover('.jcn[href$="at=profiles"]')), /^Infra limitsThe profile of the environment: the limits of the containers\.2 vCPU and 8 GiBServer: 2 CPU, 8 GB RAMDatabase: 2 CPU, 8 GB RAM, IO 3600 iops, 80 MB\/secClient: no limitsThe suite did not tell which infra profiles it has/);
-  assert.deepEqual(environment(p).slice(0, 2), ['HostApple M5 Pro1864', 'VMColima 0.10.3, Ubuntu 24.04.4 LTS, small profile1639.1']);
+  assert.deepEqual(environment(p).slice(0, 2), ['HostApple M5 Pro1864', 'VMColima 0.10.3, Ubuntu 24.04.4 LTS, small profile1639.1Unlim']);
   assert.equal(p.d.querySelectorAll('.envc tbody tr')[1].title, 'VM: colima\ndriver=QEMU');
   // Without a virtual machine the containers are on the host. The program that runs the machine can be unknown, or have no OS to tell
   job.meta.env_node = [node('linux', 'Host', {...mac, children: kids})];
   assert.equal(environment(await open(job))[0], 'HostApple M5 Pro, small profile1864');
   for (const [more, text] of [[{name: 'docker-desktop', version: 'Docker Desktop', software: {}}, 'Docker Desktop, small profile'], [{name: 'build', software: {}}, 'Ubuntu 24.04.4 LTS, small profile']]) {
-    job.meta.env_node = [{...vm, ...more}]; assert.equal(environment(await open(job))[0], `VM${text}1639.1`);
+    job.meta.env_node = [{...vm, ...more}]; assert.equal(environment(await open(job))[0], `VM${text}1639.1Unlim`);
   }
   // It is a text, and a job without a profile has no such fact
   job.meta.env_profile = {name: '<b>x</b>', about: ''}; p = await open(job);
   assert.equal(facts(p)[1], '<b>x</b> infra limits - unlim CPU, unlim RAM'); assert.equal(p.d.querySelector('.jcn b, .envc .sub b'), null);
   job.meta.env_profile = null; p = await open(job);
-  assert.equal(facts(p)[1], 'No infra profile - unlim CPU, unlim RAM'); assert.equal(environment(p)[0], 'VMUbuntu 24.04.4 LTS1639.1');
+  assert.equal(facts(p)[1], 'No infra profile - unlim CPU, unlim RAM'); assert.equal(environment(p)[0], 'VMUbuntu 24.04.4 LTS1639.1Unlim');
 });
 
 check('a job of a server without the limits of the disk and the software looks the same', async open => {
@@ -300,16 +300,42 @@ const loaded = () => { const job = withNodes(node('perf_server', 'Docker contain
 check('the Environment card shows the load of each node: the used part of its limit, with a chart', async open => {
   const p = await open(loaded());
   // The average of the points that are known, of the limit of the node itself
-  assert.deepEqual(p.texts('.envc .sg'), ['57%Server', '25%Database', 'UnlimClient', 'UnlimRedis', '50%Server', '12%Database', '2 GBClient', 'UnlimRedis']);
+  assert.deepEqual(p.texts('.envc .sg'), ['57%Server', '25%Database', 'UnlimClient', 'UnlimRedis', '50%Server', '12%Database', '2 GBClient', 'UnlimRedis', '50%Server', '1%Database', 'UnlimClient']);
   assert.equal(p.d.querySelector('.sg[data-u=cpu]').getAttribute('aria-label'), 'Server, CPU: 57% of 4 CPU used');
-  assert.equal(p.d.querySelectorAll('.envc .sg svg').length, 6);                              // the client has no metrics
+  assert.equal(p.d.querySelectorAll('.envc .sg svg').length, 8);                              // the client has no metrics
   assert.doesNotMatch(p.text(p.d.querySelector('.envc > .bar')), /no load metrics/);
-  // The virtual machine has its own metrics. A node without a limit has the amounts, and the disk is the larger of reads and writes
-  assert.deepEqual(environment(p), ['VMApple M5 Pro825%peak 50%15.636%peak 48%', 'ServerDocker457%peak 95%1650%peak 50%3,000 of 6,0001.5 of 145 MB/sec50%peak 100%',
-    'DatabasePostgreSQL 18.7, Docker225%peak 25%812%peak 12%36 of 3,6001%peak 1%', 'ClientVMUnlim2 cap2', 'RedisComponentUnlim2 cap0.18 CPUpeak 0.3 CPUUnlim15.6 cap143 MBpeak 286 MB']);
+  // The virtual machine has its own metrics. A node without a limit has the amounts, and the disk has its limit at the left, the reads and the writes at the right
+  assert.deepEqual(environment(p), ['VMApple M5 Pro825%peak 50%15.636%peak 48%Unlim', 'ServerDocker457%peak 95%1650%peak 50%6,000145 MB/sec↑ 0%↓ 50%',
+    'DatabasePostgreSQL 18.7, Docker225%peak 25%812%peak 12%3,600↓ 1%', 'ClientVMUnlim2 cap2Unlim', 'RedisComponentUnlim2 cap0.18 CPUpeak 0.3 CPUUnlim15.6 cap143 MBpeak 286 MB']);
   assert.deepEqual(p.texts('.envc .hot'), []);                                               // an average under 85% is not marked
   const hot = loaded(); hot.usage = {...LOAD, nodes: {perf_database: {cpu: [1.8, 1.9, 2, 1.9]}}};
   assert.deepEqual((await open(hot)).texts('.envc .hot'), ['95%', '95%']);                    // in the bar and in the table
+});
+
+check('the reads of a disk go up and the writes go down, in one scale for the nodes without a limit', async open => {
+  const job = loaded(); job.meta.env_node[0].children.forEach(e => { e.disk_iops = e.disk_mbps = null; });
+  job.usage = {...LOAD, vm: {...LOAD.vm, rd: [10, 10, 10, 10], wr: [100, 300, 100, 100]}, nodes: {perf_server: {rd: [0, 50, 0, 0], wr: [0, 0, 25, 0]}, perf_database: {rd: [0, 0, 0, 0], wr: [100, 200, 100, 0]}}};
+  let p = await open(job); const disk = () => [...p.d.querySelectorAll('.gr')].pop();
+  assert.equal(p.text(disk()), 'DiskiopsUnlimServerUnlimDatabaseUnlimClient10 / 150read / write');
+  assert.equal(disk().querySelector('.sg').getAttribute('aria-label'), 'Server, Disk IO: 13 read, 6 write per second, no limit');
+  assert.deepEqual([...disk().querySelectorAll('.sg')].map(e => [...e.querySelectorAll('polyline')].map(l => l.getAttribute('points'))),
+    [['0,50.0 1,37.5 2,50.0 3,50.0', '0,50.0 1,50.0 2,56.3 3,50.0'], ['0,50.0 1,50.0 2,50.0 3,50.0', '0,75.0 1,100.0 2,75.0 3,50.0'], []]);
+  assert.match(environment(p)[0], /Unlim↑ 10↓ 150$/);
+  p = await open(job, {hash: '#envview=charts'});
+  assert.equal(p.d.querySelector('.plot[data-ec=disk] .ln[data-n="1"]').getAttribute('d'), 'M0 50.0h0L1 41.7L2 50.0L3 50.0M0 50.0h0L1 50.0L2 54.2L3 50.0');
+  // Different limits for the reads and for the writes, and one of them can have none
+  const split = loaded(), [server, database] = split.meta.env_node[0].children; split.usage = job.usage;
+  Object.assign(server, {disk_iops: null, disk_read_iops: 500, disk_write_iops: 100}); Object.assign(database, {disk_iops: null, disk_read_iops: null, disk_write_iops: 200});
+  p = await open(split); assert.match(environment(p)[1], /↑ 500↓ 100145 MB\/sec↑ 3%↓ 6%$/); assert.match(environment(p)[2], /↑ unlim↓ 200↑ 0↓ 50%$/);
+  assert.deepEqual([...disk().querySelectorAll('.sg')].map(p.text), ['9%Server', '50%Database', 'UnlimClient']);
+  assert.equal(p.text(p.d.querySelectorAll('.elm span')[1]), '4 CPU, 16 GB, IO 500 read / 100 write iops, 145 MB/sec');
+  assert.match(p.text(await p.hover('tr[data-n="2"] td[data-u=io]')), /It may do any number of reads and 200 writes per second\. On average it did 0 read, 100 write\./);
+  // What the disk of a host can do is not known, and it is not a limit
+  const host = makeJob(); host.meta.env_node = [node('mac', 'Host', {cpus: 18, ram_mb: 65536})]; host.usage = {...LOAD, nodes: {}, host: {rd: [1, 1, 1, 1], wr: [2, 2, 2, 2]}};
+  assert.deepEqual(environment(await open(host)), ['Host1864–↑ 1↓ 2']);
+  Object.assign(host.meta.env_node[0], {disk_read_iops: 10, disk_write_iops: 4}); const known = await open(host);
+  assert.deepEqual(environment(known), ['Host1864↑ 10↓ 4↑ 10%↓ 50%']);
+  assert.match(known.text(await known.hover('td[data-u=io]')), /It can do 10 reads and 4 writes per second\..*100% is what this disk can do\./);
 });
 
 check('the table of the Environment card opens by a click, and the address keeps it', async open => {
@@ -331,8 +357,8 @@ check('the switch in the corner of the Environment card shows the load as charts
   assert.equal(p.d.querySelector('.envc .links').lastElementChild.className, 'esw'); assert.equal(pressed(), 'bars'); assert.equal(p.d.querySelector('.envc .ecs'), null);
   await p.click('.envc [data-a=ev][data-x=charts]');
   assert.equal(pressed(), 'charts'); assert.equal(p.d.querySelector('.envc .bars'), null); assert.match(p.hash(), /envview=charts/);
-  // CPU and RAM are parts of the limit, from 0 to 100%. The disk and the network have their own units. The client has no metrics
-  assert.deepEqual(charts(p), ['CPU: 100% 50 0: 4', 'RAM: 100% 50 0: 4', 'Disk: 6,000 3,000 0: 2', 'Network: 1.2 MB 600 KB 0: 1']);
+  // CPU and RAM are parts of the limit, from 0 to 100%. The disk and the network have their own units, and the writes to the disk are negative. The client has no metrics
+  assert.deepEqual(charts(p), ['CPU: 100% 50 0: 4', 'RAM: 100% 50 0: 4', 'Disk: 6,000 0 -6,000: 2', 'Network: 1.2 MB 600 KB 0: 1']);
   assert.deepEqual(p.texts('.envc .elg span'), ['VM', 'Server', 'Database', 'Redis']);
   assert.equal(p.d.querySelector('.plot[data-ec=cpu] .ln[data-n="1"]').getAttribute('d'), 'M0 75.0h0L1 50.0L2 5.0');   // 1, 2 and 3.8 of 4 CPU, then a gap
   assert.match(p.d.querySelector('.plot[data-ec=cpu]').getAttribute('aria-label'), /^CPU: VM peak 50%, Server peak 95%, Database peak 25%, Redis peak 4%$/);
@@ -354,7 +380,7 @@ check('a moment under the mouse shows the load of every node: the used part of i
   tip = await p.hover('.plot[data-ec=ram]');
   assert.equal([...tip.querySelectorAll('.rw')].map(p.text)[1], 'Server50% of 16 GB8 GB');
   tip = await p.hover('.plot[data-ec=disk]');
-  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Server3,000 iops', 'Database36 iops']);
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Server0 read, 3,000 write', 'Database36 write']);
   tip = await p.hover('.plot[data-ec=net]');
   assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Server1 MB/sec']);
   // A node of the legend marks its lines
@@ -366,7 +392,7 @@ check('a suite selects the charts of its jobs, and the chart of the API has the 
   const job = loaded(); job.meta.env_charts = ['cpu', 'ram', 'disk', 'api', 'unknown'];
   job.usage = {...LOAD, api: {req: [100, 400, 250, null], err: [0, 0, 2.5, null], log: [0, 3, 0, 1]}};
   const p = await open(job, {hash: '#envview=charts'});
-  assert.deepEqual(charts(p), ['CPU: 100% 50 0: 4', 'RAM: 100% 50 0: 4', 'Disk: 6,000 3,000 0: 2', 'API: 400 200 0: 2']);
+  assert.deepEqual(charts(p), ['CPU: 100% 50 0: 4', 'RAM: 100% 50 0: 4', 'Disk: 6,000 0 -6,000: 2', 'API: 400 200 0: 2']);
   assert.deepEqual(p.texts('.envc .elg span').slice(-3), ['Requests', 'Errors 5xx', 'Errors in the server log']);   // after the nodes
   assert.equal(p.d.querySelector('.plot[data-ec=api] .tk').getAttribute('d'), 'M1 100v-14M3 100v-14');   // a mark where the log has errors
   assert.match(p.d.querySelector('.plot[data-ec=api]').getAttribute('aria-label'), /^API: Requests peak 400 per sec, Errors 5xx peak 2\.5 per sec, 4 errors in the server log$/);
@@ -385,14 +411,14 @@ check('a suite selects the charts of its jobs, and the chart of the API has the 
 check('a node under the mouse shows its load, and is marked in the bars and in the table', async open => {
   const p = await open(loaded()), marked = () => [...p.d.querySelectorAll('.envc .hi')].map(e => e.tagName);
   let tip = await p.hover('.sg[data-u=cpu]');
-  assert.equal(tip.hidden, false); assert.deepEqual(marked(), ['DIV', 'DIV', 'TR']);
+  assert.equal(tip.hidden, false); assert.deepEqual(marked(), ['DIV', 'DIV', 'DIV', 'TR']);
   assert.equal(p.text(tip.querySelector('h5')), 'Server, CPUDocker');
   assert.deepEqual([...tip.querySelectorAll('.st div')].map(p.text), ['57%average', '95%peak, 6 min 40 s after the start', '95%at the end']);
   assert.match(p.text(tip), /Server may use up to 4 CPU, which is 50% of the VM\. On average it used 2\.27 CPU\. It came close to its limit at the peak\./);
   assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text), ['Throttled by its limit25% of the time, peak 50%', 'Network in / out1 MB/sec / 2 KB/sec']);
   tip = await p.hover('tr[data-n="1"] td[data-u=io]');
-  assert.match(p.text(tip), /It did 3,000 of the 6,000 allowed disk operations per second on average\./);
-  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text).slice(0, 2), ['Reads / writes0 / 3,000 per second', 'Disk traffic1.5 MB/sec of 145 MB/sec']);
+  assert.match(p.text(tip), /0%reads, peak 0%50%writes, peak 100%.*It may do 6,000 reads and 6,000 writes per second\. On average it did 0 read, 3,000 write\./);
+  assert.deepEqual([...tip.querySelectorAll('.rw')].map(p.text).slice(0, 1), ['Disk traffic1.5 MB/sec of 145 MB/sec']);
   // Without a limit there are the amounts, without the metrics there is the limit
   tip = await p.hover('tr[data-n="4"] td[data-u=cpu]');
   assert.deepEqual([...tip.querySelectorAll('.st div')].map(p.text), ['0.18 CPUaverage', '0.3 CPUpeak, 3 min 20 s after the start']);

@@ -63,6 +63,8 @@ pub async fn replace<R: DBRunner>(q: Q<'_, R>, job: i32, tree: Vec<NodeUpload>) 
             ram_mb: Set(node.ram_mb),
             disk_gb: Set(node.disk_gb),
             disk_iops: Set(node.disk_iops),
+            disk_read_iops: Set(node.disk_read_iops),
+            disk_write_iops: Set(node.disk_write_iops),
             disk_mbps: Set(node.disk_mbps),
             links: Set(node.links),
             software: Set((&node.software).into()),
@@ -126,7 +128,8 @@ pub fn flat_json(n: &Model) -> J {
     obj! {
         "id" => n.id, "name" => &n.name, "uuid" => n.uuid, "version" => &n.version, "ip" => &n.ip, "hostname" => &n.hostname,
         "params" => n.params.clone(), "cpus" => n.cpus, "cpus_topology" => n.cpus_topology.clone(), "ram_mb" => n.ram_mb,
-        "disk_gb" => n.disk_gb, "disk_iops" => n.disk_iops, "disk_mbps" => n.disk_mbps, "links" => &n.links,
+        "disk_gb" => n.disk_gb, "disk_iops" => n.disk_iops, "disk_read_iops" => n.disk_read_iops,
+        "disk_write_iops" => n.disk_write_iops, "disk_mbps" => n.disk_mbps, "links" => &n.links,
         "software" => J::from(&n.software), "node_type" => n.node_type_id, "parent" => n.parent_id, "hw_chassis" => n.hw_chassis_id,
         "hw_node" => n.hw_node_id, "job" => n.job_id,
     }
@@ -194,7 +197,8 @@ pub async fn tree_json<R: DBRunner>(app: &App, q: Q<'_, R>, job: i32) -> Res<J> 
             "node_type" => n.node_type_id.and_then(|id| types.get(&id)).map(|name| obj! {"name" => name}),
             "ip" => &n.ip, "hostname" => &n.hostname, "params" => n.params.clone(), "cpus" => n.cpus,
             "cpus_topology" => n.cpus_topology.clone(), "ram_mb" => n.ram_mb, "disk_gb" => n.disk_gb, "disk_iops" => n.disk_iops,
-            "disk_mbps" => n.disk_mbps, "links" => &n.links, "software" => J::from(&n.software),
+            "disk_read_iops" => n.disk_read_iops, "disk_write_iops" => n.disk_write_iops, "disk_mbps" => n.disk_mbps,
+            "links" => &n.links, "software" => J::from(&n.software),
             "files" => files.get(&n.uuid).cloned().unwrap_or_default(), "parent" => n.parent_id, "job" => n.job_id,
             "hw_chassis" => n.hw_chassis_id.and_then(|id| chassis.get(&id)).map(|c| obj! {
                 "model" => c.model.clone(), "hw_uuid" => c.hw_uuid.clone(), "serial_num" => c.serial_num.clone(),

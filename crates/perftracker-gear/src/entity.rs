@@ -352,6 +352,8 @@ pub mod env_node {
         pub hw_node_id: Option<i32>,
         pub disk_iops: Option<i32>,
         pub disk_mbps: Option<i32>,
+        pub disk_read_iops: Option<i32>,
+        pub disk_write_iops: Option<i32>,
         pub software: Json,
         pub tenant_id: Uuid,
     }

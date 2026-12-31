@@ -1311,6 +1311,24 @@
     "blank": true
    },
    {
+    "name": "disk_read_iops",
+    "column": "disk_read_iops",
+    "type": "IntegerField",
+    "verbose": "disk read iops",
+    "help": "Limit of disk reads per second, empty: no limit. Of a host: what its disk can do",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "disk_write_iops",
+    "column": "disk_write_iops",
+    "type": "IntegerField",
+    "verbose": "disk write iops",
+    "help": "Limit of disk writes per second, empty: no limit. Of a host: what its disk can do",
+    "null": true,
+    "blank": true
+   },
+   {
     "name": "disk_mbps",
     "column": "disk_mbps",
     "type": "IntegerField",

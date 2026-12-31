@@ -1444,6 +1444,8 @@
         "ram_mb": 8,
         "disk_gb": 8,
         "disk_iops": -8,
+        "disk_read_iops": -8,
+        "disk_write_iops": -8,
         "disk_mbps": 8
       }
     ]
@@ -1558,6 +1560,8 @@
         "ram_mb": null,
         "disk_gb": null,
         "disk_iops": null,
+        "disk_read_iops": null,
+        "disk_write_iops": null,
         "disk_mbps": null,
         "links": "",
         "software": {},
@@ -1577,6 +1581,8 @@
         "ram_mb": null,
         "disk_gb": null,
         "disk_iops": null,
+        "disk_read_iops": null,
+        "disk_write_iops": null,
         "disk_mbps": null,
         "links": "",
         "software": {},
@@ -1596,6 +1602,8 @@
         "ram_mb": null,
         "disk_gb": null,
         "disk_iops": null,
+        "disk_read_iops": null,
+        "disk_write_iops": null,
         "disk_mbps": null,
         "links": "",
         "software": {},

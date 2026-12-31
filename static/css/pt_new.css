@@ -375,9 +375,16 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .m .z thead th {font-size: 13px; font-weight: 600; color: var(--ink); padding-bottom: 2px}
 .m .z tbody th {font-weight: 500; color: var(--ink); position: relative; height: 50px; padding-right: 20px; white-space: nowrap}
 .m .z td.g {text-align: right; white-space: nowrap}
-.m .z td.c {width: 11%; min-width: 74px; padding-right: 10px}
-.z .c .spk {min-width: 64px; height: 34px; background: var(--bg)}
+.m .z td.c {width: 11%; min-width: 66px; padding-right: 10px}
+.z .c .spk {min-width: 56px; height: 34px; background: var(--bg)}
 .m .z td.n {width: 86px}
+.m .z td.n[data-u=io] {white-space: nowrap; padding-right: 0}
+.rwl {display: block; font-size: 12px; color: var(--mu)}
+.rwl b {font-size: 14px; color: var(--ink)}
+.rwl b.hot {color: #a63d33}
+/* The reads are above the line in the middle, the writes are below it */
+.z .c .spk.two {background: linear-gradient(var(--lk), var(--lk)) 0 50%/100% 1px no-repeat, var(--bg)}
+.sg .spk.two {background: linear-gradient(var(--s), var(--s)) 0 50%/100% 1px no-repeat}
 .z tr.hi {background: color-mix(in srgb, var(--f) 30%, #fff)}
 .z .nd {display: block; padding-left: calc(28px + var(--d) * 24px)}
 .z .emk {position: absolute; left: calc(8px + var(--d) * 24px); top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 2px; background: var(--s)}
