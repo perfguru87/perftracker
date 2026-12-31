@@ -5,7 +5,7 @@ use sea_orm::sea_query::{Expr, ExprTrait};
 use sea_orm::{ColumnTrait, Condition, Order};
 use toolkit_db::secure::DBRunner;
 
-use crate::db::{Q, Set, all_of, contains, in_select, int4};
+use crate::db::{Q, Set, all_of, contains, in_select, int4, is_any};
 use crate::entity::problem::{ActiveModel, Column, Entity, Model};
 use crate::entity::{job, problem_test as ptest};
 use crate::error::{Error, Res, suspicious};
@@ -100,7 +100,7 @@ async fn new_tests<R: DBRunner>(q: Q<'_, R>, data: &Dict, key: &str) -> Res<Opti
     let ids: Vec<i64> = keys.iter().map(|k| k.0).collect::<BTreeSet<_>>().into_iter().collect();
     let mut found = 0;
     for part in ids.chunks(1000) {
-        found += q.count::<job::Entity>(all_of().add(job::Column::Id.is_in(part.iter().map(|id| int4(*id))))).await?;
+        found += q.count::<job::Entity>(all_of().add(is_any(job::Column::Id, part.iter().map(|id| int4(*id))))).await?;
     }
     if found != ids.len() as u64 {
         return suspicious("some of the jobs don't exist");
@@ -321,7 +321,7 @@ pub async fn decisions<R: DBRunner>(q: Q<'_, R>, job: i32, project: i32) -> Res<
     let ids: Vec<i32> = tests.iter().map(|t| t.problem_id).collect();
     let mut known: HashMap<i32, Decision> = HashMap::new();
     for part in ids.chunks(500) {
-        for p in q.all::<Entity>(all_of().add(Column::Id.is_in(part.iter().copied())), &[]).await? {
+        for p in q.all::<Entity>(all_of().add(is_any(Column::Id, part.iter().copied())), &[]).await? {
             known.insert(p.id, Decision { id: p.id, project: p.project_id, kind: p.kind, status: p.status, title: p.title });
         }
     }

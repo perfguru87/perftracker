@@ -97,7 +97,7 @@ const OPS = {
 
   'suites': (t) => get(t, 'suite/?page=1&search='),
   'suite': (t) => get(t, `suite/${pick(t.jobs)}`),
-  'comparisons': (t) => rows(get(t, 'comparison/')[0]),
+  'comparisons': (t) => rows(get(t, `comparison/?start=0&length=${PER}&order%5B0%5D%5Bcolumn%5D=1&order%5B0%5D%5Bdir%5D=desc&q=`)[0]),
   'comparison': (t) => {
     const [id, jobs] = pick(t.comparisons);
     get(t, `comparison/${id}`);

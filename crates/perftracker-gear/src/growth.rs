@@ -432,6 +432,68 @@ pub fn stairs(zone: J, slower: &[(f64, f64)], less_better: bool, numbers: &[f64]
     J::Dict(ret)
 }
 
+/// How far the results of a line are from its trend
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Scatter {
+    /// The distance of a typical result, as a part of the expected value
+    pub typical: f64,
+    /// The results that it is made from
+    pub count: usize,
+    /// The place of the result that is the furthest from the trend
+    pub worst: f64,
+}
+
+/// With so many results the oddest one is left out: a glitch spoils its neighbours too, and it is not a scatter
+const ENOUGH: usize = 5;
+
+/// What a smooth line has at `x` between its two neighbours: the lowest and the highest value of a straight line, a logarithm and a
+/// power. The places can be 1,000, 10,000 and 100,000, and a straight line alone would call each bend there a jump
+fn between(a: (f64, f64), x: f64, b: (f64, f64)) -> (f64, f64) {
+    let straight = a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0);
+    let (mut low, mut high) = (straight, straight);
+    if a.0 > 0.0 {
+        let part = (x / a.0).ln() / (b.0 / a.0).ln();
+        let mut add = |y: f64| (low, high) = (low.min(y), high.max(y));
+        add(a.1 + (b.1 - a.1) * part);
+        if a.1 > 0.0 && b.1 > 0.0 {
+            add(a.1 * (b.1 / a.1).powf(part));
+        }
+    }
+    (low, high)
+}
+
+/// The distance of each result between two others from a smooth line through them: (its number, the distance)
+fn jumps(points: &Points) -> Vec<(usize, f64)> {
+    let distance = |w: &[(f64, f64)]| {
+        if w[0].0 >= w[1].0 || w[1].0 >= w[2].0 {
+            return None;
+        }
+        let (low, high) = between(w[0], w[1].0, w[2]);
+        let near = w[1].1.clamp(low, high);
+        (near > 0.0).then(|| (w[1].1 / near - 1.0).abs())
+    };
+    points.windows(3).enumerate().filter_map(|(n, w)| Some((n + 1, distance(w)?))).collect()
+}
+
+/// The variation of a line, and not its growth: a line that becomes slower and slower without jumps has none. `points` are in the order
+/// of the X axis. None if there are less than three of them
+pub fn scatter(points: &Points) -> Option<Scatter> {
+    // The lower one of two: if only the last result is far away, the one before it has a distance too
+    let typical = |all: &[(usize, f64)]| {
+        let mut all: Vec<f64> = all.iter().map(|j| j.1).collect();
+        all.sort_by(f64::total_cmp);
+        all.get(all.len().saturating_sub(1) / 2).copied()
+    };
+    let all = jumps(points);
+    let (worst, _) = *all.iter().max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))?;
+    let mut value = typical(&all)?;
+    if points.len() >= ENOUGH {
+        let others: Vec<_> = points.iter().enumerate().filter(|(n, _)| *n != worst).map(|(_, p)| *p).collect();
+        value = typical(&jumps(&others)).map_or(value, |v| v.min(value));
+    }
+    Some(Scatter { typical: value, count: points.len(), worst: points[worst].0 })
+}
+
 /// The points where a line is not `times` better than the line of one worker. A point without both results is fine
 pub fn slower(times: f64, less_better: bool, one: &[Option<f64>], line: &[Option<f64>]) -> Vec<usize> {
     let is_slower = |one: f64, value: f64| {
@@ -446,6 +508,42 @@ pub fn slower(times: f64, less_better: bool, one: &[Option<f64>], line: &[Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn variation_is_not_growth() {
+        let line = |x: &[f64], y: &dyn Fn(f64) -> f64| x.iter().map(|x| (*x, y(*x))).collect::<Vec<_>>();
+        let of = |points: &Points| scatter(points).map(|s| (s.typical * 1000.0).round() / 10.0);
+        let even: Vec<f64> = (1..=8).map(|n| f64::from(n) * 100_000.0).collect();
+        let decades: Vec<f64> = (3..=7).map(|n| 10f64.powi(n)).collect();
+        let doubled: Vec<f64> = (0..8).map(|n| 1000.0 * 2f64.powi(n)).collect();
+        let shapes: [&dyn Fn(f64) -> f64; 7] =
+            [&|_| 10.0, &|x| x, &|x| 5.0 + x / 1000.0, &|x| x.ln(), &|x| x * x, &|x| x * x.ln(), &|x| 1e9 / x];
+        for (n, shape) in shapes.iter().enumerate() {
+            for x in [&even, &decades, &doubled] {
+                assert!(of(&line(x, shape)).unwrap() < 0.1, "the shape {n} of {x:?}: {:?}", of(&line(x, shape)));
+            }
+        }
+        // More workers give more, until the product is full
+        assert_eq!(of(&line(&[1.0, 2.0, 4.0, 8.0, 16.0, 32.0], &|x| x.min(8.0))), Some(0.0));
+        // The same jumps on a flat line and on a line that becomes much slower
+        let jumps = |x: f64| if (x / 100_000.0) as i64 % 2 == 0 { 1.15 } else { 0.85 };
+        let (flat, grows) =
+            (of(&line(&even, &|x| 10.0 * jumps(x))).unwrap(), of(&line(&even, &|x| (10.0 + x / 10_000.0) * jumps(x))).unwrap());
+        assert!(flat > 20.0 && (flat - grows).abs() < 6.0, "{flat} {grows}");
+        // One glitch at any place is not a scatter, from five results
+        for n in 0..5 {
+            let mut points = line(&even[..5], &|_| 10.0);
+            points[n].1 = 50.0;
+            assert_eq!(of(&points), Some(0.0), "{n}");
+        }
+        assert_eq!(scatter(&[(1.0, 10.0), (2.0, 15.0), (3.0, 10.0)]), Some(Scatter { typical: 0.5, count: 3, worst: 2.0 }));
+        assert_eq!(of(&[(1.0, 1.0), (2.0, 1.0), (3.0, 1.0), (4.0, 5.0)]), Some(0.0));
+        // Two results have no trend. Nothing can be said about zeros, about the places that are the same, and nothing breaks at zero
+        assert_eq!(scatter(&[(1.0, 10.0), (2.0, 15.0)]), None);
+        assert_eq!(scatter(&line(&even, &|_| 0.0)), None);
+        assert_eq!(scatter(&[(1.0, 1.0), (1.0, 2.0), (1.0, 3.0)]), None);
+        assert_eq!(of(&[(0.0, 10.0), (1.0, 10.0), (2.0, 10.0)]), Some(0.0));
+    }
 
     #[test]
     fn slower_than_at_the_start() {

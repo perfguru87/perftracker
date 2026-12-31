@@ -288,7 +288,7 @@ fn tools() -> Vec<Value> {
             "get_job_summary",
             "Is a job good",
             "The tests of a job with the answer of each check: load client, test environment, errors, more data, more workers, \
-             connections, background load, own checks. Each expectation has what was expected, what was measured, and the reason. \
+             connections, background load, own checks, variation. Each expectation has what was expected, what was measured, and the reason. \
              By default only the tests with a problem are here, so an empty list is good news.",
             None,
             &["job_id"],
@@ -664,7 +664,7 @@ impl Api<'_> {
     }
 }
 
-const CHECKS: [Check; 8] = Check::ALL;
+const CHECKS: [Check; 9] = Check::ALL;
 
 fn word(letter: char) -> &'static str {
     match letter {
@@ -696,7 +696,7 @@ fn verdict(from: &Value, most: usize) -> Value {
     if !from.is_object() {
         return Value::Null;
     }
-    let mut ret = pick(from, &["broken", "to_decide", "moments", "variation"]);
+    let mut ret = pick(from, &["broken", "to_decide", "moments", "variation", "run_difference"]);
     ret.insert("answers".into(), answers(&from["strip"]));
     ret.insert("charts".into(), from["lines"].clone());
     ret.insert("charts_with_expectations".into(), from["expects"].clone());
@@ -759,7 +759,7 @@ fn summary(found: &Value, input: &Input) -> Value {
     });
     let tests: Vec<_> = tests.collect();
     // Without the number of all tests, an empty list looks as if nothing was checked
-    json!({"tests_in_job": list(&found["rows"]).len(), "total": rows.len(), "tests": tests, "moments": found["moments"], "broken": found["broken"], "to_decide": found["to_decide"]})
+    json!({"tests_in_job": list(&found["rows"]).len(), "total": rows.len(), "tests": tests, "moments": found["moments"], "variation": found["variation"], "broken": found["broken"], "to_decide": found["to_decide"]})
 }
 
 /// The average and the highest value of each series, instead of its 120 points
@@ -936,7 +936,7 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
         "get_job_summary" => summary(&ok!(api.get(format!("0/verdicts/{job}/summary/"), vec![])), input),
         "get_verdicts" => {
             let ids: Vec<_> = list(&input.0["job_ids"]).iter().map(Value::to_string).collect();
-            let found = ok!(api.get("0/verdicts/".into(), vec![("jobs", ids.join(",")), ("variation", "1".into())]));
+            let found = ok!(api.get("0/verdicts/".into(), vec![("jobs", ids.join(",")), ("run_difference", "1".into())]));
             // A job that still runs, or doesn't exist, has null
             json!({"jobs": ids.iter().map(|id| (id.clone(), verdict(&found[id], 40))).collect::<Map<_, _>>()})
         }

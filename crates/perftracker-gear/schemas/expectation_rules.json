@@ -83,6 +83,15 @@
           "minimum": 0,
           "maximum": 100
         },
+        "variation": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "By how many % a typical result may be away from the trend of its line",
+          "maximum": 1000,
+          "exclusiveMinimum": 0
+        },
         "dimension": {
           "type": [
             "string",
@@ -116,6 +125,10 @@
               "maxLength": 500
             },
             "errors_allowed": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "variation": {
               "type": "string",
               "maxLength": 500
             }

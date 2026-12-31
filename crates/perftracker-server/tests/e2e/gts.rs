@@ -20,7 +20,7 @@ fn types() {
     let all = t.get("!/api/v1.0/schema/").ok().json();
     let kinds = |kind: &str| all.as_array().unwrap().iter().filter(|d| d["kind"] == kind).count();
     // 2 types and the topic are of the events
-    eq!([kinds("type"), kinds("instance")], [17, 23]);
+    eq!([kinds("type"), kinds("instance")], [17, 24]);
     for d in all.as_array().unwrap() {
         let id = d["id"].as_str().unwrap();
         let document = t.get(&format!("!/api/v1.0/schema/{id}")).ok().json();
