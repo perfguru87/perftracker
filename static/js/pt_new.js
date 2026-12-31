@@ -1006,7 +1006,10 @@ const gb = x => x >= 1024 ? `${+(x / 1024).toFixed(1)} GB` : `${x} MB`;
 const paramLines = s => String(s).split(/,\s*(?=[\w.-]+=)/).map(q => { const m = /^([\w.-]+)=(.*)$/.exec(q); return `<div>${m ? `<span class="mu">${esc(m[1])}:</span> ${esc(m[2])}` : esc(q)}</div>`; }).join('');
 // The limits of a node. A limit that is not set is shown as 'unlim' next to one that is set
 const isSet = x => x !== null && x !== undefined, lim = x => isSet(x) ? esc(x) : 'unlim';
-const hasIo = e => isSet(e.disk_iops) || isSet(e.disk_mbps), ioLimits = e => `${lim(e.disk_iops)} iops, ${lim(e.disk_mbps)} MB/sec`;
+// The limits of the reads and of the writes. An older server and an older suite have one number for both
+const iopsOf = e => (isSet(e.disk_read_iops) || isSet(e.disk_write_iops) ? [e.disk_read_iops, e.disk_write_iops] : [e.disk_iops, e.disk_iops]).map(x => isSet(x) ? +x : null);
+const iopsText = (e, f) => { const [a, b] = iopsOf(e); return `${a === b ? f(a) : `${f(a)} read / ${f(b)} write`} iops`; };
+const hasIo = e => iopsOf(e).some(isSet) || isSet(e.disk_mbps), ioLimits = e => `${iopsText(e, lim)}, ${lim(e.disk_mbps)} MB/sec`;
 const hasLimits = e => isSet(e.cpus) || !!e.ram_mb || hasIo(e);
 // The layers of the environment: a host, the virtual machines on it, the containers in them. Any layer can be missing
 const kindOf = e => { const t = e.node_type ? e.node_type.name : ''; return /\bvm\b|virtual/i.test(t) ? 'VM' : /docker|container/i.test(t) ? 'Docker' : /\bpod\b/i.test(t) ? 'Pod' : /host|server|machine|bare/i.test(t) ? 'Host' : t; };
@@ -1052,7 +1055,7 @@ const larger = (a, b) => a && b ? a.map((x, i) => x === null ? b[i] : b[i] === n
 const RES = {
   cpu: {t: 'CPU', lim: e => +e.cpus > 0 ? +e.cpus : null, ser: s => s.cpu, amt: cpuN},
   ram: {t: 'RAM', lim: e => e.ram_mb ? e.ram_mb * MB : null, ser: s => s.ram, amt: bytes},
-  io: {t: 'Disk IO', lim: e => +e.disk_iops > 0 ? +e.disk_iops : null, ser: s => larger(s.rd, s.wr), amt: x => `${num(Math.round(x))} iops`},
+  io: {t: 'Disk IO', lim: e => Math.max(...iopsOf(e)) || null, ser: s => larger(s.rd, s.wr), two: s => [s.rd, s.wr], amt: x => `${num(Math.round(x))} iops`},
 };
 let ENV = [];                                              // the rows of the card that is on the screen
 const rowName = r => r.byKind ? r.kind : r.name, isLeaf = r => !(r.e.children || []).length;
@@ -1062,10 +1065,12 @@ function useOf(r) {
   return own || (isLeaf(r) && ENV.length > 1 ? null : r.kind === 'Host' && (only('Host') || ENV.length === 1) ? USE.host : r.kind === 'VM' && only('VM') ? USE.vm : null);
 }
 const stat = a => { const v = (a || []).filter(x => x !== null && x !== undefined); if (!v.length) return null; const max = Math.max(...v); return {avg: v.reduce((x, y) => x + y, 0) / v.length, max, at: a.indexOf(max), last: v[v.length - 1]}; };
-// raw: the usage in the unit of the limit, pc: in percents of the limit of the node. Both are null when they are not known
+// raw: the usage in the unit of the limit, pc: in percents of the limit of the node. Both are null when they are not known.
+// two: the reads and the writes of a disk, [{v: the series, st, lim}], each of them has its own limit, and pc is the larger part
 function loadOf(r, u) {
-  const s = useOf(r), series = s ? RES[u].ser(s) || null : null, raw = stat(series) ? series : null, lim = RES[u].lim(r.e), pc = raw && lim ? raw.map(v => v === null ? null : v / lim * 100) : null;
-  return {s, raw, lim, pc, st: stat(pc), abs: stat(raw)};
+  const s = useOf(r), series = s ? RES[u].ser(s) || null : null, raw = stat(series) ? series : null, lim = RES[u].lim(r.e), part = (a, l) => a && l ? a.map(v => isSet(v) ? v / l * 100 : null) : null;
+  const two = raw && RES[u].two ? RES[u].two(s).map((v, k) => ({v: v || [], st: stat(v), lim: iopsOf(r.e)[k] || null})) : null, pc = !raw || !lim ? null : two ? larger(...two.map(q => stat(q.v) && part(q.v, q.lim))) : part(raw, lim);
+  return {s, raw, lim, pc, st: stat(pc), abs: stat(raw), two};
 }
 // A small chart of a series, 100 is its top. The dot is the peak
 function spark(a, top = 100) {
@@ -1073,10 +1078,19 @@ function spark(a, top = 100) {
   const t = p.map(q => `${q[0]},${q[1].toFixed(1)}`).join(' '), m = p.reduce((x, q) => q[1] < x[1] ? q : x);
   return `<div class="spk"><svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${p[0][0]},100 ${t} ${p[p.length - 1][0]},100"/><polyline points="${t}"/></svg><i style="left:${(m[0] / n * 100).toFixed(1)}%;top:${m[1].toFixed(1)}%"></i></div>`;
 }
+// The same for the reads and the writes of a disk: the reads go up from the middle, the writes go down. The top is the limit of each
+function spark2(two, top) {
+  const n = Math.max(1, ...two.map(q => q.v.length - 1)), y = (v, k) => 50 + (k ? 50 : -50) * Math.max(0, Math.min(1, v / (two[k].lim || top)));
+  const half = (q, k) => { const p = q.v.map((v, i) => isSet(v) ? `${i},${y(v, k).toFixed(1)}` : '').filter(Boolean); return p.length < 2 ? '' : `<polygon points="${parseInt(p[0])},50 ${p.join(' ')} ${parseInt(p[p.length - 1])},50"/><polyline points="${p.join(' ')}"/>`; };
+  const dot = (q, k) => q.v.length > 1 && q.st && q.st.max ? `<i style="left:${(q.st.at / n * 100).toFixed(1)}%;top:${y(q.st.max, k).toFixed(1)}%"></i>` : '';
+  return `<div class="spk two"><svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${two.map(half).join('')}</svg>${two.map(dot).join('')}</div>`;
+}
+const RW = ['read', 'write'], partOf = (q, x) => q.lim ? pc0(x / q.lim * 100) : num(Math.round(x)), hotOf = q => q.lim ? hot(q.st.avg / q.lim * 100).trim() : '', numU = x => x ? num(x) : 'unlim', ioAvg = two => two.map((q, k) => q.st ? `${num(Math.round(q.st.avg))} ${RW[k]}` : '').filter(Boolean).join(', ');
 const HOT = 85, hot = x => x >= HOT ? ' hot' : '', pc0 = x => `${Math.round(x)}%`;
 const tint = n => { const leaves = ENV.filter(isLeaf); return ENV.length > 1 && isLeaf(ENV[n]) ? 1 + leaves.indexOf(ENV[n]) % 5 : 0; };
-// A node that can have a limit, and has none: it may use all that its machine has
-const isUnlim = (r, u) => !RES[u].lim(r.e) && (!!loadOf(r, u).abs || ['VM', 'Docker', 'Pod'].includes(r.kind));
+// A node that can have a limit, and has none: it may use all that its machine has. What the disk of
+// a host can do is not known, and an older server does not tell the limits of the disk
+const isUnlim = (r, u) => !RES[u].lim(r.e) && (u !== 'io' || (r.e.disk_iops !== undefined && r.kind !== 'Host')) && (!!loadOf(r, u).abs || ['VM', 'Docker', 'Pod'].includes(r.kind));
 // What a node without a limit can count on: what its machine has, without the limits of the other nodes there. If they were
 // given all of it, then there is no such part, and it is all that the machine has. {left, all, by}, or null if it is not known
 function leftFor(r, u) {
@@ -1084,11 +1098,21 @@ function leftFor(r, u) {
   const left = all - up.e.children.reduce((x, e) => x + (RES[u].lim(e) || 0), 0);
   return {left: left > 0 ? left : all, all, by: up};
 }
+// The bar of the disk. Nobody gives a part of a disk to a container, so all of them have the same width. The ones without a limit have
+// the same scale, up to the largest peak, so that it is seen which of them loads the disk
+function diskBar(r, name) {
+  const all = ENV.map((q, m) => ({q, m, L: loadOf(q, 'io')})).filter(({q}) => (r.e.children || []).includes(q.e) && isLeaf(q) && (RES.io.lim(q.e) || isUnlim(q, 'io')));
+  if (!all.length || (USE && !all.some(({L}) => L.lim || L.raw))) return '';
+  const top = Math.max(0, ...all.map(({L}) => !L.lim && L.abs ? L.abs.max : 0)) || 1, own = loadOf(r, 'io').two;
+  const segs = all.map(({q, m, L}) => { const n = esc(rowName(q)), say = [L.two ? `${ioAvg(L.two)} per second` : '', L.lim ? `up to ${iopsText(q.e, numU)}` : 'no limit'].filter(Boolean).join(', ');
+    return `<div class="sg${L.lim ? '' : ' ul'} k${tint(m)}" data-n="${m}" data-u="io" tabindex="0" aria-label="${n}, Disk IO: ${say}" style="--w:${(100 / all.length).toFixed(2)}">${L.two ? spark2(L.two, top) : ''}<span class="lb"><b class="${L.st ? hot(L.st.avg).trim() : ''}">${!L.lim ? 'Unlim' : L.st ? pc0(L.st.avg) : iopsText(q.e, numU).replace(' iops', '')}</b><span class="nm">${n}</span></span></div>`; }).join('');
+  return `<div class="gr"><b>Disk<span class="sub">${name || 'iops'}</span></b><div class="trk">${segs}</div><div class="gv">${own ? `<b class="big">${own.map(q => q.st ? num(Math.round(q.st.avg)) : '–').join(' / ')}</b><small>read / write</small>` : ''}</div></div>`;
+}
 // The bars: a node with containers is a track, and each container takes the part of it that its limit allows. The containers
 // without a limit share the part that is not given to the other ones
 function envBars() {
   const out = [], tracks = ENV.map((r, n) => [r, n]).filter(([r]) => (r.e.children || []).some(c => !(c.children || []).length)), many = tracks.length > 1;
-  tracks.forEach(([r, n]) => ['cpu', 'ram'].forEach(u => {
+  tracks.forEach(([r, n]) => { ['cpu', 'ram'].forEach(u => {
     const R1 = RES[u], kids = ENV.map((q, m) => [q, m]).filter(([q]) => (r.e.children || []).includes(q.e) && isLeaf(q) && (R1.lim(q.e) || isUnlim(q, u)));
     const given = kids.reduce((x, [q]) => x + (R1.lim(q.e) || 0), 0), cap = R1.lim(r.e) || given, free = kids.filter(([q]) => !R1.lim(q.e)).length; if (!kids.length || !cap) return;
     const tot = Math.max(cap, given), short = x => u === 'cpu' ? about(x) : +(x / 2 ** 30).toFixed(1);
@@ -1098,19 +1122,20 @@ function envBars() {
       if (!L.lim) return `<div class="sg ul k${tint(m)}" data-n="${m}" data-u="${u}" tabindex="0" aria-label="${name}, ${R1.t}: ${L.abs ? `${R1.amt(L.abs.avg)} used, ` : ''}no limit" style="--w:${Math.max(10, (tot - given) / free / tot * 100).toFixed(2)}">${L.raw ? spark(L.raw, cap) : ''}<span class="lb"><b>Unlim</b><span class="nm">${name}</span></span></div>`;
       return `<div class="sg k${tint(m)}" data-n="${m}" data-u="${u}" tabindex="0" aria-label="${name}, ${R1.t}: ${L.st ? `${pc0(L.st.avg)} of ${R1.amt(L.lim)} used` : `up to ${R1.amt(L.lim)}`}" style="--w:${(L.lim / tot * 100).toFixed(2)}">${L.pc ? spark(L.pc) : ''}<span class="lb"><b class="${L.st ? hot(L.st.avg).trim() : ''}">${L.st ? pc0(L.st.avg) : R1.amt(L.lim)}</b><span class="nm">${name}</span></span></div>`; }).join('');
     out.push(`<div class="gr"><b>${R1.t}${many ? `<span class="sub">${esc(rowName(r))}</span>` : ''}</b><div class="trk">${segs}${given < tot && !free ? `<div class="fr" data-u="${u}" data-free="${n}"></div>` : ''}</div><div class="gv"><b class="big">${given ? pc0(given / cap * 100) : 'Unlim'}</b><small>${given ? `${short(given)} of ` : 'up to '}${short(cap)}${u === 'cpu' ? '' : ' GB'}${given ? ' given' : ''}</small></div></div>`);
-  }));
-  return out.length ? `<div class="bars">${out.join('')}</div>` : '';
+  }); out.push(diskBar(r, many ? esc(rowName(r)) : '')); });
+  return out.some(Boolean) ? `<div class="bars">${out.join('')}</div>` : '';
 }
 // The table: a line for each node, from the host to the containers, with the limit, the chart and the used part of each resource
 function envTable() {
   const cell = (r, n, u) => {
-    const L = loadOf(r, u), R1 = RES[u], io = u === 'io', e = r.e, free = io ? null : leftFor(r, u), tr = L.s ? stat(larger(L.s.rdb, L.s.wrb)) : null;
-    const lim = io ? (L.abs ? `<b class="big">${num(Math.round(L.abs.avg))}</b>${L.lim ? ` <small>of ${num(L.lim)}</small>` : ''}` : L.lim ? `<b class="big">${num(L.lim)}</b>` : hasIo(e) ? '<b>Unlim</b>' : '')
-      + (tr || isSet(e.disk_mbps) ? `<span class="sub">${tr ? +(tr.avg / 1e6).toFixed(1) : ''}${tr && isSet(e.disk_mbps) ? ' of ' : ''}${isSet(e.disk_mbps) ? esc(e.disk_mbps) : ''} MB/sec</span>` : '')
+    const L = loadOf(r, u), R1 = RES[u], io = u === 'io', e = r.e, free = io ? null : leftFor(r, u);
+    // What a disk of a host can do is not a limit, and it is not known
+    const lim = io ? (L.lim ? new Set(iopsOf(e)).size > 1 ? iopsOf(e).map((x, k) => `<span class="rwl" aria-label="${RW[k]} ${numU(x)}">${'↑↓'[k]} <b>${numU(x)}</b></span>`).join('') : `<b class="big">${num(L.lim)}</b>` : isUnlim(r, u) ? '<b>Unlim</b>' : L.abs ? '<span class="mu">–</span>' : '') + (isSet(e.disk_mbps) ? `<span class="sub">${esc(e.disk_mbps)} MB/sec</span>` : '')
       : L.lim ? `<b class="big">${u === 'cpu' ? about(L.lim) : +(L.lim / 2 ** 30).toFixed(1)}</b>` : isUnlim(r, u) ? `<b>Unlim</b>${free ? `<span class="sub">${u === 'cpu' ? about(free.left) : +(free.left / 2 ** 30).toFixed(1)} cap</span>` : ''}` : '';
-    const used = L.st ? `<b class="big${hot(L.st.avg)}">${pc0(L.st.avg)}</b><span class="sub">peak ${pc0(L.st.max)}</span>` : L.abs && !io ? `<b>${R1.amt(L.abs.avg)}</b><span class="sub">peak ${R1.amt(L.abs.max)}</span>` : L.abs ? `<span class="sub">peak ${num(Math.round(L.abs.max))}</span>` : '';
+    const used = L.two ? L.two.map((q, k) => q.st ? `<span class="rwl" aria-label="${RW[k]} ${partOf(q, q.st.avg)}">${'↑↓'[k]} <b class="${hotOf(q)}">${partOf(q, q.st.avg)}</b></span>` : '').join('')
+      : L.st ? `<b class="big${hot(L.st.avg)}">${pc0(L.st.avg)}</b><span class="sub">peak ${pc0(L.st.max)}</span>` : L.abs ? `<b>${R1.amt(L.abs.avg)}</b><span class="sub">peak ${R1.amt(L.abs.max)}</span>` : '';
     const tip = L.lim || L.abs ? `data-n="${n}" data-u="${u}"` : '';
-    return `<td class="g" ${tip}>${lim}</td><td class="c" ${tip}>${L.pc ? spark(L.pc) : L.raw ? spark(L.raw, nice(L.abs.max) || 1) : ''}</td><td class="n" ${tip}>${used}</td>`; };
+    return `<td class="g" ${tip}>${lim}</td><td class="c" ${tip}>${L.two ? spark2(L.two, nice(L.abs.max) || 1) : L.pc ? spark(L.pc) : L.raw ? spark(L.raw, nice(L.abs.max) || 1) : ''}</td><td class="n" ${tip}>${used}</td>`; };
   return `<div class="tw"><table class="num z"><thead><tr><th></th><th></th><th colspan="2">CPU</th><th></th><th colspan="2">RAM, GB</th><th></th><th colspan="2">Disk IO, iops</th></tr></thead><tbody>${ENV.map((r, n) => {
     const {e, l, kind, byKind} = r, d = l.length - 1, kids = (e.children || []).length, full = e.display_name || e.name || '', name = esc(rowName(r));
     const what = kind === 'VM' ? vmOf(e) : softOf(e), holds = (e.children || []).some(c => kindOf(c) === 'Docker');   // the limits of the profile are the ones of the containers
@@ -1125,7 +1150,7 @@ const short = x => x >= 1e9 ? `${+(x / 1e9).toFixed(1)} GB` : x >= 1e6 ? `${+(x 
 const ECH = {
   cpu: {t: 'CPU', sub: '% of the limit', pc: true},
   ram: {t: 'RAM', sub: '% of the limit', pc: true},
-  disk: {t: 'Disk', sub: 'requests per second', ser: s => sum2(s.rd, s.wr), amt: x => `${num(Math.round(x))} iops`, ax: x => num(x)},
+  disk: {t: 'Disk', sub: 'reads up, writes down', two: s => [s.rd, s.wr], amt: x => `${num(Math.round(x))} iops`, ax: x => num(x)},
   net: {t: 'Network', sub: 'traffic per second', ser: s => sum2(s.rx, s.tx), amt: perSec, ax: short},
   api: {t: 'API', sub: 'requests of the tests per second', amt: rate, ax: x => num(x)},
 };
@@ -1141,6 +1166,7 @@ function envLines(c) {
   if (c === 'api') { const a = USE.api || {}; return [['Requests', a.req, 'k1', 'req'], ['Errors 5xx', a.err, 'bad', 'err']].filter(l => stat(l[1])).map(([name, v, cls, id]) => ({name, v, cls, id})); }
   const C = ECH[c];
   return ENV.map((r, n) => { const s = useOf(r), cls = `k${tint(n)}${r.kind === 'Host' ? ' hst' : ''}`, name = rowName(r); if (!s) return null;
+    if (C.two) { const two = C.two(s), v = larger(...two); return stat(v) ? {n, name, cls, v, two} : null; }
     if (!C.pc) { const v = C.ser(s); return stat(v) ? {n, name, cls, v} : null; }
     const raw = RES[c].ser(s), L = limOf(r, c); if (!stat(raw) || !L) return null;
     return {n, name, cls, raw, lim: L.l, by: L.by === r ? '' : rowName(L.by), v: raw.map(x => isSet(x) ? x / L.l * 100 : null)}; }).filter(Boolean);
@@ -1148,14 +1174,16 @@ function envLines(c) {
 const envTop = (c, lines) => ECH[c].pc ? 100 : nice(Math.max(0, ...lines.map(l => stat(l.v).max))) || 1;
 // A line with gaps where a value is not known. A point between two gaps is a dot
 function linePath(v, top) { let d = '', pen = false; v.forEach((y, i) => { if (!isSet(y)) { pen = false; return; } const p = `${i} ${(100 - Math.max(0, Math.min(100, y / top * 100))).toFixed(1)}`; d += pen ? `L${p}` : `M${p}h0`; pen = true; }); return d; }
+// The reads are above the middle of the chart, and the writes are below it
+const twoPath = (two, top) => two.map((a, k) => a ? linePath(a.map(y => isSet(y) ? 50 + (k ? -50 : 50) * y / top : null), 100) : '').join('');
 function envChart(c) {
   const C = ECH[c], lines = envLines(c), top = envTop(c, lines), log = c === 'api' && USE && USE.api ? USE.api.log : null, logN = (log || []).reduce((a, x) => a + (x || 0), 0);
   const n = Math.max(1, ((lines[0] || {}).v || log || [0, 0]).length - 1), ax = x => C.pc ? x : C.ax(x), end = USE ? USE.end - USE.begin : 0;
   const key = `<span>${C.sub}</span>`;
   const label = `${C.t}: ${lines.map(l => `${l.name} peak ${C.pc ? pc0(stat(l.v).max) : C.amt(stat(l.v).max)}`).join(', ') || 'no metrics'}${log ? `, ${plural(logN, 'error')} in the server log` : ''}`;
-  const body = lines.length || logN ? `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${log ? `<path class="tk" data-n="log" d="${log.map((x, i) => x ? `M${i} 100v-14` : '').join('')}"/>` : ''}${lines.map(l => `<path class="ln ${l.cls}" data-n="${isSet(l.n) ? l.n : l.id}" d="${linePath(l.v, top)}"/>`).join('')}</svg><i class="cur" hidden></i>`
+  const body = lines.length || logN ? `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${log ? `<path class="tk" data-n="log" d="${log.map((x, i) => x ? `M${i} 100v-14` : '').join('')}"/>` : ''}${lines.map(l => `<path class="ln ${l.cls}" data-n="${isSet(l.n) ? l.n : l.id}" d="${l.two ? twoPath(l.two, top) : linePath(l.v, top)}"/>`).join('')}</svg><i class="cur" hidden></i>`
     : `<span class="no">${!USE ? 'Loading…' : c === 'api' ? 'No requests of a load tool in the metrics' : 'No load metrics'}</span>`;
-  return `<div class="ec"><div class="et"><b>${C.t}</b>${key}</div><div class="eg"><div class="ya"><span>${ax(top)}${C.pc ? '%' : ''}</span><span>${ax(top / 2)}</span><span>0</span></div><div class="plot" data-ec="${c}" data-pts="${n + 1}" role="img" aria-label="${esc(label)}">${body}</div><div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div></div>`;
+  return `<div class="ec"><div class="et"><b>${C.t}</b>${key}</div><div class="eg"><div class="ya"><span>${ax(top)}${C.pc ? '%' : ''}</span><span>${C.two ? 0 : ax(top / 2)}</span><span>${C.two ? ax(-top) : 0}</span></div><div class="plot" data-ec="${c}" data-pts="${n + 1}" role="img" aria-label="${esc(label)}">${body}</div><div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div></div>`;
 }
 function envCharts(j) {
   const list = envChartList(j), seen = new Map(); list.forEach(c => envLines(c).forEach(l => { if (isSet(l.n)) seen.set(l.n, l); }));
@@ -1168,14 +1196,14 @@ function envChartTip(c, i) {
   const C = ECH[c], lines = envLines(c), log = c === 'api' && USE.api ? USE.api.log : null;
   const row = (cls, name, v) => `<div class="rw"><span><i class="dot ${cls}"></i>${esc(name)}</span><b>${v}</b></div>`;
   const rows = lines.map(l => { const y = l.v[i]; if (!isSet(y)) return '';
-    return row(l.cls, l.name, C.pc ? `${pc0(y)} of ${RES[c].amt(l.lim)}${l.by ? ` of the ${esc(l.by)}` : ''}<small>${RES[c].amt(l.raw[i])}</small>` : C.amt(y)); }).join('')
+    return row(l.cls, l.name, C.pc ? `${pc0(y)} of ${RES[c].amt(l.lim)}${l.by ? ` of the ${esc(l.by)}` : ''}<small>${RES[c].amt(l.raw[i])}</small>` : l.two ? l.two.map((a, k) => a && isSet(a[i]) ? `${num(Math.round(a[i]))} ${RW[k]}` : '').filter(Boolean).join(', ') : C.amt(y)); }).join('')
     + (log && isSet(log[i]) ? row('tkk', 'Errors in the server log', `${num(log[i])}<small>in ${span(USE.step)}</small>`) : '');
   return `<h5>${C.t}<span>${when(i)}</span></h5>${rows || '<p class="mu">No metrics at this moment.</p>'}`;
 }
 const SW = {bars: ['Limits: what each node may use, and the used part of it', '<path d="M2 3.5h12v3.5H2zM2 9h7v3.5H2z"/>'], charts: ['Charts: the load of all nodes over the time of the job', '<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2 12l3.5-5 3 3L14 3.5"/>']};
 const envSwitch = mode => `<span class="esw" role="group" aria-label="View of the environment">${Object.entries(SW).map(([m, [t, d]]) => `<button data-a="ev" data-x="${m}" aria-pressed="${mode === m}" aria-label="${t.split(':')[0]}" title="${t}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">${d}</svg></button>`).join('')}</span>`;
 // A closed card has the limits of all nodes in one row at its bottom. The table of an open card has them already
-const envLimits = () => `<div class="elm">${ENV.map((r, n) => { const e = r.e, text = limitsOf({cpus: +e.cpus || null, memory_gb: e.ram_mb ? +(e.ram_mb / 1024).toFixed(1) : null, disk_iops: e.disk_iops, disk_mbps: e.disk_mbps}), about = [e.display_name || e.name, ...Object.entries(object(e.software)).map(q => q.join(' ').trim())].filter(Boolean).join('\n'); return `<div class="k${tint(n)}" data-n="${n}" title="${esc(about)}"><b><i></i>${esc(rowName(r))}</b><span>${text}</span></div>`; }).join('')}</div>`;
+const envLimits = () => `<div class="elm">${ENV.map((r, n) => { const e = r.e, text = limitsOf({cpus: +e.cpus || null, memory_gb: e.ram_mb ? +(e.ram_mb / 1024).toFixed(1) : null, disk_iops: e.disk_iops, disk_read_iops: e.disk_read_iops, disk_write_iops: e.disk_write_iops, disk_mbps: e.disk_mbps}), about = [e.display_name || e.name, ...Object.entries(object(e.software)).map(q => q.join(' ').trim())].filter(Boolean).join('\n'); return `<div class="k${tint(n)}" data-n="${n}" title="${esc(about)}"><b><i></i>${esc(rowName(r))}</b><span>${text}</span></div>`; }).join('')}</div>`;
 // Opens or closes the card of the job smoothly: its height changes, the legend and the charts move to their new places, the table and
 // the row of the limits replace each other. Meanwhile the card has the layout of an open one, so that nothing jumps
 function slideEnv(change) {
@@ -1202,20 +1230,20 @@ const when = i => USE.at ? `at ${esc(USE.at[i] || '')}` : `${span(Math.round(i *
 const ends1 = end => USE && USE.at ? USE.at.length > 1 ? [USE.at[0], USE.at[USE.at.length - 1]].map(esc) : [esc(USE.at[0] || ''), ''] : ['start', end ? span(end) : ''];
 function envTip(n, u) {
   const r = ENV[n], L = loadOf(r, u), R1 = RES[u], e = r.e, name = esc(rowName(r)), up = ENV.find(q => (q.e.children || []).includes(e)), s = L.s || {}, av = k => stat(s[k]);
-  const head = `<h5>${name}, ${R1.t}<span>${softOf(e).join(', ') || esc(r.byKind ? '' : r.kind)}</span></h5>`, limit = L.lim ? R1.amt(L.lim) : '';
+  const head = `<h5>${name}, ${R1.t}<span>${softOf(e).join(', ') || esc(r.byKind ? '' : r.kind)}</span></h5>`, limit = !L.lim ? '' : u === 'io' ? iopsText(e, numU) : R1.amt(L.lim);
   if (!L.raw) return `${head}<p>${limit ? `${name} may use up to ${limit}.` : 'No limit is set.'}</p><p class="mu">${USE ? 'The job has no load metrics of this node.' : 'The load is loading…'}</p>`;
-  const st = L.st, a = L.abs, top = st ? 100 : nice(a.max) || 1, end = USE.end - USE.begin, live1 = isLive(META.status);
-  const big = `<div class="st">${st ? `<div><b class="${hot(st.avg).trim()}">${pc0(st.avg)}</b>average</div><div><b>${pc0(st.max)}</b>peak, ${when(st.at)}</div><div><b>${pc0(st.last)}</b>${USE.at ? 'at the last one' : live1 ? 'now' : 'at the end'}</div>` : `<div><b>${R1.amt(a.avg)}</b>average</div><div><b>${R1.amt(a.max)}</b>peak, ${when(a.at)}</div>`}</div>`;
-  const pic = `<div class="pcx"><div class="ya">${st ? '<span>100%</span><span>50</span><span>0</span>' : `<span>${R1.amt(top)}</span><span></span><span>0</span>`}</div>${spark(st ? L.pc : L.raw, top)}<div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div>`;
+  const st = L.st, a = L.abs, top = st && !L.two ? 100 : nice(a.max) || 1, end = USE.end - USE.begin, live1 = isLive(META.status);
+  const big = `<div class="st">${L.two ? L.two.map((q, k) => q.st ? `<div><b class="${hotOf(q)}">${partOf(q, q.st.avg)}</b>${RW[k]}s, peak ${partOf(q, q.st.max)}</div>` : '').join('') : st ? `<div><b class="${hot(st.avg).trim()}">${pc0(st.avg)}</b>average</div><div><b>${pc0(st.max)}</b>peak, ${when(st.at)}</div><div><b>${pc0(st.last)}</b>${USE.at ? 'at the last one' : live1 ? 'now' : 'at the end'}</div>` : `<div><b>${R1.amt(a.avg)}</b>average</div><div><b>${R1.amt(a.max)}</b>peak, ${when(a.at)}</div>`}</div>`;
+  const pic = `<div class="pcx"><div class="ya">${L.two ? `<span>${partOf(L.two[0], L.two[0].lim || top)}</span><span>0</span><span>-${partOf(L.two[1], L.two[1].lim || top)}</span>` : st ? '<span>100%</span><span>50</span><span>0</span>' : `<span>${R1.amt(top)}</span><span></span><span>0</span>`}</div>${L.two ? spark2(L.two, top) : spark(st ? L.pc : L.raw, top)}<div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div>`;
   const share = up && L.lim && RES[u].lim(up.e) ? `, which is ${pc0(L.lim / RES[u].lim(up.e) * 100)} of the ${esc(rowName(up))}` : '';
   const free = up && u !== 'io' ? leftFor(r, u) : null, others = up && ENV.filter(q => up.e.children.includes(q.e) && isUnlim(q, u)).length > 1;
-  const say = !st ? up && u !== 'io' && R1.lim(up.e) ? `${free.left < free.all ? `No limit is set here. The limits of the other nodes leave ${R1.amt(free.left)} of the ${R1.amt(free.all)} on the ${esc(rowName(up))}${others ? ', for all nodes without a limit together' : ''}. ${name} can get more while the other nodes do not use their part.` : `No limit is set here, so ${name} may use all that the ${esc(rowName(up))} has, ${R1.amt(free.all)}.`} On average it used ${pc0(a.avg / R1.lim(up.e) * 100)} of ${free.left < free.all ? `the ${R1.amt(free.all)}` : 'it'}.` : 'No limit is set here, so there is no percentage to show.' : u === 'io' ? `It did ${num(Math.round(a.avg))} of the ${num(L.lim)} allowed disk operations per second on average.${st.avg >= HOT ? ' This is close to the limit, so the disk is probably slowing it down.' : ''}`
+  const say = !st ? up && u !== 'io' && R1.lim(up.e) ? `${free.left < free.all ? `No limit is set here. The limits of the other nodes leave ${R1.amt(free.left)} of the ${R1.amt(free.all)} on the ${esc(rowName(up))}${others ? ', for all nodes without a limit together' : ''}. ${name} can get more while the other nodes do not use their part.` : `No limit is set here, so ${name} may use all that the ${esc(rowName(up))} has, ${R1.amt(free.all)}.`} On average it used ${pc0(a.avg / R1.lim(up.e) * 100)} of ${free.left < free.all ? `the ${R1.amt(free.all)}` : 'it'}.` : u === 'io' && !isUnlim(r, u) ? 'It is not known how much this disk can do, so there is no percentage to show.' : 'No limit is set here, so there is no percentage to show.' : u === 'io' ? `${r.kind === 'Host' ? 'It can do' : 'It may do'} ${L.two.map((q, k) => `${q.lim ? num(q.lim) : 'any number of'} ${RW[k]}s`).join(' and ')} per second. On average it did ${ioAvg(L.two)}.${st.avg >= HOT ? ' This is close to the limit, so the disk is probably slowing it down.' : ''}`
     : `${name} may use up to ${limit}${share}. On average it used ${R1.amt(a.avg)}.${st.max >= HOT ? ' It came close to its limit at the peak.' : st.avg < 30 ? ' Most of what it was given stays unused.' : ''}`;
-  const row = (t, v) => `<div class="rw"><span>${t}</span><b>${v}</b></div>`, thr = av('thr'), rx = av('rx'), tx = av('tx'), rd = av('rd'), wr = av('wr'), tr = stat(larger(s.rdb, s.wrb));
+  const row = (t, v) => `<div class="rw"><span>${t}</span><b>${v}</b></div>`, thr = av('thr'), rx = av('rx'), tx = av('tx'), tr = stat(larger(s.rdb, s.wrb));
   const more = [u === 'cpu' && thr ? row('Throttled by its limit', `${pc0(thr.avg * 100)} of the time, peak ${pc0(thr.max * 100)}`) : '', u === 'ram' ? row('Peak', bytes(a.max)) : '',
-    u === 'io' && (rd || wr) ? row('Reads / writes', `${num(Math.round(rd ? rd.avg : 0))} / ${num(Math.round(wr ? wr.avg : 0))} per second`) : '', u === 'io' && tr ? row('Disk traffic', `${perSec(tr.avg)}${isSet(e.disk_mbps) ? ` of ${esc(e.disk_mbps)} MB/sec` : ''}`) : '',
+    u === 'io' && tr ? row('Disk traffic', `${perSec(tr.avg)}${isSet(e.disk_mbps) ? ` of ${esc(e.disk_mbps)} MB/sec` : ''}`) : '',
     rx || tx ? row('Network in / out', `${perSec(rx ? rx.avg : 0)} / ${perSec(tx ? tx.avg : 0)}`) : ''].join('');
-  return `${head}${big}${pic}<p>${say}</p>${more}<p class="mu">${USE.at ? `During ${plural(USE.at.length, 'test')}` : `${live1 ? 'From the start of the job to now' : 'Whole run'}, ${span(end)}`}.${st ? ` 100% is the limit of ${name}.` : ''}</p>`;
+  return `${head}${big}${pic}<p>${say}</p>${more}<p class="mu">${USE.at ? `During ${plural(USE.at.length, 'test')}` : `${live1 ? 'From the start of the job to now' : 'Whole run'}, ${span(end)}`}.${st ? u === 'io' && r.kind === 'Host' ? ' 100% is what this disk can do.' : ` 100% is the limit of ${name}.` : ''}</p>`;
 }
 function envFree(n, u) {
   const r = ENV[n], R1 = RES[u], given = (r.e.children || []).filter(c => !(c.children || []).length).reduce((x, c) => x + (R1.lim(c) || 0), 0), cap = R1.lim(r.e), L = loadOf(r, u);
@@ -1297,7 +1325,7 @@ function cfgDlg(d) {
 /* ---- The cards at the top of a job: what ran, where, what came out, and how long it took ---- */
 const cards = list => `<div class="jtops">${list.map(([name, lines, cls = '']) => `<section class="pn jtop ${cls}"><h2>${name}</h2>${lines.filter(Boolean).map(l => `<div>${l}</div>`).join('')}</section>`).join('')}</div>`;
 // What each container of a profile may use, as the suite describes it
-const limitsOf = c => [isSet(c.cpus) ? `${num(+c.cpus)} CPU` : '', isSet(c.memory_gb) ? `${num(+c.memory_gb)} GB` : '', hasIo(c) ? `IO ${isSet(c.disk_iops) ? num(+c.disk_iops) : 'unlim'} iops, ${isSet(c.disk_mbps) ? num(+c.disk_mbps) : 'unlim'} MB/sec` : ''].filter(Boolean).join(', ') || 'no limits';
+const limitsOf = c => [isSet(c.cpus) ? `${num(+c.cpus)} CPU` : '', isSet(c.memory_gb) ? `${num(+c.memory_gb)} GB` : '', hasIo(c) ? `IO ${iopsText(c, x => isSet(x) ? num(x) : 'unlim')}, ${isSet(c.disk_mbps) ? num(+c.disk_mbps) : 'unlim'} MB/sec` : ''].filter(Boolean).join(', ') || 'no limits';
 const knownProfile = p => `${p.name}${p.default ? ' (default)' : ''}${(p.containers || []).length ? `: ${p.containers.map(c => `${c.name} ${limitsOf(c)}`).join('; ')}` : p.about ? `: ${p.about}` : ''}`;
 const knownDeployment = d => `${d.name}${compsOf(d).length ? `: ${compsOf(d).map(c => `${c.role}${c.instances > 1 ? ` ×${num(c.instances)}` : ''}`).join(', ')}` : d.about ? `: ${d.about}` : ''}`;
 // All that the suite can run with, for a popup. `now` is the one of this job
@@ -1826,13 +1854,11 @@ function strength(tests, errors) {                         // is the comparison 
   return lo < 20 ? `Only ${plural(lo, 'test')}` : lo < hi / 2 ? 'A job has less than half of the tests' : e > .05 ? `${Math.round(e * 100)}% of the tests have errors` : '';
 }
 const strB = why => `<span class="v ${why ? 'n' : 'g'}" title="${why || 'Enough tests in all jobs, few errors'}">${why ? 'Weak' : 'Solid'}</span>`;
-const CSORT = {id: c => c.id, updated: c => c.updated, title: c => c.title.toLowerCase(), tests: c => Math.min(...c.tests_total, Infinity), errors: c => sumOf(c.tests_errors)};
+const CSORT = {id: 1, updated: 2, title: 6, tests: 7, errors: 8};       // the columns in the API
 function comparisonsPage() {
-  if (!LIST) return wait(); const words = S.find.toLowerCase().split(/\s+/), key = CSORT[S.sort.replace('-', '')] || CSORT.id, d = S.sort[0] === '-' ? -1 : 1;
-  const a = LIST.filter(c => words.every(w => `#${c.id} ${c.title} ${c.suite_name} ${c.env_node.map(e => e.display_name).join(' ')} ${c.jobs.map(j => '#' + j).join(' ')}`.toLowerCase().includes(w))).sort((x, y) => { const p = key(x), q = key(y); return (p < q ? -1 : p > q ? 1 : x.id - y.id) * d; });
-  const pages = Math.max(1, Math.ceil(a.length / PER)), page = Math.min(S.page, pages);
+  if (!LIST) return wait(); const pages = Math.max(1, Math.ceil(LIST.total / PER));
   return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Comparisons</h1><div class="bar">${search('find', 'Search title, env, #', S.find, 'width:230px')}${B.project ? btn('cnew', '', 'New comparison', 'b pri') : ''}</div></div>${pickedBar('comparison')}<div class="pn tw${pkOn()}"><table><thead><tr>${sorted('id', '#', 'num')}${sorted('title', 'Title')}<th>Jobs</th><th class="hide1">Env</th>${sorted('tests', 'Tests', 'num')}${sorted('errors', 'Errors', 'num')}<th>Quality</th>${sorted('updated', 'Updated', 'hide2')}</tr></thead><tbody>
-   ${a.slice((page - 1) * PER, page * PER).map(c => { const url = `/${c.project.id}/comparison/${c.id}`, e = sumOf(c.tests_errors), why = strength(c.tests_total, c.tests_errors); return `<tr class="rw ${picked().includes(c.id) ? 'on' : ''}" data-go="${url}">${pickBox(c.id, 'comparison')}<td class="wrap"><a class="nm" href="${url}">${esc(c.title)}</a>${B.project ? '' : `<div class="mu sm">${esc(c.project.name)}</div>`}</td><td>${c.jobs.map(j => `<a href="/${c.project.id}/job/${j}">#${j}</a>${j === c.baseline ? '<span class="mu sm"> baseline</span>' : ''}`).join(', ')}</td><td class="wrap hide1">${c.env_node.map(x => esc(x.display_name || x.name)).join('<br>')}</td><td class="num">${eachOf(c.tests_total)}</td><td class="num">${e ? `<b class="c-w">${eachOf(c.tests_errors)}</b>` : '<span class="mu">0</span>'}</td><td>${strB(why)}${why ? `<div class="mu sm">${why}</div>` : ''}</td><td class="nw hide2">${time(c.updated)}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mu">${S.find ? 'No comparisons match the search' : 'No comparisons yet'}</td></tr>`}</tbody></table></div>${pager(page, pages, a.length, 'comparison')}</div></div>`;
+   ${LIST.rows.map(c => { const url = `/${c.project.id}/comparison/${c.id}`, e = sumOf(c.tests_errors), why = strength(c.tests_total, c.tests_errors); return `<tr class="rw ${picked().includes(c.id) ? 'on' : ''}" data-go="${url}">${pickBox(c.id, 'comparison')}<td class="wrap"><a class="nm" href="${url}">${esc(c.title)}</a>${B.project ? '' : `<div class="mu sm">${esc(c.project.name)}</div>`}</td><td>${c.jobs.map(j => `<a href="/${c.project.id}/job/${j}">#${j}</a>${j === c.baseline ? '<span class="mu sm"> baseline</span>' : ''}`).join(', ')}</td><td class="wrap hide1">${c.env_node.map(x => esc(x.display_name || x.name)).join('<br>')}</td><td class="num">${eachOf(c.tests_total)}</td><td class="num">${e ? `<b class="c-w">${eachOf(c.tests_errors)}</b>` : '<span class="mu">0</span>'}</td><td>${strB(why)}${why ? `<div class="mu sm">${why}</div>` : ''}</td><td class="nw hide2">${time(c.updated)}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mu">${S.find ? 'No comparisons match the search' : 'No comparisons yet'}</td></tr>`}</tbody></table></div>${pager(S.page, pages, LIST.total, 'comparison')}</div></div>`;
 }
 
 /* ================= Comparison ================= */
@@ -2221,7 +2247,10 @@ const LOAD = {
     [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems(); loadVer(D.jobs.filter(j => j.id === B.id));
     (META.artifacts || []).filter(a => isLog(a) && a.size < 1e6).slice(0, 3).forEach(readLog); loadUse();
   },
-  async comparisons() { const r = await latest(() => api('comparison/')); if (r) { LIST = r.data; render(); } },
+  async comparisons() {
+    const r = await latest(() => api(`comparison/?start=${(S.page - 1) * PER}&length=${PER}&order%5B0%5D%5Bcolumn%5D=${CSORT[S.sort.replace('-', '')] || 1}&order%5B0%5D%5Bdir%5D=${S.sort[0] === '-' ? 'desc' : 'asc'}&q=${encodeURIComponent(S.find)}`));
+    if (!r) return; LIST = {rows: r.data, total: r.recordsFiltered}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.comparisons(); } render();
+  },
   async comparison() {
     const r = await latest(async () => { const m = META || await api('comparison/' + B.id); META = m; return getResults(ids(), baseId()); }); if (!r) return;
     const first = !D && !/(^#|&)(g|i)=/.test(location.hash); D = r; remember(D.jobs); clamp(); if (first && D.G.length) openG(0); render(); loadProblems(); loadVer(D.jobs, '&run_difference=1');
@@ -2257,7 +2286,7 @@ async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Co
 const thing = () => B.page === 'comparisons' || isCmp() ? 'comparison' : 'job';
 async function setDeleted(ids, deleted) { for (const id of ids) await api(`${thing()}/${id}`, 'PATCH', {deleted}); }
 function askDelete(ids) {
-  const known = id => thing() === 'job' ? KNOWN.get(id) || (META && META.id === id ? META : null) : B.page === 'comparisons' ? LIST.find(c => c.id === id) : META;
+  const known = id => thing() === 'job' ? KNOWN.get(id) || (META && META.id === id ? META : null) : B.page === 'comparisons' ? LIST.rows.find(c => c.id === id) : META;
   S.dlg = {type: 'del', rows: ids.map(id => ({id, title: (known(id) || {}).title || '', live: thing() === 'job' && isLive((known(id) || {}).status)}))}; render();
 }
 async function askJob(what, done) { try { await api(`job/${B.id}/${what}`, 'POST', {}); toast(done); follow(true); } catch (e) { toast(e.message); } }
@@ -2289,7 +2318,7 @@ async function send(d) {
   watch(d);
 }
 
-const LOCAL = B.page === 'comparisons' || B.page === 'hosts';    // the server sends the whole list at once
+const LOCAL = B.page === 'hosts';    // the server sends the whole list at once
 const ACT = {
   again: () => { error = ''; render(); reload(); },
   page: x => { if (B.page === 'problems' && !leave()) return; S.page = +x; if (LOCAL) render(); else reload(); },

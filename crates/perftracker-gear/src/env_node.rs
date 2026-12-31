@@ -1,11 +1,11 @@
 //! The environment of a job: the hosts, the virtual machines, the containers
 use std::collections::HashMap;
 
-use sea_orm::{ColumnTrait, Order};
+use sea_orm::{ColumnTrait, FromQueryResult, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
-use crate::db::{Q, Set, all_of};
+use crate::db::{Q, Set, all_of, is_any};
 use crate::dbtypes::Uuid;
 use crate::entity::env_node::{ActiveModel, Column, Entity, Model};
 use crate::entity::{env_node_type, host, hw_chassis};
@@ -63,6 +63,8 @@ pub async fn replace<R: DBRunner>(q: Q<'_, R>, job: i32, tree: Vec<NodeUpload>) 
             ram_mb: Set(node.ram_mb),
             disk_gb: Set(node.disk_gb),
             disk_iops: Set(node.disk_iops),
+            disk_read_iops: Set(node.disk_read_iops),
+            disk_write_iops: Set(node.disk_write_iops),
             disk_mbps: Set(node.disk_mbps),
             links: Set(node.links),
             software: Set((&node.software).into()),
@@ -81,7 +83,7 @@ pub async fn replace<R: DBRunner>(q: Q<'_, R>, job: i32, tree: Vec<NodeUpload>) 
 pub async fn of_jobs<R: DBRunner>(q: Q<'_, R>, jobs: &[i32], roots: bool) -> Res<HashMap<i32, Vec<Model>>> {
     let mut ret: HashMap<i32, Vec<Model>> = HashMap::new();
     for part in jobs.chunks(1000) {
-        let mut cond = all_of().add(Column::JobId.is_in(part.iter().copied()));
+        let mut cond = all_of().add(is_any(Column::JobId, part.iter().copied()));
         if roots {
             cond = cond.add(Column::ParentId.is_null());
         }
@@ -89,6 +91,32 @@ pub async fn of_jobs<R: DBRunner>(q: Q<'_, R>, jobs: &[i32], roots: bool) -> Res
             ret.entry(node.job_id).or_default().push(node);
         }
     }
+    Ok(ret)
+}
+
+/// What the suites need from the first nodes of a job. A model has 21 columns, and the suites read the nodes of thousands of jobs
+#[derive(FromQueryResult)]
+pub struct Root {
+    pub id: i32,
+    pub job_id: i32,
+    pub name: String,
+    pub params: Option<String>,
+    pub cpus: Option<i32>,
+    pub ram_mb: Option<i32>,
+    pub hw_node_id: Option<i32>,
+}
+
+pub async fn roots_of_jobs<R: DBRunner>(q: Q<'_, R>, jobs: &[i32]) -> Res<HashMap<i32, Vec<Root>>> {
+    use Column as C;
+    let mut ret: HashMap<i32, Vec<Root>> = HashMap::new();
+    for part in jobs.chunks(1000) {
+        let cond = all_of().add(is_any(C::JobId, part.iter().copied())).add(C::ParentId.is_null());
+        let columns = [C::Id, C::JobId, C::Name, C::Params, C::Cpus, C::RamMb, C::HwNodeId];
+        for node in q.models::<Entity, Root>(cond, |s| s.columns(columns).into_model()).await? {
+            ret.entry(node.job_id).or_default().push(node);
+        }
+    }
+    ret.values_mut().for_each(|nodes| nodes.sort_by_key(|n| n.id));
     Ok(ret)
 }
 
@@ -100,7 +128,8 @@ pub fn flat_json(n: &Model) -> J {
     obj! {
         "id" => n.id, "name" => &n.name, "uuid" => n.uuid, "version" => &n.version, "ip" => &n.ip, "hostname" => &n.hostname,
         "params" => n.params.clone(), "cpus" => n.cpus, "cpus_topology" => n.cpus_topology.clone(), "ram_mb" => n.ram_mb,
-        "disk_gb" => n.disk_gb, "disk_iops" => n.disk_iops, "disk_mbps" => n.disk_mbps, "links" => &n.links,
+        "disk_gb" => n.disk_gb, "disk_iops" => n.disk_iops, "disk_read_iops" => n.disk_read_iops,
+        "disk_write_iops" => n.disk_write_iops, "disk_mbps" => n.disk_mbps, "links" => &n.links,
         "software" => J::from(&n.software), "node_type" => n.node_type_id, "parent" => n.parent_id, "hw_chassis" => n.hw_chassis_id,
         "hw_node" => n.hw_node_id, "job" => n.job_id,
     }
@@ -168,7 +197,8 @@ pub async fn tree_json<R: DBRunner>(app: &App, q: Q<'_, R>, job: i32) -> Res<J> 
             "node_type" => n.node_type_id.and_then(|id| types.get(&id)).map(|name| obj! {"name" => name}),
             "ip" => &n.ip, "hostname" => &n.hostname, "params" => n.params.clone(), "cpus" => n.cpus,
             "cpus_topology" => n.cpus_topology.clone(), "ram_mb" => n.ram_mb, "disk_gb" => n.disk_gb, "disk_iops" => n.disk_iops,
-            "disk_mbps" => n.disk_mbps, "links" => &n.links, "software" => J::from(&n.software),
+            "disk_read_iops" => n.disk_read_iops, "disk_write_iops" => n.disk_write_iops, "disk_mbps" => n.disk_mbps,
+            "links" => &n.links, "software" => J::from(&n.software),
             "files" => files.get(&n.uuid).cloned().unwrap_or_default(), "parent" => n.parent_id, "job" => n.job_id,
             "hw_chassis" => n.hw_chassis_id.and_then(|id| chassis.get(&id)).map(|c| obj! {
                 "model" => c.model.clone(), "hw_uuid" => c.hw_uuid.clone(), "serial_num" => c.serial_num.clone(),

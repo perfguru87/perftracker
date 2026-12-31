@@ -8,7 +8,7 @@
 
 Do not edit these files by hand. Change this script or perftrackerlib, and run it:
 
-    python3 -m venv .venv && .venv/bin/pip install 'perftrackerlib~=0.26.0'
+    python3 -m venv .venv && .venv/bin/pip install 'perftrackerlib~=0.31.0'
     .venv/bin/python compose/grafana/generate.py
 
 `perf-run` is in perftrackerlib (`metrics/dashboards.py`), because the suites build their own versions of it. The list of the

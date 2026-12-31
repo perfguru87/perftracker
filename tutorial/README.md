@@ -841,6 +841,9 @@ with open("limits.json", "w") as file:      # the limits for Docker Compose
     json.dump(suite.profile.composeFile(docker.dataDisk("postgres:18")), file)
 ```
 
+`disk_iops` is how many times per second the container may read from the disk, and also how many times it may write. If your disk has two
+different limits, use `disk_read_iops` and `disk_write_iops` instead (perftrackerlib 0.31.0).
+
 Start your containers with these limits, and choose the profile when you run the suite:
 
 ```bash
@@ -885,8 +888,9 @@ On the page of a job:
 
 - The card `Environment` under the title names the host, the infra profile and the deployment. A click on the name of a profile or a
   deployment opens it on the page of the suite.
-- The lower card `Environment` shows how much CPU and memory the containers got, and how much they used. Click its title to see a table
-  of all hosts, virtual machines and containers, also with disk IO. A switch shows charts of the load over the time of the job.
+- The lower card `Environment` shows how much CPU and memory the containers got, and how much they used. It also shows the requests to the
+  disk per second: reads go up from the middle, writes go down. `Unlim` means that there is no limit. Click the title to see a table
+  of all hosts, virtual machines and containers. A switch shows charts of the load over the time of the job.
 - `Actions`, `Job details` opens a panel. Its section `Deployment and configuration` has a block for each part of the
   product: its software, mode, instances, where it runs, what it uses, and its configurations. The button `Settings` opens all settings of one
   configuration. You can search them, and `Not default` shows only the changed ones, if the suite knows the defaults. The section

@@ -130,8 +130,7 @@ The expectations are what a user needs, not what the server does today. So a fai
 
 - **Paged answers**, like 50 jobs, must take the same time at every volume. At the target a request may be at most 50% slower
   than at the start.
-- **Whole answers** have all data of the tenant: Home, comparisons, a regression. Their time may grow in proportion
-  to the data.
+- **Whole answers** have all data of the tenant: Home, a regression. Their time may grow in proportion to the data.
 - **Small tenants** always have the same data, so nothing may get slower for them.
 - **More workers** together must get at least half of what the CPUs allow: with 4 CPUs it is 2 times the rate of one worker from 4
   workers on. With one CPU (`--profile small`) it is 0.9 times.

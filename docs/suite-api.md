@@ -38,7 +38,9 @@ and all that it can run with, not only what this run had. All fields are optiona
 The page of the suite shows the one of its newest job. The page of a job uses it for the popups of the profile and of the deployment.
 perftrackerlib sends both since 0.28.0. The address must begin with `http://` or `https://`.
 
-The card Environment of the page of a job has charts of the load of its nodes. A suite can select them in the JSON of the job:
+The card Environment of the page of a job has charts of the load of its nodes: CPU, RAM, disk IOps (reads up, writes down) and
+network. The limit of the disk of a node is `disk_iops`, for the reads and for the writes each, or `disk_read_iops` and
+`disk_write_iops`. Of a host these two are what its disk can do. A suite can select the charts in the JSON of the job:
 `"env_charts": ["cpu", "ram", "disk", "api"]`, from `cpu`, `ram`, `disk`, `net` and `api`. The chart `api` shows the
 requests of the tests per second and the ones with an answer 5xx, from the metric `k6_http_reqs` of the run, and marks the
 moments with errors in the server log.
