@@ -249,6 +249,13 @@ pub fn contains_in(col: Expr, text: &str) -> SimpleExpr {
     Func::upper(text).binary(sea_orm::sea_query::BinOper::Like, Func::upper(Expr::val(pattern)))
 }
 
+/// The ids as one array. Not `is_in()` for a long list in a table with an index by tenant: it makes a parameter for each id, and
+/// PostgreSQL makes one plan for all tenants. Then it takes 1,000 ids for more work than all rows of an average tenant, and
+/// compares every row of a large tenant with every id
+pub fn is_any(col: impl ColumnTrait, ids: impl IntoIterator<Item = i32>) -> SimpleExpr {
+    if crate::dbtypes::is_sqlite() { col.is_in(ids) } else { col.eq_any(ids) }
+}
+
 /// Not `is_in()`: it makes a parameter for each id
 pub fn in_select(col: impl ColumnTrait, query: SelectStatement) -> SimpleExpr {
     Expr::col(col.as_column_ref()).in_subquery(query)

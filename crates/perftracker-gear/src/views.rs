@@ -7,7 +7,7 @@ use sea_orm::sea_query::{CaseStatement, Expr, ExprTrait, SimpleExpr};
 use sea_orm::{ColumnTrait, Condition, Order, QuerySelect};
 use toolkit_db::secure::{AccessScope, DBRunner};
 
-use crate::db::{Q, Set, all_of, contains, in_select, int4};
+use crate::db::{Q, Set, all_of, contains, in_select, int4, is_any};
 use crate::entity::{
     comparison as cmp_entity, env_node, host, job as job_entity, lock as lock_entity, regression as regr_entity, test, test_group,
 };
@@ -930,16 +930,22 @@ pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
     let running = q.count::<job_entity::Entity>(cond.clone().add(C::Status.is_in(jobs_db::BEGUN)).add(C::Heartbeat.gt(alive))).await?;
     let waiting = q.count::<job_entity::Entity>(cond.add(C::Status.eq(jobs_db::WAITING)).add(C::Heartbeat.gt(alive))).await?;
     // A comparison can have jobs of several projects
-    let cond = all_of().add(C::Deleted.eq(false)).add(C::Id.is_in(ids.into_iter().map(int4)));
+    let cond = all_of().add(C::Deleted.eq(false)).add(is_any(C::Id, ids.into_iter().map(int4)));
     let list = q.all::<job_entity::Entity>(cond, &[(C::Id, Order::Asc)]).await?;
     let rows = list.iter().map(jobs_db::changes_json).collect();
     let rows = server_log::add_log_errors(&cx.app, q, &list, rows).await?;
     Ok(Resp::json(obj! {"newest" => newest, "running" => running as i64, "waiting" => waiting as i64, "jobs" => J::List(rows)}))
 }
 
-/// What the list of jobs can be filtered by: the suites, and the first nodes of the environments, of all jobs of the project
-async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
+/// What the list of jobs can be filtered by: the suites, and the first nodes of the environments, of all jobs of the project.
+/// With many jobs a new suite is here in a minute
+async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64, is_big: bool) -> Res<J> {
     use job_entity::Column as C;
+    static FILTERS: table::Remembered<J> = table::Remembered::new();
+    let key = format!("{project} {} {:?}", q.tenant, q.scope);
+    if let Some(filters) = FILTERS.get(&key).filter(|_| is_big) {
+        return Ok(filters);
+    }
     let mut cond = all_of().add(C::Deleted.eq(false));
     if project != 0 {
         cond = cond.add(C::ProjectId.eq(int4(project)));
@@ -955,7 +961,9 @@ async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> 
         list
     };
     let envs: Vec<J> = sorted(envs).iter().map(|name| obj! {"name" => name, "display_name" => cx.app.display_name(name)}).collect();
-    Ok(obj! {"suites" => sorted(suites), "envs" => envs})
+    let filters = obj! {"suites" => sorted(suites), "envs" => envs};
+    FILTERS.set(key, is_big.then(|| filters.clone()));
+    Ok(filters)
 }
 
 async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
@@ -1038,7 +1046,7 @@ async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
     if req.has("with_filters").is_some()
         && let J::Dict(d) = &mut json
     {
-        d.set("filters", job_filters(cx, q, project).await?);
+        d.set("filters", job_filters(cx, q, project, page.is_big()).await?);
     }
     Ok(json)
 }
