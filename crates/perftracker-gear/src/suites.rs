@@ -20,7 +20,7 @@ use sea_orm::{ColumnTrait, Condition, FromQueryResult, JsonValue, Order, QuerySe
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
-use crate::contract::{self, Check, Dimension, LoadExpectation, Measure, Op, SuiteInfo, Verdict};
+use crate::contract::{self, Check, Confirmation, Dimension, LoadExpectation, Measure, Op, ProblemTest, SuiteInfo, Verdict};
 use crate::db::{Q, all_of, in_select, int4, is_any};
 use crate::entity::{artifact, job, test};
 use crate::error::{Error, Res};
@@ -51,6 +51,13 @@ const NOT_VALID: Verdict = Verdict::NotValid;
 const UNSURE: Verdict = Verdict::Unsure;
 const NOT_MEASURED: Verdict = Verdict::NotMeasured;
 const NONE: Verdict = Verdict::NoAnswer;
+
+/// The answers that a person can confirm or ignore
+const BAD: [Verdict; 4] = [DISPROVED, NOT_VALID, UNSURE, NOT_MEASURED];
+/// Two amounts of data are the same up to this part: a measured one is never exact
+const SAME_VOLUME: f64 = 0.1;
+/// So many charts are in the text of a new problem
+const NAMED: usize = 10;
 
 /// So many last results tell how a line ends, and so many places are told
 const FEW: usize = 3;
@@ -128,6 +135,8 @@ struct Fact {
     own: bool,
     /// Its name in the code of the suite, see `perftrackerlib.code`: the page shows how it is configured
     rule: String,
+    /// Which one it is, if the same rule says several things about a line
+    part: String,
     because: String,
     /// How far it is out of what is expected, as a part of the expected value. Infinite if no difference between runs can excuse it
     excess: f64,
@@ -149,6 +158,7 @@ impl Fact {
             answer,
             own: false,
             rule: String::new(),
+            part: String::new(),
             because: String::new(),
             excess: 0.0,
             at: None,
@@ -159,6 +169,19 @@ impl Fact {
     fn own(mut self, because: String) -> Self {
         (self.own, self.because) = (true, because);
         self
+    }
+    fn part(mut self, part: impl Into<String>) -> Self {
+        self.part = part.into();
+        self
+    }
+    /// What a decision about it has, see `problems::reason`. It has no bounds and no results, so it is the same in the next runs
+    fn reason(&self) -> String {
+        let name = match self.load.get("what").as_str() {
+            Some(what) => what.to_owned(),
+            None if self.rule.is_empty() => self.what.clone(),
+            None => [self.rule.as_str(), self.part.as_str()].join(" ").trim().to_owned(),
+        };
+        problems::reason(self.check, Some(&name))
     }
     fn at(mut self, at: &str, excess: f64) -> Self {
         (self.at, self.excess) = (Some(at.to_owned()).filter(|a| !a.is_empty()), excess);
@@ -187,6 +210,8 @@ pub struct Line {
     has_limit: bool,
     expected: String,
     points: Vec<(String, f64)>,
+    /// All places with a result, also with a failed one: the name, and the number if the X axis has numbers
+    places: Vec<(String, Option<f64>)>,
     /// The same points by the numbers of the X axis
     numbers: Vec<(f64, f64)>,
     broken: Option<Broken>,
@@ -679,7 +704,7 @@ impl<'a> Facts<'a> {
                 let more = if is_fine { "" } else { ". The suite does not say how much slower it may be" };
                 let what = format!("Without an expectation, at most {SLOWER}% slower than at the start is OK");
                 let real = format!("{} at {}{more}", text(&c), place(last));
-                self.add(Fact::new(check, if is_fine { PROVED } else { UNSURE }, what, real).at(&family.x[c.at], 0.0));
+                self.add(Fact::new(check, if is_fine { PROVED } else { UNSURE }, what, real).at(&family.x[c.at], 0.0).part("default"));
             }
             return;
         }
@@ -718,13 +743,18 @@ impl<'a> Facts<'a> {
                 }
             };
             is_bad |= fact.answer == DISPROVED;
-            self.add(fact.own(because.clone()));
+            self.add(fact.own(because.clone()).part(place(at)));
         }
         let zone = growth::stairs(J::Null, &self.rules.slower, family.less_better, numbers1, &self.scores);
         let out = numbers(zone.get("out"));
         if let Some(first) = out.first().filter(|_| !is_bad) {
             let real = format!("{} between these places are slower than that", plural(out.len() as f64, "result"));
-            self.add(Fact::new(check, UNSURE, "It is not slower on the way to them", real).at(&family.x[*first], 0.0).own(because));
+            self.add(
+                Fact::new(check, UNSURE, "It is not slower on the way to them", real)
+                    .at(&family.x[*first], 0.0)
+                    .own(because)
+                    .part("between"),
+            );
         }
     }
 
@@ -792,7 +822,7 @@ impl<'a> Facts<'a> {
                 answer = UNSURE;
             }
             let what = format!("More {}s do not lower the rate by more than {}%", family.unit, LOWER * 100.0);
-            self.add(Fact::new(check, answer, what, real).at(&family.x[n], 1.0 / gain - 1.0));
+            self.add(Fact::new(check, answer, what, real).at(&family.x[n], 1.0 / gain - 1.0).part("lower"));
         }
         // The first line with many workers says if the product scales at all
         let is_first = !family.flavours.iter().any(|f| (MANY..number).contains(&f.number));
@@ -804,7 +834,7 @@ impl<'a> Facts<'a> {
         {
             let what = format!("Without a formula, {} give at least {TWICE} times the rate of one", name(number));
             let real = format!("{} times. The suite does not say what is expected", brief(gain));
-            self.add(Fact::new(check, UNSURE, what, real).at(&family.x[n], 0.0));
+            self.add(Fact::new(check, UNSURE, what, real).at(&family.x[n], 0.0).part("default"));
         }
     }
 
@@ -878,7 +908,7 @@ impl<'a> Facts<'a> {
             let what = format!("More {} do not lower the rate by more than {}%", family.x_unit, LOWER * 100.0);
             let mut real = format!("With {} it is {} times the rate with {}", short(at.0), brief(gain), short(other));
             let answer = self.excused(if gain < 1.0 - LOWER { DISPROVED } else { PROVED }, &mut real);
-            self.add(Fact::new(WORKERS, answer, what, real).at(&family.x[at.2], 1.0 / gain - 1.0));
+            self.add(Fact::new(WORKERS, answer, what, real).at(&family.x[at.2], 1.0 / gain - 1.0).part("lower"));
         }
     }
 
@@ -1136,6 +1166,7 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
         has_limit: expected.has_limit() || speedup_of(speedup).is_some() || !rules.slower.is_empty() || rules.hold.is_some(),
         expected: facts.iter().filter(own).filter(|f| f.load.is_null()).map(|f| f.what.as_str()).collect::<Vec<_>>().join("; "),
         points: known.iter().filter_map(|n| Some((family.x[*n].clone(), scores[*n]?))).collect(),
+        places: known.iter().map(|n| (family.x[*n].clone(), family.numbers.as_ref().map(|x| x[*n]))).collect(),
         numbers: known.iter().filter_map(|n| Some((family.numbers.as_ref()?[*n], scores[*n]?))).collect(),
         broken: broken.iter().min().map(|(first, n)| Broken { first: *first, at: family.x[*n].clone(), count: broken.len() }),
         glitches: numbers(family.zone(n, 0).get("tolerated")).into_iter().map(|n| family.x[n].clone()).collect(),
@@ -1683,38 +1714,100 @@ struct Report<'a> {
     decided: problems::Decisions,
 }
 
+/// What people have said about one expectation, or about the same one of several lines
+#[derive(Default)]
+struct Said<'a> {
+    /// None: a part of it still waits, or nobody has said anything
+    confirmation: Option<Confirmation>,
+    problem: Option<&'a problems::Decision>,
+    /// The tests must run again. It does not change the confirmation
+    rerun: Option<&'a problems::Decision>,
+}
+
+impl<'a> Said<'a> {
+    /// An open problem of one line is enough. But all lines must be closed or ignored, so that nobody misses the one that is not
+    fn of(all: &[Said<'a>]) -> Self {
+        let find = |c: Confirmation| all.iter().find(|s| s.confirmation == Some(c));
+        let is_decided = all.iter().all(|s| s.confirmation.is_some());
+        let found = find(Confirmation::Open)
+            .or_else(|| find(Confirmation::Closed).filter(|_| is_decided))
+            .or_else(|| find(Confirmation::Ignored).filter(|_| is_decided));
+        // A request that waits is before the ones that are closed
+        let rerun = all.iter().filter_map(|s| s.rerun).max_by_key(|d| d.confirmation() == Confirmation::Open);
+        Said { confirmation: found.and_then(|s| s.confirmation), problem: found.and_then(|s| s.problem), rerun }
+    }
+}
+
 impl<'a> Report<'a> {
     async fn new<R: DBRunner>(q: Q<'_, R>, runs: &'a Runs) -> Res<Report<'a>> {
+        Self::with(q, runs, &[DISPROVED, NOT_VALID]).await
+    }
+    /// What is decided about tests with these answers is read too
+    async fn with<R: DBRunner>(q: Q<'_, R>, runs: &'a Runs, bad: &[Verdict]) -> Res<Report<'a>> {
         let everything: Vec<&Run1> = runs.list.iter().chain(&runs.later).collect();
         let runs = runs.list.as_slice();
         let run_difference: Vec<RunDifference> = runs.iter().map(|r| RunDifference::of(&r.0, &r.1, &everything)).collect();
         let answers: Vec<Answers> = runs.first().map(|r| r.1.iter().map(|l| run_difference[0].judge(l)).collect()).unwrap_or_default();
-        let decided = match runs
-            .first()
-            .filter(|r| answers.iter().any(|a| a.contains(&DISPROVED) || a.contains(&NOT_VALID)) || r.1.iter().any(|l| l.broken.is_some()))
-        {
-            Some((job, _)) => problems::decisions(q, job.id, job.project_id).await?,
-            None => HashMap::new(),
-        };
+        let decided =
+            match runs.first().filter(|r| answers.iter().flatten().any(|a| bad.contains(a)) || r.1.iter().any(|l| l.broken.is_some())) {
+                Some((job, _)) => problems::decisions(q, job.id, job.project_id).await?,
+                None => HashMap::new(),
+            };
         Ok(Report { runs, run_difference, answers, decided })
     }
     fn lines(&self) -> &'a [Line] {
         self.runs.first().map_or(&[], |r| r.1.as_slice())
     }
+    /// What is decided about one expectation of a line, about its check, or about the whole line, the most important one first
+    fn decisions(&self, line: &Line, check: usize, one: Option<String>) -> impl Iterator<Item = &problems::Decision> {
+        let all = problems::reason(check, None);
+        let list = self.decided.get(&(line.group.clone(), line.tag.clone()));
+        let covers = move |r: &String| r.is_empty() || *r == all || Some(r) == one.as_ref();
+        list.into_iter().flatten().filter(move |(r, _)| covers(r)).map(|(_, d)| d)
+    }
     /// What is decided about a check of a line, or only about one measured thing of it
     fn decision_about(&self, line: &Line, check: usize, what: Option<&str>) -> Option<&problems::Decision> {
-        let list = self.decided.get(&(line.group.clone(), line.tag.clone()))?;
-        let (all, one) = (problems::reason(check, None), what.map(|w| problems::reason(check, Some(w))));
-        list.iter().find(|(r, _)| r.is_empty() || *r == all || Some(r) == one.as_ref()).map(|(_, d)| d)
+        self.decisions(line, check, what.map(|w| problems::reason(check, Some(w)))).next()
     }
-    /// What is decided about a problem of a line. If the load is out of some bounds, somebody has to decide about each of them
+    /// What is decided about a problem of a line. If it fails several expectations of the check, somebody has to decide about each of them
     fn decision(&self, line: &Line, check: usize) -> Option<&problems::Decision> {
         if let Some(found) = self.decision_about(line, check, None) {
             return Some(found);
         }
-        let failed = line.load.iter().filter(|l| check == check_of_load(l) && l.get("answer").as_str() == Some("d"));
-        let all: Option<Vec<_>> = failed.map(|l| self.decision_about(line, check, l.get("what").as_str())).collect();
+        let failed = line.facts.iter().filter(|f| f.check == check && f.answer == line.answers[check]);
+        let all: Option<Vec<_>> = failed.map(|f| self.decisions(line, check, Some(f.reason())).next()).collect();
         all?.first().copied()
+    }
+    fn said(&self, line: &Line, fact: &Fact) -> Said<'_> {
+        let find = |is_rerun: bool| self.decisions(line, fact.check, Some(fact.reason())).find(|d| d.is_rerun() == is_rerun);
+        let problem = find(false);
+        Said { confirmation: problem.map(problems::Decision::confirmation), problem, rerun: find(true) }
+    }
+    /// The answer of an expectation of a line. The difference between the runs can excuse it
+    fn answer_of(&self, n: usize, fact: &Fact) -> Verdict {
+        if fact.answer == DISPROVED && self.answers[n][fact.check] == UNSURE { UNSURE } else { fact.answer }
+    }
+    /// What the pages show for each check of some lines: the letter of the answer, or what people have said about it. 'o' is an open
+    /// problem, 'c' is a closed one, 'i' is ignored. While a part of the expectations waits for a person, it is the worst answer of this part
+    fn shown(&self, own: &[usize], answers: &Answers) -> String {
+        let show = |check: usize| {
+            let facts = own.iter().flat_map(|n| self.lines()[*n].facts.iter().map(move |f| (*n, f))).filter(|(_, f)| f.check == check);
+            let bad: Vec<(Verdict, Said)> = facts
+                .map(|(n, f)| (self.answer_of(n, f), n, f))
+                .filter(|(a, ..)| BAD.contains(a))
+                .map(|(a, n, f)| (a, self.said(&self.lines()[n], f)))
+                .collect();
+            let has = |c: Confirmation| bad.iter().any(|(_, s)| s.confirmation == Some(c));
+            let waits = bad.iter().filter(|(_, s)| s.confirmation.is_none()).map(|(a, _)| *a).min();
+            match waits {
+                _ if has(Confirmation::Open) => 'o',
+                Some(answer) => answer.letter(),
+                None if has(Confirmation::Closed) => 'c',
+                None if has(Confirmation::Ignored) => 'i',
+                None => answers[check].letter(),
+            }
+        };
+        (0..CHECKS).map(show).collect()
     }
     /// For a table with one place for it: nothing while one of the problems of the line waits
     fn line_decision(&self, line: &Line, answers: &Answers) -> Option<&problems::Decision> {
@@ -1866,17 +1959,20 @@ impl<'a> Report<'a> {
             is_by_chance: bool,
             lines: i64,
             bad: i64,
+            /// The lines with the answers that a person can confirm, and what is said about them
+            tests: Vec<&'a Line>,
+            said: Vec<Said<'a>>,
         }
         let mut found: Vec<Found> = vec![];
         let place = |a: Verdict| a as usize;
         for n in own {
             let line = &self.lines()[*n];
             for fact in &line.facts {
-                // The answer of the check can be excused by the difference between runs
-                let is_by_chance = fact.answer == DISPROVED && self.answers[*n][fact.check] == UNSURE;
-                let answer = if is_by_chance { UNSURE } else { fact.answer };
+                let answer = self.answer_of(*n, fact);
+                let is_by_chance = answer != fact.answer;
                 let is_bad = i64::from([DISPROVED, NOT_VALID, UNSURE].contains(&answer));
-                match found.iter_mut().find(|f| (f.fact.check, f.fact.own, &f.fact.what) == (fact.check, fact.own, &fact.what)) {
+                let at = found.iter().position(|f| (f.fact.check, f.fact.own, &f.fact.what) == (fact.check, fact.own, &fact.what));
+                match at.map(|at| &mut found[at]) {
                     Some(f) => {
                         (f.lines, f.bad) = (f.lines + 1, f.bad + is_bad);
                         let is_worse = place(answer) < place(f.answer) || answer == f.answer && fact.excess > f.fact.excess;
@@ -1884,18 +1980,27 @@ impl<'a> Report<'a> {
                             (f.fact, f.answer, f.line, f.is_by_chance) = (fact, answer, line, is_by_chance);
                         }
                     }
-                    None => found.push(Found { fact, answer, line, is_by_chance, lines: 1, bad: is_bad }),
+                    None => found.push(Found { fact, answer, line, is_by_chance, lines: 1, bad: is_bad, tests: vec![], said: vec![] }),
+                }
+                if BAD.contains(&answer) {
+                    let n = at.unwrap_or(found.len() - 1);
+                    found[n].tests.push(line);
+                    found[n].said.push(self.said(line, fact));
                 }
             }
         }
         found.sort_by_key(|f| f.fact.check);
         let json = |f: Found| {
+            let said = Said::of(&f.said);
+            let tests = f.tests.iter().map(|l| J::List(vec![l.group.as_str().into(), l.tag.as_str().into()])).collect();
             let more = if f.is_by_chance { ". It is less than the difference between the runs" } else { "" };
             obj! {
                 "check" => f.fact.check as i64, "what" => &f.fact.what, "real" => format!("{}{more}", f.fact.real),
                 "answer" => f.answer.letter().to_string(), "own" => f.fact.own, "rule" => &f.fact.rule, "because" => &f.fact.because, "at" => f.fact.at.clone(),
                 "group" => &f.line.group, "tag" => &f.line.tag, "metrics" => &f.line.metrics, "lines" => f.lines, "bad" => f.bad,
-                "load" => f.fact.load.clone(), "background_load" => f.fact.background_load.clone(),
+                "load" => f.fact.load.clone(), "background_load" => f.fact.background_load.clone(), "reason" => f.fact.reason(),
+                "tests" => J::List(tests), "confirmation" => said.confirmation.map(|c| c.word().code),
+                "problem" => said.problem.map(problems::Decision::json), "rerun" => said.rerun.map(problems::Decision::json),
             }
         };
         found.into_iter().map(json).collect()
@@ -1939,7 +2044,8 @@ impl<'a> Report<'a> {
                     let mut f = f.clone();
                     if let J::Dict(fact) = &mut f {
                         // The words say it, and the page of the job has the charts
-                        fact.0.retain(|(key, _)| !["load", "background_load", "at", "metrics"].contains(&key.as_str()));
+                        let no = ["load", "background_load", "at", "metrics", "reason", "tests", "confirmation", "problem", "rerun"];
+                        fact.0.retain(|(key, _)| !no.contains(&key.as_str()));
                     }
                     f
                 })
@@ -1996,7 +2102,7 @@ impl<'a> Report<'a> {
                 }
             }
             obj! {
-                "group" => &key.0, "title" => &key.1, "answers" => letters(&answers),
+                "group" => &key.0, "title" => &key.1, "answers" => letters(&answers), "shown" => self.shown(&own, &answers),
                 "charts" => J::List(tests.iter().map(|(g, t, m)| J::List(vec![(*g).into(), (*t).into(), (*m).into()])).collect()),
                 "facts" => J::List(self.facts(&own)), "problems" => J::List(bad.collect()),
                 "variation" => own.iter().filter_map(|n| Some(J::List(vec![all[*n].group.as_str().into(), all[*n].tag.as_str().into(), all[*n].variation?.into()]))).collect::<Vec<_>>(),
@@ -2139,7 +2245,153 @@ pub async fn summary<R: DBRunner>(app: &App, q: Q<'_, R>, id: i64) -> Res<J> {
     let suite = suites.iter().find(|s| s.runs.iter().any(|r| i64::from(r.id) == id && r.tests_total > 0));
     let job = load(q, i32::try_from(id).map_err(|_| Error::Http404)?).await?;
     let runs = runs_of(app, q, suite, job, false).await?;
-    Ok(Report::new(q, &runs).await?.table())
+    Ok(Report::with(q, &runs, &BAD).await?.table())
+}
+
+/// Every letter of Markdown in a text of a suite or of a person stays as it is
+fn plain(text: &str) -> String {
+    text.chars().map(|c| if c.is_control() || "[]`*".contains(c) { ' ' } else { c }).collect::<String>().trim().to_owned()
+}
+
+/// The title and the description of a new problem about these results, from the verdicts of their newest job. None if the job has no such
+/// results
+pub async fn describe<R: DBRunner>(app: &App, q: Q<'_, R>, tests: &[ProblemTest]) -> Res<Option<(String, String)>> {
+    let Some(id) = tests.iter().map(|t| t.job).max() else { return Ok(None) };
+    let Some(job) = q.get::<job::Entity>(id.into()).await? else { return Ok(None) };
+    let suites = of_jobs(app, q, 0, [id]).await?;
+    let suite = suites.iter().find(|s| s.runs.iter().any(|r| r.id == id));
+    let runs = runs_of(app, q, suite, job, false).await?;
+    let report = Report::new(q, &runs).await?;
+    let (job, lines) = (&runs.list[0].0, report.lines());
+    let about = |l: &Line| tests.iter().filter(|t| (t.job, &t.group, &t.tag) == (id, &l.group, &l.tag)).collect::<Vec<_>>();
+    let own: Vec<usize> = (0..lines.len()).filter(|n| !about(&lines[*n]).is_empty()).collect();
+    let Some(first) = own.first().map(|n| &lines[*n]) else { return Ok(None) };
+
+    // What is wrong with them: only what the request is about
+    let covers = |f: &J| {
+        let (reason, check) = (f.get("reason").as_str().unwrap_or_default(), f.get("check").to_text());
+        tests.iter().any(|t| t.reason.as_deref().is_none_or(|r| r == reason || r == check))
+    };
+    let verdict = |f: &J| f.get("answer").as_str().and_then(|a| Verdict::of(a.chars().next()?)).unwrap_or(NONE);
+    let mut facts: Vec<J> = report.facts(&own);
+    facts.retain(|f| covers(f) && BAD.contains(&verdict(f)));
+    facts.sort_by_key(|f| verdict(f));
+    let text = |f: &J, key: &str| plain(f.get(key).as_str().unwrap_or_default());
+    let check = |f: &J| f.get("check").as_int().and_then(|n| Check::ALL.get(usize::try_from(n).ok()?)).map_or("", |c| c.word().title);
+    // The load client has its name in its expectations already
+    let named = |f: &J| {
+        let what = text(f, "what");
+        if what.to_lowercase().starts_with(&check(f).to_lowercase()) { what } else { format!("{}: {what}", check(f)) }
+    };
+    let more = if facts.len() > 1 { format!(", and {} more", facts.len() - 1) } else { String::new() };
+    let title = match facts.first() {
+        Some(f) => format!("{}: {}{more}", first.title, named(f)),
+        None => first.title.clone(),
+    };
+
+    let mut parts: Vec<String> = vec![];
+    for f in &facts {
+        let because = Some(text(f, "because")).filter(|b| !b.is_empty()).map(|b| format!("\n**Why:** {b}")).unwrap_or_default();
+        parts.push(format!(
+            "**Verdict:** {}\n**Expected:** {}\n**Measured:** {}{because}",
+            verdict(f).word().title,
+            named(f),
+            text(f, "real")
+        ));
+    }
+    let mut job_lines = vec![format!("**Job:** [#{id}](/{}/job/{id}) {}", job.project_id, plain(&job.title))];
+    let with =
+        |name: &str, version: &str| [name, version].iter().filter(|t| !t.is_empty()).map(|t| plain(t)).collect::<Vec<_>>().join(", ");
+    for (name, value) in [
+        ("Target", with(job.product_name.as_deref().unwrap_or_default(), job.product_ver.as_deref().unwrap_or_default())),
+        ("Suite", with(&job.suite_name, &job.suite_ver)),
+        ("Environment", suite.map(|s| with(&s.host, &s.about)).unwrap_or_default()),
+        ("Infra profile", suite.map(|s| plain(&s.profile_name())).unwrap_or_default()),
+        ("Deployment", suite.map(|s| plain(&s.deployment)).unwrap_or_default()),
+    ] {
+        if !value.is_empty() {
+            job_lines.push(format!("**{name}:** {value}"));
+        }
+    }
+    parts.push(job_lines.join("\n"));
+    let mut names: Vec<String> = own.iter().take(NAMED).map(|n| format!("- {}", plain(&lines[*n].tag))).collect();
+    if own.len() > NAMED {
+        names.push(format!("- and {} more", own.len() - NAMED));
+    }
+    parts.push("**Charts:**".to_owned());
+    parts.push(names.join("\n"));
+    Ok(Some((py::cut(&title, 512).to_owned(), parts.join("\n\n"))))
+}
+
+/// Has the new run of a line all places of the old one? The size of the whole product counts if the X axis is not about the data
+fn is_same_volume(new: (&job::Model, &Line), old: (&job::Model, &Line)) -> bool {
+    let is_near = |a: f64, b: f64| (a - b).abs() <= SAME_VOLUME * a.abs().max(b.abs());
+    let has_place = |(name, number): &(String, Option<f64>)| {
+        new.1.places.iter().any(|(n, x)| n == name || x.zip(*number).is_some_and(|(a, b)| is_near(a, b)))
+    };
+    if !old.1.places.iter().all(has_place) {
+        return false;
+    }
+    if old.1.axis == Some(VOLUME) {
+        return true;
+    }
+    // The numbers of the things in the database. Its size in bytes depends on how long ago it was cleaned
+    let counts = |job: &job::Model| -> HashMap<String, f64> {
+        let volume = job.volume.as_ref().and_then(contract::stored::<contract::Volume>);
+        let all = volume.map(|v| v.values).unwrap_or_default().into_iter().filter(|v| v.unit.is_empty());
+        all.map(|v| (v.name.clone(), py::number(J::from(&json_of(&v)).get("value")))).collect()
+    };
+    let (new, old) = (counts(new.0), counts(old.0));
+    old.iter().all(|(name, value)| new.get(name).is_none_or(|n| is_near(*n, *value)))
+}
+
+/// Does nothing fail of what the request is about, and does something pass: an expectation that is not there any more proves nothing
+fn has_passed(line: &Line, reason: Option<&str>) -> bool {
+    let covers = |f: &&Fact| reason.is_none_or(|r| r == f.reason() || r == problems::reason(f.check, None));
+    let own = || line.facts.iter().filter(covers);
+    line.broken.is_none() && own().any(|f| f.answer == PROVED) && !own().any(|f| BAD.contains(&f.answer))
+}
+
+/// A job has ended: closes the requests to run tests again that it answers. It is newer, it has the same product, suite and
+/// computer, and the same tests with the same amount of data have passed. The versions do not matter: a new one can have the fix
+pub async fn answer_reruns<R: DBRunner>(app: &App, q: Q<'_, R>, id: i32) -> Res<Vec<i32>> {
+    let job = load(q, id).await?;
+    let waiting = problems::reruns(q, job.project_id, id).await?;
+    if waiting.is_empty() || job.deleted || jobs::ALIVE.contains(&jobs::status(&job).name.as_str()) {
+        return Ok(vec![]);
+    }
+    let ids: BTreeSet<i32> = waiting.iter().flat_map(|r| &r.tests).map(|t| t.job).chain([id]).collect();
+    let suites = of_jobs(app, q, 0, ids).await?;
+    let suite = |id: i32| suites.iter().find(|s| s.runs.iter().any(|r| r.id == id));
+    // Nobody knows if two unknown computers are the same
+    let Some(own) = suite(id).filter(|s| !s.host.is_empty()) else { return Ok(vec![]) };
+    let new = lines(app, q, &job).await?;
+    let mut closed = vec![];
+    for rerun in waiting {
+        let mut is_answered = true;
+        for t in &rerun.tests {
+            let same = suite(t.job).is_some_and(|s| (s.project, &s.name, &s.host) == (own.project, &own.name, &own.host));
+            let line = new.iter().find(|l| (&l.group, &l.tag) == (&t.group, &t.tag)).filter(|l| same && has_passed(l, t.reason.as_deref()));
+            let Some(line) = line else {
+                is_answered = false;
+                break;
+            };
+            let old_job = load(q, t.job).await?;
+            let old = lines(app, q, &old_job).await?;
+            let old = old.iter().find(|l| (&l.group, &l.tag) == (&t.group, &t.tag));
+            let is_newer = job.begin > old_job.begin && job.product_name == old_job.product_name;
+            if !is_newer || !old.is_some_and(|old| is_same_volume((&job, line), (&old_job, old))) {
+                is_answered = false;
+                break;
+            }
+        }
+        if is_answered {
+            let text = format!("**Closed by PerfTracker:** the tests have passed in the job [#{id}](/{}/job/{id})", job.project_id);
+            problems::close_rerun(q, rerun.id, &text).await?;
+            closed.push(rerun.id);
+        }
+    }
+    Ok(closed)
 }
 
 /// For the home page: (charts with a problem that nobody has decided about, all charts) of each job

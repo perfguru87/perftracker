@@ -88,7 +88,7 @@ class Database:
             # 27 has no common divisor with 100, so the problems have tenants of all sizes
             tenant, project, job, group, tag = rows[(place * (PROBLEMS_PER_JOBS + 2)) % len(rows)]
             items.append([numbers[tenant], project, {
-                "kind": "bug", "status": "closed" if place % 4 == 1 else "open", "title": f"{tag} is slow",
+                "kind": "problem", "status": "closed" if place % 4 == 1 else "open", "title": f"{tag} is slow",
                 "description": "It is slower than in the run before", "links": [],
                 "tests": [{"job": job, "group": group, "tag": tag}]}])
         return items

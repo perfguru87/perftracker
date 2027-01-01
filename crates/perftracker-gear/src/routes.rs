@@ -143,7 +143,7 @@ static ROUTES: &[Route] = routes! {
     "/api/v{v}/{p}/note/" views::notes as "pt_note_all_json" [GET "A page of notes about suites, jobs and tests", POST "Leaves a note about a suite, a job or a test"]
     "/api/v{v}/{p}/note/{n}" views::note as "pt_note_id_json" [GET "A note", PATCH "Changes the text of a note", DELETE "Deletes a note"]
     "/api/v{v}/{p}/problem/" views::problems as "pt_problem_all_json" [GET "A page of problems", POST "Creates a problem"]
-    "/api/v{v}/{p}/problem/{n}" views::problem as "pt_problem_id_json" [GET "A problem", PATCH "Changes some fields of a problem"]
+    "/api/v{v}/{p}/problem/{n}" views::problem as "pt_problem_id_json" [GET "A problem", PATCH "Changes some fields of a problem", DELETE "Takes a problem away from the list. Its verdicts are ignored from now on"]
 
     "/{p}/problem/" pages::problems as "pt_problem_all_html" [GET "The page of problems"]
     "/{p}/home/" pages::home as "pt_home_html" [GET "The home page"]

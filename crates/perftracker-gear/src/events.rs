@@ -144,9 +144,24 @@ pub fn end_with(answer: axum::response::Response, stop: impl Future<Output = ()>
     answer
 }
 
+/// The results of the job are here: they can answer requests to run tests again. Call it after the transaction. The client of the job
+/// does not get the errors
+pub async fn job_has_results(cx: &Cx, id: i32) {
+    let close = async {
+        let conn = cx.conn()?;
+        crate::suites::answer_reruns(&cx.app, cx.q(&conn), id).await
+    };
+    match close.await {
+        Ok(closed) if closed.is_empty() => {}
+        Ok(closed) => tracing::info!("the job {id} closes the requests to run tests again: {closed:?}"),
+        Err(e) => tracing::warn!("the requests to run tests again are not checked after the job {id}: {e}"),
+    }
+}
+
 /// Tells everybody that the job has ended. Call it after the transaction. The client of the job does not wait for the broker,
 /// and does not get its errors
 pub async fn job_ended(cx: &Cx, id: i32) {
+    job_has_results(cx, id).await;
     notify(cx, id, false).await;
 }
 

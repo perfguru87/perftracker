@@ -291,7 +291,7 @@ fn wrong_values() {
         post(&t, &path, &with(&good, change)).ok().has(error).has("Please correct the errors below");
     }
     let path = format!("{PT}problemmodel/add/");
-    let good = data(&format!("project={}&kind=bug&status=open&title=t&links=[]&author=&created=2026-01-02 03:04:05", t.project));
+    let good = data(&format!("project={}&kind=problem&status=open&title=t&links=[]&author=&created=2026-01-02 03:04:05", t.project));
     for (change, error) in [
         ("project=999999", "Select a valid choice"),
         ("project=x", "Select a valid choice"),
@@ -322,7 +322,7 @@ fn wrong_values() {
 fn lists() {
     let t = new();
     for n in 0..105 {
-        t.add("problemmodel", json!({"project_id": t.project, "title": format!("p{n:03}%"), "kind": if n % 2 == 1 { "bug" } else { "rerun" }, "author": "me"}));
+        t.add("problemmodel", json!({"project_id": t.project, "title": format!("p{n:03}%"), "kind": if n % 2 == 1 { "problem" } else { "rerun" }, "author": "me"}));
     }
     let path = format!("{PT}problemmodel/");
     let titles = |query: &str| find1(r"<td>(p\d+%)</td>", &t.get(&format!("{path}{query}")).ok().text());
@@ -332,7 +332,7 @@ fn lists() {
     eq!(titles("?p=2"), names(&[4, 3, 2, 1, 0]));
     eq!(titles("?o=4")[..2], names(&[0, 1]));
     eq!(titles("?q=P05"), names(&(50..60).rev().collect::<Vec<_>>()));
-    eq!(titles("?q=p01%209%25&kind__exact=bug"), names(&[19]));
+    eq!(titles("?q=p01%209%25&kind__exact=problem"), names(&[19]));
     eq!(titles("?q=%25&kind__exact=rerun&o=4")[..2], names(&[0, 2]));
     eq!(titles("?kind__exact=nope"), []);
     eq!(titles(&format!("?project__id__exact={}", t.project)).len(), 100);

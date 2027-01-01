@@ -113,4 +113,5 @@
     migration!("perftracker_rust/0020_notes"),
     migration!("perftracker_rust/0021_env_node_disk_reads_and_writes"),
     migration!("perftracker_rust/0022_order_of_checks"),
+    migration!("perftracker_rust/0023_problem_confirmation"),
 ]

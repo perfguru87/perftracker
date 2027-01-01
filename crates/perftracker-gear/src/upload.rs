@@ -69,8 +69,12 @@ pub async fn job(cx: &Cx, body: &[u8], title: &str, project: Option<&str>) -> Re
         let id = update_job(q, old.unwrap_or_else(|| job::new(uuid)), &data).await?;
         Ok((id, is_new))
     });
-    if let Ok((id, true)) = saved {
-        events::job_uploaded(cx, id).await;
+    if let Ok((id, is_new)) = saved {
+        // A client can add results after the end of its job
+        events::job_has_results(cx, id).await;
+        if is_new {
+            events::job_uploaded(cx, id).await;
+        }
     }
     match saved {
         Ok((id, is_new)) => Ok((

@@ -201,10 +201,18 @@ words! {
 }
 
 words! {
-    Decision {
-        Bug "bug" "Bug" "It must be fixed",
-        Expected "expected" "Accept" "The result is right, nothing has to be fixed. If the suite expects something else, its expectation must change",
-        Rerun "rerun" "Rerun" "The result is not reliable, the tests must run again",
+    ProblemKind {
+        Problem "problem" "Problem" "A person has confirmed the verdict: the product, the suite, its tests or the environment must be fixed",
+        Rerun "rerun" "Needs rerun" "The result is not reliable, the tests must run again. PerfTracker closes it after a newer job where they pass",
+    }
+}
+
+words! {
+    // The status of a problem. A verdict has the one of its problem. Without a problem nobody has confirmed the verdict yet
+    Confirmation {
+        Open "open" "Open" "It waits: the problem is not fixed, or the tests have not run again",
+        Closed "closed" "Closed" "It is fixed, or the tests have passed. If the next job has it again, somebody has to confirm it again",
+        Ignored "ignored" "Ignored" "It is not a problem, the result is fine. It is not in the list of the problems, and the next jobs with it do not wait for a person",
     }
 }
 
@@ -309,9 +317,63 @@ word_types! {
         /// Is a lower value better?
         less_better: bool = Measure::less_better,
     }
-    /// What a person has decided about a failed check. It is the `kind` of a problem
-    #[schemars(title = "Decision")]
-    DecisionType of Decision "decision" {}
+    /// What has to be done about a verdict. It is the `kind` of a problem
+    #[schemars(title = "Kind of a problem")]
+    ProblemKindType of ProblemKind "problem_kind" {}
+    /// What a person says about a verdict, next to the verdict itself. It is the `status` of a problem
+    #[schemars(title = "Confirmation")]
+    ConfirmationType of Confirmation "confirmation" {}
+}
+
+// Problems ###
+
+/// A result of a test that a problem is about
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProblemTest {
+    /// The number of the job
+    pub job: i32,
+    #[schemars(length(max = 128))]
+    pub group: String,
+    /// The name of the test
+    #[schemars(length(max = 512))]
+    pub tag: String,
+    /// The expectation that it is about: the number of its check and its name, '4:expected'. Only the number is the whole check, and
+    /// nothing is the whole chart
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 256))]
+    pub reason: Option<String>,
+}
+
+/// A confirmed verdict, or a request to run some tests again. `GET /api/v1.0/{project}/problem/{id}` returns it
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(title = "Problem")]
+#[serde(deny_unknown_fields)]
+pub struct Problem {
+    pub id: i32,
+    /// The number of the project
+    pub project: i32,
+    pub kind: ProblemKind,
+    /// A request to run again is never 'ignored'
+    pub status: Confirmation,
+    #[schemars(length(max = 512))]
+    pub title: String,
+    /// Markdown
+    pub description: String,
+    /// Addresses in the issue trackers
+    pub links: Vec<String>,
+    /// Who has made it
+    pub author: String,
+    #[schemars(extend("format" = "date-time"))]
+    pub created: String,
+    #[schemars(extend("format" = "date-time"))]
+    pub updated: String,
+    /// The results that it is about, the newest job first
+    pub tests: Vec<ProblemTest>,
+}
+
+impl Contract for Problem {
+    const ID: &'static str = "gts.pt.perftracker.core.problem.v0~";
 }
 
 // Uploads ###
@@ -1192,7 +1254,8 @@ mod tests {
             "environment background_load client errors volume workers connections noise custom"
         );
         assert_eq!(codes(&Measure::ALL.map(Measure::word)), "rate latency errors open_connections failed_connections");
-        assert_eq!(codes(&Decision::ALL.map(Decision::word)), "bug expected rerun");
+        assert_eq!(codes(&ProblemKind::ALL.map(ProblemKind::word)), "problem rerun");
+        assert_eq!(codes(&Confirmation::ALL.map(Confirmation::word)), "open closed ignored");
         for v in Verdict::ALL {
             assert_eq!((Verdict::of(v.letter()), serde_json::to_value(v).unwrap()), (Some(v), json!(v.word().code)));
         }

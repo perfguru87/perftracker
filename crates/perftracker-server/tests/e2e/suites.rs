@@ -155,13 +155,13 @@ fn a_decided_problem_does_not_wait() {
     let waiting = || s.t.json("/home/summary/")["undecided"].clone();
     eq!(waiting(), [{"job": job, "project": s.t.project, "charts": 1}]);
     let tests = json!([{"job": job, "group": "Orders", "tag": "Read"}]);
-    s.t.post("/problem/", json!({"kind": "bug", "title": "Slow read", "description": "", "links": [], "tests": tests})).ok();
+    s.t.post("/problem/", json!({"kind": "problem", "title": "Slow read", "description": "", "links": [], "tests": tests})).ok();
     let id = s.t.last("problemmodel");
     eq!(s.verdict(job)["to_decide"], 0);
-    let decided = json!({"id": id, "project": s.t.project, "kind": "bug", "status": "open", "title": "Slow read"});
+    let decided = json!({"id": id, "project": s.t.project, "kind": "problem", "status": "open", "title": "Slow read"});
     eq!(s.problem(job, "open problem"), [false, decided]);
     eq!(waiting(), []);
-    // The bug is open, so nobody decides about the next run again. After it is closed, somebody has to
+    // The problem is open, so nobody decides about the next run again. After it is closed, somebody has to
     let next = s.run("3", SLOW, json!({}));
     eq!(s.problem(next, "open problem"), [false, decided]);
     s.t.patch(&format!("/problem/{id}"), json!({"status": "closed"})).ok();
@@ -358,7 +358,7 @@ fn a_run_that_broke_is_one_problem() {
     eq!([&line["expected"][0]["out"], &line["expected"][0]["tolerated"], &line["cells"][0][2][3]], [json!([]), json!([]), json!(1)]);
     // The decision about the first test is about all of them
     let tests = json!([{"job": job, "group": "G2", "tag": "Read 2"}]);
-    s.t.post("/problem/", json!({"kind": "bug", "title": "It dies", "description": "", "links": [], "tests": tests})).ok();
+    s.t.post("/problem/", json!({"kind": "problem", "title": "It dies", "description": "", "links": [], "tests": tests})).ok();
     eq!(s.verdict(job)["to_decide"], 0);
     // A few lines with errors are problems of their operations, and so are errors in the middle of a run. One is decided already
     eq!(s.verdict(s.run("2", FLAT, json!({"tests": grid(12, |x, n| x == 2 && n >= 9)})))["to_decide"], 3);
@@ -529,7 +529,7 @@ fn a_decision_covers_only_its_reason() {
     eq!(before[1], [["CPU", true], ["Disk", true]]);
     let decide = |reason: &str| {
         let tests = json!([{"job": job, "group": "Orders", "tag": "Read", "reason": reason}]);
-        let made = s.t.post("/problem/", json!({"kind": "bug", "title": format!("About {reason}"), "tests": tests})).ok().json();
+        let made = s.t.post("/problem/", json!({"kind": "problem", "title": format!("About {reason}"), "tests": tests})).ok().json();
         // An empty reason is not told
         eq!(made["tests"][0]["reason"], if reason.is_empty() { Value::Null } else { json!(reason) });
         made["id"].clone()
@@ -953,4 +953,111 @@ fn the_noise_of_a_running_job() {
         told(&s.t.json(&format!("/verdicts/{}/summary/", s.t.last("jobmodel"))), 7)[0].clone()
     };
     eq!([2, 3, 6].map(send), ["e", "u", "n"]);
+}
+
+/// The row of the only test in the summary of a job
+fn only_row(s: &S, job: i64) -> Value {
+    only(&s.t.json(&format!("/verdicts/{job}/summary/"))["rows"]).clone()
+}
+
+/// The expectation that the line stays flat
+fn flat_of(s: &S, job: i64) -> Value {
+    only_row(s, job)["facts"].as_array().unwrap().iter().find(|f| f["reason"] == "4:expected").unwrap().clone()
+}
+
+#[test]
+fn a_person_confirms_or_ignores_a_verdict() {
+    let s = S::new();
+    s.run("1", FLAT, json!({}));
+    let job = s.run("2", SLOW, json!({}));
+    let fact = flat_of(&s, job);
+    eq!(pick(&fact, "answer confirmation problem rerun tests"), ["d", null, null, null, [["Orders", "Read"]]]);
+    let shown = |job: i64| only_row(&s, job)["shown"].clone();
+    eq!(shown(job), "eeepdeepe");
+    eq!(shown(job), only_row(&s, job)["answers"]);
+
+    // The title and the text are from the verdict
+    let tests = |job: i64| json!([{"job": job, "group": "Orders", "tag": "Read", "reason": "4:expected"}]);
+    let made = s.t.post("/problem/", json!({"tests": tests(job)})).ok().json();
+    eq!(pick(&made, "kind status tests"), ["problem", "open", tests(job)]);
+    let (title, text) = (made["title"].as_str().unwrap(), made["description"].as_str().unwrap());
+    assert!(title.starts_with("Read: Volume scale: "), "{title}");
+    let link = format!("[#{job}](/{}/job/{job}) Run 2", s.t.project);
+    for part in
+        ["**Verdict:** Fail", "**Measured:** 160 ms at 6000 events", &link, "**Target:** shop, 2", "**Suite:** orders", "lab-1", "- Read"]
+    {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    let path = format!("/problem/{}", made["id"]);
+    let state = |job: i64| json!([flat_of(&s, job)["confirmation"], shown(job), s.verdict(job)["to_decide"]]);
+    eq!(state(job), ["open", "eeepoeepe", 0]);
+    eq!(flat_of(&s, job)["problem"]["id"], made["id"]);
+
+    // It is open, so the next job has the same problem. It is closed there, and then a newer job waits for a person again
+    let next = s.run("3", SLOW, json!({}));
+    eq!(state(next), ["open", "eeepoeepe", 0]);
+    s.t.patch(&path, json!({"status": "closed", "add_tests": tests(next)})).ok();
+    eq!([state(job), state(next)], [["closed", "eeepceepe", 0], ["closed", "eeepceepe", 0]]);
+    let last = s.run("4", SLOW, json!({}));
+    eq!(state(last), [null, "eeepdeepe", 1]);
+
+    // Ignored is for the next jobs too. The verdict itself is the same
+    s.t.patch(&path, json!({"status": "ignored", "add_tests": tests(last)})).ok();
+    eq!([state(last), state(s.run("5", SLOW, json!({})))], [["ignored", "eeepieepe", 0], ["ignored", "eeepieepe", 0]]);
+    eq!(flat_of(&s, last)["answer"], "d");
+
+    // A new problem about nothing has no title
+    s.t.post("/problem/", json!({"tests": [{"job": job, "group": "Orders", "tag": "Nothing"}]})).is(400);
+    s.t.post("/problem/", json!({})).is(400);
+}
+
+#[test]
+fn a_request_to_run_again_is_closed_when_the_test_has_passed() {
+    let s = S::new();
+    let job = s.run("1", SLOW, json!({}));
+    let ask = |job: i64| {
+        let tests = json!([{"job": job, "group": "Orders", "tag": "Read", "reason": "4:expected"}]);
+        s.t.post("/problem/", json!({"kind": "rerun", "tests": tests})).ok().json()["id"].clone()
+    };
+    let id = ask(job);
+    let request = || s.t.json(&format!("/problem/{id}"));
+    eq!(pick(&flat_of(&s, job), "confirmation problem"), [null, null]); // it is not a confirmation
+    eq!(pick(&flat_of(&s, job)["rerun"], "id status"), [id, "open"]);
+
+    // Nothing of it is the same test under the same conditions
+    let host = json!([{"name": "lab-2", "uuid": "21111111-2222-3333-4444-555555555555"}]);
+    let part: Vec<Value> = (1..4)
+        .map(|n| {
+            json!({"tag": "Read", "group": "Orders", "category": format!("{} events", 1000 * n), "metrics": "ms", "less_better": true,
+                   "scores": [100], "expected": {"growth": "flat", "threshold": 10, "tolerance": 0}})
+        })
+        .collect();
+    let old = |hours: i64| time(-3600 * hours).replace(' ', "T");
+    for (why, values, more) in [
+        ("it fails again", SLOW, json!({})),
+        ("another computer", FLAT, json!({"env_nodes": host})),
+        ("no computer", FLAT, json!({"env_nodes": []})),
+        ("another suite", FLAT, json!({"suite_name": "payments"})),
+        ("another product", FLAT, json!({"product_name": "bank"})),
+        ("less data", FLAT, json!({"tests": part})),
+        ("an older run", FLAT, json!({"begin": old(300), "end": old(299)})),
+        ("another test", FLAT, json!({"tests": [{"tag": "Write", "group": "Orders", "scores": [1]}]})),
+    ] {
+        s.run("2", values, more);
+        assert_eq!(request()["status"], "open", "{why}");
+    }
+
+    // The versions of the product and of the suite can be new
+    let last = s.run("3", FLAT, json!({"suite_ver": "9"}));
+    let closed = request();
+    eq!(closed["status"], "closed");
+    let text = closed["description"].as_str().unwrap();
+    assert!(text.contains("**Closed by PerfTracker:**") && text.contains(&format!("[#{last}](/{}/job/{last})", s.t.project)), "{text}");
+    eq!(flat_of(&s, job)["rerun"]["status"], "closed");
+
+    // All tests of a request must pass
+    let two = json!([{"job": job, "group": "Orders", "tag": "Read"}, {"job": job, "group": "Orders", "tag": "Gone"}]);
+    let id = s.t.post("/problem/", json!({"kind": "rerun", "title": "Both", "tests": two})).ok().json()["id"].clone();
+    s.run("4", FLAT, json!({}));
+    eq!(s.t.json(&format!("/problem/{id}"))["status"], "open");
 }

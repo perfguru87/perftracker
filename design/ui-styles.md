@@ -91,6 +91,13 @@ dangerous command has a red one. Add the icon of a new command there, 16 by 16 w
 | `n` | `! warning` | yellow |
 | `u`, `m` | `? unsure`, `–` in the strips if not measured | yellow, or no color |
 | `e` | `–` | no color |
+| `o` | `● Problem` | a darker red than a fail, with a border: a person has confirmed it, and it is open |
+| `c` | `○ Problem` | gray: confirmed and closed |
+| `i` | `⊘ Ignored` | gray, only a border: it counts as OK |
+
+The first ones are what PerfTracker has found, `answers` in the summary of a job. `o`, `c` and `i` are what a person has said, see `CONFIRMED`. A page shows one badge:
+`shown` of a row, or `shownOf()` of an expectation. `pbadge()` is the badge of a problem in a list, and `.va.a-r` is `↻ Needs rerun`. A new badge also goes to
+the legend below the table, `legendOf()`.
 
 ## Rules
 

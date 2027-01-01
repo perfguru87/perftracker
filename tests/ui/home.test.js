@@ -5,18 +5,18 @@ import {makeJob, openJob, running, IDLE} from './page.js';
 
 const at = hours => new Date(Date.now() - hours * 3600e3).toISOString();
 const job = (id, begin, end, more = {}) => ({id, project: 1, title: `Job ${id}`, status: IDLE, begin: at(begin), end: at(end), tests_total: 10, tests_errors: 0, ...more});
-const EMPTY = {running: 0, undecided: [], bugs_count: 0, regressions: 0, degraded: 0, days: 7, hosts: [], attention: [], attention_count: 0, bugs: [], comparisons: [], jobs: []};
+const EMPTY = {running: 0, undecided: [], problems_count: 0, regressions: 0, degraded: 0, days: 7, hosts: [], attention: [], attention_count: 0, problems: [], comparisons: [], jobs: []};
 const open = (t, summary) => openJob(t, makeJob(), {boot: {page: 'home'}, home: {...EMPTY, ...summary}});
 const cards = p => [...p.d.querySelectorAll('.hc')].map(e => [...e.children].map(p.text).concat(e.getAttribute('href')));
 
 test('the cards of the home page lead to what they count', async t => {
-  const p = await open(t, {running: 2, undecided: [{job: 5, project: 1, charts: 3}, {job: 6, project: 1, charts: 4}], bugs_count: 1, bugs: [{id: 9, project: 1, title: 'Slow <b>read</b>', created: at(50)}], regressions: 3, degraded: 1, jobs: [job(6, 2, 1)]});
+  const p = await open(t, {running: 2, undecided: [{job: 5, project: 1, charts: 3}, {job: 6, project: 1, charts: 4}], problems_count: 1, problems: [{id: 9, project: 1, title: 'Slow <b>read</b>', created: at(50)}], regressions: 3, degraded: 1, jobs: [job(6, 2, 1)]});
   assert.deepEqual(cards(p), [
     ['Running now', '2', 'jobs', '/1/job/'],
     ['Results wait for a decision', '7', 'charts with a problem, in 2 jobs', '/1/job/6'],
-    ['Open bugs', '1', 'the latest is #9', '/1/problem/#type=bug'],
+    ['Open problems', '1', 'the latest is #9', '/1/problem/#type=problem'],
     ['Tracked / degraded regressions', '3 / 1', 'some tests are worse than before', '/1/regression/']]);
-  assert.deepEqual(p.texts('h2.jt').map(x => x.replace(' Show all', '')), ['Needs your attention', 'Open bugs', 'Latest comparisons', 'Latest jobs']);
+  assert.deepEqual(p.texts('h2.jt').map(x => x.replace(' Show all', '')), ['Needs your attention', 'Open problems', 'Latest comparisons', 'Latest jobs']);
   assert.ok(p.text(p.d.querySelector('.hgr')).includes('#9 Slow <b>read</b>2 days ago'));
   assert.deepEqual(p.errors, []);
 });

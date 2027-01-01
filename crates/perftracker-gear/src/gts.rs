@@ -1,4 +1,4 @@
-//! The types of the Global Type System: what a suite uploads, and the words of the domain: verdicts, checks, measures, decisions.
+//! The types of the Global Type System: what a suite uploads, and the words of the domain: verdicts and their confirmations, checks, measures, problems.
 //!
 //! The schemas are made from the types of Rust in `contract.rs` and `job_upload.rs`. `schemas` has a copy of all types, and `instances.json` with all values of the fixed lists, for
 //! the other languages. The types go to the registry of the types, and `/api/v1.0/schema/` gives all of them to the suites.
@@ -21,8 +21,8 @@ use toolkit::gts_publication::GtsPublicationInputs;
 use types_registry_sdk::GtsId;
 
 use crate::contract::{
-    self, CheckType, Config, Contract, DecisionType, Deployment, Expectation, Expected, LoadExpectation, Manifest, MeasureType, Profile,
-    SuiteInfo, TestRules, VerdictType,
+    self, CheckType, Config, ConfirmationType, Contract, Deployment, Expectation, Expected, LoadExpectation, Manifest, MeasureType,
+    Problem, ProblemKindType, Profile, SuiteInfo, TestRules, VerdictType,
 };
 use crate::job_upload::{JobUpload, TestUpload};
 use crate::obj;
@@ -35,7 +35,7 @@ fn generated() -> Vec<(&'static str, Value)> {
     vec![
         ("check", schema_of::<CheckType>()),
         ("config", schema_of::<Config>()),
-        ("decision", schema_of::<DecisionType>()),
+        ("confirmation", schema_of::<ConfirmationType>()),
         ("deployment", schema_of::<Deployment>()),
         ("expectation", schema_of::<Expectation>()),
         ("expectation_growth", schema_of::<Expected>()),
@@ -44,6 +44,8 @@ fn generated() -> Vec<(&'static str, Value)> {
         ("job", schema_of::<JobUpload>()),
         ("job_export", schema_of::<Manifest>()),
         ("measure", schema_of::<MeasureType>()),
+        ("problem", schema_of::<Problem>()),
+        ("problem_kind", schema_of::<ProblemKindType>()),
         ("profile", schema_of::<Profile>()),
         ("suite", schema_of::<SuiteInfo>()),
         ("test", schema_of::<TestUpload>()),
@@ -201,7 +203,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::contract::{Check, Decision, Measure, Verdict};
+    use crate::contract::{Check, Confirmation, Measure, ProblemKind, Verdict};
     use crate::error::Res;
     use crate::{expectations, growth, rules, schema};
 
@@ -231,7 +233,7 @@ mod tests {
 
     #[test]
     fn documents() {
-        assert_eq!(DOCUMENTS.len(), 15 + 6 + 9 + 5 + 3);
+        assert_eq!(DOCUMENTS.len(), 17 + 6 + 9 + 5 + 2 + 3);
         for (id, document) in DOCUMENTS.iter() {
             assert!(GtsId::try_new(id).is_ok(), "{id}");
             if is_type(id) {
@@ -272,8 +274,11 @@ mod tests {
                 "{v:?}"
             );
         }
-        for d in Decision::ALL {
-            assert!(line("const KIND = ").contains(&format!("{}: '{}'", d.word().code, d.word().title)), "{d:?}");
+        for k in ProblemKind::ALL {
+            assert!(line("const KIND = ").contains(&format!("{}: '{}'", k.word().code, k.word().title)), "{k:?}");
+        }
+        for c in Confirmation::ALL {
+            assert!(line("const CONFIRMED = ").contains(&format!("{}: ['", c.word().code)), "{c:?}");
         }
     }
 

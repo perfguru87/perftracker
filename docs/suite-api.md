@@ -237,7 +237,7 @@ A color or a transparency of the shading turns the shading on. perftrackerlib se
 
 The gear on the tab `Charts` has the settings of the charts: the shading, the line and the transparency of the background,
 separately for the charts where higher and lower is better, `Group by workers`, `Show expected range`, the number of charts in a
-row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Bug`, `Accept` and `Rerun`, and the height of its
+row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Confirm problem`, `Ignore problem` and `Needs rerun`, and the height of its
 chart in pixels, from 40 to 600. A chart of 120 pixels or higher has the numbers on its axes. The page shows a change at once, and then asks where to keep it: for the user, for this job, or for everyone. The first of these
 that has a setting decides, then the style of the test, and then the default. `Auto` is the style of the test or the default. Any
 user who is signed in can change the settings of a job and of everyone. Without a login, the own settings stay in the browser.
@@ -274,7 +274,38 @@ exported job has its notes, and their texts say who has written them. The notes 
 ## How the server decides
 
 An answer is also unsure if the suite expects something that the run has not measured. A group of tests has the worst verdict of its charts,
-and a job has the worst one of its groups. The API names an accepted problem `expected`.
+and a job has the worst one of its groups.
+
+### What a person says about a verdict
+
+The guide tells [what the buttons do](../tutorial/README.md#what-to-do-with-a-problem). In the API all of it is a `problem`:
+
+| `kind` | `status` | What it is |
+|---|---|---|
+| `problem` | `open`, `closed` | A confirmed verdict |
+| `problem` | `ignored` | The verdict is fine. The lists do not have it, only `status=ignored` and `status=any` return it |
+| `rerun` | `open`, `closed` | A request to run the tests again. It can't be ignored |
+
+- Without a `title`, `POST problem/` writes the title and the `description` from the verdicts of `tests`. If `tests` have no results, it is an error.
+- An open and an ignored problem are about the next jobs of the project too: the same `group`, `tag` and `reason`. A closed problem and a request are only
+  about the jobs in their `tests`. `add_tests` adds one.
+- `DELETE problem/<id>` makes the status `ignored` if it is a problem with `tests`. A request, and a problem without `tests`, are removed. The answer tells
+  which one it was: `{"id": 5, "deleted": true, "ignored": true}`.
+- In `verdicts/<job id>/summary/` each expectation has its `reason`, its `tests` (the lines that are not OK), `confirmation` (`null`, `open`, `closed` or
+  `ignored`), `problem` and `rerun`. `shown` of a row has a letter for each check, as `answers` has: the same one, or `o`, `c` and `i` for the three
+  confirmations. `answers` do not depend on people.
+- The kinds `bug` and `expected` of the older versions are not known any more. The update of the database makes an open and an ignored problem from them.
+
+A request is closed when a job ends, or its results are uploaded, and all of this is so:
+
+- the job began later than each job of the request, in the same project, and has the same product, suite and computer. The versions, the infra profile and
+  the deployment are not compared. If the computer of a job is not known, nothing is closed
+- it has the same `group` and `tag`, with each point of the X axis that the old line has. The numbers of the amount of data can differ by 10%. If the X axis is
+  not an amount of data, the numbers of `volume` of the two jobs are compared so
+- the expectations of the `reason` are proved for this line, and none of them fails, is unsure or not valid. Without a `reason` these are all
+  expectations of the line
+
+Then PerfTracker writes the number of the job at the end of the `description`.
 
 ### Points out of the zone
 
@@ -292,7 +323,7 @@ PerfTracker decides it for each line of a chart. The details:
 ### Many charts, one problem
 
 If the load of many charts is out of the same bound, it is one problem with all these charts, and one decision covers them. A decision
-that is made in the summary covers only its reason: a bug about temporary files does not hide that the same chart has become slow. A
+that is made in the summary covers only its reason: a problem with temporary files does not hide that the same chart has become slow. A
 decision from a chart covers the whole chart. Such a check has glitches as a chart does, but a bound with `=`, for example no deadlocks,
 has none. The results with a failed guard are left out of the other checks, and a chart is unsure only if they are a third of its
 results or more. If many charts have a glitch at the same place of the X axis, the page tells it once: the reason is rather the computer.
@@ -384,8 +415,8 @@ command runs (`View test code` below the command line of a test). perftrackerlib
 | `PATCH job/<job id>` | Change `title`, `product_name`, `product_ver`, `suite_ver`, `links` or `deleted`, the results are not touched |
 | `GET comparison/?job=<job id>` | Comparisons that have the job |
 | `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
-| `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page` |
-| `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests`. A test can have a `reason`, which the decision covers: a check, `3`, or one measured thing of it, `7:CPU`. Without it the decision covers the whole chart |
+| `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page`, see [what a person says](#what-a-person-says-about-a-verdict) |
+| `GET problem/<id>`, `PATCH problem/<id>`, `DELETE problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests`. A test can have a `reason`, which the decision covers: a check, `3`, or one expectation of it, `8:CPU`, as in `reason` of `verdicts/<job id>/summary/`. Without it the decision covers the whole chart |
 | `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `run_difference=1` adds the difference between runs of each line. `variation` is the noise, how much the lines jump: a typical one and the worst one. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
 | `GET verdicts/<job id>/summary/` | The table of the page of a job: each test with its answers, its problems, and all its expectations with what was measured. It works for a running job too |
 | `GET suite/?search=words&page=1`, `GET suite/<id>` | The suites with the verdicts of their latest full runs, and one suite with its lines and runs |
@@ -407,7 +438,8 @@ The formats of the uploads and the words of PerfTracker are types of the [Global
 
 - `job.v0~` is the upload of a job, `test.v0~` a test in it. They have `profile.v0~` and the types of `expectation.v0~`: the expected shape or
   level of a chart, the load, and the rules in numbers. `job_export.v0~` is `manifest.json` of an exported job.
-- `verdict.v0~`, `check.v0~`, `measure.v0~` and `decision.v0~` are the fixed lists. An upload has the short `code` of a value, for example `proved`.
+- `verdict.v0~`, `check.v0~`, `measure.v0~`, `problem_kind.v0~` and `confirmation.v0~` are the fixed lists. An upload has the short `code` of a value,
+  for example `proved`. `problem.v0~` is a problem of the API.
 
 All types have the version 0: they can still change, also in a way that is not compatible. The types are types of Rust, a field is written only there: a job, its nodes and its tests in
 `crates/perftracker-gear/src/job_upload.rs`, the others in `contract.rs` next to it. The server reads an upload into the type, stores it and

@@ -341,10 +341,10 @@ The top of the page describes the run and sums up the answers. The results are b
 
 | Look at | What it tells you |
 |---|---|
-| **Four cards under the title** | `Configuration`: the product, the suite and perftracker-lib, with their versions. `Environment`: the host, the infra [profile](#profiles) and the deployment. `Tests metrics`: the tests, the failed ones, the 5xx API errors, the server errors and the [noise](#noise). `Execution`: the duration, the DB volume and the number of API requests. Put the mouse on a value to see more |
-| **Verdicts by check** | How many tests fail each check, are unsure, or have no answer. Click a number to see these tests. See [Verdicts](#verdicts) |
+| **Four cards under the title** | `Configuration`: the product, the suite and perftracker-lib, with their versions. `Environment`: the host, the infra [profile](#profiles) and the deployment. `Tests metrics`: the tests, the failed ones, the 5xx API errors, the server errors and the [noise](#noise). `Execution`: the duration, the DB volume and the number of API requests. If somebody has asked to run a test again, `Needs rerun` is here too. Put the mouse on a value to see more |
+| **Verdicts by check** | How many tests fail each check, have an open problem, are unsure, or have no answer. Click a number to see these tests. See [Verdicts](#verdicts) |
 | **Environment** | The hosts, virtual machines and containers, with their CPU, memory and disk limits and their load during the job |
-| **Tab Summary** | One row for each test, with the answers of all checks. Start here. Click an answer to see why. The buttons above the table show only the failed or unsure tests |
+| **Tab Summary** | One row for each test, with the answers of all checks. Start here. Click an answer to see why. The buttons above the table show only the failed, unsure, or ignored tests, or the ones with a problem. The badges are explained below the table |
 | **Tab Charts** | All results as charts. The button `To check` shows only the charts with points out of the expected zone |
 | **Tab Data view** | The same results as a table with numbers |
 | **Tab Test log** | The executed tests, the newest first |
@@ -1311,16 +1311,34 @@ verdicts, also if the suite expects nothing. It is not a problem by itself, so n
 <!-- id: decide -->
 ### What to do with a problem
 
-PerfTracker finds problems, but a person decides. There are three buttons:
+PerfTracker finds problems, but a person decides. Open a test in the tab `Summary`, and click an expectation that is not OK. The buttons are below its
+chart:
 
-| Button | Use it when |
-|---|---|
-| `Bug` | The product is wrong. Add a link to your issue tracker |
-| `Accept` | The product is right, and the expectation was wrong. Then change the expectation in the suite |
-| `Rerun` | You do not trust this result. Run the test again |
+| Button | Use it when | What happens |
+|---|---|---|
+| `Confirm problem` | The product, the suite or the configuration must be fixed | It becomes an open problem on the page [Problems](http://localhost:8033/0/problem/) |
+| `Ignore problem` | The result is fine for you | The verdict counts as OK, in the next jobs too. If the expectation is wrong, change it in the suite |
+| `Needs rerun` | You do not trust this result | It puts a request on the page [Problems](http://localhost:8033/0/problem/) |
 
-Your decision gets a number and is saved on the page [Problems](http://localhost:8033/0/problem/). While the problem is open, later runs show your decision, so nobody has to decide
-it again. `Rerun` does not start the test: run the suite yourself.
+You do not have to write anything. PerfTracker fills in the title, the numbers, the charts and the link to the job. Later you can add a link to your
+issue tracker.
+
+So a verdict has two states. The first one is what PerfTracker has found: fail, warning or unsure. The second one is what a person has said:
+
+| Badge | What it means | What you can do |
+|---|---|---|
+| ● Problem | It is confirmed, and it is open. Later runs show it too, so nobody has to decide it again | `Close problem` when it is fixed, or `Delete problem` if it is not a problem |
+| ○ Problem | It is confirmed, and it is closed. If a later run has the same verdict, somebody has to decide again | `Re-open problem`, or `Delete problem` |
+| ⊘ Ignored | It is not a problem. It counts as OK, in the next jobs too | `Confirm problem`, if it is a problem after all |
+
+`Delete problem` takes the problem away from the page `Problems`, and the verdict is ignored from then on.
+
+`Needs rerun` does not start the test: run the suite yourself. The card `Execution` of the job shows how many requests wait. PerfTracker closes a request
+when the same test has passed in a newer job. That job must have the same product, the same suite, the same computer and the same amount of data. Their
+versions can be different.
+
+Next to `View code` is the link `AI prompt`. It opens a text for an AI agent that can see your code: what is wrong, the numbers, and where to look first. Read it,
+copy it, and give it to the agent. The cause can be in the product, in the suite, in the test or in the configuration.
 
 If many charts are over the same limit of the load, for example the CPU of the client, it is one problem, and one decision covers all of them.
 
@@ -1747,7 +1765,7 @@ suite.addDashboard("grafana/my-product.json")
 
 - [ ] The columns `Test env`, `Background load` and `Load client` have no warnings. If they have, stop here and fix this first
 - [ ] The column `Errors` is OK. An error page can be very fast, so a good rate with errors means nothing
-- [ ] I opened each ✕ and chose `Bug`, `Accept`, or `Rerun`
+- [ ] I opened each ✕ and chose `Confirm problem`, `Ignore problem`, or `Needs rerun`
 
 <!-- id: mistakes -->
 ### Common mistakes
@@ -1893,7 +1911,7 @@ and `get_type` it learns the format of the results, so it can write a correct up
 | `list_api` | All operations of the REST API of PerfTracker. Use it if no other tool can answer. | No |
 | `read_api` | Sends GET to an address of the REST API, and changes nothing. {project\_id} 0 is all projects. | No |
 | `change_api` | Sends POST, PUT, PATCH or DELETE to an address of the REST API. It can overwrite and delete results: ask the person first. | **Yes** |
-| `list_types` | The types of the Global Type System (GTS): the formats of what a suite uploads, the events about the jobs, and the fixed lists of checks, verdicts, measures and decisions. | No |
+| `list_types` | The types of the Global Type System (GTS): the formats of what a suite uploads, the events about the jobs, and the fixed lists of checks, verdicts, confirmations, measures and kinds of problems. | No |
 | `get_type` | One type of the Global Type System as a JSON Schema, or one value of a fixed list. Read it before you upload something with change\_api. | No |
 | `list_regressions` | The regressions: sets of jobs of the same kind over time, with the first and the last job. Compare these two with get\_results. | No |
 | `get_test` | One result with everything that the suite has told about it: description, command line, attributes, scores and links. | No |
@@ -1901,8 +1919,8 @@ and `get_type` it learns the format of the results, so it can write a correct up
 | `get_job_output` | The last lines that the test suite has printed, also while it runs. | No |
 | `list_comparisons` | The saved comparisons, the newest first, with their jobs. Give the jobs to get\_results. | No |
 | `list_hosts` | The computers of the test infrastructure, and who has booked them. | No |
-| `list_problems` | What people have decided about results of tests: bugs, expected changes and requests to run again. | No |
-| `create_problem` | Saves a decision about results of tests, other people see it. | **Yes** |
+| `list_problems` | What people have decided about results of tests. A 'problem' is a confirmed verdict, and 'rerun' is a request to run the tests again. An ignored problem means that the result is fine, it is here only with the status 'ignored'. | No |
+| `create_problem` | Confirms verdicts as a problem, asks to run tests again, or tells that a result is fine: then the status is 'ignored'. Other people see it. Without a title, the title and the description are made from the verdicts of the tests. | **Yes** |
 | `list_notes` | What people, AI models and suites have written about a suite, a job or a test, the newest first. Read them before you judge a result: somebody can know the reason already. | No |
 | `add_note` | Leaves a note about a suite, a job or a test for people and other models: what you have found, or why a result is as it is. It is shown as written by an AI model. A decision about a bad result is not a note, use create\_problem for it. | **Yes** |
 | `pause_job` | The suite finishes the test that runs now, and waits before the next one. Its hosts stay locked. | **Yes** |
@@ -2007,7 +2025,7 @@ python3 -c "import perftrackerlib; print(perftrackerlib.__version__)"
   <dt>Rate</dt><dd>How many items or requests per second.</dd>
   <dt>Regression</dt><dd>The product became worse than it was before.</dd>
   <dt>Round</dt><dd>One pass through all tests of a suite.</dd>
-  <dt>Verdict</dt><dd>The answer of PerfTracker about a test: OK, fail, warning, or unsure.</dd>
+  <dt>Verdict</dt><dd>The answer of PerfTracker about a test: OK, fail, warning, or unsure. A person can confirm it as a problem, or ignore it.</dd>
   <dt>Volume</dt><dd>How much data the product has.</dd>
   <dt>Worker</dt><dd>A program that acts like one user.</dd>
 </dl>

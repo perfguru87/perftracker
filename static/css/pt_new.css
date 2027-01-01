@@ -78,7 +78,7 @@ a.b.pri, a.b.pri:hover {color: #fff}
 .prb {display: inline-flex; gap: 6px; background: var(--pn); border: 1px solid var(--lk); border-radius: var(--r); padding: 0 7px; font-size: 12px; max-width: 100%; text-align: left}
 .prb b {flex: none}
 .prb:hover {border-color: var(--ink)}
-.k-bug {color: var(--wo)} .k-rerun {color: var(--ac)} .k-expected {color: var(--mu)}
+.k-problem {color: var(--wo)} .k-rerun {color: var(--ac)} .k-ignored {color: var(--mu)}
 .warn {background: color-mix(in srgb, var(--no) 10%, var(--pn)); border-radius: var(--cr); padding: 8px 12px; margin: 8px 0}
 
 /* a job: its letter and colour */
@@ -916,6 +916,11 @@ details > summary {cursor: pointer}
 .vds .a-d {color: #fff; background: var(--wo)}
 .a-n, .a-u {color: #6b4700; background: #f9e3ae}
 .a-e, .a-m {color: var(--mu); background: none; box-shadow: inset 0 0 0 1px var(--ln)}
+/* what a person has said about a verdict: an open problem is darker than a fail, a closed one and an ignored one are gray. A request to run again is blue */
+.a-o {color: color-mix(in srgb, var(--wo) 78%, #000); background: color-mix(in srgb, var(--wo) 20%, var(--pn)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wo) 55%, var(--pn))}
+.a-c {color: var(--mu); background: color-mix(in srgb, var(--mu) 16%, var(--pn))}
+.a-i {color: var(--mu); background: none; box-shadow: inset 0 0 0 1px var(--lk)}
+.a-r {color: var(--ac); background: color-mix(in srgb, var(--ac) 11%, var(--pn))}
 .vst {display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0}
 .vcard {margin-bottom: 12px}
 .vsay {border-left: 3px solid var(--wo); padding: 1px 0 1px 11px; margin: 10px 0; overflow-wrap: anywhere}
@@ -1015,6 +1020,13 @@ details > summary {cursor: pointer}
 .cfk .warn {margin: 0}
 
 /* The code of a suite: a window of 90% of the screen, the files at the left */
+/* the decision about a verdict, below its chart */
+.srd1 {margin-top: 8px} .srd1 .prb {padding: 3px 8px}
+.srl2 {display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none}
+.vleg {display: flex; flex-wrap: wrap; gap: 8px 36px; margin: 12px 2px 8px; color: var(--mu)} .vleg b {color: var(--ink); font-weight: 600}
+.vleg ul {list-style: none; margin: 5px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px} .vleg li {display: flex; gap: 6px; align-items: baseline}
+.m .prm {max-height: 66vh; margin-top: 12px; line-height: 1.5}
+.pch {margin-top: 8px} .pch .ch {border: 1px solid var(--ln); border-radius: var(--r)}
 .srm1 {display: flex; gap: 16px; align-items: flex-end; justify-content: space-between} .srm1 > div {min-width: 0} .srm1 .lnk {white-space: nowrap; flex: none}
 .cdb {display: block; margin-top: 6px; text-align: left; overflow-wrap: anywhere; white-space: normal}
 .ov.code {overflow: hidden; padding: 0} .ov.code .dlg {width: 90vw; height: 90vh; max-height: none; display: flex; flex-direction: column; overflow: hidden}

@@ -77,7 +77,19 @@ fn raw(html: impl Into<String>) -> Event<'static> {
 
 /// The answers of the checks have the same badges as on the page of a job
 fn badge(text: &str) -> Option<char> {
-    [("✓", 'p'), ("✕ fail", 'd'), ("! warning", 'n'), ("? unsure", 'u'), ("–", 'e')].iter().find(|b| b.0 == text).map(|b| b.1)
+    [
+        ("✓", 'p'),
+        ("✕ fail", 'd'),
+        ("! warning", 'n'),
+        ("? unsure", 'u'),
+        ("–", 'e'),
+        ("● Problem", 'o'),
+        ("○ Problem", 'c'),
+        ("⊘ Ignored", 'i'),
+    ]
+    .iter()
+    .find(|b| b.0 == text)
+    .map(|b| b.1)
 }
 
 /// The first tag of a block, with its class from the mark before it
