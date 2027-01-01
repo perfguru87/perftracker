@@ -22,13 +22,13 @@ b\`, 10 / 2, /a\\/b"/g); // the end
 const CODE = {version: 1, files: [{path: 'perf/suite.py', language: 'python', text: PY}, {path: 'perf/k6/create.js', language: 'javascript', text: JS}, {path: 'perf/k6/pt.js', language: 'javascript', text: 'export function run(a) {}\n'}],
   charts: [{group: 'Write group', tag: 'Write, 8 workers', rules: {test: [[0, 11, 11, '']], scaling: [[0, 2, 2, 'SCALING'], [0, 11, 11, '']], 'expect: CPU: client: throttled': [[0, 4, 4, '']]}}],
   scripts: [{container: 'perf_client', seen: '/scripts/create.js', file: 1}]};
-const fact = more => ({check: 4, what: 'at least 4 times', real: '2 times', answer: 'd', own: true, rule: 'scaling', because: '', at: null, group: 'Write group', tag: 'Write, 8 workers', metrics: 'events/sec', lines: 1, bad: 1, load: null, background_load: null, ...more});
-const FACTS = [fact(), fact({check: 2, what: 'Almost no request fails', own: false, rule: 'errors_allowed'}), fact({check: 0, what: 'CPU: client: throttled < 1', rule: 'expect: CPU: client: throttled'})];
+const fact = more => ({check: 5, what: 'at least 4 times', real: '2 times', answer: 'd', own: true, rule: 'scaling', because: '', at: null, group: 'Write group', tag: 'Write, 8 workers', metrics: 'events/sec', lines: 1, bad: 1, load: null, background_load: null, ...more});
+const FACTS = [fact(), fact({check: 3, what: 'Almost no request fails', own: false, rule: 'errors_allowed'}), fact({check: 2, what: 'CPU: client: throttled < 1', rule: 'expect: CPU: client: throttled'})];
 
 async function open(t, {code = CODE, hash = '', cmdline = "docker exec -e A=1 perf_client k6 run -e URL=http://x/a.js /scripts/create.js", ...more} = {}) {
   const job = makeJob({change: {4: {binary: '', cmdline}}});
   if (code) { job.meta.artifacts = [{uuid: 'src', filename: 'code.json', kind: 'source', mime: 'application/json', size: 9, description: '', uploaded_dt: 'a'}]; job.files.src = JSON.stringify(code); }
-  const p = await openJob(t, job, {hash, summary: {rows: [{group: 'Write group', title: 'Write', answers: 'peepdeeee', charts: [['Write group', 'Write', 'events/sec']], problems: [], facts: FACTS}], broken: null, to_decide: 0, moments: [], runs: []}, ...more});
+  const p = await openJob(t, job, {hash, summary: {rows: [{group: 'Write group', title: 'Write', answers: 'eepepdeee', charts: [['Write group', 'Write', 'events/sec']], problems: [], facts: FACTS}], broken: null, to_decide: 0, moments: [], runs: []}, ...more});
   return p;
 }
 const rule = async (p, n) => { await p.click('[data-a=srow]'); await p.click(`[data-a=rcode][data-x="${n}"]`); };
@@ -36,7 +36,7 @@ const on = p => p.texts('.cdl1 .on'), file = p => p.text(p.d.querySelector('.cdh
 
 test('a rule shows where the suite configures it, and where the test uses it', async t => {
   const p = await open(t, {hash: '#tab=sum'}); await rule(p, 0);
-  assert.equal(p.text(p.d.querySelector('.dlg h1')), 'Concurrency scale: at least 4 times'); assert.equal(file(p), 'perf/suite.py');
+  assert.equal(p.text(p.d.querySelector('.dlg h1')), 'Concurrency: at least 4 times'); assert.equal(file(p), 'perf/suite.py');
   assert.deepEqual(p.texts('.cdp button'), ['Rule SCALING, suite.py:2', 'Test suite.py:11']); assert.deepEqual(on(p), ['SCALING = ptScaling(until=8, efficiency=0.5)']);
   await p.click('[data-a=cplace][data-x="1"]'); assert.deepEqual(on(p), ['return ptStep(name, scaling=SCALING)']);
   await p.click('.cdl1 .on [data-a=cgo]'); assert.deepEqual(on(p), ['SCALING = ptScaling(until=8, efficiency=0.5)']);

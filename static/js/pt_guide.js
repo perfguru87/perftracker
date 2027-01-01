@@ -6,16 +6,19 @@
   const num = v => v === null || v === undefined ? '–' : v.toLocaleString('en-US', {maximumFractionDigits: 2});
   const text = document.getElementById('text');
 
-  /* ===== The contents: the headings of the page ===== */
+  /* ===== The contents: the parts, their chapters, and the sections of the chapter that is open ===== */
   const toc = document.getElementById('toc'), box = toc.parentElement, narrow = window.matchMedia('(max-width: 900px)'), heads = [];
   text.querySelectorAll('section').forEach(part => {
-    toc.append($('b', {}, part.dataset.part));
+    const chapters = $('div', {class: 'gd-part'});
     let list = null, main = null;
+    toc.append($('b', {}, part.dataset.part), chapters);
     part.querySelectorAll('h2, h3').forEach(h => {
       const a = $('a', {href: `#${h.id}`}, h.textContent);
-      if (h.tagName === 'H2') { list = $('div', {hidden: ''}); main = a; toc.append(a, list); } else list.append(a);
+      if (h.tagName === 'H2') { list = $('div', {class: 'gd-sub', hidden: ''}); main = a; chapters.append(a, list); } else list.append(a);
       heads.push({h, a, main, list});
     });
+    // One section is not a list: the menu shows only its chapter
+    heads.filter(x => x.a !== x.main && x.list.children.length < 2).forEach(x => { x.a.remove(); x.a = x.main; });
   });
   let now = null;
   function follow() {

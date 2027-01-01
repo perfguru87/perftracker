@@ -72,8 +72,8 @@ bottom, it takes about 10 minutes. Come back to the other parts when you need th
   [The answers](#the-answers) · [The nine checks](#the-nine-checks) · [New, typical, or unstable?](#new-typical-or-unstable) · [A run that broke](#a-run-that-broke) · [Where more workers stop to help](#where-more-workers-stop-to-help) · [What to do with a problem](#what-to-do-with-a-problem) · [Notes](#notes)
 - [Background load](#background-load)<br>
   [Where it comes from](#where-it-comes-from) · [What PerfTracker checks](#what-perftracker-checks)
-- [Variation](#variation)<br>
-  [Variation is not degradation](#variation-is-not-degradation) · [How it is measured](#how-it-is-measured) · [How to make it smaller](#how-to-make-it-smaller)
+- [Noise](#noise)<br>
+  [Noise is not degradation](#noise-is-not-degradation) · [How it is measured](#how-it-is-measured) · [How to make it smaller](#how-to-make-it-smaller)
 - [Difference between runs](#difference-between-runs)
 
 **Write your own suite**
@@ -237,7 +237,7 @@ Performance work is usually a loop:
 
 1. **Test.** Run the suite on the current version of the product. This run is your [baseline](#compare-two-runs).
 2. **Know what you test.** Check which operations the suite runs, with how much data and how many workers, and on what environment.
-3. **Check that you can trust the results.** There are no errors, the results do not jump (see [Variation](#variation)), repeated runs give close numbers,
+3. **Check that you can trust the results.** There are no errors, the results do not jump (see [Noise](#noise)), repeated runs give close numbers,
    and the test client machine is not the limit.
 4. **Find what is wrong.** Read the [verdicts](#verdicts) and the charts.
 5. **Improve.** Change the product, preferably one thing at a time.
@@ -341,7 +341,7 @@ The top of the page describes the run and sums up the answers. The results are b
 
 | Look at | What it tells you |
 |---|---|
-| **Four cards under the title** | `Configuration`: the product, the suite and perftracker-lib, with their versions. `Environment`: the host, the infra [profile](#profiles) and the deployment. `Tests metrics`: the tests, the failed ones, the 5xx API errors, the server errors and the [variation](#variation). `Execution`: the duration, the DB volume and the number of API requests. Put the mouse on a value to see more |
+| **Four cards under the title** | `Configuration`: the product, the suite and perftracker-lib, with their versions. `Environment`: the host, the infra [profile](#profiles) and the deployment. `Tests metrics`: the tests, the failed ones, the 5xx API errors, the server errors and the [noise](#noise). `Execution`: the duration, the DB volume and the number of API requests. Put the mouse on a value to see more |
 | **Verdicts by check** | How many tests fail each check, are unsure, or have no answer. Click a number to see these tests. See [Verdicts](#verdicts) |
 | **Environment** | The hosts, virtual machines and containers, with their CPU, memory and disk limits and their load during the job |
 | **Tab Summary** | One row for each test, with the answers of all checks. Start here. Click an answer to see why. The buttons above the table show only the failed or unsure tests |
@@ -550,7 +550,7 @@ Nobody knows if the line comes back. Run a longer test.
 
 ![Jumps up and down](charts/s-jumps.svg)
 
-This is a big variation. You can't trust it. Make the test longer, and close other programs.
+This is a lot of noise. You can't trust it. Make the test longer, and close other programs.
 
 <details><summary>Show the numbers</summary>
 
@@ -1173,7 +1173,7 @@ yield ptStep("Find an order", self.measure, charts=[...], expect=[
 <!-- id: exp-variation -->
 ### 6. How much the results may jump
 
-PerfTracker checks the [variation](#variation) of every rate and latency without your help. If you know how steady a test must be, say it:
+PerfTracker checks the [noise](#noise) of every rate and latency without your help. If you know how steady a test must be, say it with `variation`:
 
 ```python
 yield ptStep("Find an order", self.measure, charts=[...],
@@ -1240,11 +1240,11 @@ A **verdict** is the answer of PerfTracker: is this test as expected? You see th
 each column is a check:
 
 <!-- class: pn tw mock, label: Example of the summary of a job -->
-| Test | Load client | Test env | Errors | Volume scale | Concurrency scale | Connections | Background load | Own checks | Variation |
+| Test | Test env | Background load | Load client | Errors | Volume scale | Concurrency | Connections | Noise | Custom check |
 |---|---|---|---|---|---|---|---|---|---|
-| Add orders | ✓ | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ |
-| Find an order | ! warning | ✓ | ✓ | ✓ | ? unsure | – | ✓ | ✓ | ✓ |
-| Search orders | ✓ | ✓ | ✓ | ✕ fail | ✓ | – | ✓ | ✕ fail | ✓ |
+| Add orders | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | ✓ | ✓ |
+| Find an order | ✓ | ✓ | ! warning | ✓ | ✓ | ? unsure | – | ✓ | ✓ |
+| Search orders | ✓ | ✓ | ✓ | ✓ | ✕ fail | ✓ | – | ✓ | ✕ fail |
 
 How to read this example: "Add orders" is fine. "Find an order" is not clear, because the load client was too busy. "Search orders" has a real
 problem: it becomes too slow with more data. Click a row to see what was expected, what was measured, and the reason.
@@ -1265,19 +1265,19 @@ problem: it becomes too slow with more data. Click a row to see what was expecte
 <!-- id: checks -->
 ### The nine checks
 
-First look at the two left columns. If they have a warning, do not trust the others.
+First look at the three left columns. If they have a warning, do not trust the others.
 
 | Check | The question | Without your help | What you can add |
 |---|---|---|---|
-| **Load client** | Could the load client send enough load? | Its CPU and memory, see [Guards](#guards-can-i-trust-the-result) | Your own guards |
 | **Test env** | Did the environment have free resources? | CPU and memory around the containers, and [limits that are too low](#a-limit-that-holds-the-product-back) | Your own guards |
+| **Background load** | Was something else running before the test? | With profiles, each step waits until the containers of the product are quiet, and tells if they were not | `quiet` in `suite.run()` |
+| **Load client** | Could the load client send enough load? | Its CPU and memory, see [Guards](#guards-can-i-trust-the-result) | Your own guards |
 | **Errors** | Did the requests succeed? | Not more than 0.01% of the requests fail. No errors in the logs, no stopped containers | `errors_allowed` |
 | **Volume scale** | Is it still fast with more data? | Up to 20% slower than at the start is OK, more is unsure | `expected`, `slower`, limits |
-| **Concurrency scale** | Do more workers do more work? | More workers must not lower the rate by more than 10%. If 8 workers give less than 2 times the rate of one, it is unsure | `scaling`, `speedup` |
+| **Concurrency** | Do more workers do more work? | More workers must not lower the rate by more than 10%. If 8 workers give less than 2 times the rate of one, it is unsure | `scaling`, `speedup` |
 | **Connections** | How many clients can stay connected? | No connection fails | `connections` |
-| **Background load** | Was something else running before the test? | With profiles, each step waits until the containers of the product are quiet, and tells if they were not | `quiet` in `suite.run()` |
-| **Own checks** | Did the product work inside as you think? | Nothing | `expect` |
-| **Variation** | Do the results follow a trend, or do they jump? | Up to 10% from the trend is OK, up to 20% is unsure, more is a warning. See [Variation](#variation) | `variation` |
+| **Noise** | Do the results follow a trend, or do they jump? | Up to 10% from the trend is OK, up to 20% is unsure, more is a warning. See [Noise](#noise) | `variation` |
+| **Custom check** | Did the product work inside as you think? | Nothing | `expect` |
 
 Your own guards and `expect` on the load of the product need [metrics](#metrics-and-grafana). Without metrics they are not measured.
 
@@ -1400,16 +1400,16 @@ suite.run(tests, quiet=["shop_server", "shop_database"])
 > **The check looks only between the tests, and only at these containers.** It does not see a backup that starts in the middle of a test, and work
 > that already runs before the first test counts as the normal level. Do not run anything else on the nodes of the test environment during a run.
 
-<!-- id: variation -->
-## Variation
+<!-- id: noise -->
+## Noise
 
-The results of one test go up and down, although nothing has changed: 100, 130, 95, 140. This is the **variation**. If it is big, you can't trust one result,
+The results of one test go up and down, although nothing has changed: 100, 130, 95, 140. This is **noise**. If there is much of it, you can't trust one result,
 and you can't see a small change.
 
-<!-- id: variation-growth -->
-### Variation is not degradation
+<!-- id: noise-growth -->
+### Noise is not degradation
 
-A product that becomes slower with more data has a **trend**. The variation is how far the results are from this trend. These are two questions,
+A product that becomes slower with more data has a **trend**. The noise is how far the results are from this trend. These are two questions,
 and two checks answer them:
 
 <!-- charts two: v-trend v-jumps -->
@@ -1417,7 +1417,7 @@ and two checks answer them:
 <tr>
 <td width="50%" valign="top">
 
-![Degradation without variation](charts/v-trend.svg)
+![Degradation without noise](charts/v-trend.svg)
 
 It becomes slower with more data, but each result is where you expect it. Volume scale tells it.
 
@@ -1443,9 +1443,9 @@ It becomes slower with more data, but each result is where you expect it. Volume
 </td>
 <td width="50%" valign="top">
 
-![Variation without degradation](charts/v-jumps.svg)
+![Noise without degradation](charts/v-jumps.svg)
 
-It does not become slower, but you do not know the next result. Variation tells it.
+It does not become slower, but you do not know the next result. Noise tells it.
 
 <details><summary>Show the numbers</summary>
 
@@ -1473,23 +1473,23 @@ It does not become slower, but you do not know the next result. Variation tells 
 
 | | The results follow the trend | The results jump |
 |---|---|---|
-| **Flat with more data** | All is fine | `Variation` has a warning |
+| **Flat with more data** | All is fine | `Noise` has a warning |
 | **Slower with more data** | `Volume scale` tells it | Both tell it |
 
-<!-- id: variation-measure -->
+<!-- id: noise-measure -->
 ### How it is measured
 
-PerfTracker compares each result with a smooth line through the results before and after it. The distance of a typical result is the variation of the
+PerfTracker compares each result with a smooth line through the results before and after it. The distance of a typical result is the noise of the
 line, in percent. So growth does not count, a bend does not count, and one glitch does not count.
 
 - The number is there from **three** results, also while the job runs, and it changes with each new result. With less than **five** results the answer is
   at most **unsure**.
 - If a line jumps, a small step out of its zone can be a chance. Then `Volume scale` is **unsure** and not a fail. A step that is bigger than the
-  variation is still a fail.
+  noise is still a fail.
 
-You see it in the column `Variation` of the summary, in the card `Tests metrics`, and for each line of a chart when you open a test.
+You see it in the column `Noise` of the summary, in the card `Tests metrics`, and for each line of a chart when you open a test.
 
-<!-- id: variation-less -->
+<!-- id: noise-less -->
 ### How to make it smaller
 
 - Make each test longer. Measure for at least 5 seconds.
@@ -1745,7 +1745,7 @@ suite.addDashboard("grafana/my-product.json")
 <!-- id: after-run -->
 ### After a run
 
-- [ ] The columns `Load client` and `Test env` have no warnings. If they have, stop here and fix this first
+- [ ] The columns `Test env`, `Background load` and `Load client` have no warnings. If they have, stop here and fix this first
 - [ ] The column `Errors` is OK. An error page can be very fast, so a good rate with errors means nothing
 - [ ] I opened each ✕ and chose `Bug`, `Accept`, or `Rerun`
 
@@ -1885,7 +1885,7 @@ and `get_type` it learns the format of the results, so it can write a correct up
 | `list_jobs` | Jobs, the newest first: title, status, suite, product, host, and numbers of tests and errors. | No |
 | `get_job` | One job: its status and progress, versions, command line, links, log files, the environment where it ran, the deployment of the product and the list of its configurations. The results are in get\_results. | No |
 | `get_results` | The scores of the tests of a job, or of several jobs side by side. The first job is the baseline: change\_percent is the difference from it, and 'worse' tells if it is in the wrong direction. With several jobs, 'differences' tells what was not the same in their environment, deployment and configuration: it can be the reason of other scores. | No |
-| `get_job_summary` | The tests of a job with the answer of each check: load client, test environment, errors, more data, more workers, connections, background load, own checks, variation. Each expectation has what was expected, what was measured, and the reason. By default only the tests with a problem are here, so an empty list is good news. | No |
+| `get_job_summary` | The tests of a job with the answer of each check: test environment, background load, load client, errors, more data, more workers, connections, noise, custom check. Each expectation has what was expected, what was measured, and the reason. By default only the tests with a problem are here, so an empty list is good news. | No |
 | `get_verdicts` | What some jobs say about the product, in short: the problems, and if they are new or typical for the suite. | No |
 | `list_suites` | The test suites: what they test, their versions, the profiles and the deployments they ran with, and the verdicts of their latest main runs. | No |
 | `get_suite` | What a suite is: its description, source code, command line options, profiles, deployments and tests. And what its runs say together: the problems with their history, and the runs. | No |
@@ -1970,7 +1970,7 @@ Maybe. First check the column `Errors`, and check that the test still does its w
 <!-- id: faq-different -->
 ### Two runs of the same version are very different
 
-See [Difference between runs](#difference-between-runs), [Variation](#variation) and [Background load](#background-load). Compare the profile and the card `Environment` of both jobs.
+See [Difference between runs](#difference-between-runs), [Noise](#noise) and [Background load](#background-load). Compare the profile and the card `Environment` of both jobs.
 
 <!-- id: faq-old -->
 ### An option from this guide does not work
@@ -2000,13 +2000,13 @@ python3 -c "import perftrackerlib; print(perftrackerlib.__version__)"
   <dt>Latency</dt><dd>How long one request takes.</dd>
   <dt>Load</dt><dd>The work that the test gives to the product.</dd>
   <dt>Load client</dt><dd>The program that sends the requests.</dd>
+  <dt>Noise</dt><dd>How far the results of a line are from its trend. Growth is not noise.</dd>
   <dt>p95</dt><dd>95 of 100 requests were faster than this time.</dd>
   <dt>Probe</dt><dd>A test that measures and does not noticeably change the amount of data.</dd>
   <dt>Profile</dt><dd>A named set of limits for the containers: CPU, memory, disk.</dd>
   <dt>Rate</dt><dd>How many items or requests per second.</dd>
   <dt>Regression</dt><dd>The product became worse than it was before.</dd>
   <dt>Round</dt><dd>One pass through all tests of a suite.</dd>
-  <dt>Variation</dt><dd>How far the results of a line are from its trend. Growth is not variation.</dd>
   <dt>Verdict</dt><dd>The answer of PerfTracker about a test: OK, fail, warning, or unsure.</dd>
   <dt>Volume</dt><dd>How much data the product has.</dd>
   <dt>Worker</dt><dd>A program that acts like one user.</dd>

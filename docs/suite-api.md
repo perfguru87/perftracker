@@ -120,15 +120,15 @@ show the checks as letters:
 
 | Letter | Check | Fields |
 |--------|-------|--------|
-| C | Load client | The `guard` items of `expectations` about the load client |
 | T | Test env | The other `guard` items of `expectations` |
+| B | Background load | `background_load` |
+| C | Load client | The `guard` items of `expectations` about the load client |
 | E | Errors | `errors_allowed` of `rules`, and the items of `expectations` that begin with `Errors: `, for example lines in the logs |
 | V | Volume scale | `slower` of `rules`, and `expected` |
-| W | Concurrency scale | `scaling` of `rules`, and `speedup` |
+| W | Concurrency | `scaling` of `rules`, and `speedup` |
 | N | Connections | `connections` of `rules` |
-| B | Background load | `background_load` |
-| O | Own checks | The other items of `expectations`: CPU, disk, rows that are read, temporary files |
-| S | Variation | `variation` of `rules` |
+| O | Noise | `variation` of `rules` |
+| U | Custom check | The other items of `expectations`: CPU, disk, rows that are read, temporary files |
 
 ### `expected`: the shape of a chart
 
@@ -308,13 +308,13 @@ compared with the expected zones, and the number on a card is the last result wi
 It is the smallest number of workers such that no bigger one gives 25% more throughput, if the tests have at least twice as many. The latency next to it is from the test
 with the same name: `Create a task, rate` and `Create a task, latency`. This is not a problem by itself, so nobody has to decide about it.
 
-### Variation
+### Noise
 
-The variation is [not the growth](../tutorial/README.md#variation-is-not-degradation), and the guide tells [how it is measured](../tutorial/README.md#how-it-is-measured).
+The noise is [not the growth](../tutorial/README.md#noise-is-not-degradation), and the guide tells [how it is measured](../tutorial/README.md#how-it-is-measured).
 The smooth line goes through the two neighbours of a result, at the real places of the X axis: it is a straight line, a logarithm or a power.
 One glitch does not count in a line with five results or more. It is measured for rates and latencies, and for any other metric with a rule.
 With `"variation": 15` in `rules` up to 15% is OK, up to 1.2 times the bound is unsure, and more is a fail. If a line has more than 10%, a point that
-is out of its zone by less than the variation makes `Volume scale` unsure and not a fail.
+is out of its zone by less than the noise makes `Volume scale` unsure and not a fail.
 
 ### Difference between runs
 
@@ -386,7 +386,7 @@ command runs (`View test code` below the command line of a test). perftrackerlib
 | `PATCH comparison/<id>` | Change `title`, `jobs`, `baseline` or `deleted` |
 | `GET problem/`, `POST problem/` | Search and create problems: `status`, `kind`, `search`, `jobs`, `page`, `per_page` |
 | `GET problem/<id>`, `PATCH problem/<id>` | A problem: `kind`, `status`, `title`, `description`, `links`, `tests`, `add_tests`, `remove_tests`. A test can have a `reason`, which the decision covers: a check, `3`, or one measured thing of it, `7:CPU`. Without it the decision covers the whole chart |
-| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `run_difference=1` adds the difference between runs of each line. `variation` is how much the lines jump: a typical one and the worst one. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
+| `GET verdicts/?jobs=1,2` | The verdicts of up to 25 jobs that have ended, `run_difference=1` adds the difference between runs of each line. `variation` is the noise, how much the lines jump: a typical one and the worst one. `causes` are the failed checks of the load with their charts, `moments` the places where many charts have a glitch |
 | `GET verdicts/<job id>/summary/` | The table of the page of a job: each test with its answers, its problems, and all its expectations with what was measured. It works for a running job too |
 | `GET suite/?search=words&page=1`, `GET suite/<id>` | The suites with the verdicts of their latest full runs, and one suite with its lines and runs |
 | `GET hw_lock/timeline/` | Hosts and their bookings from the last days to the next ones, unless `HOST_BOOKING` is `false` |

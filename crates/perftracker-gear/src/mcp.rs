@@ -287,8 +287,8 @@ fn tools() -> Vec<Value> {
         tool(
             "get_job_summary",
             "Is a job good",
-            "The tests of a job with the answer of each check: load client, test environment, errors, more data, more workers, \
-             connections, background load, own checks, variation. Each expectation has what was expected, what was measured, and the reason. \
+            "The tests of a job with the answer of each check: test environment, background load, load client, errors, more data, \
+             more workers, connections, noise, custom check. Each expectation has what was expected, what was measured, and the reason. \
              By default only the tests with a problem are here, so an empty list is good news.",
             None,
             &["job_id"],
