@@ -4,6 +4,7 @@ mod common;
 mod admin;
 mod artifacts;
 mod auth;
+mod bench;
 mod commands;
 mod comparisons;
 mod dashboards;

@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 perftracker-gear = { workspace = true }
+pt-bench = { workspace = true }
+pt-bench-gear = { workspace = true }
 toolkit = { workspace = true, features = ["bootstrap"] }
 api-gateway = { workspace = true }
 service-discovery = { workspace = true }

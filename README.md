@@ -33,6 +33,7 @@ Version 1.0.0-alpha.24 (current):
 - download of jobs, comparisons and regressions as Excel files
 - REST API to read the results and to edit, delete and restore jobs and comparisons
 - MCP server for AI assistants, with all of the REST API
+- `pt-bench`, a benchmark of the computer, virtual machine or container where it runs: CPU, memory, operating system and storage, with 1 and 32 workers. It is a program, a command of the server and a REST API, and it can upload its results as a job
 - a guide for newcomers, with examples of code and charts: the button `?` in the right top corner of each page
 - admin panel, and optional users with a login, also via Active Directory
 - links to Grafana, with the dashboards that the test suites upload
@@ -689,6 +690,174 @@ tokens:
 Then give it to the client: `--header "Authorization: Bearer <token>"`. The assistant sees and may do only what the API allows to
 this token.
 
+### pt-bench, the benchmark of an environment
+
+`pt-bench` measures the place where it runs: a computer, a virtual machine or a container, with its operating system. It
+works on Linux, macOS and Windows. Later it will measure other things too, a database or a REST API server: the option
+`--target` is for that, and `environment` is the only target now.
+
+First it listens to the background noise: what the other programs do with the CPUs and the disks, and how much the time of
+the same work jumps. A busy environment gives lower scores, and the report says so. Then it runs every test with 1 worker
+and with 32 workers (`-w` sets other numbers), and reports each score, the speedup, and the weighted geometric mean of each group:
+
+| Group | Tests | Workers by default |
+|---|---|---|
+| `cpu` | a loop of register operations, gzip, a mix of records, strings and branches, Blowfish, RSA-2048 with the public and with the private key, MD5, SHA-256, parsing of JSON. The data that a test reads again and again fits into the cache of one core, so the tests measure the CPU and not the memory | 1 and 32 |
+| `memory` | copies of blocks of 4 KiB, 1 MiB and 32 MiB, random reads and writes in 512 MiB | 1 and 32 |
+| `os` | map and unmap of memory, allocations, a ping-pong of two threads over TCP and over pipes, page faults, calls into the kernel, creation and removal of small files | 1 and 32 |
+| `storage` | random reads and writes of 4 KiB, sequential reads and writes of 1 MiB, sequential reads after random writes, writes that are made durable one by one. All of them go past the cache of the system | 1 and 32 |
+
+```
+pt-bench                                   # everything, about 5 minutes
+pt-bench --quick                           # a short run to try, its scores are less exact
+pt-bench -g cpu,memory -w 1,4,16 -t 10 -i 3   # two groups, three numbers of workers, 10 seconds, 3 times each
+pt-bench -e gzip,rsa-decrypt               # only these tests
+pt-bench -g storage -d /mnt/data --storage-size 16G   # the storage where /mnt/data is
+pt-bench noise                             # only listen to the background noise
+pt-bench list                              # the groups and the tests
+pt-bench info                              # the environment
+pt-bench version                           # the versions of the benchmark and of its algorithms
+pt-bench -f json -o report.json            # also csv, and perftracker: a job for the upload
+```
+
+`cargo build --release -p pt-bench` builds the program from the sources, as `target/release/pt-bench`. It needs only Rust
+and a C compiler, and it is one file that can be copied to a computer with the same system.
+
+`pt-bench --help` has all options. The report goes to the standard output while the tests run. This one is from a laptop
+with other programs open, and the report says what that means:
+
+```
+pt-bench 1.0.0-alpha.24 (benchmark 1.0, aarch64-apple-darwin, rustc 1.95.0 (59807616e 2026-04-14))
+
+ENVIRONMENT
+  Host          bench-host
+  System        macOS 15.5 Sequoia, kernel 24.5.0
+  CPU           Apple M4 Max, 16 logical CPUs, 16 cores, arm64
+  Memory        128.0 GiB, 116.9 GiB free, 0.0 GiB of swap
+  Kind          no hypervisor or container was found
+  Work folder   /tmp/pt-bench-65168-1d7e1c20 (apfs, 10.1 GiB free)
+
+BACKGROUND NOISE, 5 s
+     CPUs busy    disks read   disks write
+        13.2 %     0.2 MiB/s     4.6 MiB/s
+        22.1 %     2.9 MiB/s     1.3 MiB/s
+        21.7 %     3.2 MiB/s     1.3 MiB/s
+        17.3 %     0.0 MiB/s    14.3 MiB/s
+        14.6 %     0.0 MiB/s     0.8 MiB/s
+  Jitter of the CPU time 9.1 %, load average 10.70 7.62 10.16
+  Most active: browser 63 %, chat 17 %, virtual machine 7 %
+  The environment is NOISY, the scores can be lower than they should be:
+    - other programs use 17.8 % of the CPUs, that is 2.8 of 16
+    - other programs read and write 5.7 MiB/s on the disks
+    - the same work takes 9.1 % longer on average than at its best time
+
+CPU                                                                        1 thread      32 threads   speedup
+  spin              loop of register operations          M iter/s             708.1            8664    x12.24
+  gzip              gzip -9 of 16 MiB of text            MiB/s                41.91           527.2    x12.58
+  intmix            records, strings and branches        M steps/s            59.41           779.8    x13.13
+  blowfish          Blowfish-CBC, a new key per 4 KiB    MiB/s                78.19            1037    x13.26
+  rsa-encrypt       RSA-2048, public key operation       K ops/s              31.59           359.2    x11.37
+  rsa-decrypt       RSA-2048, private key operation      ops/s                 1634           17415    x10.66
+  md5               MD5 of 64 KiB blocks                 MiB/s                800.8           10524    x13.14
+  sha256            SHA-256 of 64 KiB blocks             MiB/s                 2460           32251    x13.11
+  json              parsing of a 64 KiB JSON document    MiB/s                687.9            8262    x12.01
+
+MEMORY                                                                     1 thread      32 threads   speedup
+  copy-4k           copy of 4 KiB blocks                 GiB/s                96.31            1014    x10.52
+  copy-1m           copy of 1 MiB blocks                 GiB/s                77.79           262.8    x3.378
+  copy-32m          copy of 32 MiB blocks                GiB/s                65.58           163.9    x2.499
+  random-access     random reads and writes in 512 MiB   M ops/s              198.0            1657    x8.370
+
+OPERATING SYSTEM                                                           1 thread      32 threads   speedup
+  map               map and unmap of anonymous memory    K ops/s              536.7           114.6    x0.214
+  alloc             allocations of 16 B to 256 KiB       K ops/s               7707           28734    x3.728
+  tcp-switch        ping-pong of two threads over TCP    K trips/s            57.73           149.5    x2.590
+  pipe-switch       ping-pong of two threads over pipes  K trips/s            203.8           309.8    x1.520
+  page-fault        first write to pages of new memory   K faults/s            1125            1378    x1.224
+  syscall           calls into the kernel                M calls/s            10.64           96.16    x9.037
+  files             create and remove small files        files/s               8365            2528    x0.302
+
+STORAGE                                                                1 I/O thread  32 I/O threads   speedup
+  random-read       random reads of 4 KiB                ops/s                12558          249463    x19.87
+  sequential-read   sequential reads of 1 MiB            MiB/s                 2722            6234    x2.290
+  random-write      random writes of 4 KiB               ops/s                 7979           54178    x6.790
+  sequential-reread sequential reads after random writes MiB/s                 1913            5008    x2.618
+  sequential-write  sequential writes of 1 MiB           MiB/s                 4183            2272    x0.543
+  sync-write        writes of 4 KiB, each made durable   syncs/s              55.15           562.2    x10.19
+
+SCORES, the weighted geometric means of the groups: 1.00 is the nominal computer of the benchmark
+  CPU               1 thread: 2.124             32 threads: 26.49
+  Memory            1 thread: 8.351             32 threads: 43.61
+  Operating system  1 thread: 2.532             32 threads: 4.101
+  Storage           1 I/O thread: 1.480         32 I/O threads: 8.407
+
+WARNINGS
+  - the environment was noisy before the tests: other programs use 17.8 % of the CPUs, that is 2.8 of 16; other programs read and write 5.7 MiB/s on the disks; the same work takes 9.1 % longer on average than at its best time
+
+The run took 309 s, from 2026-12-31T12:00:31.494+02:00 to 2026-12-31T12:05:40.080+02:00
+```
+
+- A higher score is better. `SCORES` are relative to fixed nominal scores, which are about one core of a server of 2020 and
+  a SATA SSD: `2.00` is two times faster than that. A group has a score only if all of its tests ran.
+- `Ctrl-C` stops a run and removes its files. The storage tests need `--storage-size` of free space, 2 GiB by default, in
+  the folder of `--dir`, which is the temporary folder of the system by default.
+- With `-i 3` and more every measurement is repeated, and the report has the largest deviation from the mean.
+- `--wait-quiet 300` waits up to 5 minutes until the environment is quiet, and then starts anyway.
+
+#### Which scores can be compared
+
+The benchmark has a version of its own, `1.0` now, next to the version of the program. It changes only when a test, its
+data or its algorithm changes, so the scores of the same version of the benchmark can be compared between computers,
+systems and releases of PerfTracker. gzip, RSA, Blowfish, MD5, SHA-256, CRC-32 and the parser of JSON come from crates with
+exactly fixed versions, `pt-bench version` lists them, and the data of the tests comes from a fixed generator of random
+numbers. The program uses the same allocator on every system.
+
+#### In the server
+
+The server has the same program inside, so a computer with PerfTracker needs nothing else:
+
+```
+perftracker-server bench --quick
+docker run --rm ghcr.io/perfguru87/perftracker perftracker-server bench
+```
+
+It starts no server and needs no database. In the stack of `docker compose` the container `web` has at most 1 CPU and 2 GB
+of memory, so `docker compose exec web perftracker-server bench` measures exactly that.
+
+#### Results in PerfTracker
+
+```
+pt-bench --pt-url http://localhost:8000 --pt-project "Default project"
+```
+
+uploads the report as a job of the suite `pt-bench`: a test for each score, in the groups of the benchmark, with the
+category `1 thread` or `32 threads`. Then the jobs of two computers can be compared as any other jobs. `--pt-title` and
+`--pt-regression-tag` set the title and the regression of the job, and `--token` a token if the server needs one.
+
+#### REST API
+
+The gear `pt-bench` of the server measures the computer of the server itself:
+
+| Method and address after `/pt-bench/v1/` | What |
+|---|---|
+| `GET version`, `GET catalog`, `GET environment` | The versions, the groups with their tests, the computer |
+| `POST noise` | Listens for `{"seconds": 5}` and answers with the noise and the verdict |
+| `POST runs` | Starts a run and answers at once. `{}` is the full run. The fields are the options of the program: `groups`, `tests`, `skip_tests`, `workers`, `storage_workers`, `seconds`, `iterations`, `noise_seconds`, `wait_quiet_seconds`, `storage_bytes` |
+| `GET runs`, `GET runs/<id>` | The last runs, and one run with its state, its progress and, when it is finished, its report |
+| `GET runs/<id>/report` | The report as a text |
+| `POST runs/<id>/cancel` | Stops a run |
+
+A run takes all CPUs, the memory and the storage of the server for minutes. So the API is closed until you open it:
+
+- every request needs a token with the scope `bench`. Add it to `static-authn-plugin` in `config/perftracker.yaml`, like
+  [the token of an assistant](#mcp-for-ai-assistants), with `token_scopes: ["bench"]`
+- one run measures at a time, the next ones wait, and only a few can wait
+- the limits of a run and the folder of its files are in the section `pt-bench` of the config, and a request cannot change
+  them. `PT_BENCH_DIR` sets the folder, `enabled: false` removes the API. The command `bench` works always
+
+`pt-bench --server http://host:8000 --token <token>` runs the tests on that server and prints the report here, with all
+formats and with the upload. The token can also be in the variable `PT_BENCH_TOKEN`. `/docs` describes the API.
+
 ### Production notes
 
 - The stack serves plain HTTP. Terminate TLS in front of it and set `CSRF_TRUSTED_ORIGINS=https://your.host` in
@@ -916,6 +1085,7 @@ docker exec -it perftracker-demo sh compose/demo/run.sh changepassword admin
 | | |
 |---|---|
 | Server | `run` (the default), `runserver`, `testserver`, `check`, `diffsettings`, `print-config` |
+| Benchmark | `bench`, see [pt-bench](#pt-bench-the-benchmark-of-an-environment) |
 | Migrations | `migrate`, `showmigrations`, `sqlmigrate`, `makemigrations` |
 | Users | `createsuperuser`, `changepassword`, `clearsessions` |
 | Data | `dumpdata`, `loaddata`, `flush`, `sqlflush`, `sqlsequencereset`, `dbshell`, `inspectdb`, `remove_stale_contenttypes`, `createcachetable` |
@@ -964,6 +1134,28 @@ The broker keeps the events of the last day in the folder `var/event-broker`. In
 A suite that died without its last heartbeat gives no event: its job is only shown as stale. A config of your own needs the
 sections `cluster`, `event-broker` and `perftracker-page-token`, the `route_policies` and the `registration_policy` of
 [perftracker.yaml](config/perftracker.yaml).
+
+#### pt-bench
+
+The benchmark is four crates, so that a new thing to measure or a new way to start it is one new part:
+
+| Crate | What |
+|---|---|
+| `crates/pt-bench-sdk` | The models of a request and of a report, the trait `PtBenchClient`, and with the feature `rest-client` its client for the REST API |
+| `crates/pt-bench-core` | The engine. It has no network, no printing and no async runtime |
+| `crates/pt-bench-gear` | The gear `pt-bench`: the queue of the runs, the REST API, and `PtBenchClient` in the ClientHub for other gears |
+| `crates/pt-bench` | The command line: the program `pt-bench`, and the command `bench` of the server |
+
+In the engine a `Target` (`environment` now) has groups, a group has tests, and a test is a `Workload`: it prepares a
+`Task` for a number of workers, and the task counts its work while its threads run. `harness.rs` starts the threads, waits
+for the warm-up and reads the counters at the begin and at the end of the measured time, so the start and the stop of the
+threads are not in the score. `runner.rs` plans a run, calls the harness and computes the geometric means, `noise.rs`
+listens, and `render` writes a report as a text, CSV or a job of PerfTracker. A new test is a new `Workload` in the list
+of its group, with its nominal score and its weight. A new target is a new implementation of `Target` in `target.rs`.
+
+The version of the benchmark is `BENCHMARK_VERSION` in `version.rs`. Change it when the scores of a test change their
+meaning: a new test, other data, or a new version of the crate of an algorithm in `crates/pt-bench-core/Cargo.toml`. A test
+checks that the list of `pt-bench version` and that file say the same.
 
 #### Tenants
 

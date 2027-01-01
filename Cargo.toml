@@ -1,5 +1,12 @@
 [workspace]
-members = ["crates/perftracker-gear", "crates/perftracker-server"]
+members = [
+    "crates/perftracker-gear",
+    "crates/perftracker-server",
+    "crates/pt-bench",
+    "crates/pt-bench-core",
+    "crates/pt-bench-gear",
+    "crates/pt-bench-sdk",
+]
 resolver = "3"
 
 [workspace.package]
@@ -11,6 +18,10 @@ publish = false
 
 [workspace.dependencies]
 perftracker-gear = { path = "crates/perftracker-gear" }
+pt-bench = { path = "crates/pt-bench" }
+pt-bench-core = { path = "crates/pt-bench-core" }
+pt-bench-gear = { path = "crates/pt-bench-gear" }
+pt-bench-sdk = { path = "crates/pt-bench-sdk" }
 
 # Gears of https://github.com/constructorfabric/gears-rust
 toolkit = { package = "cf-gears-toolkit", version = "0.17.1" }
@@ -83,5 +94,6 @@ tokio = { version = "1", features = ["full"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["fs"] }
 tracing = "0.1"
+utoipa = "5"
 uuid = { version = "1", features = ["v1", "v4", "v5", "serde"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }

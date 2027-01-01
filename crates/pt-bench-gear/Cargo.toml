@@ -1,0 +1,31 @@
+[package]
+name = "pt-bench-gear"
+description = "The benchmark of PerfTracker as a gear: it measures the environment of the server through a REST API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "pt_bench"
+
+[dependencies]
+pt-bench-core = { workspace = true }
+pt-bench-sdk = { workspace = true, features = ["utoipa"] }
+toolkit = { workspace = true }
+toolkit-canonical-errors = { workspace = true }
+toolkit-macros = { workspace = true }
+toolkit-security = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
