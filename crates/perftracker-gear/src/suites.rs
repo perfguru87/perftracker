@@ -1467,8 +1467,18 @@ async fn page_of<R: DBRunner>(q: Q<'_, R>, project: i64, page: usize) -> Res<(BT
 async fn running<R: DBRunner>(app: &App, q: Q<'_, R>, suite: &Suite) -> Res<Vec<(bool, job::Model)>> {
     use job::Column as C;
     let edge = py::now() - Duration::seconds(jobs::STALE_SEC);
-    let names = BTreeSet::from([(suite.project, suite.name.clone())]);
-    let alive = all_of().add(of_names(&names)).add(C::Deleted.eq(false)).add(C::Status.is_in(jobs::ALIVE)).add(C::Heartbeat.gt(edge));
+    // The running jobs of a tenant are few, and the jobs of a suite are many. With both in one query PostgreSQL can choose to read
+    // all jobs of the project, so the suite is checked here
+    let alive = all_of().add(C::Status.is_in(jobs::ALIVE)).add(C::Heartbeat.gt(edge));
+    let found: Vec<(i32, i32, String, String)> =
+        q.columns::<job::Entity, _>(alive, |s| s.columns([C::Id, C::ProjectId, C::SuiteName, C::Title])).await?;
+    let is_of_suite =
+        |project: i32, name: &str, title: &str| project == suite.project && suite.name == if name.is_empty() { title } else { name };
+    let ids: Vec<i32> = found.into_iter().filter(|(_, project, name, title)| is_of_suite(*project, name, title)).map(|f| f.0).collect();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let alive = all_of().add(is_any(C::Id, ids)).add(C::Deleted.eq(false));
     let is_same = |s: &Suite| {
         // The first run that describes its deployment belongs to the runs that did not, see `group`
         let deployment = s.deployment == suite.deployment || suite.deployment.is_empty();

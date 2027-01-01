@@ -1,4 +1,4 @@
--- depends: perftracker_rust.0022_order_of_checks
+-- depends: perftracker_rust.0023_jobs_autovacuum
 -- A problem had three kinds: a bug, an accepted result and a rerun. Now a bug is a problem, and an accepted result is a problem that is
 -- ignored. An accepted result that somebody had closed was not for the next jobs any more, and an ignored one is, so it stays closed
 --- up
