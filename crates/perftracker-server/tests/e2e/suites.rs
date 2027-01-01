@@ -850,6 +850,28 @@ fn a_running_job_is_in_the_trends() {
 }
 
 #[test]
+fn the_running_jobs_of_a_suite_without_a_name() {
+    let s = S::new();
+    // Such jobs are of one suite if they have the same title
+    let one = |suite: &str, title: &str| s.run("1", FLAT, json!({"suite_name": suite, "job_title": title}));
+    let ended = one("", "Disk");
+    let now = one("", "Disk");
+    let named = one("Disk", "Nightly");
+    let others = [one("", "Network"), one("Network", "Disk")];
+    let deleted = one("", "Disk");
+    s.t.exec(&format!(
+        "UPDATE perftracker_jobmodel SET status = 'RUNNING', heartbeat = '{}' WHERE id IN ({now}, {named}, {}, {}, {deleted})",
+        time(0),
+        others[0],
+        others[1]
+    ));
+    s.t.exec(&format!("UPDATE perftracker_jobmodel SET deleted = true WHERE id = {deleted}"));
+    let d = s.t.json(&format!("/suite/{ended}"));
+    eq!(each(&d["running"], "id"), [named, now]);
+    eq!(each(&d["last_jobs"], "id"), [ended]);
+}
+
+#[test]
 fn the_page_of_suites_without_a_search() {
     let s = S::new();
     let one = |suite: &str, title: &str| s.run("1", FLAT, json!({"suite_name": suite, "job_title": title}));
