@@ -866,7 +866,7 @@ check('the enlarged chart tells what is expected from each line, and shows the z
 
 check('a problem can be reported from the enlarged chart, and then the chart is back', async open => {
   const p = await open(expecting()); await p.click('.sc [data-a=full][data-x="0.1"]');
-  assert.deepEqual(p.texts('.dlg [data-a=mark]'), ['Confirm problem', 'Ignore problem', 'Needs rerun']);
+  assert.deepEqual(p.texts('.dlg [data-a=mark]'), ['Confirm', 'Ignore', 'Needs rerun']);
   await p.click('.dlg [data-a=mark][data-x="problem.0.1"]'); assert.match(p.text(p.d.querySelector('.dlg')), /^Confirm a problem/);
   await p.click('.dlg [data-a=cancel]'); assert.ok(p.d.querySelector('.ov.full .ch'));
   await p.click('.dlg [data-a=mark][data-x="ignored.0.1"]'); assert.match(p.text(p.d.querySelector('.dlg')), /^Ignore the result/);
@@ -882,7 +882,7 @@ check('the settings have the lines and the buttons of a card, and the height of 
   assert.deepEqual([ch().style.height, ch().dataset.m], ['64px', 'mini']);
   await p.click('[data-a=cm]');
   for (const k of ['show_change', 'show_range', 'show_expected', 'show_buttons']) await p.click(`[data-n=${k}]`);
-  assert.deepEqual(dt(), ['Against 1 worker']); assert.deepEqual(p.texts('.sc:first-child [data-a=mark]'), ['Confirm problem', 'Ignore problem', 'Needs rerun']);
+  assert.deepEqual(dt(), ['Against 1 worker']); assert.deepEqual(p.texts('.sc:first-child [data-a=mark]'), ['Confirm', 'Ignore', 'Needs rerun']);
   await p.set('[data-set=ch]', '300'); assert.deepEqual([ch().style.height, ch().dataset.m], ['300px', 'card']);   // with axes
   await p.set('[data-set=ch]', '5'); assert.equal(ch().style.height, '40px'); await p.set('[data-set=ch]', ''); assert.equal(ch().style.height, '64px');
   await p.set('[data-set=ch]', '120'); await p.click('[data-a=cfs][data-x=user]');

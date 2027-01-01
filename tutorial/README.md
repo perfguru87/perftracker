@@ -1316,8 +1316,8 @@ chart:
 
 | Button | Use it when | What happens |
 |---|---|---|
-| `Confirm problem` | The product, the suite or the configuration must be fixed | It becomes an open problem on the page [Problems](http://localhost:8033/0/problem/) |
-| `Ignore problem` | The result is fine for you | The verdict counts as OK, in the next jobs too. If the expectation is wrong, change it in the suite |
+| `Confirm` | The product, the suite or the configuration must be fixed | It becomes an open problem on the page [Problems](http://localhost:8033/0/problem/) |
+| `Ignore` | The result is fine for you | The verdict counts as OK, in the next jobs too. If the expectation is wrong, change it in the suite |
 | `Needs rerun` | You do not trust this result | It puts a request on the page [Problems](http://localhost:8033/0/problem/) |
 
 You do not have to write anything. PerfTracker fills in the title, the numbers, the charts and the link to the job. Later you can add a link to your
@@ -1329,7 +1329,7 @@ So a verdict has two states. The first one is what PerfTracker has found: fail, 
 |---|---|---|
 | ● Problem | It is confirmed, and it is open. Later runs show it too, so nobody has to decide it again | `Close problem` when it is fixed, or `Delete problem` if it is not a problem |
 | ○ Problem | It is confirmed, and it is closed. If a later run has the same verdict, somebody has to decide again | `Re-open problem`, or `Delete problem` |
-| ⊘ Ignored | It is not a problem. It counts as OK, in the next jobs too | `Confirm problem`, if it is a problem after all |
+| ⊘ Ignored | It is not a problem. It counts as OK, in the next jobs too | `Confirm`, if it is a problem after all |
 
 `Delete problem` takes the problem away from the page `Problems`, and the verdict is ignored from then on.
 
@@ -1337,8 +1337,9 @@ So a verdict has two states. The first one is what PerfTracker has found: fail, 
 when the same test has passed in a newer job. That job must have the same product, the same suite, the same computer and the same amount of data. Their
 versions can be different.
 
-Next to `View code` is the link `AI prompt`. It opens a text for an AI agent that can see your code: what is wrong, the numbers, and where to look first. Read it,
-copy it, and give it to the agent. The cause can be in the product, in the suite, in the test or in the configuration.
+At the right end of the same row are two buttons with icons. `View code` shows how the suite sets this expectation. `AI prompt` opens a text for an AI
+agent that can see your code: what is wrong, the numbers, and where to look first. Read it, copy it, and give it to the agent. The cause can be in the
+product, in the suite, in the test or in the configuration.
 
 If many charts are over the same limit of the load, for example the CPU of the client, it is one problem, and one decision covers all of them.
 
@@ -1765,7 +1766,7 @@ suite.addDashboard("grafana/my-product.json")
 
 - [ ] The columns `Test env`, `Background load` and `Load client` have no warnings. If they have, stop here and fix this first
 - [ ] The column `Errors` is OK. An error page can be very fast, so a good rate with errors means nothing
-- [ ] I opened each ✕ and chose `Confirm problem`, `Ignore problem`, or `Needs rerun`
+- [ ] I opened each ✕ and chose `Confirm`, `Ignore`, or `Needs rerun`
 
 <!-- id: mistakes -->
 ### Common mistakes

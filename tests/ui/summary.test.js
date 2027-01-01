@@ -147,13 +147,14 @@ test('the load of the client and the background load between the tests have thei
 
 // The summary where the fourth expectation has a decision
 const LINES = [['Write group', 'Write, 8 workers'], ['Write group', 'Write, 64 workers']], said = (more, k) => ({rows: [{...WRITE, shown: `pend${k}peee`, facts: WRITE.facts.map((f, n) => n === 3 ? {...f, reason: '4:expected', tests: LINES, ...more} : f)}]});
-const problem = more => ({id: 31, project: 1, kind: 'problem', status: 'open', title: 'Slow <b>write</b>', ...more}), buttons = p => p.texts('.why.open [data-a=vdo]');
+const problem = more => ({id: 31, project: 1, kind: 'problem', status: 'open', title: 'Slow <b>write</b>', ...more}), buttons = p => p.texts('.why.open [data-a=vdo]'),
+  tools = p => [...p.d.querySelectorAll('.why.open .srd1 > .sp:last-child button')].map(b => { assert.equal(p.text(b), ''); assert.ok(p.hint(b).startsWith(b.getAttribute('aria-label'))); return b.getAttribute('aria-label'); });
 const openFact = async (t, more, k, o) => { const p = await open(t, {summary: said(more, k), ...o}); await p.click('.srr [data-a=scell][data-x="4.Write group|Write"]'); return p; };
 const TESTS = LINES.map(([group, tag]) => ({job: 7, group, tag, reason: '4:expected'}));
 
 test('the buttons are below the chart of an expectation, and one click confirms, ignores or asks to run again', async t => {
-  for (const [name, sent] of [['Confirm problem', {kind: 'problem', status: 'open'}], ['Ignore problem', {kind: 'problem', status: 'ignored'}], ['Needs rerun', {kind: 'rerun'}]]) {
-    const p = await openFact(t, {}, 'd'); assert.deepEqual(buttons(p), ['Confirm problem', 'Ignore problem', 'Needs rerun']); assert.equal(p.d.querySelector('.srh button'), null);
+  for (const [name, sent] of [['Confirm', {kind: 'problem', status: 'open'}], ['Ignore', {kind: 'problem', status: 'ignored'}], ['Needs rerun', {kind: 'rerun'}]]) {
+    const p = await openFact(t, {}, 'd'); assert.deepEqual(buttons(p), ['Confirm', 'Ignore', 'Needs rerun']); assert.equal(p.d.querySelector('.srh button'), null);
     const asked = () => p.asked.filter(x => x.endsWith('/summary/')).length, n = asked(), b = [...p.d.querySelectorAll('.why.open [data-a=vdo]')].find(e => p.text(e) === name); assert.ok(p.hint(b).length > 20);
     await p.click(`.why.open [data-x="${b.dataset.x}"]`); assert.deepEqual(p.sent, [['POST', '/problem/', {...sent, tests: TESTS}]]);   // the server writes the title
     assert.equal(p.d.querySelector('.dlg'), null); assert.equal(asked(), n + 1); assert.deepEqual(p.errors, []);   // the table has the decision at once
@@ -171,9 +172,9 @@ test('each state of a confirmation has its badge, its buttons and a link to the 
   const b = await openFact(t, {confirmation: 'closed', problem: problem({status: 'closed'})}, 'c'); assert.deepEqual([badge(b), own(b), buttons(b)], ['○ Problem', '○ Problem', ['Re-open problem', 'Delete problem', 'Needs rerun']]);
   await b.click('.why.open [data-x="reopen.3"]'); assert.deepEqual(b.sent[0][2].status, 'open'); assert.ok(b.d.querySelector('.srr .a-c'));
   await b.click('.why.open [data-x="remove.3"]'); assert.deepEqual([b.sent[1][0], b.sent[1][2].status], ['PATCH', 'ignored']);   // the verdict stays ignored
-  const c = await openFact(t, {confirmation: 'ignored', problem: problem({status: 'ignored'})}, 'i'); assert.deepEqual([badge(c), own(c), buttons(c)], ['⊘ Ignored', '⊘ Ignored', ['Confirm problem', 'Needs rerun']]);
+  const c = await openFact(t, {confirmation: 'ignored', problem: problem({status: 'ignored'})}, 'i'); assert.deepEqual([badge(c), own(c), buttons(c)], ['⊘ Ignored', '⊘ Ignored', ['Confirm', 'Needs rerun']]);
   assert.equal(c.text(c.d.querySelector('.srq2 h3')), 'Expectations: 3 of 5 are OK 1 ignored'); await c.click('.why.open [data-x="confirm.3"]'); assert.deepEqual(c.sent[0].slice(0, 2), ['PATCH', '/problem/31']);
-  const d = await openFact(t, {rerun: problem({id: 32, kind: 'rerun'})}, 'd'); assert.deepEqual([badge(d), buttons(d), d.text(link(d))], ['✕ fail', ['Confirm problem', 'Ignore problem'], 'Needs rerun#32']);   // no second request
+  const d = await openFact(t, {rerun: problem({id: 32, kind: 'rerun'})}, 'd'); assert.deepEqual([badge(d), buttons(d), d.text(link(d))], ['✕ fail', ['Confirm', 'Ignore'], 'Needs rerun#32']);   // no second request
   assert.deepEqual([a, b, c, d].flatMap(p => p.errors), []);
 });
 
@@ -191,11 +192,11 @@ test('a legend below the table explains all badges', async t => {
 });
 
 test('the prompt for an AI agent has the verdict, the numbers and the other checks', async t => {
-  const p = await openFact(t, {}, 'd'); assert.deepEqual(p.texts('.why.open .srl2 button'), ['View code', 'AI prompt']); await p.click('.why.open [data-a=rask]');
+  const p = await openFact(t, {}, 'd'); assert.deepEqual(tools(p), ['View code', 'AI prompt']); await p.click('.why.open [data-a=rask]');
   const text = p.d.querySelector('.prm').textContent;
   for (const x of ['- Test: Write (group "Write group")', '- Check: Volume scale', 'FAIL: it is not as expected', '- Expected: It stays flat, within 20%', '- Measured: 400 events/sec at 2,000 events', '- The rule is from the suite\n- Why: an <index>', '/1/job/7', 'Write, 8 workers (events/sec, higher is better):', '2,000 events: ', 'Load client: warning', 'missing index', '/mcp', 'the product, the suite, the test, or the configuration']) assert.ok(text.includes(x), `${x}\n${text}`);
   assert.ok(!/undefined|null|NaN|\[object/.test(text), text); assert.ok(p.d.querySelector('.dlg [data-a=pcopy]'));
-  await p.click('.dlg [data-a=cancel]'); await p.click('[data-a=fact][data-x="1"]'); assert.deepEqual(p.texts('.why.open .srl2 button'), ['View code']);   // nothing to fix
+  await p.click('.dlg [data-a=cancel]'); await p.click('[data-a=fact][data-x="1"]'); assert.deepEqual(tools(p), ['View code']);   // nothing to fix
   await p.click('.srr [data-a=scell][data-x="2.Write group|Write"]'); await p.click('.why.open [data-a=rask]'); assert.match(p.d.querySelector('.prm').textContent, /## The load during the tests\nCPU: client, it must be under 90%:\n- 1,000 events: 98.8%, it is OUT of it/); assert.deepEqual(p.errors, []);
 });
 

@@ -237,7 +237,7 @@ A color or a transparency of the shading turns the shading on. perftrackerlib se
 
 The gear on the tab `Charts` has the settings of the charts: the shading, the line and the transparency of the background,
 separately for the charts where higher and lower is better, `Group by workers`, `Show expected range`, the number of charts in a
-row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Confirm problem`, `Ignore problem` and `Needs rerun`, and the height of its
+row, and what a card has: `First to last`, `Range`, `Expected`, the buttons `Confirm`, `Ignore` and `Needs rerun`, and the height of its
 chart in pixels, from 40 to 600. A chart of 120 pixels or higher has the numbers on its axes. The page shows a change at once, and then asks where to keep it: for the user, for this job, or for everyone. The first of these
 that has a setting decides, then the style of the test, and then the default. `Auto` is the style of the test or the default. Any
 user who is signed in can change the settings of a job and of everyone. Without a login, the own settings stay in the browser.
@@ -388,7 +388,7 @@ adds the comparison to the link (`var-comparison`), so that the user can select 
 
 ## Source code of a suite
 
-A suite can send its own code, then people see how each expectation is configured (`View code` in the details of an expectation) and what a
+A suite can send its own code, then people see how each expectation is configured (the button `View code` in the details of an expectation) and what a
 command runs (`View test code` below the command line of a test). perftrackerlib does it since 0.24, if the suite does not run with
 `--pt-no-code`. It is an artifact of the job with the `kind` `source`, one JSON file:
 

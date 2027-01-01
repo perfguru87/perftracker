@@ -335,8 +335,8 @@ const CONFIRMED = {open: ['Problem', '●', 'A person has confirmed it, and the 
 // The type of a problem in a list, with its state
 const pbadge = p => { const [t, i, about, k] = CONFIRMED[p.status], r = p.kind === 'rerun'; return `<span class="va a-${r && p.status === 'open' ? 'r' : k}"${hint(r ? p.status === 'open' ? 'The tests must run again. It is closed when they pass in a newer job' : 'The tests have run again, or nobody needs it any more' : about)}>${r ? `↻ ${KIND.rerun}` : `${i} ${t}`}</span>`; };
 // The buttons: a decision about a verdict, and a change of it
-const VDO = {confirm: ['Confirm problem', 'It becomes an open problem on the page Problems, with the numbers, the charts and a link to this job'],
-  ignore: ['Ignore problem', 'It is fine here. The verdict counts as OK, also in the next jobs'],
+const VDO = {confirm: ['Confirm', 'It is a problem. It becomes an open problem on the page Problems, with the numbers, the charts and a link to this job'],
+  ignore: ['Ignore', 'It is fine here. The verdict counts as OK, also in the next jobs'],
   rerun: ['Needs rerun', 'It puts a request on the page Problems. PerfTracker does not start the tests. The request is closed when they pass in a newer job'],
   close: ['Close problem', 'It is fixed. If a next job has the same verdict, it waits for a decision again'], reopen: ['Re-open problem', 'It is not fixed yet'],
   remove: ['Delete problem', 'It leaves the page Problems, and its verdict is ignored: it counts as OK']};
@@ -344,7 +344,7 @@ const vdoBtn = (a, what, x = '', cls = 'b sml') => `<button class="${cls}" data-
 const MARK = {problem: VDO.confirm[0], ignored: VDO.ignore[0], rerun: VDO.rerun[0]}, markOfP = p => p.status === 'ignored' ? 'ignored' : p.kind;
 const probsOf = (g, k) => P.filter(p => p.status !== 'closed' && p.tests.some(t => t.group === g.grp && D.jobs.some(j => j.id === t.job) && (k === undefined ? g.fl.some(f => f.tag === t.tag) : g.fl[k].tag === t.tag)));
 const probChip = (p, full) => `<button class="prb" data-a="prob" data-x="${p.id}" title="${esc(p.title)}"><b class="k-${markOfP(p)}">${p.status === 'ignored' ? CONFIRMED.ignored[0] : KIND[p.kind]}</b><span>${full ? esc(p.title) : '#' + p.id}</span></button>`;
-const decide = (g, k) => { const p = probsOf(g, k); return Object.keys(MARK).map(x => `<button class="pill" data-a="mark" data-x="${x}.${g.id}.${k === undefined ? 'all' : k}" aria-pressed="${p.some(q => markOfP(q) === x)}">${MARK[x]}</button>`).join(''); };
+const decide = (g, k) => { const p = probsOf(g, k); return Object.keys(MARK).map(x => `<button class="pill" data-a="mark" data-x="${x}.${g.id}.${k === undefined ? 'all' : k}" aria-pressed="${p.some(q => markOfP(q) === x)}"${hint(VDO[{problem: 'confirm', ignored: 'ignore', rerun: 'rerun'}[x]][1])}>${MARK[x]}</button>`).join(''); };
 async function loadProblems() {
   const ids = D.jobs.map(j => j.id).join(',');
   try { P = ids ? (await api(`problem/?status=any&per_page=200&jobs=${ids}`)).problems : []; } catch (e) { P = []; toast('The problems are not loaded: ' + e.message); }
@@ -940,6 +940,7 @@ const MENU = {
   jedit: '<path d="M10.8 2.7l2.5 2.5-7.6 7.6-3.2.7.7-3.2zM9.2 4.3l2.5 2.5"/>', pause: '<path d="M5.5 3.5v9M10.5 3.5v9"/>', resume: '<path d="M4.8 3l7.7 5-7.7 5z"/>', stop: '<rect x="3.5" y="3.5" width="9" height="9" rx="1"/>',
   del: '<path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.6 9h6.8l.6-9M6.7 7v4M9.3 7v4"/>', restore: '<path d="M3 3v3.5h3.5M3.3 6.4A5.4 5.4 0 1 1 2.8 10"/>', cadd: '<path d="M8 3v10M3 8h10"/>',
   nadd: '<path d="M2.5 3h11v7.5H7l-3 3v-3H2.5zM5 5.7h6M5 8h4"/>',
+  rcode: '<path d="M5 4.5L1.8 8 5 11.5M11 4.5L14.2 8 11 11.5M9.2 3L6.8 13"/>', rask: '<path d="M6.5 3l1.3 3.7L11.5 8 7.8 9.3 6.5 13 5.2 9.3 1.5 8l3.7-1.3zM12.5 2v3M11 3.5h3M12.8 11v2.6M11.5 12.3h2.6"/>',
 }; MENU.tedit = MENU.jedit;
 const mIcon = k => `<svg class="mic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU[k]}</svg>`;
 const linkIcon = (t, u) => mIcon(/grafana|^\/d\//i.test(`${t} ${u}`) ? 'chart' : 'link');
@@ -1697,11 +1698,14 @@ const nextStep = f => f.confirmation ? {open: 'It is a confirmed problem. Close 
   : f.answer === 'd' ? 'Open a red point to see its load and its errors, then decide: confirm the problem, ignore it, or ask to run the test again' : f.answer === 'n' ? f.check === CK.NOISE ? 'Look at the chart. Make the test longer and remove other work from the environment. If such jumps are normal for this test, write in the suite how much is fine' : 'The result can be about the computer or the load client, and not about the product. Give them more room or stop other programs, and run it again'
   : f.answer === 'm' ? 'The suite expects something here, but the run has no measurements. Look if the metrics were collected' : f.answer !== 'u' ? '' : f.check === CK.VOLUME && !f.own ? 'Write in the suite how much slower it may be with more data' : f.check === CK.CONNECTIONS ? f.own ? 'Run it until it reaches this number' : 'Write in the suite how many connections it must hold'
   : f.check === CK.NOISE ? 'More results, or a longer test, make it clear. The trend of a line that jumps is not clear too' : f.check === CK.WORKERS && !f.own ? 'Write in the suite what more workers must give' : [CK.ENV, CK.CLIENT].includes(f.check) ? f.load && f.load.unsure ? 'What to do: raise this limit, and run it again. If you want to test exactly this limit, turn the check off in the suite' : f.load ? 'It is close to its bound. Give it more room, and run it again' : 'Make the test longer. Until then nobody knows if the load client and the computer had room' : 'It is too close to say. Run it again';
-// What a person can do with a verdict. It is below its chart, with the links to its problem and to the request to run it again
+// What a person can do with an expectation. It is below its chart: the decisions about a verdict with the links to its problem and to the
+// request to run it again, and at the right the code and the prompt
 function decisions(f, i) {
-  if (!BAD.includes(f.answer)) return ''; const wait = f.rerun && f.rerun.status === 'open';
+  const tool = (a, name, about) => `<button class="b sml icb" data-a="${a}" data-x="${i}" aria-label="${name}"${hint(about, name)}>${mIcon(a)}</button>`, bad = BAD.includes(f.answer);
+  const tools = `<span class="sp bar">${tool('rcode', 'View code', 'How the suite configures this expectation')}${bad ? tool('rask', 'AI prompt', 'A text for an AI agent that looks for the cause: the verdict, the numbers and where to look first. Nothing is sent') : ''}</span>`;
+  if (!bad) return `<div class="bar srd1">${tools}</div>`; const wait = f.rerun && f.rerun.status === 'open';
   const can = {open: ['close', 'remove'], closed: ['reopen', 'remove'], ignored: ['confirm']}[f.confirmation] || ['confirm', 'ignore'];
-  return `<div class="bar srd1">${[...can, ...(wait ? [] : ['rerun'])].map(w => vdoBtn('vdo', w, `.${i}`)).join('')}${f.problem ? probLink(f.problem) : ''}${f.rerun ? probLink(f.rerun) : ''}</div>`;
+  return `<div class="bar srd1">${[...can, ...(wait ? [] : ['rerun'])].map(w => vdoBtn('vdo', w, `.${i}`)).join('')}${f.problem ? probLink(f.problem) : ''}${f.rerun ? probLink(f.rerun) : ''}${tools}</div>`;
 }
 function openedRow(r) {
   PROOFS = [];
@@ -1715,7 +1719,7 @@ function openedRow(r) {
   const order = CHECKS.flatMap((_, i) => r.facts.map((q, x) => [q, x]).filter(([q]) => q.check === i)), none = CHECKS.map((c, i) => [c[0], i]).filter(([, i]) => i !== CK.CUSTOM && !r.facts.some(q => q.check === i));
   // The part below an expectation is always there, so that it can open and close smoothly
   const sub = (i, n1, cells) => `<tr class="why${i === n ? ' on open' : ''}" data-k="why${n1}${i}">${cells}</tr>`, fold = html => `<div class="more"><div>${html}</div></div>`;
-  const line = ([q, i], no) => { const below = proofPart(q, r.title) + decisions(q, i); return `<tr class="${i === n ? 'on' : ''}" data-k="fact${i}" data-r="fact" data-x="${i}"><td class="mu">${no + 1}</td><td><button class="nm" data-a="fact" data-x="${i}" aria-expanded="${i === n}">${CHECKS[q.check][0]}</button></td><td class="wrap">${esc(vnum(q.what))}</td><td class="wrap">${esc(vnum(q.real))}</td><td>${vbadge(shownOf(q), q.check)}</td></tr>${sub(i, 't', `<td></td><td></td><td colspan="3" class="wrap mu sm">${fold(`<div class="srm1"><div>${more(q)}</div><div class="srl2">${btn('rcode', i, 'View code', 'lnk')}${BAD.includes(q.answer) ? btn('rask', i, 'AI prompt', 'lnk') : ''}</div></div>`)}</td>`)}${below ? sub(i, 'c', `<td colspan="5">${fold(below)}</td>`) : ''}`; };
+  const line = ([q, i], no) => { const below = proofPart(q, r.title) + decisions(q, i); return `<tr class="${i === n ? 'on' : ''}" data-k="fact${i}" data-r="fact" data-x="${i}"><td class="mu">${no + 1}</td><td><button class="nm" data-a="fact" data-x="${i}" aria-expanded="${i === n}">${CHECKS[q.check][0]}</button></td><td class="wrap">${esc(vnum(q.what))}</td><td class="wrap">${esc(vnum(q.real))}</td><td>${vbadge(shownOf(q), q.check)}</td></tr>${sub(i, 't', `<td></td><td></td><td colspan="3" class="wrap mu sm">${fold(`<div>${more(q)}</div>`)}</td>`)}${sub(i, 'c', `<td colspan="5">${fold(below)}</td>`)}`; };
   return `<div class="srd"><div class="srh"><div><h3>${esc(r.title)}</h3>${g ? `<div class="mu srm">${icon(g)}${metric(g)}</div>` : ''}</div></div>
    ${g ? `<div class="bar srb">${gs.length > 1 ? `<span class="seg" role="group" aria-label="What to show">${gs.map((q, x) => btn('mc', x, esc(measureOf(r, q)), 'b sml', q === g)).join('')}</span>` : ''}${many ? `<span class="seg" role="group" aria-label="Lines on the chart">${btn('split', '', `Merge ${by}`, 'b sml', !S.split)}${btn('split', '1', `Split ${by}`, 'b sml', S.split)}</span>` : ''}<span class="sp bar">${zoomOf(g) ? btn('zx', g.id, 'Reset zoom', 'lnk') : ''}${bigBtn(g, many ? 'all' : 0)}${detBtn(g)}</span></div>` : ''}
    <div class="pn srq"><div class="srq1">${g ? chartPart(r, g, on, f) : '<p class="mu">The charts of this test are not on the page</p>'}</div>

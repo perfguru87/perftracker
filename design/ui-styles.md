@@ -65,6 +65,7 @@ A color is never the only sign: add a word or an icon (`✓`, `✕`, `!`, `?`).
 | `.pn`, `.pn.pd`, `.pn.tw` | A panel, with padding, with a table that can scroll to the side |
 | `.bar`, `.sp` | A row of controls, and the part of it at the right |
 | `.b`, `.b.sml`, `.b.pri`, `.b.dng` | A button: usual, small, the main one, a dangerous one. Make it with `btn()` |
+| `.b.sml.icb` | A button with an icon only, for a row of usual buttons. It needs `hint()` and an `aria-label` |
 | `.lnk`, `.ic`, `.nm` | A button that looks like a link, an icon button, the name in a row |
 | `.mu`, `.sm`, `.nw` | Less important, small, without line breaks |
 | `.c-w`, `.c-g`, `.c-n` | The text is worse, better, needs attention |
