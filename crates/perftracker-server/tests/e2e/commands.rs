@@ -32,11 +32,19 @@ fn migrations() {
             t.sql("SELECT name, sql FROM sqlite_master ORDER BY 1")
         }
     };
+    // The jobs are vacuumed after a fixed number of changes, not after a part of the table
+    let vacuum_is_set = |t: &T| {
+        let sql = "SELECT CAST(reloptions AS text) FROM pg_class WHERE relname = 'perftracker_jobmodel'";
+        t.is_postgres() && t.sql(sql).to_string().contains("autovacuum_vacuum_threshold=2000")
+    };
     let before = schema(&t);
+    eq!(vacuum_is_set(&t), t.is_postgres());
     t.run(&["migrate", "perftracker_rust", "zero"]);
     assert!(!schema(&t).to_string().contains("tenant_id"));
+    assert!(!vacuum_is_set(&t));
     t.run(&["migrate"]);
     eq!(schema(&t), before);
+    eq!(vacuum_is_set(&t), t.is_postgres());
     eq!(t.rows("/job/").as_array().unwrap().len(), 1);
 }
 
