@@ -16,13 +16,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use chrono::Duration;
-use sea_orm::{ColumnTrait, FromQueryResult, JsonValue, Order, QuerySelect};
+use sea_orm::{ColumnTrait, Condition, FromQueryResult, JsonValue, Order, QuerySelect};
 use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
 use crate::contract::{self, Check, Dimension, LoadExpectation, Measure, Op, SuiteInfo, Verdict};
-use crate::db::{Q, all_of, int4};
-use crate::entity::{artifact, env_node, job, test};
+use crate::db::{Q, all_of, in_select, int4, is_any};
+use crate::entity::{artifact, job, test};
 use crate::error::{Error, Res};
 use crate::growth;
 use crate::job as jobs;
@@ -33,15 +33,15 @@ use crate::rules::{ERRORS_ALLOWED, Rules};
 use crate::{env_node as env, hosts, obj, problem as problems, project as projects};
 
 // The checks, in the order of the strip
-const CLIENT: usize = Check::Client as usize;
 const ENV: usize = Check::Environment as usize;
+const BACKGROUND: usize = Check::BackgroundLoad as usize;
+const CLIENT: usize = Check::Client as usize;
 const ERRORS: usize = Check::Errors as usize;
 const VOLUME: usize = Check::Volume as usize;
 const WORKERS: usize = Check::Workers as usize;
 const CONNECTIONS: usize = Check::Connections as usize;
-const BACKGROUND: usize = Check::BackgroundLoad as usize;
-const OWN: usize = Check::Own as usize;
-const VARIATION: usize = Check::Variation as usize;
+const NOISE: usize = Check::Noise as usize;
+const CUSTOM: usize = Check::Custom as usize;
 const CHECKS: usize = Check::ALL.len();
 
 // The answers
@@ -527,7 +527,7 @@ impl<'a> Facts<'a> {
         }
         let is_expected = zone.get("growth").as_str() != Some(growth::NO_JUMP);
         let out = numbers(zone.get("out"));
-        let check = if expected.growth == "zero" && !counts_connections(&family.metrics) { ERRORS } else { self.main.unwrap_or(OWN) };
+        let check = if expected.growth == "zero" && !counts_connections(&family.metrics) { ERRORS } else { self.main.unwrap_or(CUSTOM) };
         let unit = unit_of(&family.metrics);
         let limit = |side: &str, n: usize| zone.get(side).as_list().and_then(|l| l.get(n)).filter(|v| !v.is_null()).map(py::number);
         // How far a point is out of the zone, and the border of it
@@ -636,7 +636,7 @@ impl<'a> Facts<'a> {
         let few = if answer == UNSURE && count < SURE { format!(". It needs {SURE} results to be sure") } else { String::new() };
         let real = format!("{}% from the trend, in {}{few}", percent(value), plural(count as f64, "result"));
         let at = self.family.numbers.as_ref().and_then(|x| x.iter().position(|x| *x == found.worst)).map(|n| self.family.x[n].clone());
-        let mut fact = Fact::new(VARIATION, answer, what, real).at(&at.unwrap_or_default(), value);
+        let mut fact = Fact::new(NOISE, answer, what, real).at(&at.unwrap_or_default(), value);
         if own.is_some() {
             fact = fact.own(self.rules.because("variation"));
         }
@@ -991,8 +991,38 @@ fn speedup_of(speedup: &J) -> Option<&J> {
     speedup.as_list().and_then(|l| l.first()).filter(|s| !s.is_null())
 }
 
+/// perftrackerlib calls the free part of a resource around a container at its limit so, and it says this before the container
+const FREE_AT_LIMIT: &str = "Free while a limit is reached: ";
+const HELD_BACK: &str = "a limit that is reached while the computer around it has much left holds the product back";
+
+/// A limit that holds the product back. The name of the metric and its bound do not tell this rule, so it has its own words
+fn limit_fact(check: usize, answer: Verdict, load: &J) -> Option<Fact> {
+    let text = |k: &str| load.get(k).as_str().unwrap_or_default().to_owned();
+    let what = text("what");
+    let resource = what.strip_prefix(FREE_AT_LIMIT).filter(|_| load.get("unsure").is_true() && !load.get("value").is_null())?;
+    let count = |k: &str| load.get(k).as_int().unwrap_or(0);
+    let (failed, of, at) = (count("failed"), count("of"), text("at"));
+    let real = match failed {
+        0 => format!("Not held back in {of} of {of} results"),
+        _ if at.is_empty() => format!("Held back in {failed} of {of} results"),
+        _ => format!("Held back in {failed} of {of} results, for example at {at}"),
+    };
+    let mut fact = Fact::new(check, answer, format!("The {resource} limit does not hold the product back"), real).at(&at, f64::INFINITY);
+    if failed > 0 {
+        fact.text = format!("The {resource} limit holds the product back in {failed} of {of} results");
+    }
+    fact.load = load.clone();
+    fact.rule = format!("expect: {what}");
+    let because = text("because");
+    let container = because.strip_prefix(HELD_BACK).map_or(because.as_str(), |s| s.trim_start_matches(['.', ' ']));
+    Some(fact.own(container.to_owned()))
+}
+
 /// One measured thing of the load in words
 fn load_fact(check: usize, answer: Verdict, load: &J) -> Fact {
+    if let Some(fact) = limit_fact(check, answer, load) {
+        return fact;
+    }
     let text = |k: &str| load.get(k).as_str().unwrap_or_default().to_owned();
     let (what, op, unit) = (text("what"), text("op"), text("unit"));
     let bound = measured(py::number(load.get("bound")), &unit);
@@ -1068,7 +1098,7 @@ fn line_of(family: &Family, n: usize, speedup: &J) -> Option<Line> {
     facts.named("connections", Facts::connections);
     facts.named("quiet", Facts::background_load);
     facts.named("variation", Facts::variation);
-    let own: Vec<J> = facts.load.iter().filter(|l| [OWN, ERRORS].contains(&check_of_load(l))).cloned().collect();
+    let own: Vec<J> = facts.load.iter().filter(|l| [CUSTOM, ERRORS].contains(&check_of_load(l))).cloned().collect();
     for load in &own {
         let answer = load.get("answer").as_str().and_then(|a| Verdict::of(a.chars().next()?)).unwrap_or(NONE);
         facts.add(load_fact(check_of_load(load), answer, load));
@@ -1335,23 +1365,119 @@ impl Suite {
     }
 }
 
-fn about(node: &env_node::Model) -> String {
+fn about(node: &env::Root) -> String {
     let cpus = node.cpus.filter(|n| *n > 0).map(|n| format!("{n} CPU{}", if n == 1 { "" } else { "s" }));
     let ram = node.ram_mb.filter(|n| *n > 0).map(|n| format!("{} GB", (f64::from(n) / 1024.0).round()));
     [cpus, ram].into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
-/// All suites with the jobs that have ended, the one with the newest job first
-async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64) -> Res<Vec<Suite>> {
+/// The jobs that have ended: a job that has not says nothing yet. The few that run are found on their own, so the database can
+/// count the suites from an index, without the rows of the jobs
+fn ended<R: DBRunner>(q: Q<'_, R>, project: i64) -> Condition {
     use job::Column as C;
-    let mut cond = all_of().add(C::Deleted.eq(false)).add(C::End.is_not_null());
-    // A job that has not ended says nothing yet
     let edge = py::now() - Duration::seconds(jobs::STALE_SEC);
-    cond =
-        cond.add(sea_orm::Condition::any().add(C::Status.is_not_in(jobs::ALIVE)).add(C::Heartbeat.is_null()).add(C::Heartbeat.lte(edge)));
-    if project != 0 {
-        cond = cond.add(C::ProjectId.eq(int4(project)));
+    let alive = q.select::<job::Entity>(C::Id, all_of().add(C::Status.is_in(jobs::ALIVE)).add(C::Heartbeat.gt(edge)));
+    let cond =
+        all_of().add(C::Deleted.eq(false)).add(C::End.is_not_null()).add(sea_orm::sea_query::ExprTrait::not(in_select(C::Id, alive)));
+    if project != 0 { cond.add(C::ProjectId.eq(int4(project))) } else { cond }
+}
+
+/// The project and the name of a suite. The jobs of a suite without a name have the same title
+type Name = (i32, String);
+
+/// All jobs of these suites
+fn of_names(names: &BTreeSet<Name>) -> Condition {
+    use job::Column as C;
+    let mut projects: BTreeMap<i32, Vec<&str>> = BTreeMap::new();
+    names.iter().for_each(|(project, name)| projects.entry(*project).or_default().push(name));
+    let mut any = Condition::any();
+    for (project, names) in projects {
+        let by_title = all_of().add(C::SuiteName.eq("")).add(C::Title.is_in(names.iter().copied()));
+        any = any.add(all_of().add(C::ProjectId.eq(project)).add(Condition::any().add(C::SuiteName.is_in(names)).add(by_title)));
     }
+    any
+}
+
+/// The suites of these jobs in all their environments. Reading the suites of a whole tenant costs much more
+async fn of_jobs<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, ids: impl IntoIterator<Item = i32>) -> Res<Vec<Suite>> {
+    use job::Column as C;
+    let found: Vec<(i32, String, String)> =
+        q.columns::<job::Entity, _>(all_of().add(is_any(C::Id, ids)), |s| s.columns([C::ProjectId, C::SuiteName, C::Title])).await?;
+    let names = found.into_iter().map(|(project, suite, title)| (project, if suite.is_empty() { title } else { suite })).collect();
+    all(app, q, project, Some(&names)).await
+}
+
+/// The suites on this page, the one with the newest job first, and the number of all suites
+async fn page_of<R: DBRunner>(q: Q<'_, R>, project: i64, page: usize) -> Res<(BTreeSet<Name>, usize)> {
+    use job::Column as C;
+    let mut newest: HashMap<Name, (Option<Time>, i32)> = HashMap::new();
+    for (name, cond) in [(C::SuiteName, C::SuiteName.ne("")), (C::Title, C::SuiteName.eq(""))] {
+        let rows: Vec<(i32, String, Option<Time>, i32)> = q
+            .columns::<job::Entity, _>(ended(q, project).add(cond), |s| {
+                s.columns([C::ProjectId, name])
+                    .column_as(C::End.max(), "newest_end")
+                    .column_as(C::Id.max(), "newest_id")
+                    .group_by(C::ProjectId)
+                    .group_by(name)
+            })
+            .await?;
+        for (project, name, end, id) in rows {
+            let last = newest.entry((project, name)).or_insert((end, id));
+            *last = (*last).max((end, id));
+        }
+    }
+    let total = newest.len();
+    let mut names: Vec<_> = newest.into_iter().map(|(name, last)| (std::cmp::Reverse(last), name)).collect();
+    names.sort_unstable();
+    Ok((names.into_iter().skip(page.saturating_sub(1).saturating_mul(PER_PAGE)).take(PER_PAGE).map(|n| n.1).collect(), total))
+}
+
+/// The jobs of the suite that have not ended, the newest first, and if each of them is in the same environment
+async fn running<R: DBRunner>(app: &App, q: Q<'_, R>, suite: &Suite) -> Res<Vec<(bool, job::Model)>> {
+    use job::Column as C;
+    let edge = py::now() - Duration::seconds(jobs::STALE_SEC);
+    // The running jobs of a tenant are few, and the jobs of a suite are many. With both in one query PostgreSQL can choose to read
+    // all jobs of the project, so the suite is checked here
+    let alive = all_of().add(C::Status.is_in(jobs::ALIVE)).add(C::Heartbeat.gt(edge));
+    let found: Vec<(i32, i32, String, String)> =
+        q.columns::<job::Entity, _>(alive, |s| s.columns([C::Id, C::ProjectId, C::SuiteName, C::Title])).await?;
+    let is_of_suite =
+        |project: i32, name: &str, title: &str| project == suite.project && suite.name == if name.is_empty() { title } else { name };
+    let ids: Vec<i32> = found.into_iter().filter(|(_, project, name, title)| is_of_suite(*project, name, title)).map(|f| f.0).collect();
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let alive = all_of().add(is_any(C::Id, ids)).add(C::Deleted.eq(false));
+    let is_same = |s: &Suite| {
+        // The first run that describes its deployment belongs to the runs that did not, see `group`
+        let deployment = s.deployment == suite.deployment || suite.deployment.is_empty();
+        s.profile_name() == suite.profile_name() && s.host == suite.host && deployment
+    };
+    let mut ret = vec![];
+    for other in group(app, q, alive).await?.iter() {
+        for run in &other.runs {
+            ret.push((is_same(other), load(q, run.id).await?));
+        }
+    }
+    ret.sort_by_key(|(_, j)| std::cmp::Reverse(j.id));
+    Ok(ret)
+}
+
+/// The suites with the jobs that have ended, the one with the newest job first: only the ones with these names, or all
+async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, only: Option<&BTreeSet<Name>>) -> Res<Vec<Suite>> {
+    let mut cond = ended(q, project);
+    if let Some(names) = only {
+        if names.is_empty() {
+            return Ok(vec![]);
+        }
+        cond = cond.add(of_names(names));
+    }
+    group(app, q, cond).await
+}
+
+/// The suites with the jobs that match the condition
+async fn group<R: DBRunner>(app: &App, q: Q<'_, R>, cond: Condition) -> Res<Vec<Suite>> {
+    use job::Column as C;
     let mut runs: Vec<Run> = q
         .models::<job::Entity, _>(cond, |s| {
             s.columns([C::Id, C::ProjectId, C::SuiteName, C::Title, C::EnvProfile, C::Deployment, C::Status, C::End, C::TestsTotal])
@@ -1360,7 +1486,7 @@ async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64) -> Res<Vec<Suite
         .await?;
     runs.sort_by_key(|r| std::cmp::Reverse((r.end, r.id)));
     let ids: Vec<i32> = runs.iter().map(|r| r.id).collect();
-    let nodes = env::of_jobs(q, &ids, true).await?;
+    let nodes = env::roots_of_jobs(q, &ids).await?;
     let known: HashMap<i32, String> = hosts::visible(q, 0).await?.into_iter().map(|h| (h.id, h.name)).collect();
     let mut ret: Vec<Suite> = vec![];
     let mut places: HashMap<(i32, String, String, String, String), usize> = HashMap::new();
@@ -1377,15 +1503,17 @@ async fn all<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64) -> Res<Vec<Suite
     }
     for run in runs {
         let own = nodes.get(&run.id).map_or(&[][..], Vec::as_slice);
-        let profile = jobs::profile_of(run.env_profile.as_ref(), own);
+        let profile = jobs::profile_of(run.env_profile.as_ref(), own.iter().map(|n| n.params.as_deref()));
         let described = deployments.get(&(run.project_id, name_of(&run)));
         let deployment = match crate::profiles::deployment_name(run.deployment.as_ref()) {
             "" => described.filter(|names| names.len() == 1).and_then(|names| names.first().cloned()).unwrap_or_default(),
             name => name.to_owned(),
         };
         let host_id = own.first().and_then(|n| n.hw_node_id).filter(|id| known.contains_key(id));
-        let names: Vec<String> =
-            own.iter().map(|n| n.hw_node_id.and_then(|id| known.get(&id).cloned()).unwrap_or_else(|| results::host_name(app, n))).collect();
+        let names: Vec<String> = own
+            .iter()
+            .map(|n| n.hw_node_id.and_then(|id| known.get(&id).cloned()).unwrap_or_else(|| results::shown_name(app, &n.name)))
+            .collect();
         let name = name_of(&run);
         let suite = Suite {
             deployment,
@@ -1487,7 +1615,7 @@ impl<'a> RunDifference<'a> {
     fn judge(&self, line: &Line) -> Answers {
         let mut ret = line.answers;
         if let Some(run_difference) = self.lines.get(&key(line)).filter(|_| self.is_exact) {
-            for check in [VOLUME, WORKERS, CONNECTIONS, OWN] {
+            for check in [VOLUME, WORKERS, CONNECTIONS, CUSTOM] {
                 if ret[check] == DISPROVED && line.excess[check] <= *run_difference {
                     ret[check] = UNSURE;
                 }
@@ -1547,7 +1675,7 @@ fn check_of_load(load: &J) -> usize {
 fn check_of(is_guard: bool, what: &str) -> usize {
     let what = what.to_lowercase();
     if !is_guard {
-        if what.starts_with("errors: ") { ERRORS } else { OWN }
+        if what.starts_with("errors: ") { ERRORS } else { CUSTOM }
     } else if what.contains("client") {
         CLIENT
     } else {
@@ -1681,7 +1809,7 @@ impl<'a> Report<'a> {
                 }
             }
         }
-        ret.sort_by_key(|c| (c.check != OWN, std::cmp::Reverse(c.lines.len())));
+        ret.sort_by_key(|c| (c.check != CUSTOM, std::cmp::Reverse(c.lines.len())));
         let json = |mut c: Cause| {
             let all = self.lines();
             c.lines.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -1917,7 +2045,7 @@ impl<'a> Report<'a> {
                 // That the client was busy is said once, and not for each check that it makes not valid
                 if kind.is_empty()
                     || (kind == "unstable" && now == PROVED)
-                    || (now == NOT_VALID && ![CLIENT, ENV, BACKGROUND, VARIATION].contains(&check))
+                    || (now == NOT_VALID && ![CLIENT, ENV, BACKGROUND, NOISE].contains(&check))
                 {
                     continue;
                 }
@@ -1997,7 +2125,7 @@ async fn runs_of<R: DBRunner>(app: &App, q: Q<'_, R>, suite: Option<&Suite>, job
 /// The verdicts of some jobs: `{"7": {...}}`. A job that has not ended or that has no results has none. With the difference
 /// between runs of each line for a comparison, and the job is read with its older ones then, also if it has no problem
 pub async fn verdicts<R: DBRunner>(app: &App, q: Q<'_, R>, ids: &[i64], with_difference: bool) -> Res<J> {
-    let suites = all(app, q, 0).await?;
+    let suites = of_jobs(app, q, 0, ids.iter().map(|id| int4(*id))).await?;
     let mut ret = crate::py::Dict::default();
     for id in ids {
         let Some(suite) = suites.iter().find(|s| s.runs.iter().any(|r| i64::from(r.id) == *id && r.tests_total > 0)) else { continue };
@@ -2017,7 +2145,7 @@ pub async fn verdicts<R: DBRunner>(app: &App, q: Q<'_, R>, ids: &[i64], with_dif
 
 /// The table of the tests of a job: `Report::rows`. A job that runs or that has no suite has it too, only without the runs before
 pub async fn summary<R: DBRunner>(app: &App, q: Q<'_, R>, id: i64) -> Res<J> {
-    let suites = all(app, q, 0).await?;
+    let suites = of_jobs(app, q, 0, [int4(id)]).await?;
     let suite = suites.iter().find(|s| s.runs.iter().any(|r| i64::from(r.id) == id && r.tests_total > 0));
     let job = load(q, i32::try_from(id).map_err(|_| Error::Http404)?).await?;
     let runs = runs_of(app, q, suite, job, false).await?;
@@ -2026,7 +2154,7 @@ pub async fn summary<R: DBRunner>(app: &App, q: Q<'_, R>, id: i64) -> Res<J> {
 
 /// For the home page: (charts with a problem that nobody has decided about, all charts) of each job
 pub async fn undecided<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, jobs: &[job::Model]) -> Res<Vec<(usize, usize)>> {
-    let suites = if jobs.is_empty() { vec![] } else { all(app, q, project).await? };
+    let suites = of_jobs(app, q, project, jobs.iter().map(|j| j.id)).await?;
     let mut ret = vec![];
     for job in jobs {
         let suite = suites.iter().find(|s| s.runs.iter().any(|r| r.id == job.id));
@@ -2069,13 +2197,19 @@ fn names(same: &[Suite], of: fn(&Suite) -> String) -> Vec<J> {
 pub async fn list_json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, page: usize, search: &str) -> Res<J> {
     let words = search.to_lowercase();
     let text = |s: &Suite| format!("{} {} {} {}", s.name, s.profile.get("name").as_str().unwrap_or_default(), s.deployment, s.host);
-    let mut found = by_name(all(app, q, project).await?);
-    // All words are about the same environment
-    found.retain(|all| all.iter().map(|s| text(s).to_lowercase()).any(|t| words.split_whitespace().all(|w| t.contains(w))));
-    let total = found.len();
+    let (found, total) = if words.trim().is_empty() {
+        let (names, total) = page_of(q, project, page).await?;
+        (by_name(all(app, q, project, Some(&names)).await?), total)
+    } else {
+        let mut found = by_name(all(app, q, project, None).await?);
+        // All words are about the same environment
+        found.retain(|all| all.iter().map(|s| text(s).to_lowercase()).any(|t| words.split_whitespace().all(|w| t.contains(w))));
+        let total = found.len();
+        (found.into_iter().skip(page.saturating_sub(1).saturating_mul(PER_PAGE)).take(PER_PAGE).collect(), total)
+    };
     let projects = projects::all_json(q).await?;
     let mut ret = vec![];
-    for same in found.iter().skip(page.saturating_sub(1).saturating_mul(PER_PAGE)).take(PER_PAGE) {
+    for same in &found {
         let suite = &same[0];
         let mut row = suite.json(&projects);
         if let J::Dict(row) = &mut row {
@@ -2104,7 +2238,7 @@ pub async fn list_json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, page: 
 
 /// The newest job that says what its suite is. The jobs of a library before 0.28.0 do not
 async fn info_of<R: DBRunner>(q: Q<'_, R>, ids: Vec<i32>) -> Res<Option<job::Model>> {
-    let cond = all_of().add(job::Column::Id.is_in(ids)).add(job::Column::SuiteInfo.is_not_null());
+    let cond = all_of().add(is_any(job::Column::Id, ids)).add(job::Column::SuiteInfo.is_not_null());
     q.first::<job::Entity>(cond, job::Column::Id, Order::Desc).await
 }
 
@@ -2205,7 +2339,7 @@ async fn errors_of<R: DBRunner>(q: Q<'_, R>, jobs: Vec<job::Model>) -> Res<Vec<(
 
 /// The suite of a job, and the same suite with other profiles and on other hosts
 async fn find<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) -> Res<(Suite, Vec<Suite>)> {
-    let mut found = all(app, q, project).await?;
+    let mut found = of_jobs(app, q, project, [int4(id)]).await?;
     let n = found.iter().position(|s| s.runs.iter().any(|r| i64::from(r.id) == id)).ok_or(Error::Http404)?;
     let suite = found.remove(n);
     found.retain(|s| s.project == suite.project && s.name == suite.name);
@@ -2215,6 +2349,21 @@ async fn find<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) -> Res
 pub async fn name<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) -> Res<(i32, String)> {
     let (suite, _) = find(app, q, project, id).await?;
     Ok((suite.id(), suite.name))
+}
+
+/// A job in the trends of its suite: how far it is, and the answers of each of its tests
+fn trend_json(job: &job::Model, lines: &[Line], run_difference: &RunDifference<'_>, is_running: bool) -> J {
+    let answers = Report::operations(lines).into_iter().map(|(_, own)| {
+        let own: Vec<Answers> = own.iter().map(|n| run_difference.judge(&lines[*n])).collect();
+        J::from(letters(&std::array::from_fn(|c| worst(own.iter().map(|a| a[c])))))
+    });
+    let answers = J::List(answers.collect());
+    let mut row = job_json(job);
+    if let J::Dict(row) = &mut row {
+        row.set("running", is_running);
+        row.set("answers", answers);
+    }
+    row
 }
 
 /// Everything about one suite
@@ -2250,6 +2399,8 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
         row
     };
     ret.set("last_jobs", J::List(looked.iter().take(LAST).map(last).collect()));
+    let alive = running(app, q, &suite).await?;
+    ret.set("running", J::List(alive.iter().map(|(_, job)| last(job)).collect()));
     ret.set("tests", J::List(vec![]));
     let main = suite.main();
     let mut list = vec![];
@@ -2258,12 +2409,31 @@ pub async fn json<R: DBRunner>(app: &App, q: Q<'_, R>, project: i64, id: i64) ->
         row.set("main", main.contains(&run.id));
         list.push(J::Dict(row));
     }
+    let mut now = vec![];
+    // A job that waits for its hosts has no tests yet
+    for (_, job) in alive.into_iter().filter(|(is_same, job)| *is_same && jobs::BEGUN.contains(&job.status.as_str())) {
+        let own = lines(app, q, &job).await?;
+        now.push((job, own));
+    }
+    // The newest first. Nobody knows yet how big the difference between runs is while it goes on, so it is compared with the ones before
+    let trend_now =
+        |old: &[&Run1]| -> Vec<J> { now.iter().map(|(job, own)| trend_json(job, own, &RunDifference::of(job, own, old), true)).collect() };
     let Some(id) = main.first() else {
         ret.set("history", J::List(list));
+        ret.set("trend", J::List(trend_now(&[])));
         return Ok(J::Dict(ret));
     };
     let runs = runs_of(app, q, Some(&suite), load(q, *id).await?, true).await?;
     let report = Report::new(q, &runs).await?;
+    let mut trend = trend_now(&runs.list.iter().collect::<Vec<_>>());
+    trend.extend(
+        runs.list
+            .iter()
+            .zip(&report.run_difference)
+            .take(LAST)
+            .map(|((job, own), run_difference)| trend_json(job, own, run_difference, false)),
+    );
+    ret.set("trend", J::List(trend));
     for ((job, own), run_difference) in runs.list.iter().zip(&report.run_difference) {
         let answers: Vec<Answers> = own.iter().map(|l| run_difference.judge(l)).collect();
         if let Some(J::Dict(row)) = list.iter_mut().find(|r| r.get("id").as_int() == Some(job.id.into())) {

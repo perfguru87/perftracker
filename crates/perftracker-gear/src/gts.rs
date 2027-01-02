@@ -105,6 +105,10 @@ static DOCUMENTS: LazyLock<BTreeMap<String, Value>> = LazyLock::new(|| {
     types.chain(contract::instances()).map(|d| (id_of(&d).to_owned(), d)).collect()
 });
 
+/// The events. The registry has them from `events.rs`, so they are not in the publication
+static EVENTS: LazyLock<BTreeMap<String, Value>> =
+    LazyLock::new(|| crate::events::documents().into_iter().map(|d| (id_of(&d).to_owned(), d)).collect());
+
 fn id_of(document: &Value) -> &str {
     let id = document["$id"].as_str().and_then(|id| id.strip_prefix(URI)).or_else(|| document["id"].as_str());
     id.expect("the identifier of a document")
@@ -120,7 +124,7 @@ pub fn publication(_: &GtsPublicationInputs<'_>) -> anyhow::Result<Vec<(GtsId, V
 }
 
 pub fn list_json() -> J {
-    let list = DOCUMENTS.iter().map(|(id, d)| {
+    let list = DOCUMENTS.iter().chain(EVENTS.iter()).map(|(id, d)| {
         obj! {
             "id" => id, "kind" => if is_type(id) { "type" } else { "instance" }, "title" => d["title"].as_str(),
             "description" => d["description"].as_str(),
@@ -130,7 +134,7 @@ pub fn list_json() -> J {
 }
 
 pub fn get(id: &str) -> Option<&'static Value> {
-    DOCUMENTS.get(id)
+    DOCUMENTS.get(id).or_else(|| EVENTS.get(id))
 }
 
 /// Where a type is in the `definitions` of a bundle: `~` is special in such an address
@@ -258,7 +262,7 @@ mod tests {
     fn pages() {
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../static/js/pt_new.js");
         let script = std::fs::read_to_string(file).unwrap();
-        let line = |name: &str| script.lines().skip_while(|l| !l.starts_with(name)).take(6).collect::<String>();
+        let line = |name: &str| script.lines().skip_while(|l| !l.starts_with(name)).take(9).collect::<String>();
         let checks: Vec<String> = Check::ALL.iter().map(|c| format!("['{}', ", c.word().title)).collect();
         let places: Vec<_> = checks.iter().map(|c| line("const CHECKS = ").find(c)).collect();
         assert!(places.iter().all(Option::is_some) && places.is_sorted(), "{checks:?} {places:?}");

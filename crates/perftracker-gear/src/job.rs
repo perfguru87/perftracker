@@ -8,7 +8,7 @@ use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
 use crate::contract::{Profile, Upload, column};
-use crate::db::{NotSet, Q, Set, all_of, int4};
+use crate::db::{NotSet, Q, Set, all_of, int4, is_any};
 use crate::dbtypes::Uuid;
 use crate::entity::job::{ActiveModel, Column, Entity, Model};
 use crate::entity::{env_node, project, regression, test as test_entity};
@@ -17,7 +17,7 @@ use crate::job_upload::{self, JobUpload, TestUpload};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J, Parsed, PtJson, Time, time_drf};
 use crate::test::{self, Counters, Unique};
-use crate::{artifact, env_node as env, obj, profiles, project as projects, regression as regr};
+use crate::{artifact, env_node as env, note, obj, profiles, project as projects, regression as regr};
 
 /// A running client reports every 5 seconds. A job without reports for this time is stale: killed, frozen or disconnected
 pub const STALE_SEC: i64 = 15;
@@ -129,7 +129,7 @@ async fn id_by_uuid<R: DBRunner>(q: Q<'_, R>, uuid: Uuid) -> Res<Option<i32>> {
 
 /// The jobs in the order of the ids. Unknown ids are skipped
 pub async fn by_ids<R: DBRunner>(q: Q<'_, R>, project: i64, ids: &[i64]) -> Res<Vec<Model>> {
-    let mut cond = all_of().add(Column::Id.is_in(ids.iter().map(|id| int4(*id))));
+    let mut cond = all_of().add(is_any(Column::Id, ids.iter().map(|id| int4(*id))));
     if project != 0 {
         cond = cond.add(Column::ProjectId.eq(int4(project)));
     }
@@ -193,8 +193,10 @@ pub async fn patch<R: DBRunner>(q: Q<'_, R>, job: &Model, data: &Dict) -> Res<()
     if !changed {
         return suspicious("nothing to change");
     }
+    // Nothing else here can change the first and the last job of the regression
+    let is_moved = am.deleted.is_set();
     q.update::<Entity>(am, all_of().add(Column::Id.eq(job.id))).await?;
-    match job.regression_original_id {
+    match job.regression_original_id.filter(|_| is_moved) {
         Some(id) => regr::set_first_last_job(q, id).await,
         None => Ok(()),
     }
@@ -202,14 +204,15 @@ pub async fn patch<R: DBRunner>(q: Q<'_, R>, job: &Model, data: &Dict) -> Res<()
 
 /// The profile of the job. An older suite sends only its name, as the first parameter of its first node: "profile=small, ..."
 pub fn env_profile(job: &Model, nodes: &[env_node::Model]) -> J {
-    profile_of(job.env_profile.as_ref(), nodes)
+    profile_of(job.env_profile.as_ref(), nodes.iter().filter(|n| n.parent_id.is_none()).map(|n| n.params.as_deref()))
 }
 
-pub fn profile_of(profile: Option<&sea_orm::JsonValue>, nodes: &[env_node::Model]) -> J {
+/// `params` are the ones of the first nodes
+pub fn profile_of<'a>(profile: Option<&sea_orm::JsonValue>, params: impl Iterator<Item = Option<&'a str>>) -> J {
     if let Some(profile) = profile {
         return J::from(profile);
     }
-    let params = nodes.iter().filter(|n| n.parent_id.is_none()).filter_map(|n| n.params.as_deref()).next();
+    let params = params.flatten().next();
     let name = params.and_then(|p| p.strip_prefix("profile=")).and_then(|p| p.split(',').next()).map_or("", str::trim);
     if name.is_empty() { J::Null } else { Profile { name: name.to_owned(), about: String::new() }.json() }
 }
@@ -355,6 +358,9 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
         _ => {}
     }
 
+    let notes = test_notes(&new.tests).chain(new.notes.map(|texts| (note::Place::default(), texts))).collect();
+    note::replace(q, job.id, notes, !keeps).await?;
+
     set_counters(&mut job, &test::count(tests.iter()));
     test::delete(q, &extra).await?;
     test::delete(q, &to_delete.values().map(|t| t.id).collect::<Vec<_>>()).await?;
@@ -384,6 +390,14 @@ pub async fn update<R: DBRunner>(q: Q<'_, R>, mut job: Model, data: &Dict) -> Re
 
 pub fn new(uuid: Uuid) -> Model {
     blank(uuid)
+}
+
+/// What the suite says about its tests, only of the tests that tell it
+fn test_notes(tests: &[TestUpload]) -> impl Iterator<Item = (note::Place, Vec<String>)> + '_ {
+    tests.iter().filter_map(|t| {
+        let place = note::Place { group: t.group.clone(), tag: t.tag.clone(), category: t.category.clone() };
+        Some((place, t.notes.clone()?))
+    })
 }
 
 /// Adds new tests to the job, and updates the ones that it has, by their uuids. All other tests stay.
@@ -435,6 +449,11 @@ pub async fn patch_tests<R: DBRunner>(q: Q<'_, R>, project: i64, uuid: Uuid, dat
         (0..tests.len()).try_for_each(|n| unique.check(&tests, n))
     })?;
     test::save(q, changed.into_values().collect()).await?;
+    // It runs after each test, so an empty list costs nothing: the upload of the whole job removes old notes
+    let notes: Vec<_> = test_notes(&given).filter(|(_, texts)| !texts.is_empty()).collect();
+    if !notes.is_empty() {
+        note::replace(q, job.id, notes, false).await?;
+    }
 
     let now = py::now();
     let c = test::count(tests.iter());

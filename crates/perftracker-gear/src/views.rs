@@ -7,7 +7,7 @@ use sea_orm::sea_query::{CaseStatement, Expr, ExprTrait, SimpleExpr};
 use sea_orm::{ColumnTrait, Condition, Order, QuerySelect};
 use toolkit_db::secure::{AccessScope, DBRunner};
 
-use crate::db::{Q, Set, all_of, contains, in_select, int4};
+use crate::db::{Q, Set, all_of, contains, in_select, int4, is_any};
 use crate::entity::{
     comparison as cmp_entity, env_node, host, job as job_entity, lock as lock_entity, regression as regr_entity, test, test_group,
 };
@@ -20,9 +20,9 @@ use crate::upload::{self, Form};
 use crate::web::{Cx, Resp, SUCCESS, login_required};
 use crate::{
     analysis, artifact as artifacts_db, charts, comparison as cmps, dashboards as dashboards_db, django, events, export, grafana,
-    hosts as hosts_db, import, job as jobs_db, ldap, limits, locks as locks_db, obj, output, page_token, problem as problems_db,
-    project as projects_db, regression as regrs, results as results_db, run_lock, server_log, test as tests_db, train_data, transfers, tx,
-    usage,
+    hosts as hosts_db, import, job as jobs_db, ldap, limits, locks as locks_db, note as notes_db, obj, output, page_token,
+    problem as problems_db, project as projects_db, regression as regrs, results as results_db, run_lock, server_log, test as tests_db,
+    train_data, transfers, tx, usage,
 };
 
 type Answer = Res<Resp>;
@@ -930,16 +930,22 @@ pub async fn job_status(cx: Arc<Cx>, args: Args) -> Answer {
     let running = q.count::<job_entity::Entity>(cond.clone().add(C::Status.is_in(jobs_db::BEGUN)).add(C::Heartbeat.gt(alive))).await?;
     let waiting = q.count::<job_entity::Entity>(cond.add(C::Status.eq(jobs_db::WAITING)).add(C::Heartbeat.gt(alive))).await?;
     // A comparison can have jobs of several projects
-    let cond = all_of().add(C::Deleted.eq(false)).add(C::Id.is_in(ids.into_iter().map(int4)));
+    let cond = all_of().add(C::Deleted.eq(false)).add(is_any(C::Id, ids.into_iter().map(int4)));
     let list = q.all::<job_entity::Entity>(cond, &[(C::Id, Order::Asc)]).await?;
     let rows = list.iter().map(jobs_db::changes_json).collect();
     let rows = server_log::add_log_errors(&cx.app, q, &list, rows).await?;
     Ok(Resp::json(obj! {"newest" => newest, "running" => running as i64, "waiting" => waiting as i64, "jobs" => J::List(rows)}))
 }
 
-/// What the list of jobs can be filtered by: the suites, and the first nodes of the environments, of all jobs of the project
-async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
+/// What the list of jobs can be filtered by: the suites, and the first nodes of the environments, of all jobs of the project.
+/// With many jobs a new suite is here in a minute
+async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64, is_big: bool) -> Res<J> {
     use job_entity::Column as C;
+    static FILTERS: table::Remembered<J> = table::Remembered::new();
+    let key = format!("{project} {} {:?}", q.tenant, q.scope);
+    if let Some(filters) = FILTERS.get(&key).filter(|_| is_big) {
+        return Ok(filters);
+    }
     let mut cond = all_of().add(C::Deleted.eq(false));
     if project != 0 {
         cond = cond.add(C::ProjectId.eq(int4(project)));
@@ -955,7 +961,9 @@ async fn job_filters<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> 
         list
     };
     let envs: Vec<J> = sorted(envs).iter().map(|name| obj! {"name" => name, "display_name" => cx.app.display_name(name)}).collect();
-    Ok(obj! {"suites" => sorted(suites), "envs" => envs})
+    let filters = obj! {"suites" => sorted(suites), "envs" => envs};
+    FILTERS.set(key, is_big.then(|| filters.clone()));
+    Ok(filters)
 }
 
 async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
@@ -1038,7 +1046,7 @@ async fn jobs_table<R: DBRunner>(cx: &Cx, q: Q<'_, R>, project: i64) -> Res<J> {
     if req.has("with_filters").is_some()
         && let J::Dict(d) = &mut json
     {
-        d.set("filters", job_filters(cx, q, project).await?);
+        d.set("filters", job_filters(cx, q, project, page.is_big()).await?);
     }
     Ok(json)
 }
@@ -1340,6 +1348,59 @@ pub async fn chart_settings(cx: Arc<Cx>, args: Args) -> Answer {
     };
     let conn = cx.conn()?;
     Ok(Resp::json(charts::settings(cx.q(&conn), cx.user.as_ref(), job).await?).never_cache())
+}
+
+// Notes ###
+
+async fn save_note(cx: &Cx, id: Option<i32>, project: i64) -> Answer {
+    let author = cx.user.as_ref().map_or("", |u| &u.name).to_owned();
+    let save = async {
+        let data = cx.req.safe_object()?;
+        let json = tx!(cx, |q| {
+            let id = match id {
+                Some(id) => notes_db::change(q, id, &data).await?,
+                None => notes_db::add(q, project, &author, &data).await?,
+            };
+            notes_db::one_json(q, id).await
+        })?;
+        Ok(Resp::json(json))
+    };
+    explained(save.await)
+}
+
+pub async fn notes(cx: Arc<Cx>, args: Args) -> Answer {
+    match cx.req.method {
+        Method::POST => save_note(&cx, None, args.project).await,
+        Method::GET => {
+            let conn = cx.conn()?;
+            Ok(Resp::json(notes_db::page(cx.q(&conn), args.project, &cx.req).await?))
+        }
+        _ => method_not_allowed(&cx),
+    }
+}
+
+/// Everybody can leave a note, like a problem. To change or to delete one needs a user
+pub async fn note(cx: Arc<Cx>, args: Args) -> Answer {
+    if [Method::PATCH, Method::DELETE].contains(&cx.req.method) && cx.user.is_none() {
+        return Ok(login_required());
+    }
+    let id = {
+        let conn = cx.conn()?;
+        let q = cx.q(&conn);
+        let Some(note) = notes_db::get(q, args.project, args.id(0)).await? else {
+            return Ok(Resp::message(404, format!("note {} doesn't exist", args.text(0))));
+        };
+        match cx.req.method {
+            Method::GET => return Ok(Resp::json(notes_db::one_json(q, note.id).await?)),
+            Method::DELETE => {
+                notes_db::delete(q, note.id).await?;
+                return Ok(Resp::json(obj! {"id" => note.id, "deleted" => true}));
+            }
+            Method::PATCH => note.id,
+            _ => return method_not_allowed(&cx),
+        }
+    };
+    save_note(&cx, Some(id), args.project).await
 }
 
 // Problems ###

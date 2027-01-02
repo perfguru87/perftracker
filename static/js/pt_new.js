@@ -300,6 +300,27 @@ function cardBg(g, k) {
   return b.c || b.t ? ` style="background:color-mix(in srgb, ${b.c || 'var(--pn)'} ${100 - b.t}%, transparent)"` : '';
 }
 
+/* ================= Notes about a suite, a job or a test ================= */
+let NOTES = [], notesAll = false;
+const NBY = {model: ['AI model', 'An AI model has left this note'], suite: ['Suite', 'The suite has sent this note with its results. The next upload of the job replaces it']};
+// The place of a note in its job. No category: the note is about all points of the test
+const noteAt = n => [n.tag, n.category].filter(Boolean).map(esc).join(', ');
+function noteHtml(n, where) {
+  const by = NBY[n.source], j = B.page === 'suite' && n.job, at = where ? '' : [j ? `<a href="/${n.project}/job/${n.job}" title="${esc(n.job_title || '')}">#${n.job}</a>` : '', n.tag ? n.job && !j ? `<a href="/${n.project}/job/${n.job}#q=${encodeURIComponent(n.tag)}&tab=charts">${noteAt(n)}</a>` : noteAt(n) : ''].filter(Boolean).join(' ');
+  return `<div class="note" data-k="nt${n.id}"><div class="bar sm"><b>${esc(n.author || (by ? '' : 'Somebody'))}</b>${by ? `<span class="v"${hint(by[1])}>${by[0]}</span>` : ''}<span class="mu">${ago(n.created)}${n.updated !== n.created ? ', edited' : ''}</span>${at ? `<span>${at}</span>` : ''}${B.user && n.source !== 'suite' ? `<span class="sp bar">${btn('nedit', n.id, 'Edit', 'lnk')}${btn('ndel', n.id, 'Delete', 'lnk')}</span>` : ''}</div><div class="ntx">${md(n.text)}</div></div>`;
+}
+// x: the target of a new note, see ACT.nadd
+function noteList(list, x, where) {
+  const few = 3, some = where || notesAll ? list : list.slice(0, few);
+  return `${some.map(n => noteHtml(n, where)).join('')}<div class="bar">${btn('nadd', x, 'Add a note', 'b sml')}${some.length < list.length || !where && notesAll && list.length > few ? btn('nall', '', notesAll ? 'Show less' : `Show all ${plural(list.length, 'note')}`, 'lnk') : ''}</div>`;
+}
+const notesCard = x => `<div class="pn pd nts" data-k="nts"><h2 class="jt">Notes${NOTES.length ? ` <span class="mu">${num(NOTES.length)}</span>` : ''}</h2>${noteList(NOTES, x)}</div>`;
+const testNotes = (t, j) => NOTES.filter(n => n.job === j.id && n.tag === t.tag && n.group === (t.group || '') && (!n.category || n.category === t.category));
+async function loadNotes() {
+  const q = B.page === 'suite' ? META && `suite=${encodeURIComponent(META.name)}&with_jobs=1` : D && D.jobs.length ? `jobs=${D.jobs.map(j => j.id).join(',')}` : ''; if (!q) return;
+  try { const r = await api(`note/?per_page=200&${q}`); NOTES = r.notes || []; } catch (e) { NOTES = []; toast('The notes are not loaded: ' + e.message); } render();
+}
+
 /* ================= Problems of the results ================= */
 const KIND = {bug: 'Bug', expected: 'Accept', rerun: 'Rerun'};
 const probsOf = (g, k) => P.filter(p => p.tests.some(t => t.group === g.grp && D.jobs.some(j => j.id === t.job) && (k === undefined ? g.fl.some(f => f.tag === t.tag) : g.fl[k].tag === t.tag)));
@@ -318,7 +339,7 @@ async function loadProblems() {
 const expOf = (g, k) => (B.page === 'job' && g.fl[k].ex[mine()]) || null;
 const outOf = (g, k) => { const e = expOf(g, k), s = spOf(g, k); return s && s.out.length ? [...new Set([...(e ? e.out : []), ...s.out])].sort((a, b) => a - b) : e ? e.out : []; };
 // How much more a line gives than the one with one worker. The suite can say how much it must be: {times, out}, out are the points where it is not
-// What the expectations of the suite about the load of the tests say, see `expectations` in the README. A guard is about the test
+// What the expectations of the suite about the load of the tests say, see `expectations` in docs/suite-api.md. A guard is about the test
 // itself: a result with a failed guard is not valid, it says nothing about the product
 const evOf = (g, k) => (B.page === 'job' && g.fl[k].ev[mine()]) || null, evBad = (g, k) => { const e = evOf(g, k); return e ? e.disproved + (e.not_valid * 3 >= g.n ? e.not_valid : 0) : 0; };
 const EVN = {proved: 'OK', disproved: 'Failed', not_measured: 'Not measured'}, EVC = {proved: 'g', disproved: 'w', not_measured: ''};
@@ -326,15 +347,17 @@ const evTotal = () => (B.page === 'job' && D.jobs[mine()] && D.jobs[mine()].expe
 // The reasons by their names, a click opens the evidence. Before the verdicts are loaded only the numbers are known
 const evChips = (g, ks) => {
   const d = ks.reduce((n, k) => n + ((evOf(g, k) || {}).disproved || 0), 0), v = ks.reduce((n, k) => n + ((evOf(g, k) || {}).not_valid || 0), 0), cs = B.page === 'job' ? ((verOf(B.id) || {}).causes || []).filter(c => c.lines.some(l => l[0] === g.grp && ks.some(k => g.fl[k].tag === l[1]))) : [];
-  const why = own => cs.filter(c => (c.check === 7) === own).map(c => `<button class="v ${own ? 'w' : ''}" data-a="vce" data-x="${g.id}.${c.check}"${hint(`${own ? 'It is not what the suite expects' : `Because of it ${plural(v, 'result')} of this card can't be trusted, gray on the chart`}. ${vworst(c)}. Click to see the evidence`)}>${esc(c.what)}</button>`).join('');
+  const why = own => cs.filter(c => (c.check === CK.CUSTOM) === own).map(c => `<button class="v ${own ? 'w' : ''}" data-a="vce" data-x="${g.id}.${c.check}"${hint(`${own ? 'It is not what the suite expects' : `Because of it ${plural(v, 'result')} of this card can't be trusted, gray on the chart`}. ${vworst(c)}. Click to see the evidence`)}>${esc(c.what)}</button>`).join('');
   return (d ? why(true) || `<span class="v w"${hint('The load of these tests is not what the suite expects. Open a result to see it')}>Load out of bounds in ${plural(d, 'result')}</span>` : '') + (v ? why(false) || `<span class="v"${hint('A check of the test itself has failed. These results are gray on the chart')}>${plural(v, 'result')} can't be trusted</span>` : '');
 };
 // A guard that keeps the result valid: a container is at its limit while the computer around it has much left
 const isDoubt = e => e.guard && e.unsure && e.verdict === 'disproved';
+// The resource of this guard: 'CPU', 'memory' or 'disk'. Its value is the free part of it around the container, and 0 if no container is at its limit
+const limitOf = e => (e && e.unsure && (/^Free while a limit is reached: (.+)$/.exec(e.what) || [])[1]) || '', loadName = e => limitOf(e) ? `Free ${limitOf(e)} around a container at its limit` : e.what;
 const evNum = v => (+(+v).toPrecision(6)).toLocaleString('en-US', {maximumFractionDigits: 6}), evBound = e => `${esc(e.op)} ${evNum(e.bound)}${e.unit ? ' ' + esc(e.unit) : ''}`;
 function evTable(t, r) {
   const l = Array.isArray(t.expectations) ? t.expectations : []; if (!l.length) return '';
-  const part = (title, a, note) => a.length ? `<div class="abt"><h4>${title}</h4>${note}<div class="tw"><table class="evt"><tbody>${[...a].sort((x, y) => (y.verdict === 'disproved') - (x.verdict === 'disproved')).map(e => `<tr><td><b>${esc(e.what)}</b><div>${e.value === null || e.value === undefined ? 'not measured' : `${vval(e.value, e.unit)} measured`}, it must be ${vbound(e)}</div>${e.because ? `<div class="mu sm">${esc(cap(e.because))}</div>` : ''}</td><td><span class="v ${EVC[e.verdict] && !isDoubt(e) ? EVC[e.verdict] : ''}">${isDoubt(e) ? 'Unsure' : EVN[e.verdict] || esc(e.verdict)}</span></td></tr>`).join('')}</tbody></table></div></div>` : '';
+  const part = (title, a, note) => a.length ? `<div class="abt"><h4>${title}</h4>${note}<div class="tw"><table class="evt"><tbody>${[...a].sort((x, y) => (y.verdict === 'disproved') - (x.verdict === 'disproved')).map(e => `<tr><td><b>${esc(loadName(e))}</b><div>${e.value === null || e.value === undefined ? 'not measured' : `${vval(e.value, e.unit)} measured`}, it must be ${vbound(e)}</div>${e.because ? `<div class="mu sm">${esc(cap(e.because))}</div>` : ''}</td><td><span class="v ${EVC[e.verdict] && !isDoubt(e) ? EVC[e.verdict] : ''}">${isDoubt(e) ? 'Unsure' : EVN[e.verdict] || esc(e.verdict)}</span></td></tr>`).join('')}</tbody></table></div></div>` : '';
   return part('Expectations', l.filter(e => !e.guard), r.nv.length ? '<p class="mu sm">The result is not valid, so they say nothing about the product.</p>' : '') + part('Checks of the test itself', l.filter(e => e.guard), '');
 }
 const spOf = (g, k) => (B.page === 'job' && g.fl[k].sp[mine()]) || null;
@@ -880,7 +903,7 @@ function testPanel() {
     return `<div class="bar" style="margin:8px 0">${r.f ? '<span class="big c-w">Failed</span>' : r.v === null ? '<span class="big">No result</span>' : `<span class="big">${fmt(r.v)}</span>`}<span>${esc(g.metric)}<br><span class="mu sm">${[r.dev ? `±${r.dev.toFixed(1)}%` : '', c === null ? '' : `${pct(c)} to the baseline`].filter(Boolean).join(', ')}</span></span><span class="sp">${seg('json', [['', 'Fields'], ['1', 'Raw JSON']], S.json ? '1' : '')}</span></div>
     ${bad(r) ? `<div class="warn"><b class="c-w">${plural(r.e, 'error')}</b>, the status is ${esc(t.status)}</div>` : ''}
     ${r.nv.length ? `<div class="warn"><span class="v">Not valid</span> The result says nothing about the product, because a check of the test itself has failed: ${esc(r.nv.join('; '))}</div>` : ''}
-    ${descHtml(t.description, differs(o => o.description || ''))}${S.json ? '' : evTable(t, r)}
+    ${descHtml(t.description, differs(o => o.description || ''))}${S.json ? '' : `<div class="abt nts"><h4>Notes</h4>${noteList(testNotes(t, j), 'test', true)}</div>` + evTable(t, r)}
     ${S.json ? `<pre>${esc(JSON.stringify(t, null, 2))}</pre><div style="margin-top:8px">${btn('copy', 'json', 'Copy JSON', 'b sml')}</div>` : `
     ${sc.length ? `<div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Score</th>${sc.map((_, n) => `<th class="num">${n + 1}</th>`).join('')}</tr></thead><tbody><tr><td class="mu">${esc(g.metric)}</td>${sc.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join('')}</tr>${dv.some(Boolean) ? `<tr><td class="mu">Deviation</td>${sc.map((v, n) => `<td class="num mu">${dv[n] && v ? `±${Math.abs(dv[n] / v * 100).toFixed(1)}%` : ''}</td>`).join('')}</tr>` : ''}</tbody></table></div>` : ''}
     <table class="kv"><tbody>${row('Group', esc(t.group))}${row('Category', esc(t.category))}${row('Tag', esc(t.tag))}${row('Metrics', metric(g))}${q === mine() && expOf(g, k) ? row('Expected', `${zoneOut(g, k).includes(i) ? '<b class="c-w">Out of expected zone.</b> ' : calm(g, k).includes(i) ? 'Out of expected zone, but tolerated. ' : ''}${esc([zoneText(expOf(g, k), i), `(${expText(expOf(g, k))})`].filter(Boolean).join(' '))}`) : ''}${q === mine() && timesOf(q, g, k, i) ? row(`Against ${esc(fname(g, oneK(g)))}`, `${timesHtml(g, k, i)}${spOf(g, k) ? ` <span class="mu">(expected ${spNeed(g, k)})</span>` : ''}`) : ''}${sc.length > 1 ? row('Min to max', `${fmt(t.min_score)} to ${fmt(t.max_score)}`) : ''}${row('Samples, loops', `${t.samples}, ${t.loops}`, 'loops')}${row('Status', `<b class="${bad(r) ? 'c-w' : ''}">${esc(t.status)}</b>, ${plural(t.errors, 'error')}, ${plural(t.warnings, 'warning')}`)}${isNum(r.l) ? row('Server log', `${r.l ? `<b class="c-w">${plural(r.l, 'error')}</b>` : 'No errors'} during the test`) : ''}${row('Begin', time(t.begin))}${row('End', time(t.end))}${row('Duration', span(t.duration))}${row('Attributes', kv(t.attribs), 'attribs')}${row('Links', kv(t.links))}${row('Job', `<a href="${jobUrl(j)}">#${j.id} ${esc(j.title)}</a>`)}${row('Number', t.seq_num)}${row('UUID', `<code>${esc(t.uuid)}</code>`)}</tbody></table>`}${cmdHtml(cmd, j.cmdline, 'cmd', '', differs(cmdOf), j)}${testLogs(t, j)}`; };
@@ -889,6 +912,18 @@ function testPanel() {
 }
 
 /* ================= Selector of a job, with a search in all jobs ================= */
+// The icons of the commands in the menus, by the name of the action. One color, the one of the text
+const MENU = {
+  pk: '<path d="M2.5 5.5h10M9.5 2.5l3 3-3 3M13.5 10.5h-10M6.5 7.5l-3 3 3 3"/>', cnew: '<rect x="2" y="3" width="4.5" height="10" rx="1"/><rect x="9.5" y="3" width="4.5" height="10" rx="1"/>',
+  jd: '<circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.7M8 4.9v.1"/>', log: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M4.8 6l2 2-2 2M8.8 10.3h2.6"/>',
+  export: '<path d="M8 2v8M5 7l3 3 3-3M2.5 11v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/>', excel: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 6.2h12M2 9.8h12M6.2 6.2v7.3"/>',
+  chart: '<path d="M2.5 2.5v11h11M5 10l2.5-3 2 1.7L13 4.5"/>', link: '<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.8-.8"/>',
+  jedit: '<path d="M10.8 2.7l2.5 2.5-7.6 7.6-3.2.7.7-3.2zM9.2 4.3l2.5 2.5"/>', pause: '<path d="M5.5 3.5v9M10.5 3.5v9"/>', resume: '<path d="M4.8 3l7.7 5-7.7 5z"/>', stop: '<rect x="3.5" y="3.5" width="9" height="9" rx="1"/>',
+  del: '<path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.6 9h6.8l.6-9M6.7 7v4M9.3 7v4"/>', restore: '<path d="M3 3v3.5h3.5M3.3 6.4A5.4 5.4 0 1 1 2.8 10"/>', cadd: '<path d="M8 3v10M3 8h10"/>',
+  nadd: '<path d="M2.5 3h11v7.5H7l-3 3v-3H2.5zM5 5.7h6M5 8h4"/>',
+}; MENU.tedit = MENU.jedit;
+const mIcon = k => `<svg class="mic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MENU[k]}</svg>`;
+const linkIcon = (t, u) => mIcon(/grafana|^\/d\//i.test(`${t} ${u}`) ? 'chart' : 'link');
 const PLUS = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
 function picker(x, text, icon) {
   const p = S.pk && S.pk.x === x ? S.pk : null;
@@ -1006,7 +1041,10 @@ const gb = x => x >= 1024 ? `${+(x / 1024).toFixed(1)} GB` : `${x} MB`;
 const paramLines = s => String(s).split(/,\s*(?=[\w.-]+=)/).map(q => { const m = /^([\w.-]+)=(.*)$/.exec(q); return `<div>${m ? `<span class="mu">${esc(m[1])}:</span> ${esc(m[2])}` : esc(q)}</div>`; }).join('');
 // The limits of a node. A limit that is not set is shown as 'unlim' next to one that is set
 const isSet = x => x !== null && x !== undefined, lim = x => isSet(x) ? esc(x) : 'unlim';
-const hasIo = e => isSet(e.disk_iops) || isSet(e.disk_mbps), ioLimits = e => `${lim(e.disk_iops)} iops, ${lim(e.disk_mbps)} MB/sec`;
+// The limits of the reads and of the writes. An older server and an older suite have one number for both
+const iopsOf = e => (isSet(e.disk_read_iops) || isSet(e.disk_write_iops) ? [e.disk_read_iops, e.disk_write_iops] : [e.disk_iops, e.disk_iops]).map(x => isSet(x) ? +x : null);
+const iopsText = (e, f) => { const [a, b] = iopsOf(e); return `${a === b ? f(a) : `${f(a)} read / ${f(b)} write`} iops`; };
+const hasIo = e => iopsOf(e).some(isSet) || isSet(e.disk_mbps), ioLimits = e => `${iopsText(e, lim)}, ${lim(e.disk_mbps)} MB/sec`;
 const hasLimits = e => isSet(e.cpus) || !!e.ram_mb || hasIo(e);
 // The layers of the environment: a host, the virtual machines on it, the containers in them. Any layer can be missing
 const kindOf = e => { const t = e.node_type ? e.node_type.name : ''; return /\bvm\b|virtual/i.test(t) ? 'VM' : /docker|container/i.test(t) ? 'Docker' : /\bpod\b/i.test(t) ? 'Pod' : /host|server|machine|bare/i.test(t) ? 'Host' : t; };
@@ -1052,7 +1090,7 @@ const larger = (a, b) => a && b ? a.map((x, i) => x === null ? b[i] : b[i] === n
 const RES = {
   cpu: {t: 'CPU', lim: e => +e.cpus > 0 ? +e.cpus : null, ser: s => s.cpu, amt: cpuN},
   ram: {t: 'RAM', lim: e => e.ram_mb ? e.ram_mb * MB : null, ser: s => s.ram, amt: bytes},
-  io: {t: 'Disk IO', lim: e => +e.disk_iops > 0 ? +e.disk_iops : null, ser: s => larger(s.rd, s.wr), amt: x => `${num(Math.round(x))} iops`},
+  io: {t: 'Disk IO', lim: e => Math.max(...iopsOf(e)) || null, ser: s => larger(s.rd, s.wr), two: s => [s.rd, s.wr], amt: x => `${num(Math.round(x))} iops`},
 };
 let ENV = [];                                              // the rows of the card that is on the screen
 const rowName = r => r.byKind ? r.kind : r.name, isLeaf = r => !(r.e.children || []).length;
@@ -1062,10 +1100,12 @@ function useOf(r) {
   return own || (isLeaf(r) && ENV.length > 1 ? null : r.kind === 'Host' && (only('Host') || ENV.length === 1) ? USE.host : r.kind === 'VM' && only('VM') ? USE.vm : null);
 }
 const stat = a => { const v = (a || []).filter(x => x !== null && x !== undefined); if (!v.length) return null; const max = Math.max(...v); return {avg: v.reduce((x, y) => x + y, 0) / v.length, max, at: a.indexOf(max), last: v[v.length - 1]}; };
-// raw: the usage in the unit of the limit, pc: in percents of the limit of the node. Both are null when they are not known
+// raw: the usage in the unit of the limit, pc: in percents of the limit of the node. Both are null when they are not known.
+// two: the reads and the writes of a disk, [{v: the series, st, lim}], each of them has its own limit, and pc is the larger part
 function loadOf(r, u) {
-  const s = useOf(r), series = s ? RES[u].ser(s) || null : null, raw = stat(series) ? series : null, lim = RES[u].lim(r.e), pc = raw && lim ? raw.map(v => v === null ? null : v / lim * 100) : null;
-  return {s, raw, lim, pc, st: stat(pc), abs: stat(raw)};
+  const s = useOf(r), series = s ? RES[u].ser(s) || null : null, raw = stat(series) ? series : null, lim = RES[u].lim(r.e), part = (a, l) => a && l ? a.map(v => isSet(v) ? v / l * 100 : null) : null;
+  const two = raw && RES[u].two ? RES[u].two(s).map((v, k) => ({v: v || [], st: stat(v), lim: iopsOf(r.e)[k] || null})) : null, pc = !raw || !lim ? null : two ? larger(...two.map(q => stat(q.v) && part(q.v, q.lim))) : part(raw, lim);
+  return {s, raw, lim, pc, st: stat(pc), abs: stat(raw), two};
 }
 // A small chart of a series, 100 is its top. The dot is the peak
 function spark(a, top = 100) {
@@ -1073,10 +1113,19 @@ function spark(a, top = 100) {
   const t = p.map(q => `${q[0]},${q[1].toFixed(1)}`).join(' '), m = p.reduce((x, q) => q[1] < x[1] ? q : x);
   return `<div class="spk"><svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${p[0][0]},100 ${t} ${p[p.length - 1][0]},100"/><polyline points="${t}"/></svg><i style="left:${(m[0] / n * 100).toFixed(1)}%;top:${m[1].toFixed(1)}%"></i></div>`;
 }
+// The same for the reads and the writes of a disk: the reads go up from the middle, the writes go down. The top is the limit of each
+function spark2(two, top) {
+  const n = Math.max(1, ...two.map(q => q.v.length - 1)), y = (v, k) => 50 + (k ? 50 : -50) * Math.max(0, Math.min(1, v / (two[k].lim || top)));
+  const half = (q, k) => { const p = q.v.map((v, i) => isSet(v) ? `${i},${y(v, k).toFixed(1)}` : '').filter(Boolean); return p.length < 2 ? '' : `<polygon points="${parseInt(p[0])},50 ${p.join(' ')} ${parseInt(p[p.length - 1])},50"/><polyline points="${p.join(' ')}"/>`; };
+  const dot = (q, k) => q.v.length > 1 && q.st && q.st.max ? `<i style="left:${(q.st.at / n * 100).toFixed(1)}%;top:${y(q.st.max, k).toFixed(1)}%"></i>` : '';
+  return `<div class="spk two"><svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${two.map(half).join('')}</svg>${two.map(dot).join('')}</div>`;
+}
+const RW = ['read', 'write'], partOf = (q, x) => q.lim ? pc0(x / q.lim * 100) : num(Math.round(x)), hotOf = q => q.lim ? hot(q.st.avg / q.lim * 100).trim() : '', numU = x => x ? num(x) : 'unlim', ioAvg = two => two.map((q, k) => q.st ? `${num(Math.round(q.st.avg))} ${RW[k]}` : '').filter(Boolean).join(', ');
 const HOT = 85, hot = x => x >= HOT ? ' hot' : '', pc0 = x => `${Math.round(x)}%`;
 const tint = n => { const leaves = ENV.filter(isLeaf); return ENV.length > 1 && isLeaf(ENV[n]) ? 1 + leaves.indexOf(ENV[n]) % 5 : 0; };
-// A node that can have a limit, and has none: it may use all that its machine has
-const isUnlim = (r, u) => !RES[u].lim(r.e) && (!!loadOf(r, u).abs || ['VM', 'Docker', 'Pod'].includes(r.kind));
+// A node that can have a limit, and has none: it may use all that its machine has. What the disk of
+// a host can do is not known, and an older server does not tell the limits of the disk
+const isUnlim = (r, u) => !RES[u].lim(r.e) && (u !== 'io' || (r.e.disk_iops !== undefined && r.kind !== 'Host')) && (!!loadOf(r, u).abs || ['VM', 'Docker', 'Pod'].includes(r.kind));
 // What a node without a limit can count on: what its machine has, without the limits of the other nodes there. If they were
 // given all of it, then there is no such part, and it is all that the machine has. {left, all, by}, or null if it is not known
 function leftFor(r, u) {
@@ -1084,11 +1133,21 @@ function leftFor(r, u) {
   const left = all - up.e.children.reduce((x, e) => x + (RES[u].lim(e) || 0), 0);
   return {left: left > 0 ? left : all, all, by: up};
 }
+// The bar of the disk. Nobody gives a part of a disk to a container, so all of them have the same width. The ones without a limit have
+// the same scale, up to the largest peak, so that it is seen which of them loads the disk
+function diskBar(r, name) {
+  const all = ENV.map((q, m) => ({q, m, L: loadOf(q, 'io')})).filter(({q}) => (r.e.children || []).includes(q.e) && isLeaf(q) && (RES.io.lim(q.e) || isUnlim(q, 'io')));
+  if (!all.length || (USE && !all.some(({L}) => L.lim || L.raw))) return '';
+  const top = Math.max(0, ...all.map(({L}) => !L.lim && L.abs ? L.abs.max : 0)) || 1, own = loadOf(r, 'io').two;
+  const segs = all.map(({q, m, L}) => { const n = esc(rowName(q)), say = [L.two ? `${ioAvg(L.two)} per second` : '', L.lim ? `up to ${iopsText(q.e, numU)}` : 'no limit'].filter(Boolean).join(', ');
+    return `<div class="sg${L.lim ? '' : ' ul'} k${tint(m)}" data-n="${m}" data-u="io" tabindex="0" aria-label="${n}, Disk IO: ${say}" style="--w:${(100 / all.length).toFixed(2)}">${L.two ? spark2(L.two, top) : ''}<span class="lb"><b class="${L.st ? hot(L.st.avg).trim() : ''}">${!L.lim ? 'Unlim' : L.st ? pc0(L.st.avg) : iopsText(q.e, numU).replace(' iops', '')}</b><span class="nm">${n}</span></span></div>`; }).join('');
+  return `<div class="gr"><b>Disk<span class="sub">${name || 'iops'}</span></b><div class="trk">${segs}</div><div class="gv">${own ? `<b class="big">${own.map(q => q.st ? num(Math.round(q.st.avg)) : '–').join(' / ')}</b><small>read / write</small>` : ''}</div></div>`;
+}
 // The bars: a node with containers is a track, and each container takes the part of it that its limit allows. The containers
 // without a limit share the part that is not given to the other ones
 function envBars() {
   const out = [], tracks = ENV.map((r, n) => [r, n]).filter(([r]) => (r.e.children || []).some(c => !(c.children || []).length)), many = tracks.length > 1;
-  tracks.forEach(([r, n]) => ['cpu', 'ram'].forEach(u => {
+  tracks.forEach(([r, n]) => { ['cpu', 'ram'].forEach(u => {
     const R1 = RES[u], kids = ENV.map((q, m) => [q, m]).filter(([q]) => (r.e.children || []).includes(q.e) && isLeaf(q) && (R1.lim(q.e) || isUnlim(q, u)));
     const given = kids.reduce((x, [q]) => x + (R1.lim(q.e) || 0), 0), cap = R1.lim(r.e) || given, free = kids.filter(([q]) => !R1.lim(q.e)).length; if (!kids.length || !cap) return;
     const tot = Math.max(cap, given), short = x => u === 'cpu' ? about(x) : +(x / 2 ** 30).toFixed(1);
@@ -1098,19 +1157,20 @@ function envBars() {
       if (!L.lim) return `<div class="sg ul k${tint(m)}" data-n="${m}" data-u="${u}" tabindex="0" aria-label="${name}, ${R1.t}: ${L.abs ? `${R1.amt(L.abs.avg)} used, ` : ''}no limit" style="--w:${Math.max(10, (tot - given) / free / tot * 100).toFixed(2)}">${L.raw ? spark(L.raw, cap) : ''}<span class="lb"><b>Unlim</b><span class="nm">${name}</span></span></div>`;
       return `<div class="sg k${tint(m)}" data-n="${m}" data-u="${u}" tabindex="0" aria-label="${name}, ${R1.t}: ${L.st ? `${pc0(L.st.avg)} of ${R1.amt(L.lim)} used` : `up to ${R1.amt(L.lim)}`}" style="--w:${(L.lim / tot * 100).toFixed(2)}">${L.pc ? spark(L.pc) : ''}<span class="lb"><b class="${L.st ? hot(L.st.avg).trim() : ''}">${L.st ? pc0(L.st.avg) : R1.amt(L.lim)}</b><span class="nm">${name}</span></span></div>`; }).join('');
     out.push(`<div class="gr"><b>${R1.t}${many ? `<span class="sub">${esc(rowName(r))}</span>` : ''}</b><div class="trk">${segs}${given < tot && !free ? `<div class="fr" data-u="${u}" data-free="${n}"></div>` : ''}</div><div class="gv"><b class="big">${given ? pc0(given / cap * 100) : 'Unlim'}</b><small>${given ? `${short(given)} of ` : 'up to '}${short(cap)}${u === 'cpu' ? '' : ' GB'}${given ? ' given' : ''}</small></div></div>`);
-  }));
-  return out.length ? `<div class="bars">${out.join('')}</div>` : '';
+  }); out.push(diskBar(r, many ? esc(rowName(r)) : '')); });
+  return out.some(Boolean) ? `<div class="bars">${out.join('')}</div>` : '';
 }
 // The table: a line for each node, from the host to the containers, with the limit, the chart and the used part of each resource
 function envTable() {
   const cell = (r, n, u) => {
-    const L = loadOf(r, u), R1 = RES[u], io = u === 'io', e = r.e, free = io ? null : leftFor(r, u), tr = L.s ? stat(larger(L.s.rdb, L.s.wrb)) : null;
-    const lim = io ? (L.abs ? `<b class="big">${num(Math.round(L.abs.avg))}</b>${L.lim ? ` <small>of ${num(L.lim)}</small>` : ''}` : L.lim ? `<b class="big">${num(L.lim)}</b>` : hasIo(e) ? '<b>Unlim</b>' : '')
-      + (tr || isSet(e.disk_mbps) ? `<span class="sub">${tr ? +(tr.avg / 1e6).toFixed(1) : ''}${tr && isSet(e.disk_mbps) ? ' of ' : ''}${isSet(e.disk_mbps) ? esc(e.disk_mbps) : ''} MB/sec</span>` : '')
+    const L = loadOf(r, u), R1 = RES[u], io = u === 'io', e = r.e, free = io ? null : leftFor(r, u);
+    // What a disk of a host can do is not a limit, and it is not known
+    const lim = io ? (L.lim ? new Set(iopsOf(e)).size > 1 ? iopsOf(e).map((x, k) => `<span class="rwl" aria-label="${RW[k]} ${numU(x)}">${'↑↓'[k]} <b>${numU(x)}</b></span>`).join('') : `<b class="big">${num(L.lim)}</b>` : isUnlim(r, u) ? '<b>Unlim</b>' : L.abs ? '<span class="mu">–</span>' : '') + (isSet(e.disk_mbps) ? `<span class="sub">${esc(e.disk_mbps)} MB/sec</span>` : '')
       : L.lim ? `<b class="big">${u === 'cpu' ? about(L.lim) : +(L.lim / 2 ** 30).toFixed(1)}</b>` : isUnlim(r, u) ? `<b>Unlim</b>${free ? `<span class="sub">${u === 'cpu' ? about(free.left) : +(free.left / 2 ** 30).toFixed(1)} cap</span>` : ''}` : '';
-    const used = L.st ? `<b class="big${hot(L.st.avg)}">${pc0(L.st.avg)}</b><span class="sub">peak ${pc0(L.st.max)}</span>` : L.abs && !io ? `<b>${R1.amt(L.abs.avg)}</b><span class="sub">peak ${R1.amt(L.abs.max)}</span>` : L.abs ? `<span class="sub">peak ${num(Math.round(L.abs.max))}</span>` : '';
+    const used = L.two ? L.two.map((q, k) => q.st ? `<span class="rwl" aria-label="${RW[k]} ${partOf(q, q.st.avg)}">${'↑↓'[k]} <b class="${hotOf(q)}">${partOf(q, q.st.avg)}</b></span>` : '').join('')
+      : L.st ? `<b class="big${hot(L.st.avg)}">${pc0(L.st.avg)}</b><span class="sub">peak ${pc0(L.st.max)}</span>` : L.abs ? `<b>${R1.amt(L.abs.avg)}</b><span class="sub">peak ${R1.amt(L.abs.max)}</span>` : '';
     const tip = L.lim || L.abs ? `data-n="${n}" data-u="${u}"` : '';
-    return `<td class="g" ${tip}>${lim}</td><td class="c" ${tip}>${L.pc ? spark(L.pc) : L.raw ? spark(L.raw, nice(L.abs.max) || 1) : ''}</td><td class="n" ${tip}>${used}</td>`; };
+    return `<td class="g" ${tip}>${lim}</td><td class="c" ${tip}>${L.two ? spark2(L.two, nice(L.abs.max) || 1) : L.pc ? spark(L.pc) : L.raw ? spark(L.raw, nice(L.abs.max) || 1) : ''}</td><td class="n" ${tip}>${used}</td>`; };
   return `<div class="tw"><table class="num z"><thead><tr><th></th><th></th><th colspan="2">CPU</th><th></th><th colspan="2">RAM, GB</th><th></th><th colspan="2">Disk IO, iops</th></tr></thead><tbody>${ENV.map((r, n) => {
     const {e, l, kind, byKind} = r, d = l.length - 1, kids = (e.children || []).length, full = e.display_name || e.name || '', name = esc(rowName(r));
     const what = kind === 'VM' ? vmOf(e) : softOf(e), holds = (e.children || []).some(c => kindOf(c) === 'Docker');   // the limits of the profile are the ones of the containers
@@ -1125,7 +1185,7 @@ const short = x => x >= 1e9 ? `${+(x / 1e9).toFixed(1)} GB` : x >= 1e6 ? `${+(x 
 const ECH = {
   cpu: {t: 'CPU', sub: '% of the limit', pc: true},
   ram: {t: 'RAM', sub: '% of the limit', pc: true},
-  disk: {t: 'Disk', sub: 'requests per second', ser: s => sum2(s.rd, s.wr), amt: x => `${num(Math.round(x))} iops`, ax: x => num(x)},
+  disk: {t: 'Disk', sub: 'reads up, writes down', two: s => [s.rd, s.wr], amt: x => `${num(Math.round(x))} iops`, ax: x => num(x)},
   net: {t: 'Network', sub: 'traffic per second', ser: s => sum2(s.rx, s.tx), amt: perSec, ax: short},
   api: {t: 'API', sub: 'requests of the tests per second', amt: rate, ax: x => num(x)},
 };
@@ -1141,6 +1201,7 @@ function envLines(c) {
   if (c === 'api') { const a = USE.api || {}; return [['Requests', a.req, 'k1', 'req'], ['Errors 5xx', a.err, 'bad', 'err']].filter(l => stat(l[1])).map(([name, v, cls, id]) => ({name, v, cls, id})); }
   const C = ECH[c];
   return ENV.map((r, n) => { const s = useOf(r), cls = `k${tint(n)}${r.kind === 'Host' ? ' hst' : ''}`, name = rowName(r); if (!s) return null;
+    if (C.two) { const two = C.two(s), v = larger(...two); return stat(v) ? {n, name, cls, v, two} : null; }
     if (!C.pc) { const v = C.ser(s); return stat(v) ? {n, name, cls, v} : null; }
     const raw = RES[c].ser(s), L = limOf(r, c); if (!stat(raw) || !L) return null;
     return {n, name, cls, raw, lim: L.l, by: L.by === r ? '' : rowName(L.by), v: raw.map(x => isSet(x) ? x / L.l * 100 : null)}; }).filter(Boolean);
@@ -1148,14 +1209,16 @@ function envLines(c) {
 const envTop = (c, lines) => ECH[c].pc ? 100 : nice(Math.max(0, ...lines.map(l => stat(l.v).max))) || 1;
 // A line with gaps where a value is not known. A point between two gaps is a dot
 function linePath(v, top) { let d = '', pen = false; v.forEach((y, i) => { if (!isSet(y)) { pen = false; return; } const p = `${i} ${(100 - Math.max(0, Math.min(100, y / top * 100))).toFixed(1)}`; d += pen ? `L${p}` : `M${p}h0`; pen = true; }); return d; }
+// The reads are above the middle of the chart, and the writes are below it
+const twoPath = (two, top) => two.map((a, k) => a ? linePath(a.map(y => isSet(y) ? 50 + (k ? -50 : 50) * y / top : null), 100) : '').join('');
 function envChart(c) {
   const C = ECH[c], lines = envLines(c), top = envTop(c, lines), log = c === 'api' && USE && USE.api ? USE.api.log : null, logN = (log || []).reduce((a, x) => a + (x || 0), 0);
   const n = Math.max(1, ((lines[0] || {}).v || log || [0, 0]).length - 1), ax = x => C.pc ? x : C.ax(x), end = USE ? USE.end - USE.begin : 0;
   const key = `<span>${C.sub}</span>`;
   const label = `${C.t}: ${lines.map(l => `${l.name} peak ${C.pc ? pc0(stat(l.v).max) : C.amt(stat(l.v).max)}`).join(', ') || 'no metrics'}${log ? `, ${plural(logN, 'error')} in the server log` : ''}`;
-  const body = lines.length || logN ? `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${log ? `<path class="tk" data-n="log" d="${log.map((x, i) => x ? `M${i} 100v-14` : '').join('')}"/>` : ''}${lines.map(l => `<path class="ln ${l.cls}" data-n="${isSet(l.n) ? l.n : l.id}" d="${linePath(l.v, top)}"/>`).join('')}</svg><i class="cur" hidden></i>`
+  const body = lines.length || logN ? `<svg viewBox="0 0 ${n} 100" preserveAspectRatio="none" aria-hidden="true">${log ? `<path class="tk" data-n="log" d="${log.map((x, i) => x ? `M${i} 100v-14` : '').join('')}"/>` : ''}${lines.map(l => `<path class="ln ${l.cls}" data-n="${isSet(l.n) ? l.n : l.id}" d="${l.two ? twoPath(l.two, top) : linePath(l.v, top)}"/>`).join('')}</svg><i class="cur" hidden></i>`
     : `<span class="no">${!USE ? 'Loading…' : c === 'api' ? 'No requests of a load tool in the metrics' : 'No load metrics'}</span>`;
-  return `<div class="ec"><div class="et"><b>${C.t}</b>${key}</div><div class="eg"><div class="ya"><span>${ax(top)}${C.pc ? '%' : ''}</span><span>${ax(top / 2)}</span><span>0</span></div><div class="plot" data-ec="${c}" data-pts="${n + 1}" role="img" aria-label="${esc(label)}">${body}</div><div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div></div>`;
+  return `<div class="ec"><div class="et"><b>${C.t}</b>${key}</div><div class="eg"><div class="ya"><span>${ax(top)}${C.pc ? '%' : ''}</span><span>${C.two ? 0 : ax(top / 2)}</span><span>${C.two ? ax(-top) : 0}</span></div><div class="plot" data-ec="${c}" data-pts="${n + 1}" role="img" aria-label="${esc(label)}">${body}</div><div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div></div>`;
 }
 function envCharts(j) {
   const list = envChartList(j), seen = new Map(); list.forEach(c => envLines(c).forEach(l => { if (isSet(l.n)) seen.set(l.n, l); }));
@@ -1168,14 +1231,14 @@ function envChartTip(c, i) {
   const C = ECH[c], lines = envLines(c), log = c === 'api' && USE.api ? USE.api.log : null;
   const row = (cls, name, v) => `<div class="rw"><span><i class="dot ${cls}"></i>${esc(name)}</span><b>${v}</b></div>`;
   const rows = lines.map(l => { const y = l.v[i]; if (!isSet(y)) return '';
-    return row(l.cls, l.name, C.pc ? `${pc0(y)} of ${RES[c].amt(l.lim)}${l.by ? ` of the ${esc(l.by)}` : ''}<small>${RES[c].amt(l.raw[i])}</small>` : C.amt(y)); }).join('')
+    return row(l.cls, l.name, C.pc ? `${pc0(y)} of ${RES[c].amt(l.lim)}${l.by ? ` of the ${esc(l.by)}` : ''}<small>${RES[c].amt(l.raw[i])}</small>` : l.two ? l.two.map((a, k) => a && isSet(a[i]) ? `${num(Math.round(a[i]))} ${RW[k]}` : '').filter(Boolean).join(', ') : C.amt(y)); }).join('')
     + (log && isSet(log[i]) ? row('tkk', 'Errors in the server log', `${num(log[i])}<small>in ${span(USE.step)}</small>`) : '');
   return `<h5>${C.t}<span>${when(i)}</span></h5>${rows || '<p class="mu">No metrics at this moment.</p>'}`;
 }
 const SW = {bars: ['Limits: what each node may use, and the used part of it', '<path d="M2 3.5h12v3.5H2zM2 9h7v3.5H2z"/>'], charts: ['Charts: the load of all nodes over the time of the job', '<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2 12l3.5-5 3 3L14 3.5"/>']};
 const envSwitch = mode => `<span class="esw" role="group" aria-label="View of the environment">${Object.entries(SW).map(([m, [t, d]]) => `<button data-a="ev" data-x="${m}" aria-pressed="${mode === m}" aria-label="${t.split(':')[0]}" title="${t}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">${d}</svg></button>`).join('')}</span>`;
 // A closed card has the limits of all nodes in one row at its bottom. The table of an open card has them already
-const envLimits = () => `<div class="elm">${ENV.map((r, n) => { const e = r.e, text = limitsOf({cpus: +e.cpus || null, memory_gb: e.ram_mb ? +(e.ram_mb / 1024).toFixed(1) : null, disk_iops: e.disk_iops, disk_mbps: e.disk_mbps}), about = [e.display_name || e.name, ...Object.entries(object(e.software)).map(q => q.join(' ').trim())].filter(Boolean).join('\n'); return `<div class="k${tint(n)}" data-n="${n}" title="${esc(about)}"><b><i></i>${esc(rowName(r))}</b><span>${text}</span></div>`; }).join('')}</div>`;
+const envLimits = () => `<div class="elm">${ENV.map((r, n) => { const e = r.e, text = limitsOf({cpus: +e.cpus || null, memory_gb: e.ram_mb ? +(e.ram_mb / 1024).toFixed(1) : null, disk_iops: e.disk_iops, disk_read_iops: e.disk_read_iops, disk_write_iops: e.disk_write_iops, disk_mbps: e.disk_mbps}), about = [e.display_name || e.name, ...Object.entries(object(e.software)).map(q => q.join(' ').trim())].filter(Boolean).join('\n'); return `<div class="k${tint(n)}" data-n="${n}" title="${esc(about)}"><b><i></i>${esc(rowName(r))}</b><span>${text}</span></div>`; }).join('')}</div>`;
 // Opens or closes the card of the job smoothly: its height changes, the legend and the charts move to their new places, the table and
 // the row of the limits replace each other. Meanwhile the card has the layout of an open one, so that nothing jumps
 function slideEnv(change) {
@@ -1202,20 +1265,20 @@ const when = i => USE.at ? `at ${esc(USE.at[i] || '')}` : `${span(Math.round(i *
 const ends1 = end => USE && USE.at ? USE.at.length > 1 ? [USE.at[0], USE.at[USE.at.length - 1]].map(esc) : [esc(USE.at[0] || ''), ''] : ['start', end ? span(end) : ''];
 function envTip(n, u) {
   const r = ENV[n], L = loadOf(r, u), R1 = RES[u], e = r.e, name = esc(rowName(r)), up = ENV.find(q => (q.e.children || []).includes(e)), s = L.s || {}, av = k => stat(s[k]);
-  const head = `<h5>${name}, ${R1.t}<span>${softOf(e).join(', ') || esc(r.byKind ? '' : r.kind)}</span></h5>`, limit = L.lim ? R1.amt(L.lim) : '';
+  const head = `<h5>${name}, ${R1.t}<span>${softOf(e).join(', ') || esc(r.byKind ? '' : r.kind)}</span></h5>`, limit = !L.lim ? '' : u === 'io' ? iopsText(e, numU) : R1.amt(L.lim);
   if (!L.raw) return `${head}<p>${limit ? `${name} may use up to ${limit}.` : 'No limit is set.'}</p><p class="mu">${USE ? 'The job has no load metrics of this node.' : 'The load is loading…'}</p>`;
-  const st = L.st, a = L.abs, top = st ? 100 : nice(a.max) || 1, end = USE.end - USE.begin, live1 = isLive(META.status);
-  const big = `<div class="st">${st ? `<div><b class="${hot(st.avg).trim()}">${pc0(st.avg)}</b>average</div><div><b>${pc0(st.max)}</b>peak, ${when(st.at)}</div><div><b>${pc0(st.last)}</b>${USE.at ? 'at the last one' : live1 ? 'now' : 'at the end'}</div>` : `<div><b>${R1.amt(a.avg)}</b>average</div><div><b>${R1.amt(a.max)}</b>peak, ${when(a.at)}</div>`}</div>`;
-  const pic = `<div class="pcx"><div class="ya">${st ? '<span>100%</span><span>50</span><span>0</span>' : `<span>${R1.amt(top)}</span><span></span><span>0</span>`}</div>${spark(st ? L.pc : L.raw, top)}<div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div>`;
+  const st = L.st, a = L.abs, top = st && !L.two ? 100 : nice(a.max) || 1, end = USE.end - USE.begin, live1 = isLive(META.status);
+  const big = `<div class="st">${L.two ? L.two.map((q, k) => q.st ? `<div><b class="${hotOf(q)}">${partOf(q, q.st.avg)}</b>${RW[k]}s, peak ${partOf(q, q.st.max)}</div>` : '').join('') : st ? `<div><b class="${hot(st.avg).trim()}">${pc0(st.avg)}</b>average</div><div><b>${pc0(st.max)}</b>peak, ${when(st.at)}</div><div><b>${pc0(st.last)}</b>${USE.at ? 'at the last one' : live1 ? 'now' : 'at the end'}</div>` : `<div><b>${R1.amt(a.avg)}</b>average</div><div><b>${R1.amt(a.max)}</b>peak, ${when(a.at)}</div>`}</div>`;
+  const pic = `<div class="pcx"><div class="ya">${L.two ? `<span>${partOf(L.two[0], L.two[0].lim || top)}</span><span>0</span><span>-${partOf(L.two[1], L.two[1].lim || top)}</span>` : st ? '<span>100%</span><span>50</span><span>0</span>' : `<span>${R1.amt(top)}</span><span></span><span>0</span>`}</div>${L.two ? spark2(L.two, top) : spark(st ? L.pc : L.raw, top)}<div class="xa">${ends1(end).map(t => `<span>${t}</span>`).join('')}</div></div>`;
   const share = up && L.lim && RES[u].lim(up.e) ? `, which is ${pc0(L.lim / RES[u].lim(up.e) * 100)} of the ${esc(rowName(up))}` : '';
   const free = up && u !== 'io' ? leftFor(r, u) : null, others = up && ENV.filter(q => up.e.children.includes(q.e) && isUnlim(q, u)).length > 1;
-  const say = !st ? up && u !== 'io' && R1.lim(up.e) ? `${free.left < free.all ? `No limit is set here. The limits of the other nodes leave ${R1.amt(free.left)} of the ${R1.amt(free.all)} on the ${esc(rowName(up))}${others ? ', for all nodes without a limit together' : ''}. ${name} can get more while the other nodes do not use their part.` : `No limit is set here, so ${name} may use all that the ${esc(rowName(up))} has, ${R1.amt(free.all)}.`} On average it used ${pc0(a.avg / R1.lim(up.e) * 100)} of ${free.left < free.all ? `the ${R1.amt(free.all)}` : 'it'}.` : 'No limit is set here, so there is no percentage to show.' : u === 'io' ? `It did ${num(Math.round(a.avg))} of the ${num(L.lim)} allowed disk operations per second on average.${st.avg >= HOT ? ' This is close to the limit, so the disk is probably slowing it down.' : ''}`
+  const say = !st ? up && u !== 'io' && R1.lim(up.e) ? `${free.left < free.all ? `No limit is set here. The limits of the other nodes leave ${R1.amt(free.left)} of the ${R1.amt(free.all)} on the ${esc(rowName(up))}${others ? ', for all nodes without a limit together' : ''}. ${name} can get more while the other nodes do not use their part.` : `No limit is set here, so ${name} may use all that the ${esc(rowName(up))} has, ${R1.amt(free.all)}.`} On average it used ${pc0(a.avg / R1.lim(up.e) * 100)} of ${free.left < free.all ? `the ${R1.amt(free.all)}` : 'it'}.` : u === 'io' && !isUnlim(r, u) ? 'It is not known how much this disk can do, so there is no percentage to show.' : 'No limit is set here, so there is no percentage to show.' : u === 'io' ? `${r.kind === 'Host' ? 'It can do' : 'It may do'} ${L.two.map((q, k) => `${q.lim ? num(q.lim) : 'any number of'} ${RW[k]}s`).join(' and ')} per second. On average it did ${ioAvg(L.two)}.${st.avg >= HOT ? ' This is close to the limit, so the disk is probably slowing it down.' : ''}`
     : `${name} may use up to ${limit}${share}. On average it used ${R1.amt(a.avg)}.${st.max >= HOT ? ' It came close to its limit at the peak.' : st.avg < 30 ? ' Most of what it was given stays unused.' : ''}`;
-  const row = (t, v) => `<div class="rw"><span>${t}</span><b>${v}</b></div>`, thr = av('thr'), rx = av('rx'), tx = av('tx'), rd = av('rd'), wr = av('wr'), tr = stat(larger(s.rdb, s.wrb));
+  const row = (t, v) => `<div class="rw"><span>${t}</span><b>${v}</b></div>`, thr = av('thr'), rx = av('rx'), tx = av('tx'), tr = stat(larger(s.rdb, s.wrb));
   const more = [u === 'cpu' && thr ? row('Throttled by its limit', `${pc0(thr.avg * 100)} of the time, peak ${pc0(thr.max * 100)}`) : '', u === 'ram' ? row('Peak', bytes(a.max)) : '',
-    u === 'io' && (rd || wr) ? row('Reads / writes', `${num(Math.round(rd ? rd.avg : 0))} / ${num(Math.round(wr ? wr.avg : 0))} per second`) : '', u === 'io' && tr ? row('Disk traffic', `${perSec(tr.avg)}${isSet(e.disk_mbps) ? ` of ${esc(e.disk_mbps)} MB/sec` : ''}`) : '',
+    u === 'io' && tr ? row('Disk traffic', `${perSec(tr.avg)}${isSet(e.disk_mbps) ? ` of ${esc(e.disk_mbps)} MB/sec` : ''}`) : '',
     rx || tx ? row('Network in / out', `${perSec(rx ? rx.avg : 0)} / ${perSec(tx ? tx.avg : 0)}`) : ''].join('');
-  return `${head}${big}${pic}<p>${say}</p>${more}<p class="mu">${USE.at ? `During ${plural(USE.at.length, 'test')}` : `${live1 ? 'From the start of the job to now' : 'Whole run'}, ${span(end)}`}.${st ? ` 100% is the limit of ${name}.` : ''}</p>`;
+  return `${head}${big}${pic}<p>${say}</p>${more}<p class="mu">${USE.at ? `During ${plural(USE.at.length, 'test')}` : `${live1 ? 'From the start of the job to now' : 'Whole run'}, ${span(end)}`}.${st ? u === 'io' && r.kind === 'Host' ? ' 100% is what this disk can do.' : ` 100% is the limit of ${name}.` : ''}</p>`;
 }
 function envFree(n, u) {
   const r = ENV[n], R1 = RES[u], given = (r.e.children || []).filter(c => !(c.children || []).length).reduce((x, c) => x + (R1.lim(c) || 0), 0), cap = R1.lim(r.e), L = loadOf(r, u);
@@ -1297,7 +1360,7 @@ function cfgDlg(d) {
 /* ---- The cards at the top of a job: what ran, where, what came out, and how long it took ---- */
 const cards = list => `<div class="jtops">${list.map(([name, lines, cls = '']) => `<section class="pn jtop ${cls}"><h2>${name}</h2>${lines.filter(Boolean).map(l => `<div>${l}</div>`).join('')}</section>`).join('')}</div>`;
 // What each container of a profile may use, as the suite describes it
-const limitsOf = c => [isSet(c.cpus) ? `${num(+c.cpus)} CPU` : '', isSet(c.memory_gb) ? `${num(+c.memory_gb)} GB` : '', hasIo(c) ? `IO ${isSet(c.disk_iops) ? num(+c.disk_iops) : 'unlim'} iops, ${isSet(c.disk_mbps) ? num(+c.disk_mbps) : 'unlim'} MB/sec` : ''].filter(Boolean).join(', ') || 'no limits';
+const limitsOf = c => [isSet(c.cpus) ? `${num(+c.cpus)} CPU` : '', isSet(c.memory_gb) ? `${num(+c.memory_gb)} GB` : '', hasIo(c) ? `IO ${iopsText(c, x => isSet(x) ? num(x) : 'unlim')}, ${isSet(c.disk_mbps) ? num(+c.disk_mbps) : 'unlim'} MB/sec` : ''].filter(Boolean).join(', ') || 'no limits';
 const knownProfile = p => `${p.name}${p.default ? ' (default)' : ''}${(p.containers || []).length ? `: ${p.containers.map(c => `${c.name} ${limitsOf(c)}`).join('; ')}` : p.about ? `: ${p.about}` : ''}`;
 const knownDeployment = d => `${d.name}${compsOf(d).length ? `: ${compsOf(d).map(c => `${c.role}${c.instances > 1 ? ` ×${num(c.instances)}` : ''}`).join(', ')}` : d.about ? `: ${d.about}` : ''}`;
 // All that the suite can run with, for a popup. `now` is the one of this job
@@ -1326,14 +1389,14 @@ function jobCards(j, rows, log) {
       `<span${hint(`${num(j.tests_completed)} completed, ${num(j.tests_errors)} with errors`, 'Tests')}><b>${live(j, 'tests')} tests</b>, ${live(j, 'failed')}</span>`,
       count(err5, '5xx API errors', err5 === null ? 'Not known: the job has no metrics of its load tool.' : 'The answers of the product with a status 5xx, as the load tool has counted them.', true),
       log ? `<button class="lnk jcl" data-a="log" data-x="${esc(log.uuid)}"${hint(errTip, 'Server log')}>${live(j, 'srverr')}</button>` : `<span${hint(errTip, 'Server log')}>${live(j, 'srverr')}</span>`,
-      `<span${hint(jumps ? `How far the results are from the trend of their line: ${share(jumps.typical)} in a typical chart, up to ${share(jumps.worst)} in "${jumps.worst_tag}". The growth with more data does not count.` : 'It needs three results of one line.', 'Variation')}>${jumps ? `<b>${share(jumps.typical)}</b> variation, up to ${share(jumps.worst)}` : '<span class="mu">– variation</span>'}</span>`]],
+      `<span${hint(jumps ? `How far the results are from the trend of their line: ${share(jumps.typical)} in a typical chart, up to ${share(jumps.worst)} in "${jumps.worst_tag}". The growth with more data does not count.` : 'It needs three results of one line.', 'Noise')}>${jumps ? `<b>${share(jumps.typical)}</b> noise, up to ${share(jumps.worst)}` : '<span class="mu">– noise</span>'}</span>`]],
     ['Execution', [
       `<span${hint(`From ${time(j.begin)} to ${time(j.end)}`, 'Duration')}><b>${live(j, 'duration')}</b>, ${isLive(st) ? 'last results' : 'finished'} at ${live(j, 'end')}</span>`,
       `<span${hint(j.volume ? `${j.volume.values.map(v => `${v.name}: ${volumeText(v)}`).join('\n')}\nMeasured ${time(j.volume.at)}` : 'The suite has not measured how much data the product had.', 'Data volume')}>${dbVolume(j) ? `<b>${live(j, 'dbvol')}</b> DB volume` : `<span class="mu">${live(j, 'dbvol')} DB volume</span>`}</span>`,
       count(req, 'API requests total', req === null ? 'Not known: the job has no metrics of its load tool.' : 'All requests of the tests to the API of the product, as the load tool has counted them.')]]]);
 }
 // How many tests have which answer to each check. A number shows its tests in the summary
-const COUNTED = [['w', 'Fails', 'The tests that are not as expected. For the load client, the test env, the background load and the variation it is a warning: the result can be about the test setup and not about the product'],
+const COUNTED = [['w', 'Fails', 'The tests that are not as expected. For the test env, the background load, the load client and the noise it is a warning: the result can be about the test setup and not about the product'],
   ['u', 'Unsure', 'It is too close to say, the suite does not say what is fine, or it was not measured'], ['e', 'No answer', 'The tests can\'t answer it, for example they run with one number of workers']];
 function checksCard() {
   if (!D.G.length) return ''; const s = sumOfJob(), all1 = s.rows || [], n = all1.length;
@@ -1348,14 +1411,15 @@ function jobPage() {
   const env = withHosts(j.env_node), links = [...Object.entries(object(j.links)).filter(l => isUrl(l[1])), ...dashLinks(j.dashboards)], arts = (j.artifacts || []).filter(a => a.kind !== 'source');
   const log = arts.find(isLog), rows = envRows(env), errs = j.tests_errors || j.log_errors, st = j.status;
   // All that can be done with the job is in one menu
-  const mi = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`, base = b || (S.pk && S.pk.x === 'base');
+  const mi = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${mIcon(a)}${t}</button>`, base = b || (S.pk && S.pk.x === 'base');
   const menu = `<details class="menu" data-k="acts"><summary class="b" data-k="actb" aria-haspopup="menu">Actions</summary><div role="menu">${[
     mi('pk', 'base', b ? 'Compare with another job…' : 'Compare with…') + (j.tests_total ? mi('cnew', b ? `${D.jobs[D.base].id}.${j.id}` : j.id, 'New comparison') : '') + mi('jd', '', S.jd && !(S.open && D.G.length) ? 'Hide job details' : 'Job details') + (log ? mi('log', log.uuid, `Server log${j.log_errors ? ` <b class="c-w">${num(j.log_errors)}</b>` : ''}`) : ''),
-    mi('export', '', 'Export…') + `<a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">Export as Excel</a>`,
-    links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${esc(t)} ↗</a>`).join(''),
-    mi('jedit', '', 'Edit') + (B.deleted ? '' : (isLive(st) && !st.stop_by ? st.pause_by ? mi('resume', B.id, 'Resume') : st.name === 'STALE' ? '' : mi('pause', B.id, 'Pause') : '') + (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
+    mi('export', '', 'Export…') + `<a href="?as_xlsx=1${b ? `&baseline=${D.jobs[D.base].id}&threshold=${S.thr}` : ''}" download role="menuitem" title="Download the tests as an Excel file">${mIcon('excel')}Export as Excel</a>`,
+    links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem">${linkIcon(t, u)}${esc(t)} ↗</a>`).join(''),
+    mi('jedit', '', 'Edit') + mi('nadd', 'job', 'Add a note') + (B.deleted ? '' : (isLive(st) && !st.stop_by ? st.pause_by ? mi('resume', B.id, 'Resume') : st.name === 'STALE' ? '' : mi('pause', B.id, 'Pause') : '') + (isLive(st) ? mi('stop', B.id, st.stop_by ? 'Stopping…' : 'Stop', 'del') : '') + mi('del', B.id, 'Delete', 'del'))].filter(Boolean).join('<hr>')}</div></details>`;
   const params = env.filter(x => x.params).map(x => `${env.length > 1 ? `<div class="mu sm">${esc(x.display_name || x.name)}</div>` : ''}${paramLines(x.params)}`).join('');
   const probs = P.filter(p => p.tests.some(t => t.job === j.id)), dep = depOf(j);
+  const own = NOTES.filter(n => n.job === j.id);
   if (S.open) S.jt = false; if (S.open || S.jt || !(j.status.name === 'RUNNING' && j.status.current_test)) S.cur = false;
   const info = infoSec('vol', 'Data volume', j.volume ? live(j, 'volume', 'div') : '') + infoSec('par', 'Parameters', params) + infoSec('links', 'Links and files', links.map(([t, u]) => `<div><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a></div>`).join('') + arts.map(a => { const l = logOf(a); return `<div>${isLog(a) ? btn('log', a.uuid, `${esc(a.filename)}${l && l.ls ? `, ${l.run ? `<b class="c-w">${plural(l.run, 'error')}</b> during the job` : 'no errors during the job'}` : ''}`, 'lnk') : `<a href="${artUrl(a)}">${esc(a.filename)}</a>`}</div>`; }).join('') + (isLive(j.status) && !log ? '<div class="mu">The server log is not uploaded yet. Some suites upload it only when the run ends</div>' : ''))
     + infoSec('cmd', 'Command line', j.cmdline ? cmdLine(j.cmdline, 'jcmd') : '') + infoSec('cmps', 'In comparisons', CMPS.map(c => `<div><a href="/${c.project.id}/comparison/${c.id}">#${c.id} ${esc(c.title)}</a></div>`).join('') || '<span class="mu">None yet</span>') + infoSec('dep', 'Deployment and configuration', depInfo(j), dep ? esc(dep.name) : '') + infoSec('env', 'Environment', rows.length ? (envGf(j) ? `<div>${envGfLink(j, 'Load and saturation in Grafana')}</div>` : '') + envList(rows) : '') + infoSec('probs', 'Open problems', probs.length ? `<div class="bar">${probs.map(p => probChip(p, 1)).join('')}</div>` : '');
@@ -1365,7 +1429,7 @@ function jobPage() {
   const flt = `<div class="bar" style="margin-bottom:12px">${F.map(([k, t, c, tip = '']) => `<span title="${tip}">${btn('jf', k, `${t} ${num(c)}`, 'b sml', S.jf === k)}</span>`).join('')}${T === 'charts' ? lineBar() : ''}<span class="sp bar">${search('jq', 'Filter tests', S.jq, 'width:160px')}${isLog1 ? '' : cfgMenu()}</span></div>`;
   const main = `<div class="page" data-k="m"><div class="mu sm" style="margin-bottom:4px"><a href="/${B.project}/job/">Jobs</a> / #${j.id}</div>${B.deleted ? `<div class="warn bar"><b>This job is deleted.</b> <span>The lists and the search do not show it</span>${btn('restore', '', 'Restore', 'b sml')}</div>` : ''}
    <div class="hdr jh"><h1>${esc(j.title)}</h1>${live(j, 'status')}<div class="bar acts">${base ? `<span class="mu">Compare with</span>${picker('base', S.base ? `#${S.base} ${esc(clip((KNOWN.get(S.base) || {title: ''}).title, 26))}` : 'nothing')}${b ? thrSel('Ignore under') : ''}` : ''}${menu}</div></div>
-   ${jobCards(j, rows, log)}<div class="vsenv">${checksCard()}${envCard(j, rows)}</div>${b && D.prof ? `<div class="pn pd pfb"><div class="mu sm">What differs from the baseline</div>${profDiff()}</div>` : ''}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Summary', '', isSum)}${btn('tab', 'charts', 'Charts', '', T === 'charts')}${btn('tab', 'data', 'Data view', '', T === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? isSum ? sumTable() : `${flt}${isLog1 ? logTable() : T === 'data' ? dataView(jobRows(all1)) : summary(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
+   ${jobCards(j, rows, log)}<div class="vsenv">${checksCard()}${envCard(j, rows)}</div>${b && D.prof ? `<div class="pn pd pfb"><div class="mu sm">What differs from the baseline</div>${profDiff()}</div>` : ''}${own.length ? `<div class="pn pd nts" data-k="nts"><h2 class="jt">Notes <span class="mu">${num(own.length)}</span></h2>${noteList(own, 'job')}</div>` : ''}${live(j, 'now', 'div')}<div class="tabsr">${D.G.length ? `${btn('tab', 'sum', 'Summary', '', isSum)}${btn('tab', 'charts', 'Charts', '', T === 'charts')}${btn('tab', 'data', 'Data view', '', T === 'data')}${btn('tab', 'log', 'Test log', '', isLog1)}` : btn('tab', 'sum', 'Results', '', !isOut1)}${btn('tab', 'out', 'Test output', '', isOut1)}</div>${isOut1 ? outView() : D.G.length ? isSum ? sumTable() : `${flt}${isLog1 ? logTable() : T === 'data' ? dataView(jobRows(all1)) : summary(jobRows(all1))}` : `<div class="pn pd mu">This job has no results${j.status.name === 'RUNNING' ? ' yet' : ''}.</div>`}</div>`;
   // Charts on the left, the table in the middle, the test on the right
   const det = S.jd && !(S.open && D.G.length) ? aside('j', `<div class="ph"><h2>Job details</h2><span class="sp">${xBtn('jd')}</span></div><div class="jinfo">${info}</div>`) : '';
   return `<div class="shr">${main}${det}${S.open && D.G.length ? aside('a', groupPanel(), S.d) : ''}${(S.open && S.d || S.jt) && D.G.length ? aside('t', testPanel(), true) : ''}${S.cur ? aside('t', currentPanel(), true) : ''}</div>`;
@@ -1447,10 +1511,17 @@ function homePage() {
 
 /* ================= Verdicts ================= */
 // What a job says about the product, in nine checks. They have the same order and the same letters on all pages
-const CHECKS = [['Load client', 'C', 'The load client had room, so the results are about the product'], ['Test env', 'T', 'The environment had free resources, so the results are about the product'], ['Errors', 'E', 'Almost no requests fail'],
-  ['Volume scale', 'V', 'It is not slower than allowed with more data'], ['Concurrency scale', 'W', 'More workers give the gain that they should'], ['Connections', 'N', 'It holds the open connections without a failed one'],
-  ['Background load', 'B', 'No leftover or background work was running before each test'], ['Own checks', 'O', 'The load of the product, for example its disk, is as the suite expects'],
-  ['Variation', 'S', 'The results follow a smooth trend and do not jump up and down. Growth is not variation: a test that only becomes slower with more data has none']];
+const CHECKS = [['Test env', 'T', 'The environment had free resources, so the results are about the product'],
+  ['Background load', 'B', 'No leftover or background work was running before each test'],
+  ['Load client', 'C', 'The load client had room, so the results are about the product'],
+  ['Errors', 'E', 'Almost no requests fail'],
+  ['Volume scale', 'V', 'It is not slower than allowed with more data'],
+  ['Concurrency', 'W', 'More workers give the gain that they should'],
+  ['Connections', 'N', 'It holds the open connections without a failed one'],
+  ['Noise', 'O', 'The results follow a smooth trend and do not jump up and down. Growth is not noise: a test that only becomes slower with more data has none'],
+  ['Custom check', 'U', 'The load of the product, for example its disk, is as the suite expects']];
+// Their places
+const CK = {ENV: 0, BACKGROUND: 1, CLIENT: 2, ERRORS: 3, VOLUME: 4, WORKERS: 5, CONNECTIONS: 6, NOISE: 7, CUSTOM: 8};
 const ANSWER = {p: ['OK', '✓'], d: ['fail', '✕'], n: ['warning', '!', 'Too many results can\'t be trusted: the load client or the environment was at its limit, something else was running before the tests, or the results jump too much'],
   u: ['unsure', '?', 'The suite does not say what is fine here, or it is too close to say'], m: ['not measured', '–', 'The run has no data for it'], e: ['no answer', '–', 'The tests can\'t answer it']};
 // A popup of the page itself: it is shown at once, see hintPoint(). It is an attribute: `<span class="v w"${hint('Why', 'Title')}>`.
@@ -1466,11 +1537,11 @@ function vscale(r) {
   const s = r.scaling, u = s && s.usual; if (!u) return ''; const more = s.stops.length - u.tests;
   return `<div class="vsay q vscale"><div class="bar"><b>Throughput stops growing after ${stopAt(u)}</b><span class="mu">in ${num(u.tests)} of ${plural(s.tests, 'test')}</span></div>
    <div>With ${plural(u.to, u.unit)} the throughput is ${gainText(u.gain)}${isNum(u.latency) ? `, and the latency is ${timesText(u.latency)} as high` : ''}, in a typical test${more ? `. ${plural(more, 'more test')} stop${more === 1 ? 's' : ''} at another number` : ''}</div>
-   <div class="mu sm">${r.strip[0] === 'p' ? 'The load client had room, so this is the limit of the product or of its environment' : r.strip[0] === 'n' ? 'Some checks of the load client or of the computer have failed, so they can be the limit too. The results of these tests are not used here' : 'The load client is not checked, so it can be the limit too'}</div>
+   <div class="mu sm">${r.strip[CK.CLIENT] === 'p' ? 'The load client had room, so this is the limit of the product or of its environment' : r.strip[CK.CLIENT] === 'n' ? 'Some checks of the load client or of the computer have failed, so they can be the limit too. The results of these tests are not used here' : 'The load client is not checked, so it can be the limit too'}</div>
    <details data-k="scl"><summary>${plural(s.stops.length, 'test')}</summary><div class="tw"><table><thead><tr><th>Test</th><th>Stops after</th><th class="num">Throughput</th><th class="num">Latency</th></tr></thead><tbody>${s.stops.map(x => `<tr><td class="wrap">${esc(x.title)}</td><td class="nw">${stopAt(x)}</td><td class="num nw">${gainText(x.gain)} with ${num(x.to)}</td><td class="num nw">${isNum(x.latency) ? `×${+x.latency.toPrecision(2)}` : ''}</td></tr>`).join('')}</tbody></table></div></details></div>`;
 }
 const vlimits = r => r.expects && isNum(r.limits) && r.limits < r.lines ? `<p class="mu sm" style="margin:8px 0 0">${r.limits ? `${num(r.lines - r.limits)} of ${plural(r.lines, 'chart')} have no limit` : 'The suite sets no limits'}: OK in Volume scale means only that the shape is as expected, the result can still be slow</p>` : '';
-const vstrip = (s, u, wrap = h => h, more = '') => `<div class="vst">${[...s].map((k, i) => wrap(u && 'em'.includes(k) && i === (/^(worker|thread|client|user|process)/i.test(u.unit) ? 4 : 5) ? `<span class="va a-u"${hint(`More of them give almost nothing. The suite does not say what it expects${more ? `\n${more}` : ''}`, CHECKS[i][0], 'u')}>? ${CHECKS[i][0]}: stops after ${stopAt(u)}</span>` : vchip(k, i, CHECKS[i][0] + (k === 'p' ? '' : `: ${ANSWER[k][0]}`), more), i)).join('')}</div>`;
+const vstrip = (s, u, wrap = h => h, more = '') => `<div class="vst">${[...s].map((k, i) => wrap(u && 'em'.includes(k) && i === (/^(worker|thread|client|user|process)/i.test(u.unit) ? CK.WORKERS : CK.CONNECTIONS) ? `<span class="va a-u"${hint(`More of them give almost nothing. The suite does not say what it expects${more ? `\n${more}` : ''}`, CHECKS[i][0], 'u')}>? ${CHECKS[i][0]}: stops after ${stopAt(u)}</span>` : vchip(k, i, CHECKS[i][0] + (k === 'p' ? '' : `: ${ANSWER[k][0]}`), more), i)).join('')}</div>`;
 // The newest run is the last one here
 const vhist = (h, runs) => `<span class="vds">${[...h].map((k, n) => [k, runs[n]]).reverse().map(([k, id]) => `<i class="a-${k === '-' ? 'e' : k}" role="img" aria-label="Job #${id}: ${k === '-' ? 'no such tests' : ANSWER[k][0]}"${hint(k === '-' ? 'It has no such tests' : ANSWER[k][2] || '', `Job #${id}`, k === '-' ? '' : k)}>${k === '-' ? '' : ANSWER[k][1]}</i>`).join('')}</span>`;
 const badRuns = p => [...p.history].filter(k => 'du'.includes(k)).length, hasRuns = p => [...p.history].filter(k => 'pdu'.includes(k)).length;
@@ -1490,7 +1561,7 @@ const vdecision = p => p.problem ? `<a class="prb" href="/${p.problem.project}/p
 const vdiffer = n => !n ? '' : n.jobs.length ? `Difference between runs: ${n.typical === null ? 'no common tests' : `${share(n.typical)} in a typical chart, up to ${share(n.worst)} in "${esc(n.worst_tag)}"`}. Measured with ${n.jobs.map(i => `<a href="/${B.project}/job/${i}">#${i}</a>`).join(', ')}: ${n.exact ? 'the same suite, environment and version of the product' : 'the same suite, environment and version, but the product has changes that are not committed. A part of the difference can be these changes, so it does not make a problem smaller'}`
   : 'Difference between runs is not known: no other main run has the same suite, environment and version of the product. Run it again to know it';
 // How much the lines of one run jump, in a sentence
-const vjump = v => v ? `Variation in this run: ${share(v.typical)} in a typical chart, up to ${share(v.worst)} in "${esc(v.worst_tag)}". ` : '';
+const vjump = v => v ? `Noise in this run: ${share(v.typical)} in a typical chart, up to ${share(v.worst)} in "${esc(v.worst_tag)}". ` : '';
 // {id of a job: its verdicts, null if it has none}. They are loaded after the page, because the server reads the tests of several jobs for them
 const VER = new Map(); let verNow = false;
 async function loadVer(jobs, more = '') {
@@ -1511,7 +1582,7 @@ const place = (group, tag) => { const g = D.G.find(q => q.grp === group && q.fl.
 /* ================= Summary of a job ================= */
 // A row for each operation: all its charts and numbers of workers are one row. It has an answer to each check, and all expectations with
 // the real data are in the opened row. See `table` in suites.rs
-const SUM = {}, WARN = [0, 1, 6, 8];                          // the checks of the test itself: a failed one is a warning, the product is not guilty
+const SUM = {}, WARN = [CK.ENV, CK.BACKGROUND, CK.CLIENT, CK.NOISE];                          // the checks of the test itself: a failed one is a warning, the product is not guilty
 const sumOfJob = () => cached(SUM, 'job', `verdicts/${B.id}/summary/`);
 // Not measured is unsure too: the suite expects something, and nobody knows if it is so
 const kindOfAnswer = k => ({p: 'p', d: 'w', n: 'w', u: 'u', m: 'u'})[k] || 'e', SAYS = {p: 'OK', d: 'fail', n: 'warning', u: 'unsure', m: 'unsure', e: 'no answer'};
@@ -1525,7 +1596,7 @@ const BADNESS = 'dnumpe', worstFact = (r, check) => { let best = -1; r.facts.for
 // Nothing is selected if all is OK, until the user clicks an expectation, and -1 is after a click that has closed the selected one
 const factOf = r => { if (S.fact < 0) return null; if (S.fact !== null && r.facts[S.fact]) return r.facts[S.fact]; const f = r.facts[worstFact(r)]; return f && !'pe'.includes(f.answer) ? f : null; };
 const setRng = (x, on) => { const off = new Set(S.rng.split(',').filter(Boolean)); x.split(',').forEach(k => on ? off.delete(k) : off.add(k)); S.rng = [...off].sort().join(','); };
-const isMarked = f => [2, 3, 4, 5, 8].includes(f.check);   // is it about the results of a chart, and not about the load
+const isMarked = f => [CK.ERRORS, CK.VOLUME, CK.WORKERS, CK.CONNECTIONS, CK.NOISE].includes(f.check);   // is it about the results of a chart, and not about the load
 // What a chart of a row measures: its name without the words that the row has too: 'rate', 'latency'
 const measureOf = (r, g) => { const own = r.title.split(', '), a = g.title.split(', ').filter(w => !own.includes(w)); return cap(a.join(', ') || g.metric || 'Results'); };
 const shownChart = (r, gs, f) => gs[S.mc] || (f && isMarked(f) && gs.find(g => g.grp === f.group && g.fl.some(q => q.tag === f.tag))) || gs[0];
@@ -1535,7 +1606,7 @@ function markOf(g) {
   const p = place(f.group, f.tag); return p && p.g === g ? {k: p.k, i: f.at === null ? -1 : g.x.indexOf(f.at), f} : null;
 }
 // The least that the lines with more workers must give at each point, in the units of the chart. Only while this expectation is selected
-function speedupZone(g, k, v1) { const m = markOf(g), s = spOf(g, k); return m && m.f.check === 4 && s && v1 ? v1.map(v => v === null ? null : g.less ? v / s.times : v * s.times) : null; }
+function speedupZone(g, k, v1) { const m = markOf(g), s = spOf(g, k); return m && m.f.check === CK.WORKERS && s && v1 ? v1.map(v => v === null ? null : g.less ? v / s.times : v * s.times) : null; }
 // The lines of the chart in a table: what is shown, how it has changed, and if it is as expected
 function lineRows(g, ks, on, r) {
   const jump = k => ((r.variation || []).find(v => v[0] === g.grp && v[1] === g.fl[k].tag) || [])[2];
@@ -1545,7 +1616,7 @@ function lineRows(g, ks, on, r) {
     const fine = g.x.map((_, i) => R(mine(), g, k, i)).filter(t => t && t.v !== null), clean = fine.filter(t => !bad(t)), v = (clean.length ? clean : fine).map(t => t.v), c = v.length > 1 ? chg(v[v.length - 1], v[0]) : null, e = expOf(g, k), out = outOf(g, k), x = names.find(q => q.k === k), name = g.fl[k].name || g.metric || 'Result', is = on.includes(k), u = g.fl[k].gf[mine()];
     const wants = [e ? expText(e) : '', spOf(g, k) ? `${spNeed(g, k)} of ${fname(g, oneK(g))}` : ''].filter(Boolean).join('; '), where = out.slice(0, 5).map(i => `${fmt(val(mine(), g, k, i))}${g.n > 1 ? ` at ${xl(g, i)}${unit(g)}` : ''}`).join(', ');
     return `<tr class="${is ? '' : 'off'}"><td>${many ? `<input type="checkbox" data-set="hl" data-x="${esc(encodeURIComponent(name))}" data-k="rl${k}" ${is ? 'checked' : ''} ${is && on.length === 1 ? 'disabled' : ''} aria-label="${esc(`Show the line ${name}`)}" title="Show or hide this line">` : ''}</td><td>${x ? swatch(x) : ''}</td><td class="nw">${esc(name)}</td><td class="nw">${v.length ? `${fmt(v[0])}${v.length > 1 ? ` → ${fmt(v[v.length - 1])}` : ''}` : 'no result'}${c === null ? '' : ` <span class="mu">(${pct(c)})</span>`}</td><td>${isNum(jump(k)) ? share(jump(k)) : '<span class="mu">–</span>'}</td><td>${u ? `<a class="gfl" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(`Open ${name} in Grafana`)}" title="Open this line in Grafana"></a>` : ''}</td><td>${zoned.includes(k) && !allBad(g, k) ? box(k, zoneOn(k, 'row'), '', `Show the expected range of ${name}`) : ''}</td><td>${!wants ? `<span class="mu"${hint('The suite does not say what to expect from this line')}>–</span>` : out.length ? `<span class="v w"${hint(`Expected: ${wants}.\nOut of the range: ${where}${out.length > 5 ? ` and ${out.length - 5} more` : ''}`)}>${num(out.length)} out of the range</span>` : allBad(g, k) ? `<span class="va a-u"${hint(BADTIP)}>? unsure</span>` : `<span class="v g"${hint(`Expected: ${wants}`)}>expected</span>`}</td></tr>`; };
-  return `<div class="tw"><table class="srl sm"><thead><tr><th></th><th></th><th>Line</th><th>First to last</th><th${hint('How far a typical result is from the trend of the line. The growth itself does not count', 'Variation')}>Variation</th><th>Grafana</th><th>${zoned.length > 1 ? box(zoned.join(), zoned.every(k => zoneOn(k, 'row')), 'Show range', 'Show the expected ranges of all lines') : 'Show range'}</th><th>Result</th></tr></thead><tbody>${ks.map(row).join('')}</tbody></table></div>`;
+  return `<div class="tw"><table class="srl sm"><thead><tr><th></th><th></th><th>Line</th><th>First to last</th><th${hint('How far a typical result is from the trend of the line. The growth itself does not count', 'Noise')}>Noise</th><th>Grafana</th><th>${zoned.length > 1 ? box(zoned.join(), zoned.every(k => zoneOn(k, 'row')), 'Show range', 'Show the expected ranges of all lines') : 'Show range'}</th><th>Result</th></tr></thead><tbody>${ks.map(row).join('')}</tbody></table></div>`;
 }
 // The load of the environment while the tests of one line ran: the card Environment of the job, but its X axis is the one of the chart
 const SAT = {}, MAX_LOAD = 60;
@@ -1575,14 +1646,14 @@ const PANEL = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" strok
 const detBtn = g => { const on = S.open && S.g === g.id, t = `${on ? 'Hide' : 'Show'} the details of the test`; return `<button class="ic" data-a="rdet" data-x="${g.id}" data-k="rdet" aria-expanded="${on}" aria-label="${t}" title="${t}">${PANEL}</button>`; };
 // What was measured during the tests, or between them: a small chart with the bound. The points are [name at the X axis, value, id of a test, failed]
 function proofs(f) {
-  if (f.load && (f.load.points || []).length) return [{title: f.load.what, unit: f.load.unit, bound: f.load.bound, op: f.load.op, points: f.load.points, tag: f.tag}];
+  if (f.load && (f.load.points || []).length) return [{title: loadName(f.load), limit: limitOf(f.load), unit: f.load.unit, bound: f.load.bound, op: f.load.op, points: f.load.points, tag: f.tag}];
   return (f.background_load || []).flatMap(n => [['cpu', 1, 'CPU of the server and the database, in cores', ''], ['disk', 2, 'Disk of the server and the database', 'bytes per second']].filter(([k, i]) => n.samples.some(s => s[i] > n.limit[k])).map(([k, i, t, unit]) => (
     {title: `${t}, ${n.after ? `after "${n.after}"` : 'before the first test'}${n.at ? `, at ${vnum(n.at)}` : ''}`, unit, bound: n.limit[k], op: '<=', time: 1, points: n.samples.map(s => [`${+s[0].toFixed(1)} s`, s[i], n.test, +(s[i] > n.limit[k])])})));
 }
 let PROOFS = [];
 function proofPart(f, title) {
   const first = PROOFS.length, own = proofs(f); PROOFS.push(...own);
-  return own.map((p, i) => [p, first + i]).map(([p, n]) => `<div class="srp"><div class="bar sm"><b>${esc(p.title)}</b><span class="mu">${p.time ? 'the next test starts at the end' : `at each result of ${esc(after(p.tag, title))}`}, it must be ${vbound(p)}</span></div><div class="ch" data-ch="ev" data-x="${n}" data-k="ev${n}" style="height:150px" tabindex="0" role="img" aria-label="${esc(p.title)}"></div></div>`).join('');
+  return own.map((p, i) => [p, first + i]).map(([p, n]) => `<div class="srp"><div class="bar sm"><b>${esc(p.title)}</b><span class="mu">${p.time ? 'the next test starts at the end' : `at each result of ${esc(after(p.tag, title))}`}${p.limit ? `. Over ${vval(p.bound, p.unit)}: the limit holds the product back. 0%: no container is at its limit` : `, it must be ${vbound(p)}`}</span></div><div class="ch" data-ch="ev" data-x="${n}" data-k="ev${n}" style="height:150px" tabindex="0" role="img" aria-label="${esc(p.title)}"></div></div>`).join('');
 }
 function drawProof(p, w, h) {
   const L = 58, top = 10, bot = 20, ih = h - top - bot, v = p.points.map(q => q[1]), hi = (Math.max(...v, p.bound) || 1) * 1.12, lo = Math.min(0, ...v), y = a => top + ih - (a - lo) / (hi - lo) * ih, xs = v.map((_, i) => v.length === 1 ? (L + w) / 2 : L + 8 + i * (w - L - 22) / (v.length - 1)); let s = '';
@@ -1593,11 +1664,11 @@ function drawProof(p, w, h) {
   return {s, xs, rows: i => [vnum(p.points[i][0]), [p.time ? 'Measured' : 'During this test', vval(p.points[i][1], p.unit)], ['Must be', vbound(p)]]};
 }
 // Why there is no answer, by the check
-const NOANSWER = ['The suite does not measure the load client', 'The suite does not measure the environment', 'The test has no results', 'This test has one amount of data, so nothing can be said about more of it', 'This test runs with one number of workers', 'This test does not keep connections open', 'The suite does not say if the system was quiet before the tests', '', 'It needs three results of one line, at three amounts of data'];
+const NOANSWER = ['The suite does not measure the environment', 'The suite does not say if the system was quiet before the tests', 'The suite does not measure the load client', 'The test has no results', 'This test has one amount of data, so nothing can be said about more of it', 'This test runs with one number of workers', 'This test does not keep connections open', 'It needs three results of one line, at three amounts of data', ''];
 // What to do next, for the selected expectation
-const nextStep = f => f.answer === 'd' ? 'Open a red point to see its load and its errors, then decide: it is a bug, it is expected, or the test must run again' : f.answer === 'n' ? f.check === 8 ? 'Look at the chart. Make the test longer and remove other work from the environment. If such jumps are normal for this test, write in the suite how much is fine' : 'The result can be about the computer or the load client, and not about the product. Give them more room or stop other programs, and run it again'
-  : f.answer === 'm' ? 'The suite expects something here, but the run has no measurements. Look if the metrics were collected' : f.answer !== 'u' ? '' : f.check === 3 && !f.own ? 'Write in the suite how much slower it may be with more data' : f.check === 5 ? f.own ? 'Run it until it reaches this number' : 'Write in the suite how many connections it must hold'
-  : f.check === 8 ? 'More results, or a longer test, make it clear. The trend of a line that jumps is not clear too' : f.check === 4 && !f.own ? 'Write in the suite what more workers must give' : f.check < 2 ? f.load && f.load.unsure ? 'The product can probably do more. Raise this limit, and run it again. If you want to test exactly this limit, turn the check off in the suite' : f.load ? 'It is close to its bound. Give it more room, and run it again' : 'Make the test longer. Until then nobody knows if the load client and the computer had room' : 'It is too close to say. Run it again';
+const nextStep = f => f.answer === 'd' ? 'Open a red point to see its load and its errors, then decide: it is a bug, it is expected, or the test must run again' : f.answer === 'n' ? f.check === CK.NOISE ? 'Look at the chart. Make the test longer and remove other work from the environment. If such jumps are normal for this test, write in the suite how much is fine' : 'The result can be about the computer or the load client, and not about the product. Give them more room or stop other programs, and run it again'
+  : f.answer === 'm' ? 'The suite expects something here, but the run has no measurements. Look if the metrics were collected' : f.answer !== 'u' ? '' : f.check === CK.VOLUME && !f.own ? 'Write in the suite how much slower it may be with more data' : f.check === CK.CONNECTIONS ? f.own ? 'Run it until it reaches this number' : 'Write in the suite how many connections it must hold'
+  : f.check === CK.NOISE ? 'More results, or a longer test, make it clear. The trend of a line that jumps is not clear too' : f.check === CK.WORKERS && !f.own ? 'Write in the suite what more workers must give' : [CK.ENV, CK.CLIENT].includes(f.check) ? f.load && f.load.unsure ? 'What to do: raise this limit, and run it again. If you want to test exactly this limit, turn the check off in the suite' : f.load ? 'It is close to its bound. Give it more room, and run it again' : 'Make the test longer. Until then nobody knows if the load client and the computer had room' : 'It is too close to say. Run it again';
 function openedRow(r) {
   PROOFS = [];
   // The buttons stay if the user closes the selected expectation
@@ -1605,8 +1676,10 @@ function openedRow(r) {
   const gs = chartsOf(r), g = gs.length ? shownChart(r, gs, f) : null, many = g && g.fl.length > 1, on = many ? linesOn(g, 'all', 'row').map(x => x.k) : [0], by = g && g.fl.every(q => /worker/i.test(q.name)) ? 'workers' : 'lines';
   const since = p && p.since && (p.since.job !== B.id ? `Since job <a href="/${B.project}/job/${p.since.job}">#${p.since.job}</a>${p.since.ver ? `, version ${esc(p.since.ver)}` : ''}` : p.kind === 'new' ? 'New in this job' : '');
   // The selected expectation says where it is from, and what to do
-  const more = q => [q.own ? `From the suite${q.because ? `: ${esc(q.because)}` : ''}` : 'PerfTracker default', q.answer !== 'p' && q.lines > 1 && q.bad && q.bad < q.lines ? `In ${num(q.bad)} of ${plural(q.lines, 'line')} of the charts` : '', p && q.check === p.check && 'dn'.includes(q.answer) ? since || '' : '', nextStep(q)].filter(Boolean).map(t => `<div>${t}</div>`).join('');
-  const order = CHECKS.flatMap((_, i) => r.facts.map((q, x) => [q, x]).filter(([q]) => q.check === i)), none = CHECKS.map((c, i) => [c[0], i]).filter(([, i]) => i !== 7 && !r.facts.some(q => q.check === i));
+  const rule = q => { const l = limitOf(q.load); return l && [q.because && q.answer !== 'p' ? `${q.at ? `At ${esc(vnum(q.at))}: ` : ''}${esc(q.because)}` : '',
+    `The rule: a container must not use over 80% of its ${l} limit while over ${vval(q.load.bound, q.load.unit)} of the ${l} around it is free. Then the test measures the limit, and the product can probably do more`]; };
+  const more = q => [...rule(q) || [q.own ? `From the suite${q.because ? `: ${esc(q.because)}` : ''}` : 'PerfTracker default'], q.answer !== 'p' && q.lines > 1 && q.bad && q.bad < q.lines ? `In ${num(q.bad)} of ${plural(q.lines, 'line')} of the charts` : '', p && q.check === p.check && 'dn'.includes(q.answer) ? since || '' : '', nextStep(q)].filter(Boolean).map(t => `<div>${t}</div>`).join('');
+  const order = CHECKS.flatMap((_, i) => r.facts.map((q, x) => [q, x]).filter(([q]) => q.check === i)), none = CHECKS.map((c, i) => [c[0], i]).filter(([, i]) => i !== CK.CUSTOM && !r.facts.some(q => q.check === i));
   // The part below an expectation is always there, so that it can open and close smoothly
   const sub = (i, n1, cells) => `<tr class="why${i === n ? ' on open' : ''}" data-k="why${n1}${i}">${cells}</tr>`, fold = html => `<div class="more"><div>${html}</div></div>`;
   const line = ([q, i], no) => { const chart1 = proofPart(q, r.title); return `<tr class="${i === n ? 'on' : ''}" data-k="fact${i}" data-r="fact" data-x="${i}"><td class="mu">${no + 1}</td><td><button class="nm" data-a="fact" data-x="${i}" aria-expanded="${i === n}">${CHECKS[q.check][0]}</button></td><td class="wrap">${esc(vnum(q.what))}</td><td class="wrap">${esc(vnum(q.real))}</td><td>${vbadge(q.answer, q.check)}</td></tr>${sub(i, 't', `<td></td><td></td><td colspan="3" class="wrap mu sm">${fold(`<div class="srm1"><div>${more(q)}</div>${btn('rcode', i, 'View code', 'lnk')}</div>`)}</td>`)}${chart1 ? sub(i, 'c', `<td colspan="5">${fold(chart1)}</td>`) : ''}`; };
@@ -1624,7 +1697,7 @@ function sumGroups(rows, all1) {
 function sumTable() {
   const s = sumOfJob(); if (s.wait) return '<div class="pn pd mu">Loading the expectations…</div>'; if (s.error) return `<div class="pn pd"><span class="c-w">The summary is not loaded: ${esc(s.error)}</span> ${btn('sagain', '', 'Try again', 'lnk')}</div>`;
   const all1 = s.rows, rows = all1.filter(rowOk), filtered = S.jq || S.cols || S.show !== 'all', cols = CHECKS.length + 1;
-  const pick1 = i => `<select data-set="col" data-x="${i}" data-k="col${i}" class="${colOf(i) ? 'set' : ''}" aria-label="${esc(`${CHECKS[i][0]}: show only the tests with this answer`)}">${options([['', 'All'], ['p', 'OK'], ['u', 'Unsure'], ['w', i === 8 ? 'Fail or warning' : WARN.includes(i) ? 'Warning' : 'Fail'], ['e', '–']], colOf(i))}</select>`;
+  const pick1 = i => `<select data-set="col" data-x="${i}" data-k="col${i}" class="${colOf(i) ? 'set' : ''}" aria-label="${esc(`${CHECKS[i][0]}: show only the tests with this answer`)}">${options([['', 'All'], ['p', 'OK'], ['u', 'Unsure'], ['w', i === CK.NOISE ? 'Fail or warning' : WARN.includes(i) ? 'Warning' : 'Fail'], ['e', '–']], colOf(i))}</select>`;
   const row = (r, h) => { const id = rowId(r), open = S.row === id; return `<tr class="srr ${open ? 'on' : ''}" data-k="${esc(`r${id}`)}" data-r="srow" data-x="${esc(id)}"><td class="wrap"><button class="nm" data-a="srow" data-x="${esc(id)}" aria-expanded="${open}" title="${esc(r.title)}">${esc(after(r.title, h))}</button></td>${[...r.answers].map((k, i) => `<td>${k === 'e' ? vbadge(k, i) : `<button class="lnk" data-a="scell" data-x="${i}.${esc(id)}" aria-label="${esc(`${CHECKS[i][0]}: ${SAYS[k]}. Show why`)}">${vbadge(k, i)}</button>`}</td>`).join('')}</tr>${open ? `<tr class="sro" data-k="${esc(`o${id}`)}"><td colspan="${cols}">${openedRow(r)}</td></tr>` : ''}`; };
   const b = s.broken;
   return `${b ? `<div class="warn bar"><b>The run broke.</b> <span>${esc(cap(vnum(b.text || '')))}. The results after this moment say nothing about the product</span></div>` : ''}
@@ -1707,16 +1780,22 @@ function optCards(i) {
     optCard({id: 'deployments', title: 'Deployments', list: i.deployments, parts: compsOf, name: c => c.role, cell: c => `${esc(compText(c)) || '1 instance'}${(c.uses || []).length ? `<div class="mu sm">uses ${c.uses.map(esc).join(', ')}</div>` : ''}`})];
   return `<div class="opcs${a.need + b.need > 13 ? ' one' : ''}" style="--a:${a.need.toFixed(1)}fr;--b:${b.need.toFixed(1)}fr">${a.html}${b.html}</div>`;
 }
-// How many tests of the last jobs fail, are unsure or have no answer, for each check. A job with less than a third of the tests says too little
+// How much of its tests each of the last jobs has done, and what part of the done ones fail, are unsure or have no answer, for each check.
+// All in percent: a job can be interrupted, or still run, so its numbers of tests say nothing next to the ones of a full run
+const doneOf = j => j.status && isNum(j.status.percent) ? j.status.percent : j.status && j.status.name === 'COMPLETED' ? 100 : null;
 function trendCard(s) {
-  const by = new Map(); for (const t of s.tests || []) for (const j of t.jobs) if (j.answers) { if (!by.has(j.id)) by.set(j.id, {id: j.id, end: j.end, ver: j.product_ver, all: []}); by.get(j.id).all.push(j.answers); }
-  const most = Math.max(0, ...[...by.values()].map(j => j.all.length)), js = [...by.values()].filter(j => j.all.length * 3 >= most).sort((x, y) => x.id - y.id); if (!js.length) return '';
-  const last = js[js.length - 1], count = (j, i, k) => j.all.filter(a => kindOfAnswer(a[i]) === k).length, CLS = {w: 'd', u: 'u', e: 'e'}, link = (j, i, k) => `/${B.project}/job/${j.id}#cols=${'.'.repeat(i)}${k}${'.'.repeat(CHECKS.length - 1 - i)}`;
-  const cell = (i, [k, name]) => { const ns = js.map(j => count(j, i, k)), now = ns[ns.length - 1];
-    const bars = js.map((j, n) => `<a class="${ns[n] ? `t-${k}` : ''}" tabindex="-1" aria-hidden="true" href="${link(j, i, k)}"${hint(`${num(ns[n])} of ${plural(j.all.length, 'test')}, ${share(ns[n] / j.all.length)}\n${[j.ver, time(j.end)].filter(Boolean).join(', ')}`, `#${j.id}: ${CHECKS[i][0]}, ${name.toLowerCase()}`)}><i style="height:${(ns[n] / j.all.length * 100).toFixed(1)}%"></i></a>`).join('');
-    return `<td><div class="trc"><span class="trb" role="img" aria-label="${esc(`${CHECKS[i][0]}, ${name}: ${js.map((j, n) => `#${j.id} ${ns[n]} of ${j.all.length}`).join(', ')}`)}">${bars}</span>${now ? `<a class="vn a-${CLS[k]}" href="${link(last, i, k)}" aria-label="${esc(`${CHECKS[i][0]}, ${name}: ${plural(now, 'test')} of the job #${last.id}`)}">${num(now)}</a>` : '<span class="mu vz">0</span>'}</div></td>`; };
-  return `<section class="pn vsum vtr"><h3${hint('How many tests have which answer, in each of the last jobs. The other tests are OK. The number is of the newest job. Click a bar or a number to see the tests', 'Verdict trends')}>Verdict trends <span class="mu">${js.length > 1 ? `${num(js.length)} last jobs, #${js[0].id} to #${last.id}` : `only the job #${last.id} yet`}</span></h3>
-   <table><thead><tr><th class="num">#</th><th>Expectation</th>${COUNTED.map(([, t, about]) => `<th${hint(about, t)}>${t}</th>`).join('')}</tr></thead><tbody>${CHECKS.map((c, i) => `<tr><td class="num mu">${i + 1}</td><th scope="row"${hint(c[2], c[0])}>${c[0]}</th>${COUNTED.map(q => cell(i, q)).join('')}</tr>`).join('')}</tbody></table></section>`;
+  const js = [...s.trend || []].filter(j => j.running || j.answers.length).sort((x, y) => x.running - y.running || x.id - y.id); if (!js.length) return '';
+  const ended = js.filter(j => !j.running), now1 = js.filter(j => j.running), last = ended[ended.length - 1] || js[js.length - 1], CLS = {w: 'd', u: 'u', e: 'e'};
+  const link = (j, i, k) => `/${B.project}/job/${j.id}#cols=${'.'.repeat(i)}${k}${'.'.repeat(CHECKS.length - 1 - i)}`, count = (j, i, k) => j.answers.filter(a => kindOfAnswer(a[i]) === k).length, part1 = (j, i, k) => j.answers.length ? count(j, i, k) / j.answers.length : 0;
+  const now2 = j => j.status && j.status.name === 'PAUSED' ? 'paused' : 'running', state = j => j.running ? `It is ${now2(j)}${doneOf(j) === null ? '' : `, ${doneOf(j)}% is done`}. The answers can still change` : doneOf(j) !== null && doneOf(j) < 100 ? `It ended early, ${doneOf(j)}% was done` : '', when = j => [j.product_ver, j.running ? '' : time(j.end)].filter(Boolean).join(', ');
+  const cell = (i, [k, name]) => { const now = part1(last, i, k), what = `${CHECKS[i][0]}, ${name}`;
+    const bars = js.map(j => { const n = count(j, i, k); return `<a class="${n ? `t-${k}` : ''}${j.running ? ' run' : ''}" tabindex="-1" aria-hidden="true" href="${link(j, i, k)}"${hint([j.answers.length ? `${share(part1(j, i, k))}: ${num(n)} of ${plural(j.answers.length, 'test')} with results` : 'No results yet', state(j), when(j)].filter(Boolean).join('\n'), `#${j.id}: ${CHECKS[i][0]}, ${name.toLowerCase()}`)}><i style="height:${(part1(j, i, k) * 100).toFixed(1)}%"></i></a>`; }).join('');
+    return `<td><div class="trc"><span class="trb" role="img" aria-label="${esc(`${what}: ${js.map(j => `#${j.id} ${share(part1(j, i, k))}${j.running ? `, ${now2(j)}` : ''}`).join('; ')}`)}">${bars}</span>${now ? `<a class="vn a-${CLS[k]}" href="${link(last, i, k)}" aria-label="${esc(`${what}: ${share(now)} of the tests of the job #${last.id}`)}">${share(now)}</a>` : '<span class="mu vz">0%</span>'}</div></td>`; };
+  const done = js.map(j => { const p = doneOf(j), st = j.status || {}; return `<a class="${j.running ? 'run' : p !== null && p < 100 ? 'cut' : ''}" href="/${B.project}/job/${j.id}" aria-label="${esc(`#${j.id}: ${p === null ? 'not known how much is done' : `${p}% done`}${j.running ? `, ${now2(j)}` : ''}`)}"${hint([p === null ? 'The suite did not say how many tests it has' : `${p}% done${isNum(st.done) && isNum(st.total) ? `: ${num(st.done)} of ${num(st.total)}` : ''}`, j.running ? `It is ${now2(j)} now` : p !== null && p < 100 ? 'It ended early' : '', when(j)].filter(Boolean).join('\n'), `#${j.id}: ${j.title}`)}><b>${p === null ? '–' : `${p}%`}</b><span class="tdb"><i style="height:${p || 0}%"></i></span><span class="nw">#${j.id}</span></a>`; }).join('');
+  const names = ended.length > 1 ? `${num(ended.length)} last jobs, #${ended[0].id} to #${last.id}` : ended.length ? `only the job #${last.id} yet` : '';
+  return `<section class="pn vsum vtr"><h3${hint('What part of the tests has which answer, in each of the last jobs. The other tests are OK. It is in percent of the tests that have results, because a job can be interrupted. The number is of the newest job that has ended. Click a bar or a number to see the tests', 'Verdict trends')}>Verdict trends <span class="mu">${names}</span>${now1.map(j => ` <a class="v trn" href="/${B.project}/job/${j.id}"><span${now2(j) === 'running' ? ' class="spin"' : ''}>#${j.id} is ${now2(j)}${doneOf(j) === null ? '' : `, ${doneOf(j)}%`}</span></a>`).join('')}</h3>
+   <div class="trs"><div class="trd"><h4${hint('How much of its tests each job has done. A low bar is a job that was stopped, or that still runs', 'Tests completed')}>Tests completed</h4><div class="tds">${done}</div>${now1.length ? '<p class="mu sm">Striped: not ended yet</p>' : ''}</div>
+   <table><thead><tr><th class="num">#</th><th>Expectation</th>${COUNTED.map(([, t, about]) => `<th${hint(about, t)}>${t}</th>`).join('')}</tr></thead><tbody>${CHECKS.map((c, i) => `<tr><td class="num mu">${i + 1}</td><th scope="row"${hint(c[2], c[0])}>${c[0]}</th>${COUNTED.map(q => cell(i, q)).join('')}</tr>`).join('')}</tbody></table></div></section>`;
 }
 function optionsTable(list) {
   const by = new Map(); list.forEach(o => by.set(o.group || '', [...(by.get(o.group || '') || []), o]));
@@ -1737,12 +1816,13 @@ function suiteTests(s) {
    <div class="pn tw"><table class="stt"><thead><tr><th>Test</th><th class="hide1">Description</th><th>Expectations</th><th>Last job</th></tr></thead><tbody>${hit.map(row).join('') || '<tr><td colspan="4" class="mu">No tests match</td></tr>'}</tbody></table></div>`;
 }
 function suiteAbout(s) {
-  const i = s.suite || {options: [], profiles: [], deployments: []}, last = s.last_jobs || [], trend = trendCard(s), src = isUrl(i.source_url || '') ? `<a href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">Source code ↗</a>` : '';
+  const i = s.suite || {options: [], profiles: [], deployments: []}, now1 = s.running || [], last = [...now1, ...s.last_jobs || []], trend = trendCard(s), src = isUrl(i.source_url || '') ? `<a href="${esc(i.source_url)}" target="_blank" rel="noopener noreferrer">Source code ↗</a>` : '';
   const view = i.code_job ? `<button class="lnk" data-a="sall" data-x="" data-k="sall"${hint(`The files that the suite has sent with the job #${i.code_job}`, 'Source code')}>View the code</button>` : '';
   return `${i.description ? `<p class="sud">${esc(i.description)}</p>` : '<p class="sud mu">The suite has no description. It is the text at the top of its Python file, and perftracker-lib sends it since 0.28.0.</p>'}
    <div class="sut${trend ? '' : ' no'}">${cards([['Suite', [`<span class="mu">Version:</span> ${i.suite_ver ? esc(verText(i.suite_ver)) : '<span class="mu">not known</span>'}`, `<span class="mu">perftracker-lib:</span> ${libText(i.lib_ver)}`, [src, view].filter(Boolean).join('<span class="mu"> · </span>') || '<span class="mu">Source code not known</span>']],
      ['Jobs', [`<a class="jcn" href="${esc(jobsOf(s))}">${plural(s.jobs || s.runs, 'job')} executed</a> <span class="mu">in ${plural((s.others || []).length + 1, 'environment')}</span>`,
-       last.length ? `<table class="ljt"><tbody>${last.map(j => `<tr><td><a href="/${B.project}/job/${j.id}" title="${esc(j.title)}">#${j.id}</a></td><td>${jobSt(j.status)}${j.tests_errors ? ` <b class="jbad">${plural(j.tests_errors, 'error')}</b>` : ''}</td><td class="mu sm">${[j.profile, j.deployment].filter(Boolean).map(esc).join(', ')}</td><td class="mu sm nw">${ago(j.end)}</td></tr>`).join('')}</tbody></table>` : '']]])}${trend}</div>
+       last.length ? `<table class="ljt"><tbody>${last.map(j => `<tr><td><a href="/${B.project}/job/${j.id}" title="${esc(j.title)}">#${j.id}</a></td><td>${jobSt(j.status)}${j.tests_errors ? ` <b class="jbad">${plural(j.tests_errors, 'error')}</b>` : ''}</td><td class="mu sm">${[j.profile, j.deployment].filter(Boolean).map(esc).join(', ')}</td><td class="mu sm nw">${now1.includes(j) ? 'now' : ago(j.end)}</td></tr>`).join('')}</tbody></table>` : '']]])}${trend}</div>
+   ${notesCard('suite')}
    ${optCards(i)}
    ${i.options.length ? `<details class="optd" data-k="opts"><summary>Command line options <span class="mu">${num(i.options.length)}</span></summary>${optionsTable(i.options)}</details>` : '<h2 class="jt">Command line options</h2><div class="pn pd mu">The suite has not told its options yet. It tells them with perftracker-lib 0.28.0 or newer.</div>'}`;
 }
@@ -1757,17 +1837,17 @@ function suitePage() {
   if (!r) return `<div class="shr"><div class="page" data-k="m">${head}<h2 class="jt">Runs</h2>${env}<div class="pn pd mu" style="margin-bottom:12px">No run has ended with results yet, so there are no verdicts.</div>${runs}</div></div>`;
   const L = s.lines;
   // One reason in many charts is one row, as on the page of the job
-  const causes = (r.causes || []).filter(c => c.bad), own = p => causes.length > 0 && [0, 1, 7].includes(p.check) && 'dn'.includes(p.answer);
+  const causes = (r.causes || []).filter(c => c.bad), own = p => causes.length > 0 && [CK.ENV, CK.CLIENT, CK.CUSTOM].includes(p.check) && 'dn'.includes(p.answer);
   const causeRow = c => { const p = r.problems.find(q => q.check === c.check && c.lines.some(l => l[0] === q.group)), at = `${url(s.job.id)}#check=${c.check}.*`;
-    return `<tr><td class="wrap"><b>${esc(c.what)}</b><div class="sm mu">${c.check === 7 ? `In ${plural(c.lines.length, 'chart')}` : `${plural(c.bad, 'chart')} can't be judged`}. ${vworst(c)}</div></td><td class="nw">${p ? vhist(p.history, r.runs) : ''}</td><td><span class="v ${c.check === 7 ? 'w' : 'n'}">${c.check === 7 ? 'Out of its bound' : 'Warning'}</span></td><td class="nw">${vdecision(c) || `<a href="${at}">${c.open ? 'Decide' : 'See why'} in job #${s.job.id}</a>`}</td></tr>`; };
+    return `<tr><td class="wrap"><b>${esc(c.what)}</b><div class="sm mu">${c.check === CK.CUSTOM ? `In ${plural(c.lines.length, 'chart')}` : `${plural(c.bad, 'chart')} can't be judged`}. ${vworst(c)}</div></td><td class="nw">${p ? vhist(p.history, r.runs) : ''}</td><td><span class="v ${c.check === CK.CUSTOM ? 'w' : 'n'}">${c.check === CK.CUSTOM ? 'Out of its bound' : 'Warning'}</span></td><td class="nw">${vdecision(c) || `<a href="${at}">${c.open ? 'Decide' : 'See why'} in job #${s.job.id}</a>`}</td></tr>`; };
   const list = r.problems.filter(p => !own(p)), row = p => `<tr><td class="wrap"><b>${vname(p)}</b><div class="sm mu">${p.tag ? `${esc(p.tag)}${p.text ? `: ${esc(vnum(p.text))}` : ''}${p.tags.length > 1 ? `, and ${plural(p.tags.length - 1, 'more chart')}` : ''}` : ''}</div></td><td class="nw">${vhist(p.history, r.runs)}</td><td>${vkind(p)}${p.since && ['new', 'fixed'].includes(p.kind) ? `<div class="sm mu nw">since <a href="${url(p.since.job)}">#${p.since.job}</a> ${esc(p.since.ver || '')}</div>` : ''}</td><td class="nw">${vdecision(p) || (p.open ? `<a href="${url(s.job.id)}#check=${encodeURIComponent(`${p.check}.${p.group}`)}">Decide in job #${s.job.id}</a>` : p.answer === 'u' || p.answer === 'n' ? '<span class="mu">Run it again</span>' : '<span class="mu">–</span>')}</td></tr>`;
   const problems = () => `<div class="pn tw"><table><thead><tr><th>Problem</th><th>Last ${plural(r.runs.length, 'main run')}, the newest on the right</th><th>Kind</th><th>Decision</th></tr></thead><tbody>${list.filter(p => p.kind !== 'fixed').map(row).join('') + causes.map(causeRow).join('') + list.filter(p => p.kind === 'fixed').map(row).join('') || '<tr><td colspan="4" class="mu">No problems in the last main runs</td></tr>'}</tbody></table></div>
    ${s.others.length ? `<h2 class="jt">The same suite in other environments</h2><div class="pn tw"><table><tbody>${s.others.map(o => `<tr class="rw" data-go="/${B.project}/suite/${o.id}"><td class="wrap">${envOf(o)}</td><td>${plural(o.runs, 'run')}</td><td>${o.job ? `<a href="${url(s.job.id)}#base=${o.job}" title="What another profile or host gives">Compare job #${s.job.id} with #${o.job}</a>` : '<span class="mu">No results</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   const words = S.sq.toLowerCase().split(/\s+/), f = SUF.find(x => x[0] === S.sf) || SUF[0], hit = L.filter(l => f[2](l) && words.every(w => `${l.group} ${l.tag} ${l.metrics}`.toLowerCase().includes(w)));
-  const load = e => `<div class="ld"><b>${esc(e.what)}</b> ${esc(e.op)} ${num(e.bound)} ${esc(e.unit)}${e.guard ? ' <span class="mu">(a check of the test)</span>' : ''}: <span class="${e.answer === 'd' ? 'c-w' : ''}">${{p: 'OK', d: 'no', u: 'unsure', m: 'not measured'}[e.answer] || ''}${isNum(e.value) ? `, ${about(e.value)} ${esc(e.unit)}${e.at ? ` at ${esc(e.at)}` : ''}` : ''}</span>${e.because ? `<div class="mu">Because ${esc(e.because.charAt(0).toLowerCase() + e.because.slice(1))}</div>` : ''}</div>`;
+  const load = e => `<div class="ld"><b>${esc(loadName(e))}</b> ${esc(e.op)} ${num(e.bound)} ${esc(e.unit)}${e.guard ? ' <span class="mu">(a check of the test)</span>' : ''}: <span class="${e.answer === 'd' ? 'c-w' : ''}">${{p: 'OK', d: 'no', u: 'unsure', m: 'not measured'}[e.answer] || ''}${isNum(e.value) ? `, ${about(e.value)} ${esc(e.unit)}${e.at ? ` at ${esc(e.at)}` : ''}` : ''}</span>${e.because ? `<div class="mu">Because ${esc(e.because.charAt(0).toLowerCase() + e.because.slice(1))}</div>` : ''}</div>`;
   const change = l => isNum(l.ratio) ? `<span class="${Math.abs(l.ratio - 1) <= Math.max(r.run_difference.exact && l.run_difference || 0, .1) ? 'mu' : l.ratio > 1 === l.less_better ? 'c-w' : 'c-b'}">${l.ratio >= 1 ? '+' : '−'}${share(Math.abs(l.ratio - 1))}</span>` : '<span class="mu">–</span>';
   const charts = () => `<div class="bar" style="margin-bottom:12px">${SUF.map(([k, t, has]) => btn('sf', k, `${t} ${num(L.filter(has).length)}`, 'b sml', S.sf === k)).join('')}<span class="sp">${search('sq', 'Filter tests', S.sq, 'width:180px')}</span></div>
-   <div class="pn tw"><table class="sul"><thead><tr><th>Test</th><th>Expected</th><th>Verdicts</th><th>Last point, ${plural(r.runs.length, 'run')}</th><th class="num" title="The median change of all points to the main run before">Change</th><th class="num"${hint('How far a typical result is from the trend of its line, in the last run', 'Variation')}>Variation</th><th class="num"${hint('How much the line differs from other main runs of the same version in this environment', 'Between runs')}>Between runs</th></tr></thead><tbody>${hit.map(l => `<tr data-k="${esc(`${l.group}|${l.tag}|${l.metrics}`)}"><td class="wrap"><a class="nm" href="${url(s.job.id)}#q=${encodeURIComponent(l.tag)}">${esc(l.tag)}</a><div class="mu sm">${esc([l.group, l.metrics].filter(Boolean).join(', '))}${l.points ? `; ${l.points > 1 ? `${esc(l.from)} to ${esc(l.to)}, ${plural(l.points, 'point')}` : esc(l.from)}` : ''}</div>${l.texts.map((t, i) => t ? `<div class="sm"><b>${CHECKS[i][0]}:</b> ${esc(t)}</div>` : '').join('')}</td><td class="wrap sm">${esc(l.expected) || (l.expects ? '' : '<span class="mu">Nothing</span>')}${l.load.length ? `<details><summary>${plural(l.load.length, 'bound')} on the load</summary>${l.load.map(load).join('')}</details>` : ''}</td><td class="nw">${vdots(l.answers)}</td><td class="nw">${vSpark(l.values, /[d]/.test(l.answers))} ${isNum(l.values[0]) ? about(l.values[0]) : ''}</td><td class="num">${change(l)}</td>${[l.variation, l.run_difference].map(v => `<td class="num">${isNum(v) ? share(v) : '<span class="mu">–</span>'}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="7" class="mu">No tests</td></tr>'}</tbody></table></div>`;
+   <div class="pn tw"><table class="sul"><thead><tr><th>Test</th><th>Expected</th><th>Verdicts</th><th>Last point, ${plural(r.runs.length, 'run')}</th><th class="num" title="The median change of all points to the main run before">Change</th><th class="num"${hint('How far a typical result is from the trend of its line, in the last run', 'Noise')}>Noise</th><th class="num"${hint('How much the line differs from other main runs of the same version in this environment', 'Between runs')}>Between runs</th></tr></thead><tbody>${hit.map(l => `<tr data-k="${esc(`${l.group}|${l.tag}|${l.metrics}`)}"><td class="wrap"><a class="nm" href="${url(s.job.id)}#q=${encodeURIComponent(l.tag)}">${esc(l.tag)}</a><div class="mu sm">${esc([l.group, l.metrics].filter(Boolean).join(', '))}${l.points ? `; ${l.points > 1 ? `${esc(l.from)} to ${esc(l.to)}, ${plural(l.points, 'point')}` : esc(l.from)}` : ''}</div>${l.texts.map((t, i) => t ? `<div class="sm"><b>${CHECKS[i][0]}:</b> ${esc(t)}</div>` : '').join('')}</td><td class="wrap sm">${esc(l.expected) || (l.expects ? '' : '<span class="mu">Nothing</span>')}${l.load.length ? `<details><summary>${plural(l.load.length, 'bound')} on the load</summary>${l.load.map(load).join('')}</details>` : ''}</td><td class="nw">${vdots(l.answers)}</td><td class="nw">${vSpark(l.values, /[d]/.test(l.answers))} ${isNum(l.values[0]) ? about(l.values[0]) : ''}</td><td class="num">${change(l)}</td>${[l.variation, l.run_difference].map(v => `<td class="num">${isNum(v) ? share(v) : '<span class="mu">–</span>'}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="7" class="mu">No tests</td></tr>'}</tbody></table></div>`;
   const cover = () => { const none = L.filter(l => !l.expects), miss = CHECKS.map((c, i) => [c, r.strip[i]]).filter(x => 'em'.includes(x[1])), dims = r.groups.map(g => [g.group, [...new Set(L.filter(l => l.group === g.group && l.points > 1).map(l => `${l.from} to ${l.to}`))]]);
     return `<div class="pn tw" style="margin-bottom:12px"><table class="vmx"><thead><tr><th>Test group</th>${CHECKS.map(c => `<th${hint(c[2], c[0])}>${c[0]}</th>`).join('')}</tr></thead><tbody>${r.groups.map(g => `<tr><td><b>${esc(g.group || 'Tests')}</b><span class="mu sm">, ${plural(g.lines, 'chart')}</span></td>${[...g.strip].map((k, i) => { const own = L.filter(l => l.group === g.group), n = own.filter(l => !'em'.includes(l.answers[i])).length; return `<td>${vchip(k, i, 'em'.includes(k) ? '' : `<small>${n}/${own.length}</small>`, `${n} of ${plural(own.length, 'chart')} answer it`)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
      <div class="hgr"><div><h2 class="jt">Charts that expect nothing <span class="mu">${num(none.length)} of ${num(L.length)}</span></h2><div class="pn tw"><table><tbody>${none.slice(0, 30).map(l => `<tr><td class="wrap"><a class="nm" href="${url(s.job.id)}#q=${encodeURIComponent(l.tag)}">${esc(l.tag)}</a> <span class="mu sm">${esc(l.group)}</span></td></tr>`).join('') || '<tr><td class="mu">Every chart says what it expects</td></tr>'}</tbody></table></div>${none.length > 30 ? `<p class="mu sm">and ${num(none.length - 30)} more</p>` : ''}</div>
@@ -1826,13 +1906,11 @@ function strength(tests, errors) {                         // is the comparison 
   return lo < 20 ? `Only ${plural(lo, 'test')}` : lo < hi / 2 ? 'A job has less than half of the tests' : e > .05 ? `${Math.round(e * 100)}% of the tests have errors` : '';
 }
 const strB = why => `<span class="v ${why ? 'n' : 'g'}" title="${why || 'Enough tests in all jobs, few errors'}">${why ? 'Weak' : 'Solid'}</span>`;
-const CSORT = {id: c => c.id, updated: c => c.updated, title: c => c.title.toLowerCase(), tests: c => Math.min(...c.tests_total, Infinity), errors: c => sumOf(c.tests_errors)};
+const CSORT = {id: 1, updated: 2, title: 6, tests: 7, errors: 8};       // the columns in the API
 function comparisonsPage() {
-  if (!LIST) return wait(); const words = S.find.toLowerCase().split(/\s+/), key = CSORT[S.sort.replace('-', '')] || CSORT.id, d = S.sort[0] === '-' ? -1 : 1;
-  const a = LIST.filter(c => words.every(w => `#${c.id} ${c.title} ${c.suite_name} ${c.env_node.map(e => e.display_name).join(' ')} ${c.jobs.map(j => '#' + j).join(' ')}`.toLowerCase().includes(w))).sort((x, y) => { const p = key(x), q = key(y); return (p < q ? -1 : p > q ? 1 : x.id - y.id) * d; });
-  const pages = Math.max(1, Math.ceil(a.length / PER)), page = Math.min(S.page, pages);
+  if (!LIST) return wait(); const pages = Math.max(1, Math.ceil(LIST.total / PER));
   return `<div class="shr"><div class="page" data-k="m"><div class="hdr"><h1>Comparisons</h1><div class="bar">${search('find', 'Search title, env, #', S.find, 'width:230px')}${B.project ? btn('cnew', '', 'New comparison', 'b pri') : ''}</div></div>${pickedBar('comparison')}<div class="pn tw${pkOn()}"><table><thead><tr>${sorted('id', '#', 'num')}${sorted('title', 'Title')}<th>Jobs</th><th class="hide1">Env</th>${sorted('tests', 'Tests', 'num')}${sorted('errors', 'Errors', 'num')}<th>Quality</th>${sorted('updated', 'Updated', 'hide2')}</tr></thead><tbody>
-   ${a.slice((page - 1) * PER, page * PER).map(c => { const url = `/${c.project.id}/comparison/${c.id}`, e = sumOf(c.tests_errors), why = strength(c.tests_total, c.tests_errors); return `<tr class="rw ${picked().includes(c.id) ? 'on' : ''}" data-go="${url}">${pickBox(c.id, 'comparison')}<td class="wrap"><a class="nm" href="${url}">${esc(c.title)}</a>${B.project ? '' : `<div class="mu sm">${esc(c.project.name)}</div>`}</td><td>${c.jobs.map(j => `<a href="/${c.project.id}/job/${j}">#${j}</a>${j === c.baseline ? '<span class="mu sm"> baseline</span>' : ''}`).join(', ')}</td><td class="wrap hide1">${c.env_node.map(x => esc(x.display_name || x.name)).join('<br>')}</td><td class="num">${eachOf(c.tests_total)}</td><td class="num">${e ? `<b class="c-w">${eachOf(c.tests_errors)}</b>` : '<span class="mu">0</span>'}</td><td>${strB(why)}${why ? `<div class="mu sm">${why}</div>` : ''}</td><td class="nw hide2">${time(c.updated)}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mu">${S.find ? 'No comparisons match the search' : 'No comparisons yet'}</td></tr>`}</tbody></table></div>${pager(page, pages, a.length, 'comparison')}</div></div>`;
+   ${LIST.rows.map(c => { const url = `/${c.project.id}/comparison/${c.id}`, e = sumOf(c.tests_errors), why = strength(c.tests_total, c.tests_errors); return `<tr class="rw ${picked().includes(c.id) ? 'on' : ''}" data-go="${url}">${pickBox(c.id, 'comparison')}<td class="wrap"><a class="nm" href="${url}">${esc(c.title)}</a>${B.project ? '' : `<div class="mu sm">${esc(c.project.name)}</div>`}</td><td>${c.jobs.map(j => `<a href="/${c.project.id}/job/${j}">#${j}</a>${j === c.baseline ? '<span class="mu sm"> baseline</span>' : ''}`).join(', ')}</td><td class="wrap hide1">${c.env_node.map(x => esc(x.display_name || x.name)).join('<br>')}</td><td class="num">${eachOf(c.tests_total)}</td><td class="num">${e ? `<b class="c-w">${eachOf(c.tests_errors)}</b>` : '<span class="mu">0</span>'}</td><td>${strB(why)}${why ? `<div class="mu sm">${why}</div>` : ''}</td><td class="nw hide2">${time(c.updated)}</td></tr>`; }).join('') || `<tr><td colspan="8" class="mu">${S.find ? 'No comparisons match the search' : 'No comparisons yet'}</td></tr>`}</tbody></table></div>${pager(S.page, pages, LIST.total, 'comparison')}</div></div>`;
 }
 
 /* ================= Comparison ================= */
@@ -1890,7 +1968,7 @@ function cmpJobs(tests, errs, ch) {
 // The dashboards of the suites in a menu of the comparison. A dashboard that can't show all jobs together has a link for each job
 const dashMenu = () => D.dash.map(d => { const one = dashLinks([d])[0], each = d.jobs.map((url, q) => [q, dashLinks([{url}])[0]]).filter(x => x[1]);
   const a = (u, t, more) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" role="menuitem" ${more}>${t}</a>`;
-  return one ? a(one[1], `${esc(d.title)} ↗`, 'title="All jobs of the comparison in Grafana"') : each.length ? `<div class="mdj"><span>${esc(d.title)}</span>${each.map(([q, l]) => a(l[1], jm(q), `title="${esc(label(q))} in Grafana" aria-label="${esc(d.title)}: ${esc(label(q))}"`)).join('')}</div>` : ''; }).join('');
+  return one ? a(one[1], `${mIcon('chart')}${esc(d.title)} ↗`, 'title="All jobs of the comparison in Grafana"') : each.length ? `<div class="mdj"><span>${mIcon('chart')}${esc(d.title)}</span>${each.map(([q, l]) => a(l[1], jm(q), `title="${esc(label(q))} in Grafana" aria-label="${esc(d.title)}: ${esc(label(q))}"`)).join('')}</div>` : ''; }).join('');
 // The versions of the library of all jobs: one if they are the same
 function libFact(js) {
   const all1 = [...new Set(js.map(j => j.lib_ver || ''))]; if (all1.length < 2) return `perftracker-lib ${libText(all1[0])}`;
@@ -1898,8 +1976,8 @@ function libFact(js) {
 }
 function topPanel() {
   const js = D.jobs, tests = all().map(q => sumOf(D.G.map(g => count(q, g).n))), errs = all().map(q => sumOf(D.G.map(g => count(q, g).e))), why = strength(tests, errs), ch = wins(), diff = ch.filter(w => w !== '=' && w !== '-').length;
-  const item = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${t}</button>`, dash = dashMenu();
-  const menu = `<details class="menu" data-k="cacts"><summary class="b" data-k="cactb">Actions</summary><div role="menu">${B.deleted ? '' : item('cadd', '', 'Add job')}${item('tedit', '', 'Rename')}<hr><div role="group" aria-label="View"><div class="mu sm mh">View</div>${Object.entries(VIEWS).map(([k, t]) => `<button class="mr" data-a="view" data-x="${k}" role="menuitemradio" aria-checked="${view() === k}">${t}</button>`).join('')}</div><hr><a role="menuitem" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">Export as Excel</a>${dash ? `<hr>${dash}` : ''}<hr>${B.deleted ? item('restore', '', 'Restore') : item('del', B.id, 'Delete', 'del')}</div></details>`;
+  const item = (a, x, t, cls = '') => `<button class="${cls}" data-a="${a}" data-x="${esc(x)}" role="menuitem">${mIcon(a)}${t}</button>`, dash = dashMenu();
+  const menu = `<details class="menu" data-k="cacts"><summary class="b" data-k="cactb">Actions</summary><div role="menu">${B.deleted ? '' : item('cadd', '', 'Add job')}${item('tedit', '', 'Rename')}<hr><div role="group" aria-label="View"><div class="mu sm mh">View</div>${Object.entries(VIEWS).map(([k, t]) => `<button class="mr" data-a="view" data-x="${k}" role="menuitemradio" aria-checked="${view() === k}">${t}</button>`).join('')}</div><hr><a role="menuitem" href="?as_xlsx=1&jobs=${js.map(j => j.id)}&baseline=${D.base >= 0 ? js[D.base].id : 0}&threshold=${S.thr}" download title="Download the results as an Excel file">${mIcon('excel')}Export as Excel</a>${dash ? `<hr>${dash}` : ''}<hr>${B.deleted ? item('restore', '', 'Restore') : item('del', B.id, 'Delete', 'del')}</div></details>`;
   const uns = changed() ? `<span class="bar uns" title="The jobs or the baseline differ from the saved comparison. The address of this page keeps them"><span class="v n">Not saved</span>${btn('csave', '', 'Save', 'b sml')}${btn('cundo', '', 'Undo', 'b sml')}</span>` : '';
   const facts = [plural(js.length, 'job'), ch.length ? plural(ch.length, 'chart') + (js.length > 1 ? `, ${num(diff)} different` : '') : '', why, D.base >= 0 ? `Baseline ${letter(D.base)} #${js[D.base].id}` : '', libFact(js), `Updated ${time(META.updated)}`].filter(Boolean);
   return `<div class="top ct"><div class="crumb mu sm"><a href="/${META.project.id}/comparison/">Comparisons</a> / #${META.id}</div>
@@ -2137,6 +2215,10 @@ const DLG = {
      ${d.id ? `<p class="mu" style="margin:0">Booked since ${time(d.begin)}${d.owner ? ` by ${esc(d.owner)}` : ''}</p>` : ''}<div class="fld"><span>Hosts</span>${hosts.map(h => `<label class="chk"><input type="checkbox" data-set="lhost" data-k="lh${h.id}" value="${h.id}" ${d.hosts.includes(h.id) ? 'checked' : ''} ${fixed}><span>${esc(h.name)} <span class="mu sm">${esc(h.purpose)}</span></span></label>`).join('') || '<span class="mu">All hosts are booked</span>'}</div>
      <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px"><button class="b pri" data-a="lsave" data-x="" ${off}>${d.id ? 'Save' : 'Book'}</button>${btn('cancel', '', 'Cancel')}${d.id && d.active ? `<button class="b sp" data-a="lfree" data-x="" ${off}>Release the hosts now</button>` : ''}</div>`;
   },
+  note: d => `<div class="ph"><h1>${d.id ? 'Edit the note' : 'Add a note'}</h1><span class="sp">${xBtn('cancel')}</span></div><p class="mu" style="margin:0">${esc(d.about)}. Everybody who opens the page sees it</p>
+   ${d.point ? `<label class="chkl" style="margin-top:10px"><input type="checkbox" data-set="npt" data-k="npt" ${d.one ? 'checked' : ''}> Only about the point ${esc(d.point)}</label>` : ''}
+   <label class="fld"><span>Note, Markdown</span><textarea class="ntt" data-k="ntt" data-f="dlg.text" maxlength="10000">${esc(d.text)}</textarea></label>
+   <div class="c-w sm" role="alert">${esc(d.err || '')}</div><div class="bar" style="margin-top:14px">${btn('cancel', '', 'Cancel')}<button class="b pri sp" data-a="nsave" data-x="" ${d.busy ? 'disabled' : ''}>Save</button></div>`,
   log: d => logDlg(d), code: d => codeDlg(d), cfg: d => cfgDlg(d),
   stop: d => { const j = META, s = j.status, end = !isLive(s), off = end || !s.can_stop || s.stop_by, old = !end && !s.stop_by && !s.can_stop, host = (j.env_node || []).find(n => (n.node_type || {}).name === 'Host');
    return `<div class="ph"><h1>${end ? `The job #${j.id} has ended` : s.stop_by ? `The job #${j.id} is stopping` : old ? `The job #${j.id} can't be stopped from here` : `Stop the job #${j.id}?`}</h1><span class="sp">${xBtn('cancel')}</span></div>
@@ -2195,7 +2277,7 @@ function render(reset) {
   // The cards move when a sidebar opens or closes
   const wide = app.querySelectorAll('.side').length, on = app.querySelector('.page .pc.on, .page tr.on'); if (B.page === 'job' && wide !== S.wide && on) on.scrollIntoView({block: 'nearest'}); S.wide = wide;
   if (sel && !(ds && app.contains(a) && document.activeElement === a)) { const e = app.querySelector(sel); if (e) { e.focus({preventScroll: true}); if (pos && e.setSelectionRange) e.setSelectionRange(...pos); } }
-  const dlg = app.querySelector('.dlg'); if (dlg && !dlg.contains(document.activeElement)) { const e = dlg.querySelector(S.dlg.type === 'chart' ? '.ch' : 'input:not([type=radio]):not([type=checkbox]),button'); if (e) e.focus({preventScroll: true}); }
+  const dlg = app.querySelector('.dlg'); if (dlg && !dlg.contains(document.activeElement)) { const e = dlg.querySelector(S.dlg.type === 'chart' ? '.ch' : S.dlg.type === 'note' ? 'textarea' : 'input:not([type=radio]):not([type=checkbox]),button'); if (e) e.focus({preventScroll: true}); }
   if (shown && app.contains(shown.c) && shown.c._x && shown.c._x.xs[shown.i] !== undefined) point(shown.c, shown.i, shown.x, shown.y);
   if (address() !== location.pathname + location.search + location.hash) window.history.replaceState(null, '', address());
 }
@@ -2211,20 +2293,23 @@ const getResults = async (js, base) => model(await api(`results/?jobs=${js.join(
 const LOAD = {
   async home() { const r = await latest(() => api('home/summary/')); if (r) { META = r; render(); } },
   async suites() { const r = await latest(() => api(`suite/?page=${S.page}&search=${encodeURIComponent(S.find)}`)); if (r) { LIST = {rows: r.suites, total: r.total, per: r.per_page}; render(); } },
-  async suite() { const r = await latest(() => api('suite/' + B.id)); if (r) { META = r; const at = S.at; S.at = ''; render(); const e = at && document.getElementById(at); if (e && e.scrollIntoView) e.scrollIntoView(); } },   // a link from a job leads to its profile
+  async suite() { const r = await latest(() => api('suite/' + B.id)); if (r) { META = r; const at = S.at; S.at = ''; render(); loadNotes(); const e = at && document.getElementById(at); if (e && e.scrollIntoView) e.scrollIntoView(); } },   // a link from a job leads to its profile
   async jobs() {
     const d = S.sort[0] === '-', c = JC[S.sort.replace('-', '')] || 1, r = await latest(() => api(`job/?with_logs=1&with_filters=1${S.jsuite ? `&suite=${encodeURIComponent(S.jsuite)}` : ''}${S.jenv ? `&env=${encodeURIComponent(S.jenv)}` : ''}&start=${(S.page - 1) * PER}&length=${PER}&order%5B0%5D%5Bcolumn%5D=${c}&order%5B0%5D%5Bdir%5D=${d ? 'desc' : 'asc'}&q=${encodeURIComponent(S.find)}`));
     if (!r) return; LIST = {rows: remember(r.data), total: r.recordsFiltered, filters: r.filters}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.jobs(); } render(); loadVer(LIST.rows);
   },
   async job() {
     const js = S.base && S.base !== B.id ? [S.base, B.id] : [B.id], r = await latest(() => Promise.all([api('job/' + B.id), getResults(js, js.length > 1 ? S.base : 0)])); if (!r) return;
-    [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems(); loadVer(D.jobs.filter(j => j.id === B.id));
+    [META, D] = r; remember(D.jobs); if (js.length > 1 && D.jobs.length < 2) { toast(`Job #${S.base} does not exist`); S.base = 0; } clamp(); render(); loadProblems(); loadNotes(); loadVer(D.jobs.filter(j => j.id === B.id));
     (META.artifacts || []).filter(a => isLog(a) && a.size < 1e6).slice(0, 3).forEach(readLog); loadUse();
   },
-  async comparisons() { const r = await latest(() => api('comparison/')); if (r) { LIST = r.data; render(); } },
+  async comparisons() {
+    const r = await latest(() => api(`comparison/?start=${(S.page - 1) * PER}&length=${PER}&order%5B0%5D%5Bcolumn%5D=${CSORT[S.sort.replace('-', '')] || 1}&order%5B0%5D%5Bdir%5D=${S.sort[0] === '-' ? 'desc' : 'asc'}&q=${encodeURIComponent(S.find)}`));
+    if (!r) return; LIST = {rows: r.data, total: r.recordsFiltered}; const pages = Math.max(1, Math.ceil(LIST.total / PER)); if (S.page > pages) { S.page = pages; return LOAD.comparisons(); } render();
+  },
   async comparison() {
     const r = await latest(async () => { const m = META || await api('comparison/' + B.id); META = m; return getResults(ids(), baseId()); }); if (!r) return;
-    const first = !D && !/(^#|&)(g|i)=/.test(location.hash); D = r; remember(D.jobs); clamp(); if (first && D.G.length) openG(0); render(); loadProblems(); loadVer(D.jobs, '&run_difference=1');
+    const first = !D && !/(^#|&)(g|i)=/.test(location.hash); D = r; remember(D.jobs); clamp(); if (first && D.G.length) openG(0); render(); loadProblems(); loadNotes(); loadVer(D.jobs, '&run_difference=1');
   },
   async hosts() {
     const r = await latest(() => api('hw_farm/?start=0&length=5000')); if (!r) return; LIST = r.data; render(); if (S.h && (!META || META.id !== S.h)) ACT.host(S.h);
@@ -2257,7 +2342,7 @@ async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Co
 const thing = () => B.page === 'comparisons' || isCmp() ? 'comparison' : 'job';
 async function setDeleted(ids, deleted) { for (const id of ids) await api(`${thing()}/${id}`, 'PATCH', {deleted}); }
 function askDelete(ids) {
-  const known = id => thing() === 'job' ? KNOWN.get(id) || (META && META.id === id ? META : null) : B.page === 'comparisons' ? LIST.find(c => c.id === id) : META;
+  const known = id => thing() === 'job' ? KNOWN.get(id) || (META && META.id === id ? META : null) : B.page === 'comparisons' ? LIST.rows.find(c => c.id === id) : META;
   S.dlg = {type: 'del', rows: ids.map(id => ({id, title: (known(id) || {}).title || '', live: thing() === 'job' && isLive((known(id) || {}).status)}))}; render();
 }
 async function askJob(what, done) { try { await api(`job/${B.id}/${what}`, 'POST', {}); toast(done); follow(true); } catch (e) { toast(e.message); } }
@@ -2289,7 +2374,7 @@ async function send(d) {
   watch(d);
 }
 
-const LOCAL = B.page === 'comparisons' || B.page === 'hosts';    // the server sends the whole list at once
+const LOCAL = B.page === 'hosts';    // the server sends the whole list at once
 const ACT = {
   again: () => { error = ''; render(); reload(); },
   page: x => { if (B.page === 'problems' && !leave()) return; S.page = +x; if (LOCAL) render(); else reload(); },
@@ -2373,6 +2458,20 @@ const ACT = {
   env: () => slideEnv(() => { S.env = !S.env; render(); }), renv: () => { S.renv = !S.renv; render(); }, sat: x => { S.sat = +x; render(); },
   ev: x => { S.ev = x === 'charts' ? 'charts' : 'bars'; memory.set('envview', S.ev); tp.hidden = true; render(); },
   jd: x => { S.jd = !!x || !S.jd || !!S.open; if (S.jd) { S.open = false; S.d = false; } render(); },   // the sidebar of the job takes the place of the test ones
+  nall: () => { notesAll = !notesAll; render(); },
+  // x: suite, job or test, the open one
+  nadd: x => {
+    const d = {type: 'note', id: 0, text: ''};
+    if (x === 'suite') Object.assign(d, {to: {suite: META.name}, project: (META.project || {}).id || B.project, about: `About the suite ${META.name}`});
+    else if (x === 'job') Object.assign(d, {to: {job: B.id}, project: 0, about: `About the job #${B.id}`});
+    else { const g = D.G[S.g], j = D.jobs[S.q], t = test(S.q, g, S.k, S.i); if (!t || !t.tag) return; Object.assign(d, {to: {job: j.id, group: t.group || '', tag: t.tag}, project: 0, about: `About the test ${t.tag} in the job #${j.id}`, category: t.category, point: g.n > 1 ? t.category : '', one: false}); }
+    S.dlg = d; render(); },
+  nedit: x => { const n = NOTES.find(q => q.id === +x); S.dlg = {type: 'note', id: n.id, text: n.text, project: 0, about: n.job ? `About ${n.tag ? `the test ${n.tag} in ` : ''}the job #${n.job}` : `About the suite ${n.suite}`}; render(); },
+  nsave: () => { const d = S.dlg; busy(d, async () => {
+    if (!d.text.trim()) throw new Error('Write a text');
+    if (d.id) await api(`${root(0)}/note/${d.id}`, 'PATCH', {text: d.text}); else await api(`${root(d.project)}/note/`, 'POST', {...d.to, ...(d.one ? {category: d.category} : {}), text: d.text});
+    S.dlg = null; toast('The note is saved'); loadNotes(); }); },
+  ndel: async x => { if (!confirm('Delete this note? It can\'t be restored.')) return; try { await api(`${root(0)}/note/${+x}`, 'DELETE'); toast('The note is deleted'); loadNotes(); } catch (e) { toast(e.message); } },
   jedit: () => { const j = META, l = Object.entries(object(j.links)).map(([a, u]) => [a, String(u)]); S.dlg = {type: 'job', title: j.title, product_name: j.product_name || '', product_ver: j.product_ver || '', suite_ver: j.suite_ver || '', rows: l.length ? l : [['', '']], was: JSON.stringify(l)}; render(); },
   ladd: () => { S.dlg.rows.push(['', '']); render(); app.querySelector(`[data-k=ln${S.dlg.rows.length - 1}]`).focus(); }, ldrop: x => { S.dlg.rows.splice(+x, 1); render(); },
   jsave: () => { const d = S.dlg; busy(d, async () => {
@@ -2458,7 +2557,7 @@ document.addEventListener('change', ev => {
   else if (k === 'jsuite' || k === 'jenv') { S[k] = v; S.page = 1; render(); return reload(); }
   else if (k === 'kind') { if (!leave()) return render(); S.kind = v; S.page = 1; return reload(); } else if (k === 'fkind') { S.form.kind = v; S.form.dirty = true; }
   else if (k === 'xall') d.all = v === 'all'; else if (k === 'xpart') d.on = e.checked ? [...d.on, v] : d.on.filter(x => x !== v);
-  else if (k === 'cmode') d.base = v === 'base' ? d.jobs[0] : 0; else if (k === 'cb') d.base = +v; else if (k === 'dk') d.ks = e.checked ? [...d.ks, +v].sort((a, b) => a - b) : d.ks.filter(x => x !== +v);
+  else if (k === 'npt') d.one = e.checked; else if (k === 'cmode') d.base = v === 'base' ? d.jobs[0] : 0; else if (k === 'cb') d.base = +v; else if (k === 'dk') d.ks = e.checked ? [...d.ks, +v].sort((a, b) => a - b) : d.ks.filter(x => x !== +v);
   render();
 });
 document.addEventListener('input', ev => {
@@ -2619,6 +2718,7 @@ async function follow(now) {
 setInterval(follow, 5000); setInterval(outPoll, 1500); setInterval(() => { if (B.page === 'job' && META && isLive(META.status) && !document.hidden && !S.dlg) loadUse(); }, 15000); document.addEventListener('visibilitychange', () => follow(true));
 document.querySelectorAll('.flash').forEach(e => { toast(e.textContent); });
 if (B.page === 'home') setInterval(() => { if (!document.hidden) reload(); }, 30000);
+if (B.page === 'suite') setInterval(() => { if (!document.hidden && !S.dlg && META && (META.running || []).length) reload(); }, 30000);   // the trends show how far it is
 load(); reload(); if (B.page === 'jobs' || B.page === 'hosts' || B.page === 'host') loadTL();
 if (B.page === 'job') api('comparison/?job=' + B.id).then(r => { CMPS = r.data; render(); }, () => {});
 })();

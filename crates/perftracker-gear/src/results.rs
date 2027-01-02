@@ -14,7 +14,7 @@ use toolkit_db::secure::DBRunner;
 
 use crate::app::App;
 use crate::contract::Expected;
-use crate::db::{Q, all_of, in_select, int4};
+use crate::db::{Q, all_of, in_select, int4, is_any};
 use crate::entity::{env_node, job, test};
 use crate::error::Res;
 use crate::expectations::{self, Counts};
@@ -249,8 +249,12 @@ fn job_info(app: &App, job: &job::Model, env: &[env_node::Model]) -> J {
 }
 
 pub fn host_name(app: &App, node: &env_node::Model) -> String {
-    let name = app.display_name(&node.name);
-    if name.is_empty() { node.name.clone() } else { name }
+    shown_name(app, &node.name)
+}
+
+pub fn shown_name(app: &App, node: &str) -> String {
+    let name = app.display_name(node);
+    if name.is_empty() { node.to_owned() } else { name }
 }
 
 /// The tests of the job that have been executed, the newest first
@@ -608,7 +612,7 @@ pub async fn history<R: DBRunner>(q: Q<'_, R>, tests: &[i64], jobs: &[i64]) -> R
             categories[n].1[index[&t.job_id]] = cell.score.filter(|_| !cell.failed).into();
         }
     });
-    let cond = all_of().add(job::Column::Id.is_in(ids.iter().copied()));
+    let cond = all_of().add(is_any(job::Column::Id, ids.iter().copied()));
     let list = q.all::<job::Entity>(cond, &[(job::Column::Id, Order::Asc)]).await?;
     let list = list
         .iter()

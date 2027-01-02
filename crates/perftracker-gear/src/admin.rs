@@ -110,6 +110,13 @@ static SITE: &[Registered] = &[
     },
     Registered { label: "perftracker.hwfarmnodelocktypemodel", fields: &["name", "bg_color", "fg_color"], ..PLAIN },
     Registered {
+        label: "perftracker.notemodel",
+        list: &["id", "suite", "job", "tag", "source", "author", "created"],
+        filters: &["source", "project"],
+        search: &["suite", "tag", "text"],
+        ..PLAIN
+    },
+    Registered {
         label: "perftracker.problemmodel",
         list: &["id", "kind", "status", "title", "author", "created"],
         filters: &["status", "kind", "project"],

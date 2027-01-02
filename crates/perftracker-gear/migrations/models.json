@@ -1311,6 +1311,24 @@
     "blank": true
    },
    {
+    "name": "disk_read_iops",
+    "column": "disk_read_iops",
+    "type": "IntegerField",
+    "verbose": "disk read iops",
+    "help": "Limit of disk reads per second, empty: no limit. Of a host: what its disk can do",
+    "null": true,
+    "blank": true
+   },
+   {
+    "name": "disk_write_iops",
+    "column": "disk_write_iops",
+    "type": "IntegerField",
+    "verbose": "disk write iops",
+    "help": "Limit of disk writes per second, empty: no limit. Of a host: what its disk can do",
+    "null": true,
+    "blank": true
+   },
+   {
     "name": "disk_mbps",
     "column": "disk_mbps",
     "type": "IntegerField",
@@ -2147,6 +2165,148 @@
     "blank": true,
     "max_length": 256,
     "default": ""
+   }
+  ],
+  "many": []
+ },
+ {
+  "app": "perftracker",
+  "app_verbose": "Perftracker",
+  "model": "notemodel",
+  "object": "NoteModel",
+  "table": "perftracker_notemodel",
+  "verbose": "Note",
+  "verbose_plural": "Notes",
+  "unique_together": [],
+  "fields": [
+   {
+    "name": "id",
+    "column": "id",
+    "type": "AutoField",
+    "verbose": "ID",
+    "blank": true,
+    "primary_key": true
+   },
+   {
+    "name": "project",
+    "column": "project_id",
+    "type": "ForeignKey",
+    "verbose": "project",
+    "help": "The project of the suite. Empty for a note about a job",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.projectmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "suite",
+    "column": "suite",
+    "type": "CharField",
+    "verbose": "suite",
+    "help": "The name of the suite, if the note is about a suite",
+    "blank": true,
+    "max_length": 512,
+    "default": "",
+    "index": true
+   },
+   {
+    "name": "job",
+    "column": "job_id",
+    "type": "ForeignKey",
+    "verbose": "job",
+    "help": "The job, if the note is about a job or about its test",
+    "null": true,
+    "blank": true,
+    "to": "perftracker.jobmodel",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "group",
+    "column": "group",
+    "type": "CharField",
+    "verbose": "group",
+    "help": "Test group tag",
+    "blank": true,
+    "max_length": 128,
+    "default": ""
+   },
+   {
+    "name": "tag",
+    "column": "tag",
+    "type": "CharField",
+    "verbose": "tag",
+    "help": "Test tag. Empty for a note about the whole job",
+    "blank": true,
+    "max_length": 512,
+    "default": ""
+   },
+   {
+    "name": "category",
+    "column": "category",
+    "type": "CharField",
+    "verbose": "category",
+    "help": "The point of the test. Empty for all its points",
+    "blank": true,
+    "max_length": 128,
+    "default": ""
+   },
+   {
+    "name": "text",
+    "column": "text",
+    "type": "TextField",
+    "verbose": "text",
+    "help": "The note, markdown"
+   },
+   {
+    "name": "author",
+    "column": "author",
+    "type": "CharField",
+    "verbose": "author",
+    "help": "Who has written it",
+    "blank": true,
+    "max_length": 150,
+    "default": ""
+   },
+   {
+    "name": "source",
+    "column": "source",
+    "type": "CharField",
+    "verbose": "source",
+    "help": "Who writes: a person, an AI model, or the suite itself",
+    "max_length": 16,
+    "choices": [
+     [
+      "person",
+      "Person"
+     ],
+     [
+      "model",
+      "AI model"
+     ],
+     [
+      "suite",
+      "Suite"
+     ]
+    ],
+    "default": "person"
+   },
+   {
+    "name": "created",
+    "column": "created",
+    "type": "DateTimeField",
+    "verbose": "created",
+    "help": "Note created datetime",
+    "default": "@now"
+   },
+   {
+    "name": "updated",
+    "column": "updated",
+    "type": "DateTimeField",
+    "verbose": "updated",
+    "help": "Note updated datetime",
+    "blank": true,
+    "readonly": true,
+    "auto": "now"
    }
   ],
   "many": []

@@ -32,7 +32,7 @@ use crate::error::{Error, Res};
 use crate::limits::heavy;
 use crate::py::{self, Dict, J};
 use crate::transfers::{Phase, Transfer};
-use crate::{artifact, dashboards, env_node, job, obj, output, test, usage, vm};
+use crate::{artifact, dashboards, env_node, job, note, obj, output, test, usage, vm};
 
 pub const FORMAT: &str = "perftracker-job";
 pub const VERSION: i64 = 1;
@@ -116,8 +116,17 @@ async fn json_text<R: DBRunner>(q: Q<'_, R>, job: &Model) -> Res<String> {
         if let Some(name) = json.get("project").map(|p| p.get("name").clone()) {
             json.set("project_name", name);
         }
+        let mut notes = note::for_export(q, job.id).await?;
+        if let Some(own) = notes.remove(&note::Place::default()) {
+            json.set("notes", own);
+        }
         if let Some(J::List(mut tests)) = json.remove("tests") {
             for test in tests.iter_mut().filter_map(J::as_dict_mut) {
+                let text = |key: &str| test.get(key).and_then(J::as_str).unwrap_or("").to_owned();
+                let place = note::Place { group: text("group"), tag: text("tag"), category: text("category") };
+                if let Some(own) = notes.remove(&place) {
+                    test.set("notes", own);
+                }
                 untext(test, &["scores", "deviations", "links", "attribs"]);
                 // A suite can send its own duration, in whole seconds. Any other one is the time between the begin and the end
                 let duration = test.get("duration").and_then(J::as_str).map(|d| py::seconds(&py::parse_interval(d)));

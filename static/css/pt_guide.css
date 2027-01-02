@@ -9,14 +9,18 @@ html:has(.gd) {height: auto; scroll-padding-top: 16px}
 .gd-toc > summary {display: none}
 .gd-toc nav {min-height: calc(100vh - 72px)}
 .gd-ver {margin: 12px 8px 0; color: var(--mu); font-size: 12px}
-.gd-toc b {display: block; margin: 14px 8px 4px; color: var(--mu); font-size: 12px; font-weight: 600}
-.gd-toc b:first-child {margin-top: 0}
-.gd-toc a {display: block; padding: 4px 8px; border-radius: var(--r); color: var(--ink)}
-.gd-toc a:hover {background: var(--bg); text-decoration: none}
-.gd-toc a.on {background: var(--sel); color: var(--ac); font-weight: 600}
-.gd-toc div {margin: 2px 0 6px 12px; border-left: 1px solid var(--ln); padding-left: 4px}
-.gd-toc div a {padding: 3px 8px; font-size: 13px; color: var(--mu)}
-.gd-toc div a[aria-current] {color: var(--ac); font-weight: 600}
+/* three levels: a part is a bold title, its chapters are on a rail below it, the sections of the open chapter are smaller */
+.gd-toc b {display: block; margin: 14px 0 6px; padding: 14px 8px 0; border-top: 1px solid var(--ln); font-size: 15px; font-weight: 700}
+.gd-toc b:first-child {margin-top: 0; padding-top: 0; border-top: 0}
+.gd-toc a {display: block; color: var(--mu)}
+.gd-toc a:hover {background: var(--bg); color: var(--ink); text-decoration: none}
+.gd-part {margin-left: 10px; border-left: 2px solid var(--ln)}
+.gd-part > a {margin-left: -2px; padding: 4px 8px 4px 12px; border-left: 2px solid transparent; border-radius: 0 var(--r) var(--r) 0; font-size: 14px}
+.gd-part > a.on {border-left-color: var(--ac); background: var(--sel); color: var(--ac); font-weight: 600}
+.gd-sub {padding: 3px 0 6px 12px}
+.gd-sub:empty {display: none}
+.gd-sub a {padding: 3px 8px 3px 12px; border-radius: var(--r); font-size: 12.5px; line-height: 1.4}
+.gd-sub a[aria-current] {color: var(--ac); font-weight: 600}
 
 /* the text */
 .gd-text {max-width: 900px; padding: 26px 40px 100px; font-size: 16px; line-height: 1.6}
@@ -57,6 +61,7 @@ html:has(.gd) {height: auto; scroll-padding-top: 16px}
 .flow li {position: relative; background: var(--pn); border: 1px solid var(--lk); border-radius: var(--cr); padding: 12px 14px; font-size: 14px; line-height: 1.4; margin: 0}
 .flow li:not(:last-child)::after {content: "→"; position: absolute; right: -21px; top: 50%; translate: 0 -50%; color: var(--mu); font-size: 16px}
 .flow b, .flow span {display: block}
+.flow br {display: none}      /* it is for GitHub */
 .flow span {color: var(--mu); margin-top: 3px}
 
 .rounds {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; font-size: 13.5px; line-height: 1.4}

@@ -16,6 +16,7 @@ mod ldap;
 mod limits;
 mod lists;
 mod mcp;
+mod notes;
 mod notifications;
 mod output;
 mod pages;

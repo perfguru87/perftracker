@@ -79,6 +79,15 @@ impl JobEndedV0 {
     }
 }
 
+/// For the list of our types: what a job tells when it ends, the topic, and the types that both are made from. They are of the broker
+pub fn documents() -> Vec<serde_json::Value> {
+    use gts::GtsSchema;
+    let topic = serde_json::json!({
+        "id": TOPIC, "title": "Jobs", "description": "What happens to the jobs of PerfTracker. The event broker has this topic",
+    });
+    vec![JobEndedV0::gts_schema_with_refs_allof(), EventV1::<()>::gts_schema_with_refs_allof(), topic]
+}
+
 async fn connect(hub: &ClientHub, tenant: Uuid) -> anyhow::Result<DirectProducer> {
     let ctx = SecurityContext::builder().subject_id(DEFAULT_SUBJECT_ID).subject_tenant_id(tenant).build()?;
     let producer = DirectProducer::builder()

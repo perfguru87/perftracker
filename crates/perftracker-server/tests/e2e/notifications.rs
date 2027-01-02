@@ -17,15 +17,20 @@ struct Page {
 
 /// The broker needs some moments after the start of the server
 #[track_caller]
-fn created(web: &Web, path: &str, data: &Value) -> Value {
+fn ready(web: &Web, path: &str, data: &Value) -> R {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let answer = web.post(&format!("{API}{path}"), data.clone());
         if answer.status != 503 || Instant::now() > deadline {
-            return answer.is(201).json();
+            return answer;
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+#[track_caller]
+fn created(web: &Web, path: &str, data: &Value) -> Value {
+    ready(web, path, data).is(201).json()
 }
 
 impl Page {
@@ -46,8 +51,8 @@ impl Page {
     }
     fn seek(&self, member: &Value, from: &str) {
         let positions = json!({&self.topic: [{"partition": 0, "value": from}]});
-        let path = format!("{API}/subscriptions/{}:seek", member["id"].as_str().unwrap());
-        self.web.post(&path, json!({"topology_version": member["topology_version"], "positions": positions})).ok();
+        let path = format!("/subscriptions/{}:seek", member["id"].as_str().unwrap());
+        ready(&self.web, &path, &json!({"topology_version": member["topology_version"], "positions": positions})).ok();
     }
     fn listen(&self, member: &Value) -> Stream {
         let answer = self.web.open(&format!("{API}/events:sse?subscription={}", member["id"].as_str().unwrap()));
@@ -286,6 +291,8 @@ fn a_restart_of_the_server() {
     end(&t, "Missed");
     eq!(stream.ended()["title"], "Missed");
     drop(stream);
+    // A killed server can leave the queue of the broker locked, and then the next event comes a minute later
+    t.terminate();
     t.start(&[]);
     end(&t, "After");
     let mut stream = Page::of(t.browser(), &browser).events(&format!("at:{}", before["sequence_time"].as_str().unwrap()));

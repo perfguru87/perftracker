@@ -42,13 +42,13 @@ fn a_new_problem_of_a_job() {
     let first = s.run("1", FLAT, json!({}));
     s.run("2", FLAT, json!({}));
     let last = s.run("3", SLOW, json!({}));
-    // Load client, Test env, Errors, Volume scale, Concurrency scale, Connections, Background load, Own checks, Variation
-    eq!(pick(&s.verdict(first), "strip problems to_decide lines expects"), ["eeppeeeep", [], 0, 1, 1]);
+    // Test env, Background load, Load client, Errors, Volume scale, Concurrency, Connections, Noise, Custom check
+    eq!(pick(&s.verdict(first), "strip problems to_decide lines expects"), ["eeeppeepe", [], 0, 1, 1]);
     let v = s.verdict(last);
-    eq!(pick(&v, "strip to_decide suite groups"), ["eepdeeeep", 1, first, [{"group": "Orders", "strip": "eepdeeeep", "lines": 1}]]);
+    eq!(pick(&v, "strip to_decide suite groups"), ["eeepdeepe", 1, first, [{"group": "Orders", "strip": "eeepdeepe", "lines": 1}]]);
     eq!(
         s.problem(last, "check answer kind tag tags history open problem run_difference"),
-        [3, "d", "new", "Read", ["Read"], "dpp", true, null, null]
+        [4, "d", "new", "Read", ["Read"], "dpp", true, null, null]
     );
     eq!(s.problem(last, "since")[0], {"job": last, "ver": "3"});
     let text = s.problem(last, "text")[0].as_str().unwrap().to_owned();
@@ -81,11 +81,11 @@ fn the_run_difference_belongs_to_a_job() {
     let small = [100.0, 100.0, 100.0, 100.0, 100.0, 113.0];
     s.run("1", FLAT, json!({}));
     let job = s.run("2", small, json!({}));
-    eq!(pick(&s.verdict(job), "strip run_difference"), ["eepdeeeep", {"jobs": [], "typical": null, "worst": null, "worst_tag": null, "exact": true}]);
+    eq!(pick(&s.verdict(job), "strip run_difference"), ["eeepdeepe", {"jobs": [], "typical": null, "worst": null, "worst_tag": null, "exact": true}]);
     // The same version again: the points go up and down by a quarter, and that is more than the problem
     let again = s.run("2", [80.0, 125.0, 80.0, 125.0, 80.0, 125.0], json!({}));
     let v = s.verdict(job);
-    eq!(pick(&v, "strip to_decide"), ["eepueeeep", 0]);
+    eq!(pick(&v, "strip to_decide"), ["eeepueepe", 0]);
     eq!(v["run_difference"]["jobs"], [again]);
     assert!((0.2..=0.25).contains(&v["run_difference"]["typical"].as_f64().unwrap()), "{v}");
     eq!(s.problem(job, "kind answer open"), ["unstable", "u", false]);
@@ -94,7 +94,7 @@ fn the_run_difference_belongs_to_a_job() {
     eq!([&only(&lines)[0], &only(&lines)[1]], ["Orders", "Read"]);
     // A big problem is still a problem
     let big = s.run("2", SLOW, json!({}));
-    eq!(s.verdict(big)["strip"], "eepdeeeep");
+    eq!(s.verdict(big)["strip"], "eeepdeepe");
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn the_run_difference_of_code_that_is_not_committed_excuses_nothing() {
     let job = s.run("ab12+changes", [100.0, 100.0, 100.0, 100.0, 100.0, 113.0], json!({}));
     let again = s.run("ab12+changes", [80.0, 125.0, 80.0, 125.0, 80.0, 125.0], json!({}));
     let v = s.verdict(job);
-    eq!([&v["strip"], &v["run_difference"]["jobs"], &v["run_difference"]["exact"]], [json!("eepdeeeep"), json!([again]), json!(false)]);
+    eq!([&v["strip"], &v["run_difference"]["jobs"], &v["run_difference"]["exact"]], [json!("eeepdeepe"), json!([again]), json!(false)]);
     eq!(s.t.json(&format!("/verdicts/?run_difference=1&jobs={job}"))[job.to_string()]["lines_run_difference"], []);
 }
 
@@ -175,16 +175,16 @@ fn a_busy_client_and_errors() {
     let test = |more: Value| merge(json!({"tag": "Read", "group": "Orders", "category": "1000 events", "scores": [100]}), more);
     let load = |guard: bool, value: i64| json!([{"what": "CPU: client", "op": "<", "bound": 70, "unit": "%", "because": "it is small", "guard": guard, "value": value, "verdict": if value < 70 { "proved" } else { "disproved" }}]);
     let job = |tests: Value| s.verdict(s.run("1", FLAT, json!({"tests": tests})))["strip"].clone();
-    eq!(job(json!([test(json!({"expectations": load(true, 40)}))])), "pepeeeeee");
-    eq!(job(json!([test(json!({"expectations": load(true, 90)}))])), "nepeeeeee");
-    eq!(job(json!([test(json!({"expectations": load(false, 90)}))])), "eepeeeede");
+    eq!(job(json!([test(json!({"expectations": load(true, 40)}))])), "eeppeeeee");
+    eq!(job(json!([test(json!({"expectations": load(true, 90)}))])), "eenpeeeee");
+    eq!(job(json!([test(json!({"expectations": load(false, 90)}))])), "eeepeeeed");
     // The errors that are not failed requests are in the column of the errors
     let log = |lines: i64| json!([{"what": "Errors: lines in the logs of the tested system", "op": "=", "bound": 0, "unit": "", "because": "", "guard": false, "value": lines, "verdict": if lines == 0 { "proved" } else { "disproved" }}]);
-    eq!(job(json!([test(json!({"expectations": log(0)}))])), "eepeeeeee");
-    eq!(job(json!([test(json!({"expectations": log(2)}))])), "eedeeeeee");
+    eq!(job(json!([test(json!({"expectations": log(0)}))])), "eeepeeeee");
+    eq!(job(json!([test(json!({"expectations": log(2)}))])), "eeedeeeee");
     // Too close to the bound, so it is no proof
-    eq!(job(json!([test(json!({"expectations": load(true, 60)}))])), "uepeeeeee");
-    eq!(job(json!([test(json!({"errors": 2}))])), "eedeeeeee");
+    eq!(job(json!([test(json!({"expectations": load(true, 60)}))])), "eeupeeeee");
+    eq!(job(json!([test(json!({"errors": 2}))])), "eeedeeeee");
 }
 
 #[test]
@@ -201,8 +201,8 @@ fn workers_and_connections() {
             .collect()
     };
     let job = |tests: Value| s.verdict(s.run("1", FLAT, json!({"tests": tests})))["strip"].clone();
-    eq!(job(line("connections", [100, 100, 100, 100, 50])), "eepeedeep");
-    eq!(job(line("workers", [100, 100, 100, 100, 50])), "eepedeeep");
+    eq!(job(line("connections", [100, 100, 100, 100, 50])), "eeepeedpe");
+    eq!(job(line("workers", [100, 100, 100, 100, 50])), "eeepedepe");
     // The number of workers is in the name of the test, and the gain is expected
     let gain = |many: i64| {
         json!([1, 8].map(
@@ -210,8 +210,8 @@ fn workers_and_connections() {
                                                        "scores": [if n == 1 { 100 } else { many }], "metrics": "rps", "speedup": {"8": 4}})
         ))
     };
-    eq!(job(gain(500)), "eepepeeee");
-    eq!(job(gain(200)), "eepedeeee");
+    eq!(job(gain(500)), "eeepepeee");
+    eq!(job(gain(200)), "eeepedeee");
 }
 
 #[test]
@@ -242,8 +242,8 @@ fn the_page_of_a_suite() {
             "Orders",
             "Read",
             true,
-            "eepdeeeep",
-            ["eepdeeeep", "eepdeeeep", "eeppeeeep"],
+            "eeepdeepe",
+            ["eeepdeepe", "eeepdeepe", "eeeppeepe"],
             [160.0, 160.0, 100.0],
             "1000 events",
             "6000 events",
@@ -346,12 +346,12 @@ fn a_run_that_broke_is_one_problem() {
     // The server has died at the last point, in the test 2
     let job = s.run("1", FLAT, json!({"tests": grid(12, |x, n| x == 2 && n >= 2)}));
     let v = s.verdict(job);
-    eq!(pick(&v, "strip to_decide lines"), ["eedpeeeep", 1, 12]);
+    eq!(pick(&v, "strip to_decide lines"), ["eeedpeepe", 1, 12]);
     eq!(
         pick(only(&v["problems"]), "kind group tag text open"),
         ["broken", "G2", "Read 2", "from this test, at 3000 events, 10 results have errors, in 10 charts", true]
     );
-    eq!(v["groups"][5]["strip"], "eeppeeeee");
+    eq!(v["groups"][5]["strip"], "eeeppeeee");
     eq!(s.t.json("/home/summary/")["undecided"], [{"job": job, "project": s.t.project, "charts": 1}]);
     // The zero of a broken result is not a slow one, and it is still in the data
     let line = s.t.json(&format!("/results/?jobs={job}"))["groups"][5]["flavours"][0].clone();
@@ -389,7 +389,7 @@ fn where_more_workers_stop_to_help() {
     ]);
     let v = s.verdict(s.run("1", FLAT, json!({"tests": tests})));
     // It is told, but it is not a problem that waits for a decision
-    eq!(pick(&v, "strip to_decide limits"), ["eepepeeee", 0, 0]);
+    eq!(pick(&v, "strip to_decide limits"), ["eeepepeee", 0, 0]);
     eq!(v["scaling"]["tests"], 2);
     eq!(pick(&v["scaling"]["usual"], "from to unit tests gain latency"), [8, 64, "worker", 1, 1.1, 6.0]);
     eq!(pick(only(&v["scaling"]["stops"]), "title from to"), ["Create, rate", 8, 64]);
@@ -406,9 +406,9 @@ fn a_limit_of_the_suite() {
         };
         s.verdict(s.run("1", FLAT, json!({"tests": [one(1000), one(2000), one(3000)]})))
     };
-    eq!(pick(&job(Value::Null), "strip limits"), ["eeppeeeep", 0]);
+    eq!(pick(&job(Value::Null), "strip limits"), ["eeeppeepe", 0]);
     let v = job(json!(50));
-    eq!(pick(&v, "strip limits"), ["eepdeeeep", 1]);
+    eq!(pick(&v, "strip limits"), ["eeepdeepe", 1]);
     eq!(only(&v["problems"])["text"], "22000 ms at 3000 events, expected at most 50. 3 of 3 points are out of the zone");
 }
 
@@ -451,18 +451,18 @@ fn a_limit_that_holds_the_product_back() {
     let job = |ver: &str, values: [i64; 4]| {
         let tests = values.iter().enumerate().map(|(n, v)| {
             let item = json!({"what": "Free while a limit is reached: CPU", "op": "<=", "bound": 40, "unit": "%", "guard": true, "unsure": true,
-                              "because": format!("server, {v}% free"), "value": v, "verdict": if *v > 40 { "disproved" } else { "proved" }});
+                              "because": format!("a limit that is reached while the computer around it has much left holds the product back. server, {v}% free"), "value": v, "verdict": if *v > 40 { "disproved" } else { "proved" }});
             json!({"tag": "Read", "group": "Read group", "category": format!("{} events", 1000 * (n + 1)), "scores": [100], "expectations": [item]})
         });
         let id = s.run(ver, FLAT, json!({"tests": tests.collect::<Vec<_>>()}));
         (id, s.t.json(&format!("/verdicts/{id}/summary/"))["rows"][0].clone())
     };
     let (id, row) = job("1", [0, 75, 0, 60]);
-    eq!(row["answers"].as_str().unwrap().chars().nth(1), Some('u'));
-    let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 1 && f["answer"] == "u").unwrap().clone();
+    eq!(row["answers"].as_str().unwrap().chars().next(), Some('u'));
+    let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 0 && f["answer"] == "u").unwrap().clone();
     eq!(
         pick(&fact, "what real because"),
-        ["Free while a limit is reached: CPU <= 40%", "75% at 2000 events. Out of the bound in 2 of 4 results", "server, 75% free"]
+        ["The CPU limit does not hold the product back", "Held back in 2 of 4 results, for example at 2000 events", "server, 75% free"]
     );
     // It is no failed check of the load, and no result is left out
     eq!(s.verdict(id)["causes"], []);
@@ -470,7 +470,7 @@ fn a_limit_that_holds_the_product_back() {
     assert!(!cells.to_string().contains("expected <= 40"), "{cells}");
     // 38% is close to 40%, but this rule has no gray zone
     let (_, row) = job("2", [0, 38, 38, 38]);
-    assert!(row["facts"].as_array().unwrap().iter().all(|f| f["check"] != 1 || f["load"].is_null() || f["answer"] == "p"), "{row}");
+    assert!(row["facts"].as_array().unwrap().iter().all(|f| f["check"] != 0 || f["load"].is_null() || f["answer"] == "p"), "{row}");
 }
 
 #[test]
@@ -481,7 +481,7 @@ fn one_cause_of_many_problems_with_its_evidence() {
     let cause = only(&v["causes"]).clone();
     eq!(
         pick(&cause, "check what op bound because failed of value at bad open problem"),
-        [7, "CPU", "<", 50, "it is small", 4, 8, 70, "3000 events", 2, true, null]
+        [8, "CPU", "<", 50, "it is small", 4, 8, 70, "3000 events", 2, true, null]
     );
     eq!(
         cause["lines"].as_array().unwrap().iter().map(|l| l.as_array().unwrap()[..6].to_vec()).collect::<Vec<_>>(),
@@ -491,16 +491,16 @@ fn one_cause_of_many_problems_with_its_evidence() {
     let table = s.t.json(&format!("/verdicts/{job}/summary/"));
     eq!(each(&table["rows"], "title"), ["Read", "Write"]);
     let row = table["rows"][0].clone();
-    eq!(row["answers"], "eeppeeedp");
-    let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 7).unwrap().clone();
-    eq!(pick(&fact, "check what answer own because at tag"), [7, "CPU < 50%", "d", true, "it is small", "3000 events", "Read"]);
+    eq!(row["answers"], "eeeppeepd");
+    let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 8).unwrap().clone();
+    eq!(pick(&fact, "check what answer own because at tag"), [8, "CPU < 50%", "d", true, "it is small", "3000 events", "Read"]);
     eq!(fact["real"], "70% at 3000 events. Out of the bound in 2 of 4 results");
     // All results are there for its chart, and the failed ones have a mark
     let points = fact["load"]["points"].as_array().unwrap().clone();
     eq!(points.iter().map(|p| p[3].as_i64().unwrap()).collect::<Vec<_>>(), [0, 1, 1, 0]);
     eq!([&points[1][0], &points[2][1]], [&json!("2000 events"), &json!(70.0)]);
     assert!(points[0][2].as_i64().unwrap() > 0);
-    eq!(pick(only(&row["problems"]), "check reason kind open tests"), [7, "7", "first", true, [["Read group", "Read"]]]);
+    eq!(pick(only(&row["problems"]), "check reason kind open tests"), [8, "8", "first", true, [["Read group", "Read"]]]);
     s.t.get("/verdicts/999999/summary/").is(404);
 }
 
@@ -534,15 +534,15 @@ fn a_decision_covers_only_its_reason() {
         eq!(made["tests"][0]["reason"], if reason.is_empty() { Value::Null } else { json!(reason) });
         made["id"].clone()
     };
-    let cpu = decide("7:CPU");
+    let cpu = decide("8:CPU");
     let after = open(job);
     eq!(after[0], 1);
     eq!(after[1], [["CPU", false], ["Disk", true]]);
     eq!(after[2], before[2]); // the slow chart and the other bound still wait
     // The next run too
     eq!(open(run())[1], after[1]);
-    decide("7:Disk");
-    let limits = |v: &Value| v[2].as_array().unwrap().iter().find(|p| p[0] == 7).unwrap()[1].clone();
+    decide("8:Disk");
+    let limits = |v: &Value| v[2].as_array().unwrap().iter().find(|p| p[0] == 8).unwrap()[1].clone();
     eq!([limits(&open(job)), open(job)[0].clone()], [false, 1]);
     // An empty reason is the whole chart, as before
     decide("");
@@ -565,12 +565,12 @@ fn one_moment_over_a_bound_is_a_glitch() {
     let strip = |values: &[f64], is_guard: bool, op: &str| {
         s.verdict(s.run("1", FLAT, load(values, is_guard, op)))["strip"].as_str().unwrap().to_owned()
     };
-    eq!(strip(&[10.0, 60.0, 10.0, 20.0], false, "<"), "eeppeeepp");
-    eq!(strip(&[10.0, 10.0, 10.0, 60.0], false, "<"), "eeppeeedp"); // it has not come back
-    eq!(strip(&[50.0, 51.0, 50.0, 50.0], false, "="), "eeppeeedp"); // such a thing must never be there
+    eq!(strip(&[10.0, 60.0, 10.0, 20.0], false, "<"), "eeeppeepp");
+    eq!(strip(&[10.0, 10.0, 10.0, 60.0], false, "<"), "eeeppeepd"); // it has not come back
+    eq!(strip(&[50.0, 51.0, 50.0, 50.0], false, "="), "eeeppeepd"); // such a thing must never be there
     // The client at its limit is only about the client: one of four results is fine, two are a warning. The line has its own answer
-    eq!(strip(&[10.0, 60.0, 10.0, 20.0], true, "<"), "epppeeeep");
-    eq!(strip(&[10.0, 60.0, 10.0, 60.0], true, "<"), "enppeeeee");
+    eq!(strip(&[10.0, 60.0, 10.0, 20.0], true, "<"), "peeppeepe");
+    eq!(strip(&[10.0, 60.0, 10.0, 60.0], true, "<"), "neeppeeee");
 }
 
 #[test]
@@ -587,15 +587,16 @@ fn the_expected_range_does_not_depend_on_the_environment() {
         let job = s.t.job(json!({"suite_name": "env", "tests": tests}));
         let results = s.t.json(&format!("/results/?jobs={job}"));
         let zone = results["groups"][0]["flavours"][0]["expected"][0].clone();
-        (s.verdict(job)["strip"].as_str().unwrap()[..4].to_owned(), zone["high"][0].as_f64().map(f64::round), zone["out"].clone())
+        // Load client, Errors, Volume scale
+        (s.verdict(job)["strip"].as_str().unwrap()[2..5].to_owned(), zone["high"][0].as_f64().map(f64::round), zone["out"].clone())
     };
     // At its limit in all results: the line still has its range and its answer
-    eq!(run(FLAT, [90; 6]), ("nepp".to_owned(), Some(110.0), json!([])));
+    eq!(run(FLAT, [90; 6]), ("npp".to_owned(), Some(110.0), json!([])));
     // The range is the same without it
-    eq!(run(FLAT, [10; 6]), ("pepp".to_owned(), Some(110.0), json!([])));
+    eq!(run(FLAT, [10; 6]), ("ppp".to_owned(), Some(110.0), json!([])));
     // A result out of the range is a fail, but nobody knows if the client was at its limit there
-    eq!(run(SLOW, [10; 6]), ("pepd".to_owned(), Some(110.0), json!([5])));
-    eq!(run(SLOW, [10, 10, 10, 10, 10, 90]), ("pepu".to_owned(), Some(110.0), json!([5])));
+    eq!(run(SLOW, [10; 6]), ("ppd".to_owned(), Some(110.0), json!([5])));
+    eq!(run(SLOW, [10, 10, 10, 10, 10, 90]), ("ppu".to_owned(), Some(110.0), json!([5])));
 }
 
 #[test]
@@ -612,7 +613,7 @@ fn a_moment_that_is_bad_for_many_charts() {
         s.verdict(s.run("1", FLAT, json!({"tests": tests.collect::<Vec<_>>()})))
     };
     let v = job(3);
-    eq!(pick(&v, "strip problems moments"), ["eeppeeeep", [], [{"at": "3000 events", "unit": "events", "lines": 3}]]);
+    eq!(pick(&v, "strip problems moments"), ["eeeppeepe", [], [{"at": "3000 events", "unit": "events", "lines": 3}]]);
     eq!(job(2)["moments"], []);
 }
 
@@ -623,7 +624,7 @@ fn a_jump_that_the_suite_does_not_expect() {
         |(n, v)| json!({"tag": "Read", "group": "Orders", "category": format!("{}000 events", n + 1), "less_better": true, "scores": [v]}),
     );
     let v = s.verdict(s.run("1", FLAT, json!({"tests": tests.collect::<Vec<_>>()})));
-    eq!(pick(&v, "strip expects to_decide"), ["eepdeeeep", 0, 1]);
+    eq!(pick(&v, "strip expects to_decide"), ["eeepdeepe", 0, 1]);
     let text = v["problems"][0]["text"].as_str().unwrap();
     assert!(text.starts_with("410 loops/sec at 6000 events, expected at most ") && text.contains("The suite expects nothing"), "{text}");
 }
@@ -678,7 +679,7 @@ fn how_much_slower_with_more_data() {
     let s = S::new();
     let time = [4.0, 4.0, 4.0, 5.0, 6.0, 6.0, 6.0, 7.0, 8.0, 8.0];
     let rules = |slower: Value| json!({"slower": slower, "because": {"slower": "the index gets deeper"}});
-    let at = |slower: Value| told(&s.table(growing("Read, latency", "ms", &time, rules(slower))), 3);
+    let at = |slower: Value| told(&s.table(growing("Read, latency", "ms", &time, rules(slower))), 4);
     let what = |place: i64, percent: i64| format!("At {place} orders a request is at most {percent}% slower than at the start");
     eq!(
         at(json!({"500": 60, "1000": 130})),
@@ -698,15 +699,15 @@ fn how_much_slower_with_more_data() {
     let row = only(&table["rows"]);
     eq!(pick(row, "title group charts"), ["Read", "Orders", [["Orders", "Read, latency", "ms"], ["Orders", "Read, rate", "rps"]]]);
     eq!(
-        pick(row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 3).unwrap(), "check answer lines bad because"),
-        [3, "d", 2, 2, "the index gets deeper"]
+        pick(row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 4).unwrap(), "check answer lines bad because"),
+        [4, "d", 2, 2, "the index gets deeper"]
     );
     // Without an expectation it is only a hint, and nobody has to decide about it
     let table = s.table(growing("Read, latency", "ms", &time, Value::Null));
-    eq!(told(&table, 3)[0], "u");
+    eq!(told(&table, 4)[0], "u");
     eq!([&table["to_decide"], &only(&table["rows"])["problems"]], [&json!(0), &json!([])]);
-    eq!(told(&s.table(growing("Read, latency", "ms", &[4.0; 5], Value::Null)), 3)[0], "p");
-    eq!(told(&s.table(growing("Read, latency", "ms", &[4.0; 3], Value::Null)), 3)[0], "e");
+    eq!(told(&s.table(growing("Read, latency", "ms", &[4.0; 5], Value::Null)), 4)[0], "p");
+    eq!(told(&s.table(growing("Read, latency", "ms", &[4.0; 3], Value::Null)), 4)[0], "e");
     // The zone for the chart is a staircase
     let job = s.run("1", FLAT, json!({"tests": growing("Read, latency", "ms", &time, rules(json!({"200": 50, "900": 80})))}));
     let expected = s.t.json(&format!("/results/?jobs={job}"))["groups"][0]["flavours"][0]["expected"][0].clone();
@@ -723,7 +724,7 @@ fn a_formula_for_more_workers() {
         let one = |(n, rate): (i64, f64)| {
             growing(&format!("Read, {n} worker{}, rate", if n == 1 { "" } else { "s" }), "rps", &[rate; 3], rules.clone())
         };
-        told(&s.table([1, 8, 64].into_iter().zip(rates).flat_map(one).collect()), 4)
+        told(&s.table([1, 8, 64].into_iter().zip(rates).flat_map(one).collect()), 5)
     };
     let rule = json!({"scaling": {"until": 8, "efficiency": 0.5}});
     let answers = |t: Value| t[1].as_array().unwrap().iter().map(|f| f[2].as_str().unwrap().to_owned()).collect::<Vec<_>>();
@@ -748,7 +749,7 @@ fn the_allowed_errors() {
         let tests = errors.into_iter().enumerate().map(|(n, e)| {
             json!({"tag": "Read", "group": "Orders", "category": format!("{n}00 orders"), "scores": [5], "loops": loops, "errors": e, "rules": rules})
         });
-        told(&s.table(tests.collect()), 2)
+        told(&s.table(tests.collect()), 3)
     };
     eq!(errors(5000, [0, 0], Value::Null), ["p", [["At most 0.01% of the requests fail", "No errors in 2 results", "p", false]]]);
     eq!(errors(20000, [1, 1], Value::Null)[0], "p");
@@ -771,7 +772,7 @@ fn open_connections() {
             json!({"tag": "Connect, open connections", "group": "Orders", "category": format!("{n}00 shops"), "metrics": "connections",
                    "scores": [n * 1000], "errors": if n > failed { 5 } else { 0 }, "rules": rules})
         });
-        told(&s.table(tests.collect()), 5)
+        told(&s.table(tests.collect()), 6)
     };
     let hold = |n: i64| json!({"connections": {"hold": n}});
     eq!(open(4, hold(4000)), ["p", [["4000 connections stay open, none fails", "4000 open, none failed", "p", true]]]);
@@ -784,7 +785,7 @@ fn open_connections() {
     // The connections are what grows, so the latency belongs to this column too
     let rules = json!({"dimension": "connections", "slower": {"400": 50}});
     let table = s.table(growing("Connect, latency", "ms", &[1.0, 1.0, 1.0, 5.0], rules));
-    eq!(only(&table["rows"])["answers"], "eepeedeep");
+    eq!(only(&table["rows"])["answers"], "eeepeedpe");
 }
 
 #[test]
@@ -800,28 +801,111 @@ fn the_background_load_between_the_tests() {
     let fine = || background_load(json!(true), 0.5);
     let bad = || background_load(json!(false), 30.0);
     eq!(
-        told(&of(vec![fine(), fine()]), 6),
+        told(&of(vec![fine(), fine()]), 1),
         ["p", [["The system is quiet before each test starts", "Quiet after 0.5 s, the longest wait was 0.5 s", "p", false]]]
     );
     let table = of(vec![fine(), bad()]);
-    eq!(told(&table, 6)[1][0][1], "Not quiet in 1 of 2 tests, after a wait of 30 s after \"Write\", at 100 orders");
+    eq!(told(&table, 1)[1][0][1], "Not quiet in 1 of 2 tests, after a wait of 30 s after \"Write\", at 100 orders");
     let row = only(&table["rows"]);
-    eq!([&row["answers"], &row["problems"][0]["open"]], [&json!("eepeeenee"), &json!(false)]);
-    let chart = only(&row["facts"].as_array().unwrap().last().unwrap()["background_load"]).clone();
+    eq!([&row["answers"], &row["problems"][0]["open"]], [&json!("enepeeeee"), &json!(false)]);
+    let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 1).unwrap();
+    let chart = only(&fact["background_load"]).clone();
     eq!(pick(&chart, "after at samples"), ["Write", "100 orders", [[0, 2, 1e8], [30.0, 1, 5e7]]]);
-    eq!(told(&of(vec![fine(), fine(), fine(), bad()]), 6)[0], "p"); // one of many
-    eq!(told(&of(vec![background_load(Value::Null, 0.0)]), 6)[0], "m");
-    eq!(told(&of(vec![Value::Null]), 6)[0], "e");
+    eq!(told(&of(vec![fine(), fine(), fine(), bad()]), 1)[0], "p"); // one of many
+    eq!(told(&of(vec![background_load(Value::Null, 0.0)]), 1)[0], "m");
+    eq!(told(&of(vec![Value::Null]), 1)[0], "e");
 }
 
-/// Growth is the trend of a line, and variation is the distance of its results from this trend
 #[test]
-fn variation_is_not_degradation() {
+fn a_running_job_is_in_the_trends() {
+    let s = S::new();
+    let first = s.run("1", FLAT, json!({}));
+    let last = s.run("2", SLOW, json!({}));
+    let now = s.run("3", SLOW, json!({}));
+    let other = s.run("3", SLOW, json!({"env_profile": {"name": "large"}}));
+    let stranger = s.run("3", SLOW, json!({"suite_name": "stranger"}));
+    let alive = |status: &str, age: i64| {
+        let (beat, jobs) = (time(-age), format!("{now}, {other}, {stranger}"));
+        s.t.exec(&format!(
+            "UPDATE perftracker_jobmodel SET status = '{status}', heartbeat = '{beat}', progress_done = 3, progress_total = 12 WHERE id IN ({jobs})"
+        ));
+        s.t.json(&format!("/suite/{first}"))
+    };
+    let d = alive("RUNNING", 0);
+    // The one with another profile is of another environment
+    eq!(each(&d["trend"], "id"), [now, last, first]);
+    eq!(each(&d["trend"], "running"), [true, false, false]);
+    // The card with the jobs is about all environments
+    eq!((each(&d["running"], "id"), each(&d["last_jobs"], "id")), (json!([other, now]), json!([last, first])));
+    eq!(pick(&d["running"][0], "profile"), ["large"]);
+    eq!(each(&d["trend"], "answers"), [["eeepdeepe"], ["eeepdeepe"], ["eeeppeepe"]]);
+    eq!(d["trend"][0]["status"]["percent"], 25);
+    // It says nothing about the suite yet
+    eq!((each(&d["history"], "id"), d["job"]["id"].clone()), (json!([last, first]), json!(last)));
+    // A job that waits has no tests, and a job without reports has ended
+    let waits = alive("WAITING", 0);
+    eq!((each(&waits["trend"], "id"), each(&waits["running"], "id")), (json!([last, first]), json!([other, now])));
+    let silent = alive("RUNNING", 60);
+    eq!((each(&silent["trend"], "running"), silent["running"].clone()), (json!([false, false, false]), json!([])));
+}
+
+#[test]
+fn the_running_jobs_of_a_suite_without_a_name() {
+    let s = S::new();
+    // Such jobs are of one suite if they have the same title
+    let one = |suite: &str, title: &str| s.run("1", FLAT, json!({"suite_name": suite, "job_title": title}));
+    let ended = one("", "Disk");
+    let now = one("", "Disk");
+    let named = one("Disk", "Nightly");
+    let others = [one("", "Network"), one("Network", "Disk")];
+    let deleted = one("", "Disk");
+    s.t.exec(&format!(
+        "UPDATE perftracker_jobmodel SET status = 'RUNNING', heartbeat = '{}' WHERE id IN ({now}, {named}, {}, {}, {deleted})",
+        time(0),
+        others[0],
+        others[1]
+    ));
+    s.t.exec(&format!("UPDATE perftracker_jobmodel SET deleted = true WHERE id = {deleted}"));
+    let d = s.t.json(&format!("/suite/{ended}"));
+    eq!(each(&d["running"], "id"), [named, now]);
+    eq!(each(&d["last_jobs"], "id"), [ended]);
+}
+
+#[test]
+fn the_page_of_suites_without_a_search() {
+    let s = S::new();
+    let one = |suite: &str, title: &str| s.run("1", FLAT, json!({"suite_name": suite, "job_title": title}));
+    let first = one("disk", "Disk 1");
+    // A job without the name of a suite belongs to the suite that is named as its title
+    let nameless = one("", "disk");
+    let other = one("", "Only a title");
+    let last = one("disk", "Disk 2");
+    let page = s.t.json("/suite/?page=1&search=");
+    eq!(page["total"], 2);
+    eq!(each(&page["suites"], "name"), ["disk", "Only a title"]);
+    eq!(each(&page["suites"], "id"), [first, other]);
+    eq!(each(&page["suites"], "runs"), [3, 1]);
+    // The search reads all suites, and must say the same
+    eq!(s.t.json("/suite/?page=1&search=lab-1"), page);
+    eq!(s.t.json("/suite/?page=2")["suites"], []);
+    eq!(s.t.json("/suite/?page=2")["total"], 2);
+    for job in [first, nameless, last] {
+        eq!([&s.verdict(job)["suite"], &s.t.json(&format!("/suite/{job}"))["id"]], [first, first]);
+    }
+    s.t.get("/suite/999999").is(404);
+    // A deleted job is in no suite
+    s.t.patch(&format!("/job/{other}"), json!({"deleted": true})).ok();
+    eq!(s.t.json("/suite/?page=1")["total"], 1);
+}
+
+/// Growth is the trend of a line, and noise is the distance of its results from this trend
+#[test]
+fn noise_is_not_degradation() {
     let s = S::new();
     let of = |values: &[f64], rules: Value| {
         let table = s.table(growing("Read, latency", "ms", values, rules));
         let row = only(&table["rows"]).clone();
-        (told(&table, 8), told(&table, 3)[0].clone(), row, table)
+        (told(&table, 7), told(&table, 4)[0].clone(), row, table)
     };
     let typical = |percent: &str, n: usize| format!("{percent}% from the trend, in {n} results");
     let within = |percent: i64| format!("A typical result is within {percent}% of the trend");
@@ -836,7 +920,7 @@ fn variation_is_not_degradation() {
     eq!(found, ["n", [[within(10), typical("28.6", 8), "n", false]]]);
     assert!(volume != "d", "{volume}");
     // It is a warning about the results: nobody has to decide about it
-    eq!([&row["problems"][0]["check"], &row["problems"][0]["answer"], &table["to_decide"]], [&json!(8), &json!("n"), &json!(0)]);
+    eq!([&row["problems"][0]["check"], &row["problems"][0]["answer"], &table["to_decide"]], [&json!(7), &json!("n"), &json!(0)]);
     // One bad result is a glitch, also in a short line
     eq!(of(&[10.0, 10.0, 50.0, 10.0, 10.0], Value::Null).0[0], "p");
     // With three results there is a number, but nobody can be sure. Two results have no trend
@@ -851,14 +935,14 @@ fn variation_is_not_degradation() {
     eq!(of(&jumps, rule(25)).0[0], "u");
     let (found, _, row, table) = of(&jumps, rule(15));
     eq!([&found[0], &table["to_decide"]], [&json!("d"), &json!(1)]);
-    let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 8).unwrap();
+    let fact = row["facts"].as_array().unwrap().iter().find(|f| f["check"] == 7).unwrap();
     eq!(pick(fact, "own rule because"), [true, "variation", "the cache is warm"]);
     // The places are ten times further each time: a smooth curve is not a jump
     let curve = |n: i64, v: f64| json!({"tag": "Read", "group": "Orders", "category": format!("{n} orders"), "metrics": "ms", "less_better": true, "scores": [v]});
     let decades = [(1000, 3.0), (10_000, 4.0), (100_000, 5.0), (1_000_000, 6.0), (10_000_000, 7.0)];
-    eq!(told(&s.table(decades.iter().map(|(n, v)| curve(*n, *v)).collect()), 8)[0], "p");
+    eq!(told(&s.table(decades.iter().map(|(n, v)| curve(*n, *v)).collect()), 7)[0], "p");
     // A number of failed connections has no trend
-    eq!(told(&s.table(growing("Connect", "failed connections", &[0.0, 4.0, 0.0, 5.0, 0.0], Value::Null)), 8)[0], "e");
+    eq!(told(&s.table(growing("Connect", "failed connections", &[0.0, 4.0, 0.0, 5.0, 0.0], Value::Null)), 7)[0], "e");
     for bad in [json!(0), json!("15"), json!(1001)] {
         s.t.post("/job/", json!({"uuid": uuid(), "job_title": "x", "tests": growing("Read", "ms", &FLAT, json!({"variation": bad}))}))
             .is(400);
@@ -870,7 +954,7 @@ fn variation_is_not_degradation() {
 fn a_small_change_of_a_line_that_jumps() {
     let s = S::new();
     let volume =
-        |values: &[f64], percent: i64| told(&s.table(growing("Read, latency", "ms", values, json!({"slower": {"800": percent}}))), 3);
+        |values: &[f64], percent: i64| told(&s.table(growing("Read, latency", "ms", values, json!({"slower": {"800": percent}}))), 4);
     let (steady, jumps) = ([10.0, 10.0, 10.0, 10.5, 11.0, 12.0, 12.0, 12.0], [10.0, 14.0, 10.0, 14.0, 10.0, 14.0, 12.0, 15.0]);
     eq!(volume(&steady, 5)[0], "d");
     let found = volume(&jumps, 20);
@@ -880,15 +964,15 @@ fn a_small_change_of_a_line_that_jumps() {
     eq!(volume(&jumps.map(|v| if v > 14.0 || v == 12.0 { v * 5.0 } else { v }), 20)[0], "d");
 }
 
-/// The variation is known as soon as a line has three results, the job does not need to end
+/// The noise is known as soon as a line has three results, the job does not need to end
 #[test]
-fn the_variation_of_a_running_job() {
+fn the_noise_of_a_running_job() {
     let s = S::new();
     let id = uuid();
     let send = |n: usize| {
         let values = [10.0, 14.0, 10.0, 14.0, 10.0, 14.0];
         s.t.upload(json!({"uuid": id, "suite_name": "orders", "begin": time(-60), "tests": growing("Read, latency", "ms", &values[..n], Value::Null)})).ok();
-        told(&s.t.json(&format!("/verdicts/{}/summary/", s.t.last("jobmodel"))), 8)[0].clone()
+        told(&s.t.json(&format!("/verdicts/{}/summary/", s.t.last("jobmodel"))), 7)[0].clone()
     };
     eq!([2, 3, 6].map(send), ["e", "u", "n"]);
 }

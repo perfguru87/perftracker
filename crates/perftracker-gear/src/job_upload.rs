@@ -18,7 +18,7 @@ use crate::drf::Validator;
 use crate::error::{Error, Res, suspicious};
 use crate::py::{self, Dict, J, Parsed, PtJson, Time};
 use crate::test::{int32, new_uuid};
-use crate::{dashboards, expectations, growth, rules};
+use crate::{dashboards, expectations, growth, note, rules};
 
 /// The old suites send them instead of null
 const NOTHING: [&str; 2] = ["None", "null"];
@@ -117,6 +117,32 @@ fn count(j: &PtJson, key: &str) -> Res<i32> {
             _ => 0,
         }) as i32),
     }
+}
+
+/// One note or a list of them. The same note twice is one note
+fn notes(j: &PtJson, key: &str) -> Res<Vec<String>> {
+    let list = match j.data.get(key) {
+        None | Some(J::Null) => return Ok(vec![]),
+        Some(J::Str(text)) => vec![text.as_str()],
+        Some(value) => match value.as_list().and_then(|l| l.iter().map(J::as_str).collect::<Option<Vec<_>>>()) {
+            Some(list) => list,
+            None => return suspicious(format!("{}: '{key}' must be a list of texts", j.name)),
+        },
+    };
+    let mut ret: Vec<String> = vec![];
+    for text in list {
+        let text = py::storable(text).trim().to_owned();
+        if py::len(&text) > note::TEXT_MAX {
+            return suspicious(format!("{}: a note is longer than {} characters", j.name, note::TEXT_MAX));
+        }
+        if !text.is_empty() && !ret.contains(&text) {
+            ret.push(text);
+        }
+    }
+    if ret.len() > note::PER_UPLOAD {
+        return suspicious(format!("{}: '{key}' can have up to {} notes", j.name, note::PER_UPLOAD));
+    }
+    Ok(ret)
 }
 
 /// A checked object. None if there is none, or if it is empty
@@ -282,6 +308,11 @@ fn number(v: Node, key: &str) -> Res<Option<i32>> {
     Ok(v.int(key))
 }
 
+/// The suites that do not tell the reads from the writes send one limit for both
+fn one_of_iops(v: Node, key: &str) -> Res<Option<i32>> {
+    number(v, if v.data.has(key) { key } else { "disk_iops" })
+}
+
 /// The names of the installed software
 fn software(v: Node, key: &str) -> Res<J> {
     let given = match v.data.get(key) {
@@ -344,7 +375,12 @@ fields! {
         cpus_topology: Option<String> = |v: Node, key: &str| Ok::<_, Error>(v.nullable(key, 128)),
         ram_mb: Option<i32> = number,
         disk_gb: Option<i32> = number,
+        /// The limit of the reads and of the writes each, in operations per second
         disk_iops: Option<i32> = number,
+        /// The limit of the reads, `disk_iops` if it is not there. Of a host it is what its disk can do
+        disk_read_iops: Option<i32> = |v: Node, key: &str| one_of_iops(v, key),
+        /// The limit of the writes, `disk_iops` if it is not there. Of a host it is what its disk can do
+        disk_write_iops: Option<i32> = |v: Node, key: &str| one_of_iops(v, key),
         disk_mbps: Option<i32> = number,
         #[schemars(with = "Option<String>", length(max = 512), extend("type" = "string"))]
         links: String = |v: Node, key: &str| Ok::<_, Error>(v.optional(key, 512).unwrap_or_default()),
@@ -380,6 +416,8 @@ impl NodeUpload {
         if let Err(e) = v.finish() {
             return suspicious(format!("{e}, original json: {}", own()));
         }
+        // One number for both only if it is true for both
+        ret.disk_iops = ret.disk_read_iops.filter(|_| ret.disk_read_iops == ret.disk_write_iops);
         for child in children {
             let J::Dict(child) = child else { return Err(Error::Value("a child of a node must be an object".into())) };
             ret.children.push(Self::of(child, depth + 1)?);
@@ -495,6 +533,9 @@ fields! {
         speedup: Option<Speedup> = part,
         background_load: Option<BackgroundLoad> = |j: &PtJson, key: &str| rules::parse_background_load(&j.name, j.data.get(key)),
         style: Option<Style> = |j: &PtJson, key: &str| Ok::<_, Error>(part(j, key)?.filter(|s| *s != Style::default())),
+        /// What the suite has to say about this result, Markdown. A new upload replaces the notes of the suite, and keeps the ones of people
+        #[schemars(with = "Option<Vec<String>>", length(max = note::PER_UPLOAD), inner(length(max = note::TEXT_MAX)))]
+        notes: Option<Vec<String>> = given(notes),
     }
 }
 
@@ -606,6 +647,9 @@ fields! {
         dashboards: Option<Option<Vec<String>>> = given(|j: &PtJson, key: &str| dashboards::parse_uids(j.data.get(key))),
         #[schemars(with = "Option<Volume>")]
         volume: Option<Option<Volume>> = given(|j: &PtJson, key: &str| volume(j.data.get(key))),
+        /// What the suite has to say about this run, Markdown. A new upload replaces the notes of the suite, and keeps the ones of people
+        #[schemars(with = "Option<Vec<String>>", length(max = note::PER_UPLOAD), inner(length(max = note::TEXT_MAX)))]
+        notes: Option<Vec<String>> = given(notes),
         /// What the run is going to do, for its progress
         #[schemars(with = "Option<Vec<PlannedTest>>")]
         planned_tests: Option<Vec<PlannedTest>> = given(planned_tests),

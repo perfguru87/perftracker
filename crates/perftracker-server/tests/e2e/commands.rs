@@ -32,11 +32,19 @@ fn migrations() {
             t.sql("SELECT name, sql FROM sqlite_master ORDER BY 1")
         }
     };
+    // The jobs are vacuumed after a fixed number of changes, not after a part of the table
+    let vacuum_is_set = |t: &T| {
+        let sql = "SELECT CAST(reloptions AS text) FROM pg_class WHERE relname = 'perftracker_jobmodel'";
+        t.is_postgres() && t.sql(sql).to_string().contains("autovacuum_vacuum_threshold=2000")
+    };
     let before = schema(&t);
+    eq!(vacuum_is_set(&t), t.is_postgres());
     t.run(&["migrate", "perftracker_rust", "zero"]);
     assert!(!schema(&t).to_string().contains("tenant_id"));
+    assert!(!vacuum_is_set(&t));
     t.run(&["migrate"]);
     eq!(schema(&t), before);
+    eq!(vacuum_is_set(&t), t.is_postgres());
     eq!(t.rows("/job/").as_array().unwrap().len(), 1);
 }
 
@@ -51,6 +59,31 @@ fn a_migration_merges_the_duplicates() {
     }
     t.run(&["migrate"]);
     eq!(t.sql("SELECT tag, title FROM perftracker_testgroupmodel ORDER BY tag"), [["a", "Edited"], ["b", "b"]]);
+}
+
+/// The checks have a new order, and a decision keeps the place of its check
+#[test]
+fn a_migration_moves_the_decisions() {
+    let t = T::new();
+    let job = t.job(json!({"tests": [{"tag": "a", "group": "g", "scores": [1]}]}));
+    let old = ["0", "1", "2", "3", "4", "5", "6", "7:Disk: reads", "7:CPU", "8", "", "9", "another"];
+    let new = ["2", "0", "3", "4", "5", "6", "1", "8:Disk: reads", "8:CPU", "7", "", "9", "another"];
+    t.run(&["migrate", "perftracker_rust", "0021"]);
+    let tests = old.map(|reason| json!({"job": job, "group": "g", "tag": "a", "reason": reason}));
+    t.post("/problem/", json!({"title": "p", "tests": tests})).ok();
+    let reasons = |t: &T| {
+        let mut all: Vec<_> = t.sql("SELECT id, reason FROM perftracker_problemtestmodel ORDER BY id").as_array().unwrap().clone();
+        all.sort_by_key(|row| row[0].as_i64());
+        all.iter().map(|row| row[1].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let before = reasons(&t);
+    t.run(&["migrate"]);
+    let after = reasons(&t);
+    let place = |reason: &String| old.iter().position(|r| r == reason).unwrap();
+    eq!(after, before.iter().map(|reason| new[place(reason)]).collect::<Vec<_>>());
+    eq!(before.len(), old.len());
+    t.run(&["migrate", "perftracker_rust", "0021"]);
+    eq!(reasons(&t), before);
 }
 
 #[test]

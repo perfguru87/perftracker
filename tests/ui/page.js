@@ -45,8 +45,9 @@ const settle = () => new Promise(r => setTimeout(r, 20));
 
 // comparison: {id, title, jobs: [the other jobs], dashboards} opens the page of a comparison of the job with these jobs instead
 // summary: the answer about the expectations of the job, 500 is an error. Without it the page of a job opens at its charts, and not at the summary
+// comparisons: the answer for the list of comparisons, boot: {page: 'comparisons'} opens it
 // list: [more jobs] opens the list of jobs with the job and these jobs instead
-export async function openJob(t, job, {hash = '', baseline, comparison, list, home, suites, suite, summary, verdicts: verdicts1, boot: boot1 = {}} = {}) {
+export async function openJob(t, job, {hash = '', baseline, comparison, list, comparisons, home, suites, suite, summary, verdicts: verdicts1, boot: boot1 = {}} = {}) {
   if (!summary && !comparison && !list && !boot1.page && !/tab=/.test(hash)) hash = hash ? `${hash}&tab=charts` : '#tab=charts';
   let page = {}; const errors = [], asked = [], sent = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
   let jobs = all;
@@ -67,10 +68,12 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, ho
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
       ...f, grafana: jobs.map(() => f.grafana[0]), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards}), ...(job.profiles && jobs.length > 1 && {profiles: job.profiles})};
     if (path.startsWith('/problem/')) return {problems: []};
+    if (path.startsWith('/note/')) { asked.push(path); return {notes: job.notes || [], count: (job.notes || []).length}; }   // job.notes, on all pages
     if (home && path === '/home/summary/') return home;
     if (/^\/verdicts\/\d+\/summary\/$/.test(path)) { asked.push(path); if (summary === 500) return null; return summary || {rows: [], broken: null, to_decide: 0, moments: [], runs: []}; }
     if (path.startsWith('/verdicts/')) return verdicts1 || {};
     if (suites && path.startsWith('/suite/?')) return suites; if (suite && path.startsWith('/suite/')) return suite;
+    if (comparisons && path.startsWith('/comparison/?')) { asked.push(path); return comparisons; }
     if (path.startsWith('/comparison/')) return {data: []};
     if (list && path.startsWith('/job/?')) asked.push(path); if (list && path.startsWith('/job/?')) return {data: [job, ...list].map(j => ({...j.meta})), recordsFiltered: list.length + 1, filters: {suites: ['disk', 'net'], envs: [{name: 'lab-1', display_name: 'Lab 1'}]}};
     if (list && path.startsWith('/hw_lock/timeline/')) { asked.push(path); return {hosts: [{id: 1, name: 'lab-1', purpose: ''}], locks: [], types: []}; }

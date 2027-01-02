@@ -36,7 +36,8 @@ fn protocol() {
     let tools = ask(&t, "tools/list", json!({}))["result"]["tools"].clone();
     for tool in tools.as_array().unwrap() {
         assert!(tool["description"].is_string() && tool["inputSchema"]["type"] == "object", "{tool}");
-        let changes = ["change_api", "create_problem", "pause_job", "resume_job", "stop_job"].contains(&tool["name"].as_str().unwrap());
+        let changes =
+            ["change_api", "create_problem", "add_note", "pause_job", "resume_job", "stop_job"].contains(&tool["name"].as_str().unwrap());
         eq!(tool["annotations"]["readOnlyHint"], !changes);
     }
     let create = tools.as_array().unwrap().iter().find(|t| t["name"] == "create_problem").unwrap();
@@ -110,6 +111,29 @@ fn whole_api() {
     let part = call(&t, "list_api", json!({"search": "comparison"})).unwrap()["operations"].as_array().unwrap().len();
     assert!(part > 0 && part < found.len());
 
+    // Nothing else is left out: a new address of the API must be there too
+    let all = t.get("!/openapi.json").ok().json()["paths"].clone();
+    let mut hidden = vec![];
+    for (path, methods) in all.as_object().unwrap().iter().filter(|(path, _)| path.starts_with("/api/")) {
+        let path = path.replace("{api_ver}", "v1.0");
+        for method in methods.as_object().unwrap().keys().map(|m| m.to_uppercase()) {
+            if !found.iter().any(|o| o["method"] == method.as_str() && o["path"] == path.as_str()) {
+                hidden.push(format!("{method} {}", path.trim_start_matches("/api/v1.0/")));
+            }
+        }
+    }
+    hidden.sort();
+    eq!(
+        hidden,
+        [
+            "GET auth",
+            "GET {project_id}/transfer/{transfer_id}/file",
+            "POST auth",
+            "POST {project_id}/artifact/{artifact_id}",
+            "PUT {project_id}/transfer/{transfer_id}"
+        ]
+    );
+
     let read = |path: &str, query: Value| call(&t, "read_api", json!({"path": path, "query": query}));
     eq!(each(&read("/api/v1.0/0/results/", json!({"jobs": format!("{a},{b}")})).unwrap()["data"]["jobs"], "id"), [a, b]);
     for path in ["/admin/", "/api/v1.0/0/auth", "http://evil.com/", "/api/v1.0/../admin/", "/mcp"] {
@@ -125,6 +149,29 @@ fn whole_api() {
     call(&t, "change_api", change).unwrap();
     eq!(call(&t, "get_job", json!({"job_id": a})).unwrap()["title"], "New title");
     assert!(call(&t, "change_api", json!({"method": "GET", "path": job})).is_err());
+}
+
+/// Each type of the server is there, with a schema that a validator can use
+#[test]
+fn types() {
+    let t = T::new();
+    let all = call(&t, "list_types", json!({})).unwrap();
+    eq!(all["types"], t.get("!/api/v1.0/schema/").ok().json());
+    for d in all["types"].as_array().unwrap() {
+        let found = call(&t, "get_type", json!({"type_id": d["id"]})).unwrap();
+        eq!(found["type"]["title"], d["title"]);
+        if d["kind"] == "type" {
+            jsonschema::options().build(&found["type"]).unwrap_or_else(|e| panic!("{}: {e}", d["id"]));
+        }
+    }
+    let job = "gts.pt.perftracker.core.job.v0~";
+    eq!(each(&call(&t, "list_types", json!({"search": "JOB.V0~", "kind": "type"})).unwrap()["types"], "id"), [job]);
+    let short = call(&t, "get_type", json!({"type_id": format!("gts://{job}"), "with_references": false})).unwrap();
+    eq!(short["type"]["$id"], format!("gts://{job}"));
+    assert!(call(&t, "list_types", json!({"search": "job_ended"})).unwrap()["total"] == 1);
+    for id in ["gts.pt.perftracker.core.nothing.v1~", "../0/job/1", ""] {
+        assert!(call(&t, "get_type", json!({"type_id": id})).unwrap_err().contains("no type"), "{id}");
+    }
 }
 
 #[test]
@@ -217,10 +264,11 @@ fn changes_need_a_user() {
         ("resume_job", json!({"job_id": id})),
         ("stop_job", json!({"job_id": id})),
         ("create_problem", problem.clone()),
+        ("add_note", json!({"job_id": id, "text": "Slow disk"})),
     ] {
         assert!(call(&r.t, tool, args).unwrap_err().contains("needs a user"), "{tool}");
     }
-    eq!(r.t.count("problemmodel"), 0);
+    eq!([r.t.count("problemmodel"), r.t.count("notemodel")], [0, 0]);
     r.t.login();
     eq!(call(&r.t, "create_problem", problem).unwrap()["author"], "admin");
     eq!(call(&r.t, "list_problems", json!({"job_id": id, "status": "open"})).unwrap()["problems"].as_array().unwrap().len(), 1);
