@@ -328,12 +328,12 @@ async function loadNotes() {
 
 /* ================= Problems of the results ================= */
 const KIND = {problem: 'Problem', rerun: 'Needs rerun'};
-// What a person has said about a verdict: the badge, its icon, what it means, and its letter in the summary of a job
-const CONFIRMED = {open: ['Problem', '●', 'A person has confirmed it, and the problem is open', 'o'],
-  closed: ['Problem', '○', 'A person has confirmed it, and the problem is closed', 'c'],
+// What a person has said about a verdict: the badge, its icon (an empty checkbox is not fixed yet, a checked one is fixed), what it means, and its letter in the summary of a job
+const CONFIRMED = {open: ['Problem', '<span class="cb" role="img" aria-label="Open"></span>', 'A person has confirmed it, and it is not fixed yet', 'o'],
+  closed: ['Problem', '<span class="cb ok" role="img" aria-label="Fixed"></span>', 'A person has confirmed it, and then closed it as fixed', 'c'],
   ignored: ['Ignored', '⊘', 'A person has said that it is fine here. It counts as OK, also in the next jobs', 'i']};
 // The type of a problem in a list, with its state
-const pbadge = p => { const [t, i, about, k] = CONFIRMED[p.status], r = p.kind === 'rerun'; return `<span class="va a-${r && p.status === 'open' ? 'r' : k}"${hint(r ? p.status === 'open' ? 'The tests must run again. It is closed when they pass in a newer job' : 'The tests have run again, or nobody needs it any more' : about)}>${r ? `↻ ${KIND.rerun}` : `${i} ${t}`}</span>`; };
+const pbadge = p => { const [t, i, about, k] = CONFIRMED[p.status], r = p.kind === 'rerun'; return `<span class="va a-${r && p.status === 'open' ? 'r' : k}"${hint(r ? p.status === 'open' ? 'The tests must run again. It is closed when they pass in a newer job' : 'The tests have run again, or nobody needs it any more' : about)}>${r ? `↻ ${KIND.rerun}` : i + t}</span>`; };
 // The buttons: a decision about a verdict, and a change of it
 const VDO = {confirm: ['Confirm', 'It is a problem. It becomes an open problem on the page Problems, with the numbers, the charts and a link to this job'],
   ignore: ['Ignore', 'It is fine here. The verdict counts as OK, also in the next jobs'],
@@ -1547,13 +1547,15 @@ const CK = {ENV: 0, BACKGROUND: 1, CLIENT: 2, ERRORS: 3, VOLUME: 4, WORKERS: 5, 
 const ANSWER = {p: ['OK', '✓'], d: ['fail', '✕'], n: ['warning', '!', 'Too many results can\'t be trusted: the load client or the environment was at its limit, something else was running before the tests, or the results jump too much'],
   u: ['unsure', '?', 'The suite does not say what is fine here, or it is too close to say'], m: ['not measured', '–', 'The run has no data for it'], e: ['no answer', '–', 'The tests can\'t answer it']};
 for (const [t, icon1, about, k] of Object.values(CONFIRMED)) ANSWER[k] = [t, icon1, about];
+// The icon before the word of a badge. The checkbox has its own margin
+const iconOf = k => ANSWER[k][1] + ('oc'.includes(k) ? '' : ' ');
 // A popup of the page itself: it is shown at once, see hintPoint(). It is an attribute: `<span class="v w"${hint('Why', 'Title')}>`.
 // All texts are plain, a new line is a new paragraph. `k` is the letter of an answer, its badge is at the right of the title
-const hint = (text, title = '', k = '') => text || title ? ` data-tt="${esc((title ? `<h5>${esc(title)}${k ? `<span class="va a-${k}">${ANSWER[k][1]} ${ANSWER[k][0]}</span>` : ''}</h5>` : '') + String(text).split('\n').filter(Boolean).map(t => `<p>${esc(t)}</p>`).join(''))}"` : '';
+const hint = (text, title = '', k = '') => text || title ? ` data-tt="${esc((title ? `<h5>${esc(title)}${k ? `<span class="va a-${k}">${iconOf(k)}${ANSWER[k][0]}</span>` : ''}</h5>` : '') + String(text).split('\n').filter(Boolean).map(t => `<p>${esc(t)}</p>`).join(''))}"` : '';
 const ansTip = (k, i, more = '') => hint(`${ANSWER[k][2] || (k === 'd' ? `Expected: ${CHECKS[i][2].charAt(0).toLowerCase()}${CHECKS[i][2].slice(1)}` : CHECKS[i][2])}${more ? `\n${more}` : ''}`, CHECKS[i][0], k);
 const VLETTERS = () => `Verdicts: ${CHECKS.map(c => `<b>${c[1]}</b> ${c[0]}`).join(', ')}. Red is a fail, yellow is a warning or unsure, and white has no answer`;
 const vdots = s => `<span class="vds">${[...s].map((k, i) => `<i class="a-${k}" role="img" aria-label="${CHECKS[i][0]}: ${ANSWER[k][0]}"${ansTip(k, i)}>${CHECKS[i][1]}</i>`).join('')}</span>`;
-const vchip = (k, i, t, more) => `<span class="va a-${k}"${ansTip(k, i, more)}>${ANSWER[k][1]} ${t}</span>`;
+const vchip = (k, i, t, more) => `<span class="va a-${k}"${ansTip(k, i, more)}>${iconOf(k)}${t}</span>`;
 const stopAt = u => plural(u.from, u.unit), gainText = x => `${x >= 1 ? '+' : '−'}${share(Math.abs(x - 1))}`, timesText = x => `${+x.toPrecision(2)} times`;
 // Where the product stops to scale is not a problem by itself, but it is the first thing to know about its capacity
 function vscale(r) {
@@ -1733,8 +1735,8 @@ function sumGroups(rows, all1) {
 }
 // What the badges of the table mean. A verdict has two states: what PerfTracker has found, and what a person has said about it
 function legendOf() {
-  const one = (k, t) => `<li><span class="va a-${k}">${ANSWER[k][1]}${'pe'.includes(k) ? '' : ` ${'oci'.includes(k) ? ANSWER[k][0] : SAYS[k]}`}</span><span>${t}</span></li>`, row = (name, list) => `<div><b>${name}</b><ul>${list.map(x => one(...x)).join('')}</ul></div>`;
-  return `<section class="vleg sm" aria-label="What the badges mean">${row('PerfTracker has found', [['p', 'as expected'], ['d', 'not as expected'], ['n', 'the test setup is in doubt, not the product'], ['u', 'too close to say, or not measured'], ['e', 'the test can\'t answer it']])}${row('A person has said', [['o', 'confirmed, and it is open'], ['c', 'confirmed, and it is closed'], ['i', 'it is fine, and counts as OK']])}</section>`;
+  const one = (k, t) => `<li><span class="va a-${k}">${'pe'.includes(k) ? ANSWER[k][1] : iconOf(k) + ('oci'.includes(k) ? ANSWER[k][0] : SAYS[k])}</span><span>${t}</span></li>`, row = (name, list) => `<div><b>${name}</b><ul>${list.map(x => one(...x)).join('')}</ul></div>`;
+  return `<section class="vleg sm" aria-label="What the badges mean">${row('PerfTracker has found', [['p', 'as expected'], ['d', 'not as expected'], ['n', 'the test setup is in doubt, not the product'], ['u', 'too close to say, or not measured'], ['e', 'the test can\'t answer it']])}${row('A person has said', [['o', 'confirmed, and not fixed yet'], ['c', 'confirmed and fixed'], ['i', 'it is fine, and counts as OK']])}</section>`;
 }
 function sumTable() {
   const s = sumOfJob(); if (s.wait) return '<div class="pn pd mu">Loading the expectations…</div>'; if (s.error) return `<div class="pn pd"><span class="c-w">The summary is not loaded: ${esc(s.error)}</span> ${btn('sagain', '', 'Try again', 'lnk')}</div>`;

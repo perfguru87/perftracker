@@ -916,8 +916,11 @@ details > summary {cursor: pointer}
 .vds .a-d {color: #fff; background: var(--wo)}
 .a-n, .a-u {color: #6b4700; background: #f9e3ae}
 .a-e, .a-m {color: var(--mu); background: none; box-shadow: inset 0 0 0 1px var(--ln)}
-/* what a person has said about a verdict: an open problem is darker than a fail, a closed one and an ignored one are gray. A request to run again is blue */
-.a-o {color: color-mix(in srgb, var(--wo) 78%, #000); background: color-mix(in srgb, var(--wo) 20%, var(--pn)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wo) 55%, var(--pn))}
+/* what a person has said about a verdict: an open problem is dark with a light text, a fixed one and an ignored one are gray. A request to run again is blue */
+.a-o {color: color-mix(in srgb, var(--wo) 10%, #fff); background: color-mix(in srgb, var(--wo) 76%, #000)}
+/* its icon: an empty checkbox is not fixed yet, a checked one is fixed */
+.cb {display: inline-block; position: relative; width: 10px; height: 10px; margin-right: 5px; border: 1.5px solid; border-radius: 2.5px; vertical-align: -1px} .vds .cb {margin: 0}
+.cb.ok {color: var(--be); background: var(--be)} .cb.ok::after {content: ""; position: absolute; left: 1.8px; top: -.4px; width: 3.2px; height: 6px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(42deg)}
 .a-c {color: var(--mu); background: color-mix(in srgb, var(--mu) 16%, var(--pn))}
 .a-i {color: var(--mu); background: none; box-shadow: inset 0 0 0 1px var(--lk)}
 .a-r {color: var(--ac); background: color-mix(in srgb, var(--ac) 11%, var(--pn))}

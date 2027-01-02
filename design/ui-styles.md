@@ -92,8 +92,8 @@ dangerous command has a red one. Add the icon of a new command there, 16 by 16 w
 | `n` | `! warning` | yellow |
 | `u`, `m` | `? unsure`, `–` in the strips if not measured | yellow, or no color |
 | `e` | `–` | no color |
-| `o` | `● Problem` | a darker red than a fail, with a border: a person has confirmed it, and it is open |
-| `c` | `○ Problem` | gray: confirmed and closed |
+| `o` | `☐ Problem` | dark red with a light text: a person has confirmed it, and it is not fixed yet. The icon is an empty checkbox, `.cb` |
+| `c` | `☑ Problem` | gray with a small green checkbox, `.cb.ok`: confirmed and fixed |
 | `i` | `⊘ Ignored` | gray, only a border: it counts as OK |
 
 The first ones are what PerfTracker has found, `answers` in the summary of a job. `o`, `c` and `i` are what a person has said, see `CONFIRMED`. A page shows one badge:
