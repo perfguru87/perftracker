@@ -1327,8 +1327,8 @@ So a verdict has two states. The first one is what PerfTracker has found: fail, 
 
 | Badge | What it means | What you can do |
 |---|---|---|
-| ● Problem | It is confirmed, and it is open. Later runs show it too, so nobody has to decide it again | `Close problem` when it is fixed, or `Delete problem` if it is not a problem |
-| ○ Problem | It is confirmed, and it is closed. If a later run has the same verdict, somebody has to decide again | `Re-open problem`, or `Delete problem` |
+| ☐ Problem | It is confirmed, and it is not fixed yet. Later runs show it too, so nobody has to decide it again | `Close problem` when it is fixed, or `Delete problem` if it is not a problem |
+| ☑ Problem | It is confirmed and fixed: somebody has closed it. If a later run has the same verdict, somebody has to decide again | `Re-open problem`, or `Delete problem` |
 | ⊘ Ignored | It is not a problem. It counts as OK, in the next jobs too | `Confirm`, if it is a problem after all |
 
 `Delete problem` takes the problem away from the page `Problems`, and the verdict is ignored from then on.

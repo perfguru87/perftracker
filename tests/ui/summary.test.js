@@ -165,11 +165,11 @@ test('the buttons are below the chart of an expectation, and one click confirms,
 });
 
 test('each state of a confirmation has its badge, its buttons and a link to the problem', async t => {
-  const badge = p => p.text(p.d.querySelector('.srr .lnk[data-x^="4."]')), own = p => status(p)[3][4], link = p => p.d.querySelector('.why.open .prb');
-  const a = await openFact(t, {confirmation: 'open', problem: problem()}, 'o'); assert.deepEqual([badge(a), own(a), buttons(a)], ['● Problem', '● Problem', ['Close problem', 'Delete problem', 'Needs rerun']]);
+  const box = (p, e) => { const c = e.querySelector('.cb'); return (c ? c.matches('.ok') ? '☑ ' : '☐ ' : '') + p.text(e); }, badge = p => box(p, p.d.querySelector('.srr .lnk[data-x^="4."]')), own = p => box(p, p.d.querySelectorAll('.srx tr[data-r] .va')[3]), link = p => p.d.querySelector('.why.open .prb');
+  const a = await openFact(t, {confirmation: 'open', problem: problem()}, 'o'); assert.deepEqual([badge(a), own(a), buttons(a)], ['☐ Problem', '☐ Problem', ['Close problem', 'Delete problem', 'Needs rerun']]);
   assert.equal(link(a).getAttribute('href'), '/1/problem/#p=31&status=all'); assert.ok(a.d.querySelector('.srr .a-o')); await a.click('.why.open [data-x="close.3"]');
   assert.deepEqual(a.sent, [['PATCH', '/problem/31', {status: 'closed', add_tests: TESTS}]]);
-  const b = await openFact(t, {confirmation: 'closed', problem: problem({status: 'closed'})}, 'c'); assert.deepEqual([badge(b), own(b), buttons(b)], ['○ Problem', '○ Problem', ['Re-open problem', 'Delete problem', 'Needs rerun']]);
+  const b = await openFact(t, {confirmation: 'closed', problem: problem({status: 'closed'})}, 'c'); assert.deepEqual([badge(b), own(b), buttons(b)], ['☑ Problem', '☑ Problem', ['Re-open problem', 'Delete problem', 'Needs rerun']]);
   await b.click('.why.open [data-x="reopen.3"]'); assert.deepEqual(b.sent[0][2].status, 'open'); assert.ok(b.d.querySelector('.srr .a-c'));
   await b.click('.why.open [data-x="remove.3"]'); assert.deepEqual([b.sent[1][0], b.sent[1][2].status], ['PATCH', 'ignored']);   // the verdict stays ignored
   const c = await openFact(t, {confirmation: 'ignored', problem: problem({status: 'ignored'})}, 'i'); assert.deepEqual([badge(c), own(c), buttons(c)], ['⊘ Ignored', '⊘ Ignored', ['Confirm', 'Needs rerun']]);
@@ -187,7 +187,7 @@ test('a confirmed fail is still a fail, and an ignored one is not', async t => {
 });
 
 test('a legend below the table explains all badges', async t => {
-  const p = await open(t); assert.deepEqual(p.texts('.vleg .va'), ['✓', '✕ fail', '! warning', '? unsure', '–', '● Problem', '○ Problem', '⊘ Ignored']);
+  const p = await open(t); assert.deepEqual(p.texts('.vleg .va'), ['✓', '✕ fail', '! warning', '? unsure', '–', 'Problem', 'Problem', '⊘ Ignored']); assert.deepEqual([...p.d.querySelectorAll('.vleg .cb')].map(e => e.getAttribute('aria-label')), ['Open', 'Fixed']);
   assert.ok(p.d.querySelector('.srw').compareDocumentPosition(p.d.querySelector('.vleg')) & p.d.defaultView.Node.DOCUMENT_POSITION_FOLLOWING); assert.ok(p.texts('.vleg li').every(x => x.length > 8));
 });
 

@@ -83,13 +83,19 @@ fn badge(text: &str) -> Option<char> {
         ("! warning", 'n'),
         ("? unsure", 'u'),
         ("–", 'e'),
-        ("● Problem", 'o'),
-        ("○ Problem", 'c'),
+        ("☐ Problem", 'o'),
+        ("☑ Problem", 'c'),
         ("⊘ Ignored", 'i'),
     ]
     .iter()
     .find(|b| b.0 == text)
     .map(|b| b.1)
+}
+
+/// The checkbox of a problem is drawn by the styles, the other icons are letters
+fn icon(text: &str) -> String {
+    text.replace("☐ ", "<span class=\"cb\" role=\"img\" aria-label=\"Open\"></span>")
+        .replace("☑ ", "<span class=\"cb ok\" role=\"img\" aria-label=\"Fixed\"></span>")
 }
 
 /// The first tag of a block, with its class from the mark before it
@@ -252,7 +258,7 @@ fn to_html(markdown: &str) -> anyhow::Result<String> {
                 if let (Some(Event::Text(text)), Some(Event::End(TagEnd::TableCell))) = (events.front(), events.get(1))
                     && let Some(k) = badge(text)
                 {
-                    let cell = format!("<td><span class=\"va a-{k}\">{text}</span>");
+                    let cell = format!("<td><span class=\"va a-{k}\">{}</span>", icon(text));
                     events.pop_front();
                     out.push(raw(cell));
                     continue;
@@ -352,6 +358,10 @@ mod tests {
         has("<!-- class: keys -->\n1. **a**", "<ol class=\"keys\">\n<li><b>a</b></li>");
         has("- [ ] a\n- [ ] b", "<ul class=\"check\">");
         has("> **a** b", "<p class=\"note\"><b>a</b> b</p>");
+        has(
+            "| a |\n|---|\n| ☑ Problem |",
+            "<span class=\"va a-c\"><span class=\"cb ok\" role=\"img\" aria-label=\"Fixed\"></span>Problem</span>",
+        );
         has("| a |\n|---|\n| ✕ fail |", "<tr><td><span class=\"va a-d\">✕ fail</span></td></tr>");
         has("```bash\na < b\n```", "<pre data-lang=\"bash\">a &lt; b</pre>");
         for bad in

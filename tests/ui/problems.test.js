@@ -12,14 +12,14 @@ async function open(t, hash = '', all = ALL) {
 const texts = p => p.texts('aside [data-a=pdo]');
 
 test('a problem and a request to run again have their types, states and buttons', async t => {
-  const p = await open(t); assert.deepEqual(p.texts('tbody .va'), ['● Problem', '○ Problem', '↻ Needs rerun', '↻ Needs rerun']); assert.deepEqual(p.texts('[data-k=kind] option'), ['any', 'Problem', 'Needs rerun']);
+  const p = await open(t); assert.deepEqual(p.texts('tbody .va'), ['Problem', 'Problem', '↻ Needs rerun', '↻ Needs rerun']); assert.deepEqual([...p.d.querySelectorAll('tbody .cb')].map(e => e.matches('.ok')), [false, true]); assert.deepEqual(p.texts('[data-k=kind] option'), ['any', 'Problem', 'Needs rerun']);
   assert.ok(p.d.querySelector('tbody tr:nth-child(3) .a-r')); assert.ok(p.d.querySelector('tbody tr:nth-child(4) .a-c'));
   for (const [id, names] of [[31, ['Close problem', 'Delete problem', 'Needs rerun']], [32, ['Re-open problem', 'Delete problem', 'Needs rerun']], [33, ['Close', 'Delete']], [34, ['Re-open', 'Delete']]]) { await p.click(`button[data-a=popen][data-x="${id}"]`); assert.deepEqual(texts(p), names); }
   assert.deepEqual(p.errors, []);
 });
 
 test('an opened problem has its text, the chart of its test and a link to the expectation', async t => {
-  const p = await open(t, '#p=31'); assert.equal(p.text(p.d.querySelector('aside h3')), 'Problem #31 ● Problem');
+  const p = await open(t, '#p=31'); assert.equal(p.text(p.d.querySelector('aside h3')), 'Problem #31 Problem');
   assert.equal(p.d.querySelector('aside .md a').getAttribute('href'), '/1/job/7');   // the text has a link to a page of PerfTracker
   assert.equal(p.d.querySelectorAll('aside .pch .ch').length, 1); assert.ok(p.text(p.d.querySelector('aside .pch')).includes('8 workers'));
   const a = [...p.d.querySelectorAll('aside a')].find(e => e.getAttribute('href').includes('#why=')); assert.deepEqual(JSON.parse(decodeURIComponent(a.getAttribute('href').split('#why=')[1])), ['Write group', 'Write, 8 workers', '4:expected']);
