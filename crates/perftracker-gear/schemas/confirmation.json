@@ -1,8 +1,8 @@
 {
-  "$id": "gts://gts.pt.perftracker.core.decision.v0~",
+  "$id": "gts://gts.pt.perftracker.core.confirmation.v0~",
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Decision",
-  "description": "What a person has decided about a failed check. It is the `kind` of a problem",
+  "title": "Confirmation",
+  "description": "What a person says about a verdict, next to the verdict itself. It is the `status` of a problem",
   "type": "object",
   "additionalProperties": false,
   "properties": {

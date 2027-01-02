@@ -1,0 +1,33 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.problem_kind.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Kind of a problem",
+  "description": "What has to be done about a verdict. It is the `kind` of a problem",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The GTS identifier"
+    },
+    "code": {
+      "type": "string",
+      "description": "How the uploads and the API name it",
+      "pattern": "^[a-z][a-z_]*$"
+    },
+    "title": {
+      "type": "string",
+      "description": "How the pages name it"
+    },
+    "description": {
+      "type": "string",
+      "description": "What it means"
+    }
+  },
+  "required": [
+    "id",
+    "code",
+    "title",
+    "description"
+  ]
+}

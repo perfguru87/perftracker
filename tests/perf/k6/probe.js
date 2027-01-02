@@ -90,7 +90,7 @@ const OPS = {
   'job': (t) => { // a big one, the page sends the requests in two steps
     const id = pick(t.big);
     get(t, `job/${id}`, `results/?jobs=${id}`);
-    get(t, `verdicts/${id}/summary/`, `verdicts/?jobs=${id}`, `problem/?status=open&per_page=200&jobs=${id}`,
+    get(t, `verdicts/${id}/summary/`, `verdicts/?jobs=${id}`, `problem/?status=any&per_page=200&jobs=${id}`,
       `comparison/?job=${id}`, `job/${id}/log/`, `job/${id}/usage/`);
   },
   'job, results': (t) => get(t, `results/?jobs=${pick(t.big)}`),

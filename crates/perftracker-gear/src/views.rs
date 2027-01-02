@@ -1408,7 +1408,18 @@ pub async fn note(cx: Arc<Cx>, args: Args) -> Answer {
 async fn save_problem(cx: &Cx, id: Option<i32>, project: i32) -> Answer {
     let author = cx.user.as_ref().map_or("", |u| &u.name).to_owned();
     let save = async {
-        let data = cx.req.safe_object()?;
+        let mut data = cx.req.safe_object()?;
+        if id.is_none() && data.get("title").is_none() {
+            // A button of the page sends only the results, and the verdict says what is wrong
+            let tests = problems_db::tests_of(&data)?;
+            let conn = cx.conn()?;
+            if let Some((title, description)) = crate::suites::describe(&cx.app, cx.q(&conn), &tests).await? {
+                data.set("title", title);
+                if data.get("description").is_none() {
+                    data.set("description", description);
+                }
+            }
+        }
         let json = tx!(cx, |q| {
             let id = problems_db::update(q, id, project, &author, &data).await?;
             problems_db::one_json(q, id).await
@@ -1434,7 +1445,7 @@ pub async fn problems(cx: Arc<Cx>, args: Args) -> Answer {
 }
 
 pub async fn problem(cx: Arc<Cx>, args: Args) -> Answer {
-    if cx.req.method == Method::PATCH && cx.user.is_none() {
+    if [Method::PATCH, Method::DELETE].contains(&cx.req.method) && cx.user.is_none() {
         return Ok(login_required());
     }
     let conn = cx.conn()?;
@@ -1445,6 +1456,11 @@ pub async fn problem(cx: Arc<Cx>, args: Args) -> Answer {
     match cx.req.method {
         Method::GET => Ok(Resp::json(problems_db::one_json(q, p.id).await?)),
         Method::PATCH => save_problem(&cx, Some(p.id), p.project_id).await,
+        Method::DELETE => {
+            let id = p.id;
+            let is_ignored = tx!(cx, |q| problems_db::delete(q, &p).await)?;
+            Ok(Resp::json(obj! {"id" => id, "deleted" => true, "ignored" => is_ignored}))
+        }
         _ => method_not_allowed(&cx),
     }
 }

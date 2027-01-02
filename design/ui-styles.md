@@ -65,6 +65,7 @@ A color is never the only sign: add a word or an icon (`✓`, `✕`, `!`, `?`).
 | `.pn`, `.pn.pd`, `.pn.tw` | A panel, with padding, with a table that can scroll to the side |
 | `.bar`, `.sp` | A row of controls, and the part of it at the right |
 | `.b`, `.b.sml`, `.b.pri`, `.b.dng` | A button: usual, small, the main one, a dangerous one. Make it with `btn()` |
+| `.b.sml.icb` | A button with an icon only, for a row of usual buttons. It needs `hint()` and an `aria-label` |
 | `.lnk`, `.ic`, `.nm` | A button that looks like a link, an icon button, the name in a row |
 | `.mu`, `.sm`, `.nw` | Less important, small, without line breaks |
 | `.c-w`, `.c-g`, `.c-n` | The text is worse, better, needs attention |
@@ -91,6 +92,13 @@ dangerous command has a red one. Add the icon of a new command there, 16 by 16 w
 | `n` | `! warning` | yellow |
 | `u`, `m` | `? unsure`, `–` in the strips if not measured | yellow, or no color |
 | `e` | `–` | no color |
+| `o` | `● Problem` | a darker red than a fail, with a border: a person has confirmed it, and it is open |
+| `c` | `○ Problem` | gray: confirmed and closed |
+| `i` | `⊘ Ignored` | gray, only a border: it counts as OK |
+
+The first ones are what PerfTracker has found, `answers` in the summary of a job. `o`, `c` and `i` are what a person has said, see `CONFIRMED`. A page shows one badge:
+`shown` of a row, or `shownOf()` of an expectation. `pbadge()` is the badge of a problem in a list, and `.va.a-r` is `↻ Needs rerun`. A new badge also goes to
+the legend below the table, `legendOf()`.
 
 ## Rules
 

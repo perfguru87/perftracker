@@ -1,0 +1,116 @@
+{
+  "$id": "gts://gts.pt.perftracker.core.problem.v0~",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Problem",
+  "description": "A confirmed verdict, or a request to run some tests again. `GET /api/v1.0/{project}/problem/{id}` returns it",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "project": {
+      "type": "integer",
+      "description": "The number of the project",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "problem",
+        "rerun"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "open",
+        "closed",
+        "ignored"
+      ],
+      "description": "A request to run again is never 'ignored'"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "description": {
+      "type": "string",
+      "description": "Markdown"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Addresses in the issue trackers"
+    },
+    "author": {
+      "type": "string",
+      "description": "Who has made it"
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "description": "A result of a test that a problem is about",
+        "type": "object",
+        "properties": {
+          "job": {
+            "description": "The number of the job",
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "group": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "tag": {
+            "description": "The name of the test",
+            "type": "string",
+            "maxLength": 512
+          },
+          "reason": {
+            "description": "The expectation that it is about: the number of its check and its name, '4:expected'. Only the number is the whole check, and\nnothing is the whole chart",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "job",
+          "group",
+          "tag"
+        ]
+      },
+      "description": "The results that it is about, the newest job first"
+    }
+  },
+  "required": [
+    "id",
+    "project",
+    "kind",
+    "status",
+    "title",
+    "description",
+    "links",
+    "author",
+    "created",
+    "updated",
+    "tests"
+  ]
+}

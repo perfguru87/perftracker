@@ -8,10 +8,6 @@ a {color: #1767ab}
 .btn-primary {background: #1767ab; border-color: #1767ab}
 .table > thead > tr > th {color: #59656e; font-weight: 500; border-bottom: 1px solid #dfe4e8}
 .table.table-condensed > tbody > tr > td, .table.table-condensed > thead > tr > th {padding: 7px 12px; border-top-color: #dfe4e8}
-.pt_kind {white-space: nowrap}
-.pt_kind_bug {color: #b8291e}
-.pt_kind_rerun {color: #1767ab}
-.pt_kind_expected {color: #59656e}
 
 /* cards, the same as .pn in pt_new.css */
 table.dataTable, .pt_chart {background: #fff; border: 1px solid #dfe4e8; border-radius: var(--cr)}

@@ -83,7 +83,7 @@ fn home(t: &T, project: i64) -> (Value, Value) {
     let charts: i64 = list("undecided").iter().map(|u| u["charts"].as_i64().unwrap()).sum();
     let attention = list("attention").iter().map(|a| json!([a["critical"], a["kind"], a["title"]])).collect::<Vec<_>>();
     (
-        json!({"attention": d["attention_count"], "running": d["running"], "bugs": d["bugs_count"], "charts": charts, "on_hosts": jobs}),
+        json!({"attention": d["attention_count"], "running": d["running"], "problems": d["problems_count"], "charts": charts, "on_hosts": jobs}),
         json!(attention),
     )
 }
@@ -97,14 +97,14 @@ fn run(t: &T, title: &str, hours_ago: i64, errors: i32) -> i64 {
 fn home_page() {
     let t = T::new();
     run(&t, "Old", 24 * 8, 1);
-    eq!(home(&t, t.project), [{"attention": 0, "running": 0, "bugs": 0, "charts": 0, "on_hosts": 0}, []]);
+    eq!(home(&t, t.project), [{"attention": 0, "running": 0, "problems": 0, "charts": 0, "on_hosts": 0}, []]);
     t.exec("UPDATE perftracker_jobmodel SET \"end\" = \"begin\", deleted = true");
     // Only the latest run of a job counts
     run(&t, "My job", 5, 1);
     run(&t, "Other job", 4, 0);
     let failed = run(&t, "Other job", 3, 2);
     run(&t, "My job", 2, 0);
-    eq!(home(&t, t.project), [{"attention": 1, "running": 0, "bugs": 0, "charts": 1, "on_hosts": 4}, [[true, "Job", format!("#{failed} Other job")]]]);
+    eq!(home(&t, t.project), [{"attention": 1, "running": 0, "problems": 0, "charts": 1, "on_hosts": 4}, [[true, "Job", format!("#{failed} Other job")]]]);
     let (_, other) = t.add_project("Other project");
     eq!((&home(&t, other).0["attention"], &home(&t, 0).0["attention"]), [0, 1]);
 }
@@ -174,19 +174,21 @@ fn home_page_and_decisions() {
         t.job(json!({"begin": at(hours + 1), "end": at(hours), "tests": tests, "env_nodes": [{"name": "s1", "uuid": uuid()}]}))
     };
     run(9, 100);
-    eq!(home(&t, t.project), [{"attention": 0, "running": 0, "bugs": 0, "charts": 0, "on_hosts": 1}, []]);
+    eq!(home(&t, t.project), [{"attention": 0, "running": 0, "problems": 0, "charts": 0, "on_hosts": 1}, []]);
     let job = run(8, 900);
     let (numbers, list) = home(&t, t.project);
     eq!(pick(&numbers, "charts on_hosts"), [1, 2]);
     assert!(list.as_array().unwrap().iter().any(|a| a[1] == "Results"), "{list}");
-    let problem =
-        t.post("/problem/", json!({"title": "slow", "kind": "bug", "tests": [{"job": job, "group": "disk", "tag": "read"}]})).ok().json();
-    eq!(pick(&home(&t, t.project).0, "charts bugs"), [0, 1]);
+    let problem = t
+        .post("/problem/", json!({"title": "slow", "kind": "problem", "tests": [{"job": job, "group": "disk", "tag": "read"}]}))
+        .ok()
+        .json();
+    eq!(pick(&home(&t, t.project).0, "charts problems"), [0, 1]);
     run(7, 900);
     eq!(home(&t, t.project).0["charts"], 0);
-    // The bug is fixed, but the result is still bad
+    // The problem is fixed, but the result is still bad
     t.patch(&format!("/problem/{}", problem["id"]), json!({"status": "closed"})).ok();
-    eq!(pick(&home(&t, t.project).0, "charts bugs"), [1, 0]);
+    eq!(pick(&home(&t, t.project).0, "charts problems"), [1, 0]);
 }
 
 #[test]

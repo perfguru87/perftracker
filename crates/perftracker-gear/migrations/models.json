@@ -2013,19 +2013,15 @@
     "max_length": 16,
     "choices": [
      [
-      "bug",
-      "Bug"
-     ],
-     [
-      "expected",
-      "Accept"
+      "problem",
+      "Problem"
      ],
      [
       "rerun",
-      "Rerun"
+      "Needs rerun"
      ]
     ],
-    "default": "bug"
+    "default": "problem"
    },
    {
     "name": "status",
@@ -2042,6 +2038,10 @@
      [
       "closed",
       "Closed"
+     ],
+     [
+      "ignored",
+      "Ignored"
      ]
     ],
     "default": "open",

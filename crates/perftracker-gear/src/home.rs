@@ -63,8 +63,8 @@ pub struct Home {
     hosts: Vec<(Option<i32>, String, Vec<usize>)>,
     recent: Vec<job::Model>,
     undecided: Vec<Undecided>,
-    bugs: Vec<problem::Model>,
-    bugs_count: i64,
+    problems: Vec<problem::Model>,
+    problems_count: i64,
     regressions: Vec<(regression::Model, job::Model, Summary)>,
     regressions_count: usize,
     attention: Vec<Attention>,
@@ -159,7 +159,7 @@ impl Home {
 
         let hosts = Self::hosts(app, q, &recent).await?;
         let (regressions, regressions_count) = Self::regressions(app, q, project, now).await?;
-        let (bugs, bugs_count) = problems::open_bugs(q, project).await?;
+        let (problems, problems_count) = problems::latest(q, project).await?;
         let mut ret = Home {
             running,
             latest_jobs,
@@ -167,8 +167,8 @@ impl Home {
             hosts,
             recent,
             undecided: waiting,
-            bugs,
-            bugs_count,
+            problems,
+            problems_count,
             regressions,
             regressions_count,
             attention: vec![],
@@ -338,7 +338,7 @@ impl Home {
                 "since" => at(&a.since),
             }
         });
-        let bugs = self.bugs.iter().map(|p| {
+        let problems = self.problems.iter().map(|p| {
             obj! {"id" => p.id, "project" => p.project_id, "title" => &p.title, "created" => time_drf(&p.created)}
         });
         let comparisons = self.latest_comparisons.iter().map(|c| {
@@ -346,12 +346,12 @@ impl Home {
         });
         let undecided = self.undecided.iter().map(|u| obj! {"job" => u.job.id, "project" => u.job.project_id, "charts" => u.charts as i64});
         obj! {
-            "running" => self.running as i64, "undecided" => J::List(undecided.collect()), "bugs_count" => self.bugs_count,
+            "running" => self.running as i64, "undecided" => J::List(undecided.collect()), "problems_count" => self.problems_count,
             "regressions" => self.regressions_count as i64,
             "degraded" => self.regressions.iter().filter(|r| r.2.degraded > 0).count() as i64,
             "days" => RECENT_DAYS, "hosts" => J::List(hosts.collect()),
             "attention" => J::List(attention.collect()), "attention_count" => self.attention_count as i64,
-            "bugs" => J::List(bugs.collect()), "comparisons" => J::List(comparisons.collect()),
+            "problems" => J::List(problems.collect()), "comparisons" => J::List(comparisons.collect()),
             "jobs" => J::List(self.latest_jobs.iter().map(job).collect()),
         }
     }

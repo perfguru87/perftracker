@@ -27,7 +27,7 @@ fn create_and_change() {
     let created = problem(&t, json!({"links": links, "tests": [test(job, 1)], "description": "Since May"})).ok().json();
     let path = format!("/problem/{}", created["id"]);
     let fields = "title description kind status author links tests";
-    eq!(pick(&t.json(&path), fields), ["Slow disk", "Since May", "bug", "open", "admin", links, [test(job, 1)]]);
+    eq!(pick(&t.json(&path), fields), ["Slow disk", "Since May", "problem", "open", "admin", links, [test(job, 1)]]);
     eq!(t.patch(&path, json!({"add_tests": [test(job, 8)]})).ok().json()["tests"].as_array().unwrap().len(), 2);
     let changed = t.patch(&path, json!({"status": "closed", "remove_tests": [test(job, 1)]})).ok().json();
     eq!(pick(&changed, "title status tests"), ["Slow disk", "closed", [test(job, 8)]]);
@@ -39,15 +39,45 @@ fn create_and_change() {
     );
 }
 
-/// The button is `Accept`, but the scripts and the stored problems have the old word
+/// A bug is a problem now, and an accepted result is an ignored problem
 #[test]
-fn an_accepted_result_is_still_expected_in_the_api() {
+fn the_old_kinds_are_not_known() {
+    let t = new();
+    for kind in ["bug", "expected", "accept"] {
+        problem(&t, json!({"kind": kind})).is(400).has("problem, rerun");
+    }
+}
+
+#[test]
+fn a_deleted_problem_of_a_verdict_is_ignored() {
     let t = new();
     let job = job(&t);
-    let id = problem(&t, json!({"kind": "expected", "tests": [test(job, 1)]})).ok().json()["id"].clone();
-    eq!(t.json(&format!("/problem/{id}"))["kind"], "expected");
-    eq!(t.get("/problem/?kind=expected").ok().json()["problems"][0]["id"], id);
-    t.post("/problem/", json!({"title": "Slow disk", "kind": "accept"})).is(400);
+    let make = |fields: Value| format!("/problem/{}", problem(&t, fields).ok().json()["id"]);
+    let listed = |query: &str| t.json(&format!("/problem/?{query}"))["problems"].as_array().unwrap().len();
+    let path = make(json!({"tests": [test(job, 1)]}));
+    let id = t.json(&path)["id"].clone();
+    eq!(t.delete(&path).ok().json(), {"id": id, "deleted": true, "ignored": true});
+    // What a person has said about the results stays, but the list does not show it
+    eq!(pick(&t.json(&path), "status tests"), ["ignored", [test(job, 1)]]);
+    eq!(["status=all", "status=open", "status=closed", "status=ignored", "status=any"].map(listed), [0, 0, 0, 1, 1]);
+    eq!(t.json("/problem/")["counts"]["all"], 0);
+    eq!(t.patch(&path, json!({"status": "open"})).ok().json()["status"], "open");
+    eq!(listed("status=open"), 1);
+    // A request to run again and a problem without tests say nothing about a verdict
+    let rerun = make(json!({"kind": "rerun", "tests": [test(job, 1)]}));
+    for path in [&rerun, &make(json!({}))] {
+        eq!(t.delete(path).ok().json()["ignored"], false);
+        t.get(path).is(404);
+        t.delete(path).is(404);
+    }
+    // And it can't be ignored
+    problem(&t, json!({"kind": "rerun", "status": "ignored"})).is(400);
+    let rerun = make(json!({"kind": "rerun", "tests": [test(job, 1)]}));
+    t.patch(&rerun, json!({"status": "ignored"})).is(400);
+    t.patch(&path, json!({"status": "ignored"})).ok();
+    t.patch(&path, json!({"kind": "rerun"})).is(400);
+    // Only a user deletes
+    t.browser().delete(&format!("!{}{path}", t.api)).is(401);
 }
 
 #[test]
@@ -108,7 +138,7 @@ fn wrong_requests() {
         [json!([]), json!({"status": "x"}), json!({"title": ""}), json!({"tests": "x"}), json!({"add_tests": [{"job": 0, "tag": "x"}]})],
     );
     eq!(t.json(&path)["title"], "Slow disk");
-    for (method, path) in [("put", path.as_str()), ("delete", &path), ("put", "/problem/"), ("delete", "/problem/")] {
+    for (method, path) in [("put", path.as_str()), ("put", "/problem/"), ("delete", "/problem/")] {
         t.send(method, path, json!({})).is(405);
     }
     t.get("/problem/999").is(404);
@@ -119,7 +149,7 @@ fn wrong_requests() {
 fn list() {
     let t = new();
     for n in 0..5 {
-        problem(&t, json!({"title": format!("Problem {n}"), "status": if n % 2 == 1 { "closed" } else { "open" }, "kind": if n == 4 { "rerun" } else { "bug" },
+        problem(&t, json!({"title": format!("Problem {n}"), "status": if n % 2 == 1 { "closed" } else { "open" }, "kind": if n == 4 { "rerun" } else { "problem" },
                            "links": [format!("https://jira.example.com/browse/AUD-{n}")]})).ok();
     }
     eq!(t.json("/problem/")["counts"], {"open": 3, "closed": 2, "all": 5});

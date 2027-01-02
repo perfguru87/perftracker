@@ -47,7 +47,10 @@ const settle = () => new Promise(r => setTimeout(r, 20));
 // summary: the answer about the expectations of the job, 500 is an error. Without it the page of a job opens at its charts, and not at the summary
 // comparisons: the answer for the list of comparisons, boot: {page: 'comparisons'} opens it
 // list: [more jobs] opens the list of jobs with the job and these jobs instead
-export async function openJob(t, job, {hash = '', baseline, comparison, list, comparisons, home, suites, suite, summary, verdicts: verdicts1, boot: boot1 = {}} = {}) {
+// problems: [problems] are the answer for their list, with boot: {page: 'problems'} it opens it
+// A row of the summary as the server sends it, if nobody has decided anything about it
+export const fullRow = r => ({shown: r.answers, ...r, facts: r.facts.map(f => ({reason: String(f.check), tests: 'dnum'.includes(f.answer) ? [[f.group, f.tag]] : [], confirmation: null, problem: null, rerun: null, ...f}))});
+export async function openJob(t, job, {hash = '', baseline, comparison, list, comparisons, home, suites, suite, summary, problems, verdicts: verdicts1, boot: boot1 = {}} = {}) {
   if (!summary && !comparison && !list && !boot1.page && !/tab=/.test(hash)) hash = hash ? `${hash}&tab=charts` : '#tab=charts';
   let page = {}; const errors = [], asked = [], sent = [], all = comparison ? [job, ...comparison.jobs] : baseline ? [baseline, job] : [job], shown = path => { const ids = (path.match(/[?&]jobs=([\d,]+)/) || [])[1]; return ids ? ids.split(',').map(i => all.find(j => j.meta.id === +i)) : all; };
   let jobs = all;
@@ -67,10 +70,10 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, co
     if (path.startsWith('/results/')) jobs = shown(path);
     if (path.startsWith('/results/')) return {jobs: jobs.map(j => j.row), groups: job.groups.map((g, n) => ({...g, flavours: g.flavours.map((f, k) => ({
       ...f, grafana: jobs.map(() => f.grafana[0]), cells: jobs.map(j => j.groups[n].flavours[k].cells[0])}))})), ...(comparison && {dashboards: comparison.dashboards}), ...(job.profiles && jobs.length > 1 && {profiles: job.profiles})};
-    if (path.startsWith('/problem/')) return {problems: []};
+    if (path.startsWith('/problem/')) { asked.push(path); const id = +path.slice(9); return id ? (problems || []).find(p => p.id === id) || null : {problems: problems || [], counts: {open: 2, closed: 2, all: 4}, page: 1, pages: 1}; }
     if (path.startsWith('/note/')) { asked.push(path); return {notes: job.notes || [], count: (job.notes || []).length}; }   // job.notes, on all pages
     if (home && path === '/home/summary/') return home;
-    if (/^\/verdicts\/\d+\/summary\/$/.test(path)) { asked.push(path); if (summary === 500) return null; return summary || {rows: [], broken: null, to_decide: 0, moments: [], runs: []}; }
+    if (/^\/verdicts\/\d+\/summary\/$/.test(path)) { asked.push(path); if (summary === 500) return null; return summary ? {...summary, rows: (summary.rows || []).map(fullRow)} : {rows: [], broken: null, to_decide: 0, moments: [], runs: []}; }
     if (path.startsWith('/verdicts/')) return verdicts1 || {};
     if (suites && path.startsWith('/suite/?')) return suites; if (suite && path.startsWith('/suite/')) return suite;
     if (comparisons && path.startsWith('/comparison/?')) { asked.push(path); return comparisons; }
@@ -91,7 +94,7 @@ export async function openJob(t, job, {hash = '', baseline, comparison, list, co
     fetch: async (url, o = {}) => {
       const own = page.answer && await page.answer(o.method || 'GET', url.replace(API, ''), o.body);   // see serve()
       if (own !== undefined && own !== null) return own.error ? {ok: false, status: own.error, text: async () => ''} : {ok: true, status: 200, text: async () => JSON.stringify(own)};
-      if (o.method && o.method !== 'GET') { sent.push([o.method, url.replace(API, ''), JSON.parse(o.body || 'null')]); const [status, r] = job.reply || [200, {}]; return {ok: status < 400, status, text: async () => JSON.stringify(r)}; }
+      if (o.method && o.method !== 'GET') { sent.push([o.method, url.replace(API, ''), JSON.parse(o.body || 'null')]); const old = (problems || []).find(p => url.endsWith(`/problem/${p.id}`)) || (problems || [])[0], [status, r] = job.reply || [200, old ? {...old, ...JSON.parse(o.body || '{}')} : {}]; return {ok: status < 400, status, text: async () => JSON.stringify(r)}; }
       const r = answer(url.replace(API, '')); return {ok: r !== null, status: r === null ? 404 : 200, text: async () => r && 'raw' in r ? r.raw : JSON.stringify(r)}; },
     ResizeObserver: class { observe() {} disconnect() {} },
     CSS: {escape: s => s},

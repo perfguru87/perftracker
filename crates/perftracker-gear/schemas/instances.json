@@ -166,21 +166,33 @@
     "less_better": true
   },
   {
-    "id": "gts.pt.perftracker.core.decision.v0~pt.perftracker.decision.bug.v0",
-    "code": "bug",
-    "title": "Bug",
-    "description": "It must be fixed"
+    "id": "gts.pt.perftracker.core.problem_kind.v0~pt.perftracker.problem_kind.problem.v0",
+    "code": "problem",
+    "title": "Problem",
+    "description": "A person has confirmed the verdict: the product, the suite, its tests or the environment must be fixed"
   },
   {
-    "id": "gts.pt.perftracker.core.decision.v0~pt.perftracker.decision.expected.v0",
-    "code": "expected",
-    "title": "Accept",
-    "description": "The result is right, nothing has to be fixed. If the suite expects something else, its expectation must change"
-  },
-  {
-    "id": "gts.pt.perftracker.core.decision.v0~pt.perftracker.decision.rerun.v0",
+    "id": "gts.pt.perftracker.core.problem_kind.v0~pt.perftracker.problem_kind.rerun.v0",
     "code": "rerun",
-    "title": "Rerun",
-    "description": "The result is not reliable, the tests must run again"
+    "title": "Needs rerun",
+    "description": "The result is not reliable, the tests must run again. PerfTracker closes it after a newer job where they pass"
+  },
+  {
+    "id": "gts.pt.perftracker.core.confirmation.v0~pt.perftracker.confirmation.open.v0",
+    "code": "open",
+    "title": "Open",
+    "description": "It waits: the problem is not fixed, or the tests have not run again"
+  },
+  {
+    "id": "gts.pt.perftracker.core.confirmation.v0~pt.perftracker.confirmation.closed.v0",
+    "code": "closed",
+    "title": "Closed",
+    "description": "It is fixed, or the tests have passed. If the next job has it again, somebody has to confirm it again"
+  },
+  {
+    "id": "gts.pt.perftracker.core.confirmation.v0~pt.perftracker.confirmation.ignored.v0",
+    "code": "ignored",
+    "title": "Ignored",
+    "description": "It is not a problem, the result is fine. It is not in the list of the problems, and the next jobs with it do not wait for a person"
   }
 ]

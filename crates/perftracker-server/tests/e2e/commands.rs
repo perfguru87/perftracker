@@ -63,6 +63,21 @@ fn a_migration_merges_the_duplicates() {
 
 /// The checks have a new order, and a decision keeps the place of its check
 #[test]
+fn a_migration_makes_problems_from_the_bugs() {
+    let t = T::new();
+    t.run(&["migrate", "perftracker_rust", "0022"]);
+    let states = [("bug", "open"), ("bug", "closed"), ("expected", "open"), ("expected", "closed"), ("rerun", "open")];
+    for (n, (kind, status)) in states.iter().enumerate() {
+        t.add("problemmodel", json!({"project_id": t.project, "title": format!("p{n}"), "kind": kind, "status": status}));
+    }
+    let now = || t.sql("SELECT kind, status FROM perftracker_problemmodel ORDER BY id");
+    t.run(&["migrate"]);
+    eq!(now(), [["problem", "open"], ["problem", "closed"], ["problem", "ignored"], ["problem", "closed"], ["rerun", "open"]]);
+    t.run(&["migrate", "perftracker_rust", "0022"]);
+    eq!(now(), [["bug", "open"], ["bug", "closed"], ["expected", "open"], ["bug", "closed"], ["rerun", "open"]]);
+}
+
+#[test]
 fn a_migration_moves_the_decisions() {
     let t = T::new();
     let job = t.job(json!({"tests": [{"tag": "a", "group": "g", "scores": [1]}]}));

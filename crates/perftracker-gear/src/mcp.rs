@@ -15,7 +15,7 @@ use std::sync::Arc;
 use http::{HeaderName, Method, header};
 use serde_json::{Map, Value, json};
 
-use crate::contract::{Check, Decision};
+use crate::contract::{Check, Confirmation, ProblemKind};
 use crate::error::Res;
 use crate::routes::{self, Args};
 use crate::security;
@@ -363,7 +363,7 @@ fn tools() -> Vec<Value> {
             "list_types",
             "Find types",
             "The types of the Global Type System (GTS): the formats of what a suite uploads, the events about the jobs, and the fixed lists of \
-             checks, verdicts, measures and decisions.",
+             checks, verdicts, confirmations, measures and kinds of problems.",
             None,
             &[],
             json!({"search": search("All these words must be in the identifier, the title or the description"),
@@ -433,27 +433,32 @@ fn tools() -> Vec<Value> {
         tool(
             "list_problems",
             "Find problems",
-            "What people have decided about results of tests: bugs, expected changes and requests to run again.",
+            "What people have decided about results of tests. A 'problem' is a confirmed verdict, and 'rerun' is a request to run the tests \
+             again. An ignored problem means that the result is fine, it is here only with the status 'ignored'.",
             None,
             &[],
             json!({
                 "search": search("A text in the title, the description, the links, the author or a test"),
-                "status": {"type": "string", "enum": ["open", "closed"]}, "job_id": {"type": "integer", "minimum": 1, "description": "Only about tests of this job"},
+                "status": {"type": "string", "enum": Confirmation::ALL, "description": "open and closed by default"},
+                "kind": {"type": "string", "enum": ProblemKind::ALL}, "job_id": {"type": "integer", "minimum": 1, "description": "Only about tests of this job"},
                 "project_id": project, "limit": limit(20, 100),
             }),
         ),
         tool(
             "create_problem",
             "Create a problem",
-            "Saves a decision about results of tests, other people see it.",
+            "Confirms verdicts as a problem, asks to run tests again, or tells that a result is fine: then the status is 'ignored'. Other \
+             people see it. Without a title, the title and the description are made from the verdicts of the tests.",
             Some(false),
-            &["project_id", "title"],
+            &["project_id"],
             json!({
                 "project_id": id("project"), "title": search("What is wrong, in one line"), "description": search("The details"),
-                "kind": {"type": "string", "enum": Decision::ALL, "description": "bug by default. expected: the result is accepted, nothing has to be fixed"},
+                "kind": {"type": "string", "enum": ProblemKind::ALL, "description": "problem by default. rerun: the result is not reliable, the tests must run again"},
+                "status": {"type": "string", "enum": Confirmation::ALL, "description": "open by default. ignored: the result is fine, it is not a problem"},
                 "links": {"type": "array", "items": {"type": "string"}, "description": "Addresses in the issue trackers"},
                 "tests": {"type": "array", "description": "The results that it is about", "items": {
-                    "type": "object", "properties": {"job": {"type": "integer"}, "group": {"type": "string"}, "tag": {"type": "string"}},
+                    "type": "object", "properties": {"job": {"type": "integer"}, "group": {"type": "string"}, "tag": {"type": "string"},
+                        "reason": {"type": "string", "description": "Only about this expectation: its 'reason' in get_job_summary. Without it, about the whole test"}},
                     "required": ["job", "group", "tag"], "additionalProperties": false}},
             }),
         ),
@@ -746,7 +751,7 @@ fn summary(found: &Value, input: &Input) -> Value {
     let at = |name, default| usize::try_from(input.int(name, default)).unwrap_or(0);
     let tests = rows.iter().skip(at("offset", 0)).take(at("limit", 30)).map(|row| {
         let facts = list(&row["facts"]).iter().filter(|f| !only_problems || is_problem(letter(&f["answer"]))).map(|f| {
-            let mut fact = pick(f, &["because", "tag"]);
+            let mut fact = pick(f, &["because", "group", "tag", "reason", "confirmation", "problem", "rerun"]);
             fact.insert("check".into(), check_name(&f["check"]).into());
             fact.insert("expected".into(), f["what"].clone());
             fact.insert("measured".into(), f["real"].clone());
@@ -1072,6 +1077,7 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
                 ("per_page", input.int("limit", 20).to_string()),
                 ("search", input.text("search").into()),
                 ("status", input.text("status").into()),
+                ("kind", input.text("kind").into()),
             ];
             if job != 0 {
                 query.push(("jobs", job.to_string()));
@@ -1084,7 +1090,7 @@ async fn run(cx: &Cx, name: &str, input: &Input) -> Res<Done> {
             if cx.user.is_none() {
                 return Ok(Err(NEEDS_USER.into()));
             }
-            let fields = pick(&Value::Object(input.0.clone()), &["title", "description", "kind", "links", "tests"]);
+            let fields = pick(&Value::Object(input.0.clone()), &["title", "description", "kind", "status", "links", "tests"]);
             ok!(api.send(Method::POST, format!("{project}/problem/"), vec![], Some(fields.into())))
         }
         "list_notes" => {
@@ -1239,7 +1245,7 @@ mod tests {
             ("list_jobs", json!({"limit": 101}), "at most 100"),
             ("get_results", json!({"job_ids": []}), "at least 1 items"),
             ("get_results", json!({"job_ids": [1, "2"]}), "type integer"),
-            ("list_problems", json!({"status": "x"}), "one of: open, closed"),
+            ("list_problems", json!({"status": "x"}), "one of: open, closed, ignored"),
             ("create_problem", json!({"project_id": 1, "title": "x", "tests": [{"job": 1}]}), "'group' is required"),
         ] {
             let e = is_ok(name, args).unwrap_err();

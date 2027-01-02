@@ -1,7 +1,7 @@
 // The summary of a job: a row for each test with its answers, the filters of the columns, and the opened row with all expectations
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {makeJob, openJob} from './page.js';
+import {fullRow, makeJob, openJob} from './page.js';
 
 const layout = p => p.d.defaultView.Object.defineProperties(p.d.defaultView.HTMLElement.prototype, {clientWidth: {get: () => 800, configurable: true}, clientHeight: {get: () => 300, configurable: true}});
 const fact = more => ({check: 4, what: 'It stays flat, within 20%', real: '400 events/sec at 2000 events, expected at most 360', answer: 'd', own: true, because: 'an <index>', at: '2000 events', group: 'Write group', tag: 'Write, 8 workers', metrics: 'events/sec', lines: 3, bad: 1, load: null, background_load: null, ...more});
@@ -21,15 +21,15 @@ test('the summary opens first: a row for each test, and a badge for each answer'
   const p = await open(t); assert.deepEqual(p.texts('[data-a=tab][aria-pressed=true]'), ['Summary']); assert.equal(p.hash(), '');
   assert.deepEqual(p.texts('.srt > thead tr:first-child th'), ['Test', 'Test env', 'Background load', 'Load client', 'Errors', 'Volume scale', 'Concurrency', 'Connections', 'Noise', 'Custom check']);
   assert.deepEqual([...p.d.querySelectorAll('.srr')].map(r => [...r.cells].slice(1).map(p.text)), [['✓', '–', '! warning', '✕ fail', '✕ fail', '✓', '–', '–', '–'], ['✓', '! warning', '✓', '✓', '✓', '–', '–', '–', '? unsure']]);
-  assert.deepEqual(p.texts('[data-a=show]'), ['All tests 2', 'Failed 1', 'Failed or warning 2', 'Unsure 1']);
+  assert.deepEqual(p.texts('[data-a=show]'), ['All tests 2', 'Failed 1', 'Failed or warning 2', 'Unsure 1', 'Problems 0', 'Ignored 0']);
   assert.equal(p.d.querySelector('.vcard'), null); assert.equal(p.d.querySelector('.pc'), null); assert.deepEqual(p.errors, []);   // no cards of the verdicts
 });
 
 test('the verdicts by check: how many tests fail, are unsure or have no answer, and a click shows them', async t => {
   const p = await open(t), rows = () => [...p.d.querySelectorAll('.vsum tbody tr')].map(r => [...r.cells].map(p.text));
-  assert.equal(p.text(p.d.querySelector('.vsum h3')), 'Verdicts by check 2 tests'); assert.deepEqual(p.texts('.vsum thead th'), ['#', 'Expectation', 'Fails', 'Unsure', 'No answer']);
-  assert.deepEqual(rows(), [['1', 'Test env', '0', '0', '0'], ['2', 'Background load', '150%', '0', '150%'], ['3', 'Load client', '150%', '0', '0'], ['4', 'Errors', '150%', '0', '0'],
-    ['5', 'Volume scale', '150%', '0', '0'], ['6', 'Concurrency', '0', '0', '150%'], ['7', 'Connections', '0', '0', '2100%'], ['8', 'Noise', '0', '0', '2100%'], ['9', 'Custom check', '0', '150%', '150%']]);
+  assert.equal(p.text(p.d.querySelector('.vsum h3')), 'Verdicts by check 2 tests'); assert.deepEqual(p.texts('.vsum thead th'), ['#', 'Expectation', 'Fails', 'Problems', 'Unsure', 'No answer']);
+  assert.deepEqual(rows(), [['1', 'Test env', '0', '0', '0', '0'], ['2', 'Background load', '150%', '0', '0', '150%'], ['3', 'Load client', '150%', '0', '0', '0'], ['4', 'Errors', '150%', '0', '0', '0'],
+    ['5', 'Volume scale', '150%', '0', '0', '0'], ['6', 'Concurrency', '0', '0', '0', '150%'], ['7', 'Connections', '0', '0', '0', '2100%'], ['8', 'Noise', '0', '0', '0', '2100%'], ['9', 'Custom check', '0', '0', '150%', '150%']]);
   for (const [k, cls] of [['w', 'a-d'], ['u', 'a-u'], ['e', 'a-e']]) { const all = [...p.d.querySelectorAll(`.vsum [data-x$=".${k}"]`)]; assert.ok(all.length && all.every(e => e.classList.contains(cls)), k); }   // the colors of the answers
   await p.click('.vsum [data-x="8.u"]'); assert.deepEqual(shown(p), ['Read']); assert.match(p.hash(), /cols=\.{8}u/);
   await p.click('.vsum [data-x="4.w"]'); assert.deepEqual(shown(p), ['Write']); assert.deepEqual(p.errors, []);   // only the last click counts
@@ -38,7 +38,7 @@ test('the verdicts by check: how many tests fail, are unsure or have no answer, 
 
 test('each column has a filter, and a link keeps it', async t => {
   const p = await open(t), col = (i, v) => p.set(`[data-k=col${i}]`, v);
-  assert.deepEqual(['col0', 'col4'].map(k => p.texts(`[data-k=${k}] option`).join()), ['All,OK,Unsure,Warning,–', 'All,OK,Unsure,Fail,–']);
+  assert.deepEqual(['col0', 'col4'].map(k => p.texts(`[data-k=${k}] option`).join()), ['All,OK,Unsure,Warning,–,Problem, open,Problem, closed,Ignored', 'All,OK,Unsure,Fail,–,Problem, open,Problem, closed,Ignored']);
   await col(4, 'w'); assert.deepEqual(shown(p), ['Write']); assert.match(p.hash(), /cols=\.{4}w/); assert.ok(p.texts('.srb .mu').includes('1 of 2 tests'));
   await col(2, 'p'); assert.deepEqual(shown(p), []); assert.ok(p.texts('.srt td').includes('No test has these answers'));
   await p.click('[data-a=sclear]'); assert.deepEqual(shown(p), ['Write', 'Read']); assert.equal(p.hash(), '');
@@ -145,15 +145,80 @@ test('the load of the client and the background load between the tests have thei
   assert.deepEqual(p.texts('.srp b'), ['CPU of the server and the database, in cores, after "Write", at 2,000 events']); assert.deepEqual(p.errors, []);
 });
 
-test('a decision covers one check and all its tests, and a decided problem shows it', async t => {
-  const p = await open(t); await p.click('.srr [data-a=scell][data-x="4.Write group|Write"]'); await p.click('.srh [data-x="bug.4"]');
-  assert.ok(p.text(p.d.querySelector('.dlg')).includes('Applies to 2 charts') && p.text(p.d.querySelector('.dlg')).includes('Covers only the check Volume scale'));
-  const asked = () => p.asked.filter(x => x.endsWith('/summary/')).length, n = asked(); await p.click('[data-a=dsave]'); const [method, path, body] = p.sent[0];
-  assert.deepEqual([method, path, body.kind, body.title], ['POST', '/problem/', 'bug', 'Write: volume scale']);
-  assert.deepEqual(body.tests, [{job: 7, group: 'Write group', tag: 'Write, 8 workers', reason: '4'}, {job: 7, group: 'Write group', tag: 'Write, 64 workers', reason: '4'}]);
-  assert.equal(asked(), n + 1); assert.deepEqual(p.errors, []);   // the table has the decision at once
-  const decided = decision({open: false, problem: {id: 31, project: 1, kind: 'bug', status: 'open', title: 'Slow'}}), q = await open(t, {summary: {rows: [{...WRITE, problems: [decided]}]}});
-  await q.click('.srr [data-a=scell][data-x="4.Write group|Write"]'); assert.ok(q.text(q.d.querySelector('.srh')).includes('Bug#31'));
+// The summary where the fourth expectation has a decision
+const LINES = [['Write group', 'Write, 8 workers'], ['Write group', 'Write, 64 workers']], said = (more, k) => ({rows: [{...WRITE, shown: `pend${k}peee`, facts: WRITE.facts.map((f, n) => n === 3 ? {...f, reason: '4:expected', tests: LINES, ...more} : f)}]});
+const problem = more => ({id: 31, project: 1, kind: 'problem', status: 'open', title: 'Slow <b>write</b>', ...more}), buttons = p => p.texts('.why.open [data-a=vdo]'),
+  tools = p => [...p.d.querySelectorAll('.why.open .srd1 > .sp:last-child button')].map(b => { assert.equal(p.text(b), ''); assert.ok(p.hint(b).startsWith(b.getAttribute('aria-label'))); return b.getAttribute('aria-label'); });
+const openFact = async (t, more, k, o) => { const p = await open(t, {summary: said(more, k), ...o}); await p.click('.srr [data-a=scell][data-x="4.Write group|Write"]'); return p; };
+const TESTS = LINES.map(([group, tag]) => ({job: 7, group, tag, reason: '4:expected'}));
+
+test('the buttons are below the chart of an expectation, and one click confirms, ignores or asks to run again', async t => {
+  for (const [name, sent] of [['Confirm', {kind: 'problem', status: 'open'}], ['Ignore', {kind: 'problem', status: 'ignored'}], ['Needs rerun', {kind: 'rerun'}]]) {
+    const p = await openFact(t, {}, 'd'); assert.deepEqual(buttons(p), ['Confirm', 'Ignore', 'Needs rerun']); assert.equal(p.d.querySelector('.srh button'), null);
+    const asked = () => p.asked.filter(x => x.endsWith('/summary/')).length, n = asked(), b = [...p.d.querySelectorAll('.why.open [data-a=vdo]')].find(e => p.text(e) === name); assert.ok(p.hint(b).length > 20);
+    await p.click(`.why.open [data-x="${b.dataset.x}"]`); assert.deepEqual(p.sent, [['POST', '/problem/', {...sent, tests: TESTS}]]);   // the server writes the title
+    assert.equal(p.d.querySelector('.dlg'), null); assert.equal(asked(), n + 1); assert.deepEqual(p.errors, []);   // the table has the decision at once
+  }
+  const p = await open(t); await p.click('.srr [data-a=scell][data-x="2.Write group|Write"]');
+  assert.ok(p.d.querySelector('.why.open .srp').compareDocumentPosition(p.d.querySelector('.why.open .srd1')) & p.d.defaultView.Node.DOCUMENT_POSITION_FOLLOWING);   // the chart is first
+  await p.click('[data-a=fact][data-x="1"]'); assert.deepEqual(buttons(p), []);   // OK needs no decision
+});
+
+test('each state of a confirmation has its badge, its buttons and a link to the problem', async t => {
+  const badge = p => p.text(p.d.querySelector('.srr .lnk[data-x^="4."]')), own = p => status(p)[3][4], link = p => p.d.querySelector('.why.open .prb');
+  const a = await openFact(t, {confirmation: 'open', problem: problem()}, 'o'); assert.deepEqual([badge(a), own(a), buttons(a)], ['● Problem', '● Problem', ['Close problem', 'Delete problem', 'Needs rerun']]);
+  assert.equal(link(a).getAttribute('href'), '/1/problem/#p=31&status=all'); assert.ok(a.d.querySelector('.srr .a-o')); await a.click('.why.open [data-x="close.3"]');
+  assert.deepEqual(a.sent, [['PATCH', '/problem/31', {status: 'closed', add_tests: TESTS}]]);
+  const b = await openFact(t, {confirmation: 'closed', problem: problem({status: 'closed'})}, 'c'); assert.deepEqual([badge(b), own(b), buttons(b)], ['○ Problem', '○ Problem', ['Re-open problem', 'Delete problem', 'Needs rerun']]);
+  await b.click('.why.open [data-x="reopen.3"]'); assert.deepEqual(b.sent[0][2].status, 'open'); assert.ok(b.d.querySelector('.srr .a-c'));
+  await b.click('.why.open [data-x="remove.3"]'); assert.deepEqual([b.sent[1][0], b.sent[1][2].status], ['PATCH', 'ignored']);   // the verdict stays ignored
+  const c = await openFact(t, {confirmation: 'ignored', problem: problem({status: 'ignored'})}, 'i'); assert.deepEqual([badge(c), own(c), buttons(c)], ['⊘ Ignored', '⊘ Ignored', ['Confirm', 'Needs rerun']]);
+  assert.equal(c.text(c.d.querySelector('.srq2 h3')), 'Expectations: 3 of 5 are OK 1 ignored'); await c.click('.why.open [data-x="confirm.3"]'); assert.deepEqual(c.sent[0].slice(0, 2), ['PATCH', '/problem/31']);
+  const d = await openFact(t, {rerun: problem({id: 32, kind: 'rerun'})}, 'd'); assert.deepEqual([badge(d), buttons(d), d.text(link(d))], ['✕ fail', ['Confirm', 'Ignore'], 'Needs rerun#32']);   // no second request
+  assert.deepEqual([a, b, c, d].flatMap(p => p.errors), []);
+});
+
+test('a confirmed fail is still a fail, and an ignored one is not', async t => {
+  const count = p => p.text(p.d.querySelector('.vsum tbody tr:nth-child(5)')), fix = s => ({rows: s.rows.map(r => ({...r, answers: 'peppdpeee', shown: r.shown.replace('pend', 'pepp'), facts: r.facts.map((f, n) => n === 3 ? f : {...f, answer: 'p'})}))});
+  const a = await open(t, {summary: fix(said({}, 'o'))}); assert.equal(count(a), '5Volume scale1100%1100%00'); assert.deepEqual(a.texts('[data-a=show]').slice(1), ['Failed 1', 'Failed or warning 1', 'Unsure 0', 'Problems 1', 'Ignored 0']);
+  const b = await open(t, {summary: fix(said({confirmation: 'ignored', problem: problem({status: 'ignored'})}, 'i'))}); assert.equal(count(b), '5Volume scale0000'); assert.deepEqual(b.texts('[data-a=show]').slice(1), ['Failed 0', 'Failed or warning 0', 'Unsure 0', 'Problems 0', 'Ignored 1']);
+  await b.set('[data-k=col4]', 'i'); assert.deepEqual(shown(b), ['Write']); await b.set('[data-k=col4]', 'w'); assert.deepEqual(shown(b), []);
+  await b.set('[data-k=col4]', ''); await row(b); assert.equal(b.d.querySelector('.srx tr.on'), null); assert.deepEqual([...a.errors, ...b.errors], []);   // nothing waits in this row
+});
+
+test('a legend below the table explains all badges', async t => {
+  const p = await open(t); assert.deepEqual(p.texts('.vleg .va'), ['✓', '✕ fail', '! warning', '? unsure', '–', '● Problem', '○ Problem', '⊘ Ignored']);
+  assert.ok(p.d.querySelector('.srw').compareDocumentPosition(p.d.querySelector('.vleg')) & p.d.defaultView.Node.DOCUMENT_POSITION_FOLLOWING); assert.ok(p.texts('.vleg li').every(x => x.length > 8));
+});
+
+test('the prompt for an AI agent has the verdict, the numbers and the other checks', async t => {
+  const p = await openFact(t, {}, 'd'); assert.deepEqual(tools(p), ['View code', 'AI prompt']); await p.click('.why.open [data-a=rask]');
+  const text = p.d.querySelector('.prm').textContent;
+  for (const x of ['- Test: Write (group "Write group")', '- Check: Volume scale', 'FAIL: it is not as expected', '- Expected: It stays flat, within 20%', '- Measured: 400 events/sec at 2,000 events', '- The rule is from the suite\n- Why: an <index>', '/1/job/7', 'Write, 8 workers (events/sec, higher is better):', '2,000 events: ', 'Load client: warning', 'missing index', '/mcp', 'the product, the suite, the test, or the configuration']) assert.ok(text.includes(x), `${x}\n${text}`);
+  assert.ok(!/undefined|null|NaN|\[object/.test(text), text); assert.ok(p.d.querySelector('.dlg [data-a=pcopy]'));
+  await p.click('.dlg [data-a=cancel]'); await p.click('[data-a=fact][data-x="1"]'); assert.deepEqual(tools(p), ['View code']);   // nothing to fix
+  await p.click('.srr [data-a=scell][data-x="2.Write group|Write"]'); await p.click('.why.open [data-a=rask]'); assert.match(p.d.querySelector('.prm').textContent, /## The load during the tests\nCPU: client, it must be under 90%:\n- 1,000 events: 98.8%, it is OUT of it/); assert.deepEqual(p.errors, []);
+});
+
+test('the prompt tells only the side of a shape that is a limit', async t => {
+  const zone = (strict, growth = 'flat') => ({growth, threshold: 20, strict, low: [90, 90], high: [70, 110], out: [1]});
+  const ask = async expected => { const p = await openJob(t, makeJob({id: 7, expected: {'Write, 8 workers': expected}}), {summary: said({}, 'd')}); layout(p); await p.click('.srr [data-a=scell][data-x="4.Write group|Write"]'); await p.click('.why.open [data-a=rask]'); assert.deepEqual(p.errors, []); return p.d.querySelector('.prm').textContent.match(/- 2,000 events: .*/)[0]; };
+  assert.match(await ask(zone(false)), /\(expected at least 90\.0, it is OUT of it\)/); assert.match(await ask(zone(true)), /\(expected at least 90\.0 and at most 110, it is OUT of it\)/);
+  assert.match(await ask(zone(false, 'above-90')), /at least 90\.0 and at most 110/);
+});
+
+test('the card Execution shows the requests to run tests of the job again', async t => {
+  const problems = [problem({id: 1, kind: 'rerun', tests: TESTS}), problem({id: 2, kind: 'rerun', tests: TESTS}), problem({id: 3, kind: 'rerun', status: 'closed', tests: TESTS}), problem({id: 4, tests: TESTS})];
+  const p = await open(t); assert.ok(!p.text(p.d.querySelector('.jtops')).includes('Needs rerun'));
+  p.serve((m, path) => path.startsWith('/problem/?') ? {problems} : undefined); await p.click('.srr [data-a=scell][data-x="4.Write group|Write"]'); await p.click('.why.open [data-x="rerun.3"]');
+  assert.ok(p.asked.some(x => x.includes('status=any'))); const a = p.d.querySelector('.jtops a[href*="/problem/"]');
+  assert.deepEqual([p.text(a), a.getAttribute('href'), p.text(a.parentNode)], ['2 requests', '/1/problem/#type=rerun&job=7', '↻ Needs rerun 2 requests']); assert.deepEqual(p.errors, []);
+});
+
+test('a link from a problem opens its expectation', async t => {
+  const hash = why => `#why=${encodeURIComponent(JSON.stringify(why))}`, on = async why => { const p = await open(t, {summary: said({}, 'd'), page: {hash: hash(why)}}); assert.deepEqual(p.errors, []); assert.doesNotMatch(p.hash(), /why=/); return p.texts('.srx tr.on .nm').join(); };
+  assert.equal(await on(['Write group', 'Write, 64 workers', '4:expected']), 'Volume scale'); assert.equal(await on(['Write group', 'Write, 8 workers', '2']), 'Load client');
+  assert.equal(await on(['Write group', 'Write, 8 workers', '']), 'Errors'); assert.equal(await on(['No group', 'x', '4']), ''); assert.equal(await on(5), '');
 });
 
 test('the links of other pages open the row or the filter', async t => {
@@ -176,15 +241,15 @@ test('rows with the same beginning of their names are under one heading', async 
 
 test('a job with no answer of the server can ask again', async t => {
   const p = await openJob(t, makeJob({id: 7}), {summary: 500}); assert.ok(p.text(p.d.body).includes('The summary is not loaded'));
-  p.serve((m, path) => path.endsWith('/summary/') ? summary() : undefined); await p.click('[data-a=sagain]'); assert.deepEqual(shown(p), ['Write', 'Read']);
+  p.serve((m, path) => path.endsWith('/summary/') ? {...summary(), rows: summary().rows.map(fullRow)} : undefined); await p.click('[data-a=sagain]'); assert.deepEqual(shown(p), ['Write', 'Read']);
   const q = await openJob(t, makeJob({id: 7}), {summary: summary({rows: []})}); assert.ok(q.texts('.srt td').includes('No results yet')); assert.deepEqual([...p.errors, ...q.errors], []);
 });
 
-test('a click on the selected expectation closes it, and the buttons stay', async t => {
+test('a click on the selected expectation closes it with its buttons', async t => {
   const p = await open(t); await row(p); assert.equal(p.text(p.d.querySelector('.srm')), 'events/sec, higher is better'); assert.ok(p.d.querySelector('.srm .ki-higher'));
   assert.deepEqual(p.texts('.srx tr.on .nm'), ['Errors']); await p.click('[data-a=fact][data-x="2"]');
   assert.equal(p.d.querySelector('.srx .open'), null); assert.match(p.hash(), /fact=-1/); await p.click('[data-a=fact][data-x="3"]'); assert.deepEqual(p.texts('.srx tr.on .nm'), ['Volume scale']);
-  assert.ok(p.d.querySelector('.srh [data-a=sdec]')); await p.click('[data-a=fact][data-x="3"]'); assert.equal(p.d.querySelector('.srx .open'), null); assert.deepEqual(p.errors, []);
+  assert.equal(p.d.querySelector('.srh button'), null); assert.ok(p.d.querySelector('.open [data-a=vdo]')); await p.click('[data-a=fact][data-x="3"]'); assert.equal(p.d.querySelector('.srx .open'), null); assert.deepEqual(p.errors, []);
   const q = await open(t, {page: {hash: p.hash()}}); assert.ok(q.d.querySelector('.srx')); assert.equal(q.d.querySelector('.srx .open'), null);   // and a link keeps it closed
 });
 
@@ -214,7 +279,7 @@ test('the noise is a check of its own, and each line and the whole job have the 
   const p = await open(t, {summary: {rows: [jumps, READ], variation: {typical: .034, worst: .286, worst_tag: 'Write, <8> workers', lines: 2}}});
   assert.ok(p.texts('.jtop div').includes('3.4% noise, up to 29%')); assert.match(p.hint('.jtop:nth-child(3) > div:last-child > span'), /29% in "Write, <8> workers".*does not count/);
   assert.ok(p.texts('.page p.sm').some(x => x.includes('Noise in this run: 3.4% in a typical chart, up to 29% in "Write, <8> workers"')));
-  assert.deepEqual(p.texts('[data-k=col7] option'), ['All', 'OK', 'Unsure', 'Fail or warning', '–']); await p.set('[data-k=col7]', 'w'); assert.deepEqual(shown(p), ['Write']);
+  assert.deepEqual(p.texts('[data-k=col7] option'), ['All', 'OK', 'Unsure', 'Fail or warning', '–', 'Problem, open', 'Problem, closed', 'Ignored']); await p.set('[data-k=col7]', 'w'); assert.deepEqual(shown(p), ['Write']);
   await row(p); assert.deepEqual(status(p).map(r => [r[1], r[3], r[4]]), [['Noise', '28.6% from the trend, in 8 results', '! warning']]);
   assert.deepEqual([...p.d.querySelectorAll('.srl tbody tr')].map(r => p.text(r.cells[4])), ['3.4%', '29%', '–']);
   assert.match(p.text(p.d.querySelector('.srx .why.open')), /PerfTracker default.*In 1 of 3 lines.*write in the suite how much is fine/); assert.equal(p.d.querySelectorAll('.srd .ch .mkc').length, 1);   // the furthest result has a mark

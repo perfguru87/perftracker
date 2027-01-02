@@ -41,7 +41,7 @@ fn protocol() {
         eq!(tool["annotations"]["readOnlyHint"], !changes);
     }
     let create = tools.as_array().unwrap().iter().find(|t| t["name"] == "create_problem").unwrap();
-    eq!(create["inputSchema"]["properties"]["kind"]["enum"], ["bug", "expected", "rerun"]);
+    eq!(create["inputSchema"]["properties"]["kind"]["enum"], ["problem", "rerun"]);
     // A notification has no answer
     let r = t.post("!/mcp", json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is(202);
     eq!(r.text(), "");
@@ -272,6 +272,11 @@ fn changes_need_a_user() {
     r.t.login();
     eq!(call(&r.t, "create_problem", problem).unwrap()["author"], "admin");
     eq!(call(&r.t, "list_problems", json!({"job_id": id, "status": "open"})).unwrap()["problems"].as_array().unwrap().len(), 1);
+    // The title of a request is from the results, and it can't be ignored
+    let again = json!({"project_id": project, "kind": "rerun", "tests": [{"job": id, "group": "g", "tag": "x"}]});
+    call(&r.t, "create_problem", merge(again.clone(), json!({"title": "Again", "status": "ignored"}))).unwrap_err();
+    eq!(pick(&call(&r.t, "create_problem", merge(again, json!({"title": "Again"}))).unwrap(), "kind status"), ["rerun", "open"]);
+    eq!(call(&r.t, "list_problems", json!({"kind": "rerun"})).unwrap()["counts"]["open"], 1);
     assert!(call(&r.t, "pause_job", json!({"job_id": id})).unwrap()["status"]["pause_by"].is_string());
     assert!(r.beat(json!({"can_pause": true})).ok().json()["pause"].is_object());
     call(&r.t, "resume_job", json!({"job_id": id})).unwrap();
