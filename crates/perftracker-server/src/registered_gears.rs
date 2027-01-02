@@ -6,6 +6,7 @@ use cluster as _;
 use event_broker as _;
 use license_resolver as _;
 use perftracker as _;
+use pt_bench as _;
 use service_discovery as _;
 use single_tenant_tr_plugin as _;
 use static_authn_plugin as _;

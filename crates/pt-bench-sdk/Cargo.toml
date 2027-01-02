@@ -1,0 +1,23 @@
+[package]
+name = "pt-bench-sdk"
+description = "What pt-bench gives to other programs: the types of its results, the trait of its API, and a client of its REST API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# The client of the REST API of the gear
+rest-client = ["dep:reqwest"]
+# The schemas of the types, for the list of operations of the gear
+utoipa = ["dep:utoipa"]
+
+[dependencies]
+async-trait = { workspace = true }
+reqwest = { workspace = true, optional = true, features = ["json"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+utoipa = { workspace = true, optional = true }

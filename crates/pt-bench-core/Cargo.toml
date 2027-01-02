@@ -1,0 +1,39 @@
+[package]
+name = "pt-bench-core"
+description = "The engine of pt-bench: the targets, their tests, the listener of the background noise, the scores and the reports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+pt-bench-sdk = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+sysinfo = { version = "0.38", default-features = false, features = ["system", "disk"] }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+# The algorithms of the tests. Each has one exact version, and `version.rs` reports it: another version can be faster or slower,
+# and then the results of two builds cannot be compared. A change here needs a new BENCHMARK_VERSION
+blowfish = "=0.10.0"
+cbc = "=0.2.1"
+crc32fast = "=1.5.6"
+md-5 = "=0.11.0"
+miniz_oxide = "=0.9.1"
+rand_core = "=0.10.1"
+rsa = { version = "=0.10.0", default-features = false, features = ["std", "pkcs1v15"] }
+# It also writes the reports, so the whole workspace has this version of it
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }
+sha2 = "=0.11.3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile = { workspace = true }

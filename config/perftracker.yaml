@@ -51,6 +51,7 @@ gears:
           - { path: "/event-broker/**", required_scopes: ["events:write"] }
           - { path: "/types-registry/**", required_scopes: ["types"] }
           - { path: "/service-discovery/**", required_scopes: ["gears"] }
+          - { path: "/pt-bench/**", required_scopes: ["bench"] }
       openapi:
         title: "PerfTracker API"
         version: "1.0"
@@ -196,3 +197,23 @@ gears:
         user_dn_template: "${AUTH_LDAP_USER_DN_TEMPLATE:-}"
       # False: every request needs a user
       allow_anonymous: true
+
+  # The benchmark of the environment of the server, /pt-bench/v1. A run takes all CPUs, the memory and the storage for
+  # minutes, so every route needs a token with the scope "bench": see "tokens" of static-authn-plugin
+  pt-bench:
+    config:
+      # False: the gear has no routes. The command "perftracker-server bench" works always
+      enabled: true
+      # The files of the storage tests go to a new folder inside of this one, so put it on the storage to measure.
+      # Empty: the temporary folder of the system
+      work_dir: "${PT_BENCH_DIR:-}"
+      # A request cannot go over these limits
+      max_seconds: 60
+      max_iterations: 10
+      max_workers: 256
+      max_storage_bytes: 17179869184
+      max_noise_seconds: 60
+      max_wait_quiet_seconds: 600
+      # How many runs can wait for the one that measures, and how many ended runs stay in the memory
+      max_queued_runs: 4
+      kept_runs: 20

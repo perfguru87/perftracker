@@ -1,0 +1,3 @@
+# The version of Rust that builds and tests PerfTracker. rustup takes it from here, and installs it at the first build
+[toolchain]
+channel = "1.95.0"
